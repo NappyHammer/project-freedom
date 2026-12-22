@@ -139,3 +139,9 @@ test("Memoh message submission enforces the safety attestation and single active
   assert.match(app, /memohSocket\.send\(JSON\.stringify\(\{ type: "message"/);
   assert.ok(app.indexOf('memohSocket.send(JSON.stringify({ type: "message"') < app.indexOf('memohBubble("user", text);'));
 });
+
+
+test("Memoh HTTP requests omit ambient cookies and reject redirects", () => {
+  assert.match(app, /credentials: "omit"/);
+  assert.match(app, /redirect: "error"/);
+});
