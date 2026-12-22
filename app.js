@@ -410,6 +410,9 @@ function renderMemohToolApproval(message) {
     if (!question || typeof question.id !== "string" || !["single_select","multi_select","text"].includes(question.kind)) continue;
     const group = document.createElement("div");
     group.className = "memoh-question";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", question.text || "Question");
+    if (question.required) group.setAttribute("aria-required", "true");
     const label = document.createElement("label");
     label.textContent = question.text || "Question";
     group.append(label);
@@ -432,7 +435,10 @@ function renderMemohToolApproval(message) {
     }
     if (question.kind === "text") {
       const input = document.createElement("textarea");
+      input.id = "memoh-question-" + decisionId + "-" + question.id;
+      label.htmlFor = input.id;
       input.rows = 2;
+      input.required = question.required === true;
       input.placeholder = question.placeholder || "Your answer";
       group.append(input);
       controls.push({ question, textInput: input });
@@ -440,6 +446,7 @@ function renderMemohToolApproval(message) {
       const custom = document.createElement("input");
       custom.type = "text";
       custom.placeholder = "Other (optional)";
+      custom.setAttribute("aria-label", "Other answer for " + (question.text || "question"));
       group.append(custom);
       controls[controls.length - 1].customInput = custom;
     }
