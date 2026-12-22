@@ -114,3 +114,9 @@ test("the per-bot external-tool approval attestation resets on bot switch and di
   assert.ok(app.includes('// A safety attestation applies only to the bot the user reviewed.'));
   assert.ok(app.includes('function clearMemohConnection(message = "Disconnected.")'));
 });
+
+
+test("an expired Memoh session clears the tab token and disconnects the UI", () => {
+  assert.ok(app.includes('if (token && response.status === 401)'));
+  assert.ok(app.includes('clearMemohConnection("Memoh session expired. Sign in again.")'));
+});
