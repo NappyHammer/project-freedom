@@ -81,7 +81,7 @@ export default {
     if (url.pathname === "/tasks" && request.method === "GET") return stub.fetch(new Request("https://state/tasks"));
     if (url.pathname === "/tasks" && request.method === "POST") {
       const contentType = request.headers.get("content-type") || "";
-      if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+      if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
         return json({ error: "Content-Type must be application/json." }, 415);
       }
       const declaredLength = Number(request.headers.get("content-length"));
