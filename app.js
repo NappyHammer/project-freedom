@@ -277,52 +277,159 @@ async function selectMemohSession(sessionId) {
   };
 }
 function renderMemohToolApproval(message) {
-  const approval = message?.type === "tool" ? message.approval : null;
-  if (!approval || approval.status !== "pending" || !approval.can_approve || memohApprovalNodes.has(approval.approval_id)) return;
+  if (!message || message.type !== "tool") return;
+  const approval = message.approval;
+  if (approval?.approval_id) {
+    const existing = memohApprovalNodes.get(approval.approval_id);
+    if (approval.status !== "pending" || approval.can_approve === false) {
+      existing?.remove();
+      memohApprovalNodes.delete(approval.approval_id);
+    } else if (!existing && approval.can_approve) {
+      const card = document.createElement("div");
+      card.className = "tile";
+      const heading = document.createElement("b");
+      heading.textContent = "Approval requested: " + (message.name || "tool");
+      const detail = document.createElement("p");
+      detail.className = "tiny muted";
+      detail.textContent = "Review the requested operation and arguments before deciding.";
+      const args = document.createElement("pre");
+      args.className = "tiny muted";
+      try { args.textContent = JSON.stringify(message.input ?? {}, null, 2).slice(0, 1800); }
+      catch { args.textContent = "Tool arguments unavailable."; }
+      card.append(heading, detail, args);
+      const choices = (approval.options || []).filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once");
+      if (!approval.options?.length) choices.push({ name: "Approve once", kind: "allow_once" }, { name: "Reject once", kind: "reject_once" });
+      if (approval.options?.length && !choices.some(choice => choice.kind === "reject_once")) choices.push({ name: "Reject once", kind: "reject_once" });
+      if (!choices.length) {
+        const note = document.createElement("p");
+        note.className = "tiny muted";
+        note.textContent = "No one-time decision is available. Freedom will not grant persistent access.";
+        card.append(note);
+      }
+      for (const choice of choices) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = choice.kind === "reject_once" ? "secondary" : "";
+        btn.textContent = choice.name || choice.kind || "Respond";
+        btn.addEventListener("click", () => {
+          if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
+          const reject = choice.kind === "reject_once";
+          const controlId = crypto.randomUUID();
+          memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: controlId, decision: reject ? "reject" : "approve", option_id: choice.id }));
+          card.querySelectorAll("button").forEach(other => other.disabled = true);
+          detail.textContent = reject ? "Rejection sent; waiting for server confirmation…" : "Approval sent; waiting for server confirmation…";
+        });
+        card.append(btn);
+      }
+      memohToolApprovals.append(card);
+      memohApprovalNodes.set(approval.approval_id, card);
+    }
+  }
+
+  const userInput = message.user_input;
+  if (!userInput?.user_input_id) return;
+  const decisionId = userInput.user_input_id;
+  const existing = memohApprovalNodes.get(decisionId);
+  if (userInput.status !== "pending" || userInput.can_respond === false) {
+    existing?.remove();
+    memohApprovalNodes.delete(decisionId);
+    return;
+  }
+  if (existing || userInput.can_respond === false) return;
+
   const card = document.createElement("div");
   card.className = "tile";
-  const info = document.createElement("div");
   const heading = document.createElement("b");
-  heading.textContent = "Approval requested: " + (message.name || "tool");
+  heading.textContent = "Agent needs your input";
+  card.append(heading);
+  const controls = [];
+  for (const question of (Array.isArray(userInput.questions) ? userInput.questions : [])) {
+    if (!question || typeof question.id !== "string") continue;
+    const group = document.createElement("div");
+    group.className = "memoh-question";
+    const label = document.createElement("label");
+    label.textContent = question.text || "Question";
+    group.append(label);
+    const options = Array.isArray(question.options) ? question.options : [];
+    if (question.kind === "single_select" || question.kind === "multi_select") {
+      const inputs = [];
+      for (const option of options) {
+        if (!option || typeof option.id !== "string") continue;
+        const line = document.createElement("label");
+        line.className = "memoh-choice";
+        const input = document.createElement("input");
+        input.type = question.kind === "single_select" ? "radio" : "checkbox";
+        input.name = "memoh-" + decisionId + "-" + question.id;
+        input.value = option.id;
+        line.append(input, document.createTextNode(option.label || option.id));
+        group.append(line);
+        inputs.push(input);
+      }
+      controls.push({ question, inputs });
+    }
+    if (question.kind === "text") {
+      const input = document.createElement("textarea");
+      input.rows = 2;
+      input.placeholder = question.placeholder || "Your answer";
+      group.append(input);
+      controls.push({ question, textInput: input });
+    } else if (question.allow_custom) {
+      const custom = document.createElement("input");
+      custom.type = "text";
+      custom.placeholder = "Other (optional)";
+      group.append(custom);
+      controls[controls.length - 1].customInput = custom;
+    }
+    card.append(group);
+  }
   const detail = document.createElement("p");
   detail.className = "tiny muted";
-  detail.textContent = "Review the requested operation and arguments before deciding.";
-  info.append(heading, detail);
-  const args = document.createElement("pre");
-  args.className = "tiny muted";
-  try { args.textContent = JSON.stringify(message.input ?? {}, null, 2).slice(0, 1800); }
-  catch { args.textContent = "Tool arguments unavailable."; }
-  info.append(args);
-  card.append(info);
-  const choices = approval.options?.length
-    ? approval.options.filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once")
-    : [{ name: "Approve once", kind: "allow_once" }, { name: "Reject once", kind: "reject_once" }];
-  if (approval.options?.length && !choices.some(choice => choice.kind === "reject_once")) {
-    choices.push({ name: "Reject", kind: "reject_once" });
-  }
-  if (!choices.length) {
-    const note = document.createElement("p");
-    note.className = "tiny muted";
-    note.textContent = "This request offers no one-time approval option. Use Memoh to reject or configure a safer option; Freedom will not grant persistent access here.";
-    card.append(note);
-  }
-  for (const choice of choices) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = choice.kind?.startsWith("reject") ? "secondary" : "";
-    btn.textContent = choice.name || choice.kind || "Respond";
-    btn.addEventListener("click", () => {
-      if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
-      const reject = String(choice.kind || choice.id).startsWith("reject");
-      memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: crypto.randomUUID(), decision: reject ? "reject" : "approve", option_id: choice.id }));
-      btn.disabled = true;
-      card.querySelectorAll("button").forEach(other => other.disabled = true);
-      detail.textContent = reject ? "Rejection submitted." : "Approval submitted.";
-    });
-    card.append(btn);
-  }
+  const submit = document.createElement("button");
+  submit.type = "button";
+  submit.textContent = "Submit answers";
+  submit.addEventListener("click", () => {
+    if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) {
+      detail.textContent = "Chat disconnected. Reconnect before submitting.";
+      return;
+    }
+    const answers = [];
+    for (const control of controls) {
+      const q = control.question;
+      const answer = { question_id: q.id };
+      if (control.textInput) {
+        answer.text = control.textInput.value.trim();
+      } else {
+        answer.option_ids = control.inputs.filter(input => input.checked).map(input => input.value);
+        if (control.customInput?.value.trim()) answer.custom_text = control.customInput.value.trim();
+      }
+      const hasAnswer = !!answer.text || !!answer.custom_text || !!answer.option_ids?.length;
+      if (q.required && !hasAnswer) {
+        detail.textContent = "Please answer the required question: " + (q.text || "Question");
+        return;
+      }
+      if (hasAnswer) answers.push(answer);
+    }
+    const controlId = crypto.randomUUID();
+    memohSocket.send(JSON.stringify({ type: "user_input_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: decisionId, control_id: controlId, answers }));
+    submit.disabled = true;
+    cancel.disabled = true;
+    detail.textContent = "Answers sent; waiting for server confirmation…";
+  });
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "secondary";
+  cancel.textContent = "Cancel request";
+  cancel.addEventListener("click", () => {
+    if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
+    const controlId = crypto.randomUUID();
+    memohSocket.send(JSON.stringify({ type: "user_input_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: decisionId, control_id: controlId, canceled: true, reason: "Canceled by user in Project Freedom." }));
+    submit.disabled = true;
+    cancel.disabled = true;
+    detail.textContent = "Cancellation sent; waiting for server confirmation…";
+  });
+  card.append(detail, submit, cancel);
   memohToolApprovals.append(card);
-  memohApprovalNodes.set(approval.approval_id, card);
+  memohApprovalNodes.set(decisionId, card);
 }
 memohAbort?.addEventListener("click", () => {
   if (!memohCurrentRun || !memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) return;
