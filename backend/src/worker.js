@@ -99,7 +99,7 @@ export default {
     if (request.headers.get("authorization") !== `Bearer ${env.FREEDOM_API_TOKEN}`) return json({ error: "Unauthorized." }, 401);
     const id = env.FREEDOM_STATE.idFromName("primary");
     const stub = env.FREEDOM_STATE.get(id);
-    if (url.pathname === "/heartbeat") {
+    if (url.pathname === "/heartbeat" && request.method === "GET") {
       return stub.fetch(new Request("https://state/heartbeat"));
     }
     if (url.pathname === "/tasks" && request.method === "GET") return stub.fetch(new Request("https://state/tasks"));
