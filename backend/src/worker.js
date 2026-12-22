@@ -61,6 +61,29 @@ export class FreedomState {
   }
 }
 
+const MAX_TASK_BODY_BYTES = 16 * 1024;
+
+async function parseTaskBody(request) {
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > MAX_TASK_BODY_BYTES) {
+    return { error: "Task request body is too large.", status: 413 };
+  }
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_TASK_BODY_BYTES) {
+    return { error: "Task request body is too large.", status: 413 };
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return { error: "Task request body must be valid JSON.", status: 400 };
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Task request body must be a JSON object.", status: 400 };
+  }
+  return { body };
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
@@ -79,7 +102,15 @@ export default {
       return stub.fetch(new Request("https://state/heartbeat"));
     }
     if (url.pathname === "/tasks" && request.method === "GET") return stub.fetch(new Request("https://state/tasks"));
-    if (url.pathname === "/tasks" && request.method === "POST") return stub.fetch(new Request("https://state/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: await request.text() }));
+    if (url.pathname === "/tasks" && request.method === "POST") {
+      const parsed = await parseTaskBody(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      return stub.fetch(new Request("https://state/tasks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(parsed.body)
+      }));
+    }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
     if (match && request.method === "POST") return stub.fetch(new Request(`https://state/tasks/${match[1]}/${match[2]}`, { method: "POST" }));
     return json({ error: "Not found." }, 404);
