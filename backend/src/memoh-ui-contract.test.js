@@ -57,3 +57,10 @@ test("Memoh connection and bot changes invalidate stale asynchronous responses",
   assert.match(app, /selection !== memohBotSelection \|\| memohBots\.value !== botId/);
   assert.match(app, /memohSocket !== socket/);
 });
+
+test("Memoh decision prompts expose accessible regions and labeled questions", () => {
+  assert.match(html, /aria-label="Pending agent decisions"/);
+  assert.match(html, /aria-live="polite"/);
+  assert.match(app, /group\.setAttribute\("aria-label", question\.text/);
+  assert.match(app, /label\.htmlFor = input\.id/);
+});
