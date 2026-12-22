@@ -257,12 +257,20 @@ function renderMemohToolApproval(message) {
   heading.textContent = "Approval requested: " + (message.name || "tool");
   const detail = document.createElement("p");
   detail.className = "tiny muted";
-  detail.textContent = "Review this tool request in Memoh before allowing it to run.";
+  detail.textContent = "Review the requested operation and arguments before deciding.";
   info.append(heading, detail);
+  const args = document.createElement("pre");
+  args.className = "tiny muted";
+  try { args.textContent = JSON.stringify(message.input ?? {}, null, 2).slice(0, 1800); }
+  catch { args.textContent = "Tool arguments unavailable."; }
+  info.append(args);
   card.append(info);
   const choices = approval.options?.length
     ? approval.options.filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once")
     : [{ name: "Approve once", kind: "allow_once" }, { name: "Reject once", kind: "reject_once" }];
+  if (approval.options?.length && !choices.some(choice => choice.kind === "reject_once")) {
+    choices.push({ name: "Reject", kind: "reject_once" });
+  }
   if (!choices.length) {
     const note = document.createElement("p");
     note.className = "tiny muted";
