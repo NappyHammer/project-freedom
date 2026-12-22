@@ -75,3 +75,9 @@ test("Memoh request guards initialize before restoring a saved connection", () =
   const restore = app.indexOf("loadMemohBots().catch");
   assert.ok(declaration >= 0 && restore >= 0 && declaration < restore);
 });
+
+test("Memoh background task updates are rendered in the conversation", () => {
+  assert.match(app, /const background = message\.background_task/);
+  assert.match(app, /memohBackgroundNodes\.get\(key\)/);
+  assert.match(app, /background\.output_tail \|\| background\.tail \|\| background\.chunk/);
+});
