@@ -37,6 +37,10 @@ The deployment is intentionally not automatic until the account secrets are conf
 - `POST /tasks/:id/approve` — marks a task approved but waiting for a future executor.
 - `POST /tasks/:id/cancel` — cancels an open task.
 
+## Tests
+
+From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, task validation, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+
 ## Local validation
 
-Install dependencies with `npm install` after adding Wrangler as a dev dependency, then run `npx wrangler dev`. Deploy only after setting the secrets above.
+Use Node.js 22 or newer. Run `npm test` for the regression suite, then use `npx wrangler dev` in an environment where Wrangler is installed to test the Worker runtime. Deploy only after setting the secrets above.
