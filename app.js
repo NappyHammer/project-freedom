@@ -31,7 +31,16 @@ function memohBaseUrl() {
     throw new Error("Use HTTPS for your Memoh server.");
   }
   if (url.username || url.password) throw new Error("Do not put credentials in the server URL.");
-  return url.toString().replace(/\/+$/, "");
+  if (url.search || url.hash || (url.pathname && url.pathname !== "/")) {
+    throw new Error("Enter only the Memoh server origin, without a path, query, or fragment.");
+  }
+  const normalized = url.origin;
+  const token = sessionStorage.getItem(memohTokenKey);
+  const pinnedBase = sessionStorage.getItem(memohBaseKey);
+  if (token && pinnedBase && normalized !== pinnedBase) {
+    throw new Error("The server address changed while connected. Disconnect before switching servers.");
+  }
+  return normalized;
 }
 async function memohRequest(path, options = {}) {
   const token = sessionStorage.getItem(memohTokenKey);
