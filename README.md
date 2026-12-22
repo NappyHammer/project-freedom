@@ -14,7 +14,7 @@ Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**,
 
 ## Automated tests
 
-Run `npm test` with Node.js 22 or newer to execute the background-agent API regression tests. GitHub Actions runs the suite on pushes and pull requests.
+Run `npm test` with Node.js 22 or newer to execute the background-agent API and browser UI contract regression tests. GitHub Actions also runs `node --check` against the browser app and service worker on pushes and pull requests.
 
 ## Background agent foundation
 
