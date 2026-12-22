@@ -34,10 +34,12 @@ function memohBaseUrl() {
     throw new Error("Use HTTPS for your Memoh server.");
   }
   if (url.username || url.password) throw new Error("Do not put credentials in the server URL.");
-  if (url.search || url.hash || (url.pathname && url.pathname !== "/")) {
-    throw new Error("Enter only the Memoh server origin, without a path, query, or fragment.");
+  if (url.search || url.hash) {
+    throw new Error("Do not include a query or fragment in the Memoh API base URL.");
   }
-  const normalized = url.origin;
+  // Hosted Memoh serves its API below /api; retain that prefix for REST and
+  // WebSocket requests instead of silently dropping it.
+  const normalized = url.origin + url.pathname.replace(/\/+$/, "");
   const token = sessionStorage.getItem(memohTokenKey);
   const pinnedBase = sessionStorage.getItem(memohBaseKey);
   if (token && !pinnedBase) {
@@ -269,7 +271,8 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
   const wsBase = new URL(base);
   wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
   const token = sessionStorage.getItem(memohTokenKey);
-  const socketUrl = wsBase.toString().replace(/\/+$/, "") + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
+  const apiPath = wsBase.pathname.replace(/\/+$/, "");
+  const socketUrl = wsBase.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + apiPath + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
   const socket = new WebSocket(socketUrl);
   memohSocket = socket;
   socket.onopen = () => {
