@@ -97,6 +97,7 @@ memohConnect?.addEventListener("click", async () => {
     memohPasswordInput.value = "";
     await loadMemohBots();
   } catch (error) {
+    memohPasswordInput.value = "";
     clearMemohConnection(error.message || String(error));
   } finally {
     memohConnect.disabled = false;
