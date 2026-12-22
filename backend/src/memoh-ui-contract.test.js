@@ -6,6 +6,7 @@ const root = new URL("../../", import.meta.url);
 const app = await readFile(new URL("app.js", root), "utf8");
 const html = await readFile(new URL("index.html", root), "utf8");
 const css = await readFile(new URL("styles.css", root), "utf8");
+const sw = await readFile(new URL("sw.js", root), "utf8");
 
 test("Memoh connection pins authenticated requests to the original HTTPS origin", () => {
   assert.match(app, /url\.protocol !== "https:"/);
@@ -40,4 +41,10 @@ test("Memoh active runs expose an explicit abort control and reconcile control a
 test("Memoh decision UI uses mobile-friendly touch layout", () => {
   assert.match(css, /\.memoh-choice/);
   assert.match(css, /#memoh-tool-approvals \.tile/);
+});
+
+test("service worker pre-cache follows the app script cache-busting version", () => {
+  const script = html.match(/<script src="(app\\.js\\?v=\\d+)"/)?.[1];
+  assert.ok(script, "index.html must declare a versioned app.js URL");
+  assert.ok(sw.includes("./" + script), "service worker must pre-cache the same app.js URL");
 });
