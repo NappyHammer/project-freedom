@@ -182,7 +182,13 @@ function setMemohChatEnabled(enabled) {
 }
 async function loadMemohSessions(botId) {
   const selection = ++memohBotSelection;
-  const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions?types=chat&limit=30");
+  let data;
+  try {
+    data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions?types=chat&limit=30");
+  } catch (error) {
+    if (selection !== memohBotSelection || memohBots.value !== botId) return;
+    throw error;
+  }
   if (selection !== memohBotSelection || memohBots.value !== botId) return;
   const items = Array.isArray(data.items) ? data.items : [];
   memohSessionSelect.replaceChildren();
