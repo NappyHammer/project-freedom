@@ -20,5 +20,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run background-agent tests
+      - name: Check browser JavaScript syntax
+        run: node --check app.js && node --check sw.js
+      - name: Run project regression tests
         run: npm test
