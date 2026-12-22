@@ -100,6 +100,7 @@ function clearMemohConnection(message = "Disconnected.") {
   if (memohSend) memohSend.disabled = true;
   sessionStorage.removeItem(memohTokenKey);
   sessionStorage.removeItem(memohBaseKey);
+  memohPasswordInput.value = "";
   memohBots.replaceChildren();
   const option = document.createElement("option");
   option.value = "";
