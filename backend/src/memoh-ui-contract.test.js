@@ -69,3 +69,9 @@ test("Memoh disconnect clears the password field as well as the session token", 
   assert.match(app, /memohPasswordInput\.value = ""/);
   assert.match(app, /sessionStorage\.removeItem\(memohTokenKey\)/);
 });
+
+test("Memoh request guards initialize before restoring a saved connection", () => {
+  const declaration = app.indexOf("let memohConnectionEpoch = 0");
+  const restore = app.indexOf("loadMemohBots().catch");
+  assert.ok(declaration >= 0 && restore >= 0 && declaration < restore);
+});
