@@ -108,6 +108,7 @@ function clearMemohConnection(message = "Disconnected.") {
   sessionStorage.removeItem(memohTokenKey);
   sessionStorage.removeItem(memohBaseKey);
   memohPasswordInput.value = "";
+  if (memohSafeMode) memohSafeMode.checked = false;
   memohBots.replaceChildren();
   const option = document.createElement("option");
   option.value = "";
@@ -581,6 +582,8 @@ memohChatForm?.addEventListener("submit", event => {
   }
 });
 memohBots?.addEventListener("change", () => {
+  // A safety attestation applies only to the bot the user reviewed.
+  if (memohSafeMode) memohSafeMode.checked = false;
   closeMemohSocket();
   memohCurrentSession = "";
   memohSessionSelection++;
