@@ -44,7 +44,7 @@ test("Memoh decision UI uses mobile-friendly touch layout", () => {
 });
 
 test("service worker pre-cache follows the app script cache-busting version", () => {
-  const script = html.match(/src="(app\\.js\\?v=\\d+)"/)?.[1];
+  const script = html.match(/src="(app\.js\?v=\d+)"/)?.[1];
   assert.ok(script, "index.html must declare a versioned app.js URL");
   assert.ok(sw.includes("./" + script), "service worker must pre-cache the same app.js URL");
 });
