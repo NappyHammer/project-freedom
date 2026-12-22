@@ -315,7 +315,11 @@ function renderMemohToolApproval(message) {
       args.className = "tiny muted";
       try { args.textContent = JSON.stringify(message.input ?? {}, null, 2).slice(0, 1800); }
       catch { args.textContent = "Tool arguments unavailable."; }
-      card.append(heading, detail, args);
+      const reasonInput = document.createElement("textarea");
+      reasonInput.rows = 2;
+      reasonInput.placeholder = "Optional reason if rejecting";
+      reasonInput.setAttribute("aria-label", "Optional reason for rejecting this tool request");
+      card.append(heading, detail, args, reasonInput);
       const choices = (approval.options || []).filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once");
       if (!approval.options?.length) choices.push({ name: "Approve once", kind: "allow_once" }, { name: "Reject once", kind: "reject_once" });
       if (approval.options?.length && !choices.some(choice => choice.kind === "reject_once")) choices.push({ name: "Reject once", kind: "reject_once" });
@@ -335,7 +339,7 @@ function renderMemohToolApproval(message) {
           const reject = choice.kind === "reject_once";
           const controlId = crypto.randomUUID();
           const buttons = [...card.querySelectorAll("button")];
-          memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: controlId, decision: reject ? "reject" : "approve", option_id: choice.id }));
+          memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: controlId, decision: reject ? "reject" : "approve", option_id: choice.id, reason: reject ? reasonInput.value.trim() : undefined }));
           buttons.forEach(other => other.disabled = true);
           const successText = reject ? "Rejection acknowledged by Memoh." : "Approval acknowledged by Memoh.";
           detail.textContent = reject ? "Rejection sent; waiting for server confirmation…" : "Approval sent; waiting for server confirmation…";
