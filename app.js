@@ -125,6 +125,9 @@ const memohChat = document.querySelector("#memoh-chat");
 const memohChatForm = document.querySelector("#memoh-chat-form");
 const memohMessage = document.querySelector("#memoh-message");
 const memohSend = document.querySelector("#memoh-send");
+const memohSafeMode = document.querySelector("#memoh-safe-mode");
+const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
+const memohApprovalNodes = new Map();
 let memohSocket = null;
 let memohCurrentSession = "";
 let memohCurrentRun = "";
@@ -146,8 +149,9 @@ function closeMemohSocket() {
 function setMemohChatEnabled(enabled) {
   memohSessionSelect.disabled = !enabled;
   memohNewSession.disabled = !enabled;
-  memohMessage.disabled = !enabled || !memohCurrentSession;
-  memohSend.disabled = !enabled || !memohCurrentSession;
+  const safe = !!memohSafeMode?.checked;
+  memohMessage.disabled = !enabled || !memohCurrentSession || !safe;
+  memohSend.disabled = !enabled || !memohCurrentSession || !safe;
 }
 async function loadMemohSessions(botId) {
   const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions?types=chat&limit=30");
@@ -186,6 +190,8 @@ async function selectMemohSession(sessionId) {
   closeMemohSocket();
   memohCurrentSession = sessionId;
   memohChat.replaceChildren();
+  memohToolApprovals.replaceChildren();
+  memohApprovalNodes.clear();
   setMemohChatEnabled(true);
   try {
     const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/messages?session_id=" + encodeURIComponent(sessionId) + "&limit=30");
@@ -216,11 +222,13 @@ async function selectMemohSession(sessionId) {
       memohCurrentRun = item.run_id || "";
       if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
     } else if (item.type === "runtime_snapshot" && item.snapshot?.current_run_view) {
+      for (const message of (item.snapshot.current_run_view.messages || [])) renderMemohToolApproval(message);
       const msgs = item.snapshot.current_run_view.messages || [];
       const text = msgs.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
       if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
     } else if (item.type === "runtime_delta") {
       const delta = item.delta || {};
+      for (const message of (delta.message_upserts || [])) renderMemohToolApproval(message);
       const parts = (delta.message_appends || []).filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content);
       if (parts.length) {
         if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
@@ -239,6 +247,39 @@ async function selectMemohSession(sessionId) {
     memohChat.scrollTop = memohChat.scrollHeight;
   };
 }
+function renderMemohToolApproval(message) {
+  const approval = message?.type === "tool" ? message.approval : null;
+  if (!approval || approval.status !== "pending" || !approval.can_approve || memohApprovalNodes.has(approval.approval_id)) return;
+  const card = document.createElement("div");
+  card.className = "tile";
+  const info = document.createElement("div");
+  const heading = document.createElement("b");
+  heading.textContent = "Approval requested: " + (message.name || "tool");
+  const detail = document.createElement("p");
+  detail.className = "tiny muted";
+  detail.textContent = "Review this tool request in Memoh before allowing it to run.";
+  info.append(heading, detail);
+  card.append(info);
+  const choices = approval.options?.length ? approval.options : [{ id: "approve", name: "Approve once", kind: "allow_once" }, { id: "reject", name: "Reject", kind: "reject_once" }];
+  for (const choice of choices) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = choice.kind?.startsWith("reject") ? "secondary" : "";
+    btn.textContent = choice.name || choice.kind || choice.id;
+    btn.addEventListener("click", () => {
+      if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
+      const reject = String(choice.kind || choice.id).startsWith("reject");
+      memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: crypto.randomUUID(), decision: reject ? "reject" : "approve", option_id: choice.id }));
+      btn.disabled = true;
+      card.querySelectorAll("button").forEach(other => other.disabled = true);
+      detail.textContent = reject ? "Rejection submitted." : "Approval submitted.";
+    });
+    card.append(btn);
+  }
+  memohToolApprovals.append(card);
+  memohApprovalNodes.set(approval.approval_id, card);
+}
+memohSafeMode?.addEventListener("change", () => setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN));
 memohChatForm?.addEventListener("submit", event => {
   event.preventDefault();
   const text = memohMessage.value.trim();
