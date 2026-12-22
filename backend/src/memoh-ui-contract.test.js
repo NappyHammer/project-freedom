@@ -92,3 +92,11 @@ test("the current Memoh conversation can be reconnected after a socket closes", 
   assert.match(app, /memohReconnect\?\.addEventListener\("click"/);
   assert.match(app, /memohReconnect\.disabled = !memohCurrentSession/);
 });
+
+test("Memoh chat prevents overlapping runs and re-enables input after terminal run events", () => {
+  assert.match(app, /let memohRunActive = false/);
+  assert.match(app, /memohSend\.disabled = !enabled \|\| !memohCurrentSession \|\| !safe \|\| memohRunActive/);
+  assert.match(app, /memohRunActive = true;\n  setMemohChatEnabled\(true\)/);
+  assert.match(app, /memohRunActive = false; memohRunBubble = null; memohAbort\.disabled = true; setMemohChatEnabled\(true\)/);
+  assert.match(app, /Message could not be sent:/);
+});
