@@ -29,7 +29,7 @@ A PWA cannot freely control other iPhone apps or access private app data. Native
 
 ## Memoh integration (bootstrap stage)
 
-Project Freedom is being prepared to use [Memoh](https://memoh.ai/) as its hosted agent runtime. The iPhone app currently provides a safe launch point to the official Memoh web app; this is **not yet an authenticated in-app chat integration**. Memoh's documented chat interface uses authenticated sessions and a WebSocket protocol, so the PWA must not embed account credentials or call private endpoints directly from browser code.
+Project Freedom is being prepared to use [Memoh](https://memoh.ai/) as its hosted agent runtime. The iPhone app now includes a direct Memoh sign-in and accessible-bot discovery bootstrap. It sends credentials only to the configured Memoh API over HTTPS and stores the returned access token in tab-scoped session storage. In-app streaming chat and task/approval synchronization are not yet implemented. Memoh's documented chat interface uses authenticated sessions and a WebSocket protocol, so the PWA must not embed account credentials or call private endpoints directly from browser code.
 
 ### Activate the agent
 
