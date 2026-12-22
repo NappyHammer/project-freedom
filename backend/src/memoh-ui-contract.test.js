@@ -100,3 +100,11 @@ test("Memoh chat prevents overlapping runs and re-enables input after terminal r
   assert.match(app, /memohRunActive = false; memohRunBubble = null; memohAbort\.disabled = true; setMemohChatEnabled\(true\)/);
   assert.match(app, /Message could not be sent:/);
 });
+
+
+test("hosted Memoh API base paths such as /api are preserved for REST and WebSocket URLs", () => {
+  assert.match(html, /id="memoh-api" type="url" value="https:\\/\\/app\\.memoh\\.net\\/api"/);
+  assert.match(app, /const normalized = url\\.origin \\+ url\\.pathname\\.replace\\(/);
+  assert.match(app, /const apiPath = wsBase\\.pathname\\.replace\\(/);
+  assert.doesNotMatch(app, /url\\.pathname && url\\.pathname !== "\/"/);
+});
