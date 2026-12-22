@@ -52,12 +52,16 @@ function memohBaseUrl() {
 }
 async function memohRequest(path, options = {}) {
   const token = sessionStorage.getItem(memohTokenKey);
+  const base = memohBaseUrl();
   const headers = new Headers(options.headers || {});
   if (token) headers.set("Authorization", "Bearer " + token);
   if (options.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(memohBaseUrl() + path, { ...options, headers, cache: "no-store" });
+  const response = await fetch(base + path, { ...options, headers, cache: "no-store" });
   if (!response.ok) {
-    if (token && response.status === 401) {
+    // A delayed 401 from an old request must not disconnect a newer login.
+    if (token && response.status === 401 &&
+        sessionStorage.getItem(memohTokenKey) === token &&
+        sessionStorage.getItem(memohBaseKey) === base) {
       clearMemohConnection("Memoh session expired. Sign in again.");
       throw new Error("Memoh session expired. Sign in again.");
     }
