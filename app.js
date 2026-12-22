@@ -150,6 +150,7 @@ const memohAbort = document.querySelector("#memoh-abort");
 const memohSafeMode = document.querySelector("#memoh-safe-mode");
 const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
 const memohApprovalNodes = new Map();
+const memohPendingControls = new Map();
 let memohSocket = null;
 let memohCurrentSession = "";
 let memohCurrentRun = "";
@@ -168,6 +169,7 @@ function closeMemohSocket() {
   if (memohSocket) { memohSocket.close(); memohSocket = null; }
   memohCurrentRun = "";
   memohRunBubble = null;
+  memohPendingControls.clear();
   if (memohAbort) memohAbort.disabled = true;
 }
 function setMemohChatEnabled(enabled) {
@@ -250,6 +252,16 @@ async function selectMemohSession(sessionId) {
       memohCurrentRun = item.run_id || "";
       memohAbort.disabled = !memohCurrentRun;
       if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
+    } else if (item.type === "control_ack") {
+      const pending = memohPendingControls.get(item.control_id);
+      if (pending) {
+        memohPendingControls.delete(item.control_id);
+        if (pending.detail) pending.detail.textContent = item.applied ? pending.successText : "Memoh did not apply this response" + (item.code ? " (" + item.code + ")." : ". You can try again.");
+        if (!item.applied) pending.buttons?.forEach(button => button.disabled = false);
+      }
+      if (item.control === "abort") {
+        memohStatus.textContent = item.applied ? "Stop request acknowledged." : "Memoh could not apply the stop request" + (item.code ? " (" + item.code + ")." : ".");
+      }
     } else if (item.type === "runtime_snapshot" && item.snapshot?.current_run_view) {
       for (const message of (item.snapshot.current_run_view.messages || [])) renderMemohToolApproval(message);
       const msgs = item.snapshot.current_run_view.messages || [];
@@ -284,7 +296,7 @@ function renderMemohToolApproval(message) {
     if (approval.status !== "pending" || approval.can_approve === false) {
       existing?.remove();
       memohApprovalNodes.delete(approval.approval_id);
-    } else if (!existing && approval.can_approve) {
+    } else if (!existing && approval.can_approve !== false) {
       const card = document.createElement("div");
       card.className = "tile";
       const heading = document.createElement("b");
@@ -315,9 +327,12 @@ function renderMemohToolApproval(message) {
           if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
           const reject = choice.kind === "reject_once";
           const controlId = crypto.randomUUID();
+          const buttons = [...card.querySelectorAll("button")];
           memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: controlId, decision: reject ? "reject" : "approve", option_id: choice.id }));
-          card.querySelectorAll("button").forEach(other => other.disabled = true);
+          buttons.forEach(other => other.disabled = true);
+          const successText = reject ? "Rejection acknowledged by Memoh." : "Approval acknowledged by Memoh.";
           detail.textContent = reject ? "Rejection sent; waiting for server confirmation…" : "Approval sent; waiting for server confirmation…";
+          memohPendingControls.set(controlId, { detail, buttons, successText });
         });
         card.append(btn);
       }
@@ -414,6 +429,7 @@ function renderMemohToolApproval(message) {
     submit.disabled = true;
     cancel.disabled = true;
     detail.textContent = "Answers sent; waiting for server confirmation…";
+    memohPendingControls.set(controlId, { detail, buttons: [submit, cancel], successText: "Answers acknowledged by Memoh." });
   });
   const cancel = document.createElement("button");
   cancel.type = "button";
@@ -426,6 +442,7 @@ function renderMemohToolApproval(message) {
     submit.disabled = true;
     cancel.disabled = true;
     detail.textContent = "Cancellation sent; waiting for server confirmation…";
+    memohPendingControls.set(controlId, { detail, buttons: [submit, cancel], successText: "Cancellation acknowledged by Memoh." });
   });
   card.append(detail, submit, cancel);
   memohToolApprovals.append(card);
@@ -433,7 +450,9 @@ function renderMemohToolApproval(message) {
 }
 memohAbort?.addEventListener("click", () => {
   if (!memohCurrentRun || !memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) return;
-  memohSocket.send(JSON.stringify({ type: "abort", run_id: memohCurrentRun, session_id: memohCurrentSession, control_id: crypto.randomUUID() }));
+  const controlId = crypto.randomUUID();
+  memohSocket.send(JSON.stringify({ type: "abort", run_id: memohCurrentRun, session_id: memohCurrentSession, control_id: controlId }));
+  memohPendingControls.set(controlId, { successText: "Stop request acknowledged by Memoh." });
   memohAbort.disabled = true;
   memohStatus.textContent = "Stop requested. Waiting for Memoh to acknowledge…";
 });
