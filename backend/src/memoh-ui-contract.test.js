@@ -117,7 +117,9 @@ test("the per-bot external-tool approval attestation resets on bot switch and di
 
 
 test("an expired Memoh session clears the tab token and disconnects the UI", () => {
-  assert.ok(app.includes('if (token && response.status === 401)'));
+  assert.ok(app.includes('response.status === 401 &&'));
+  assert.ok(app.includes('sessionStorage.getItem(memohTokenKey) === token'));
+  assert.ok(app.includes('sessionStorage.getItem(memohBaseKey) === base'));
   assert.ok(app.includes('clearMemohConnection("Memoh session expired. Sign in again.")'));
 });
 
