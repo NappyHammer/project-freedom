@@ -263,8 +263,11 @@ async function selectMemohSession(sessionId) {
         memohStatus.textContent = item.applied ? "Stop request acknowledged." : "Memoh could not apply the stop request" + (item.code ? " (" + item.code + ")." : ".");
       }
     } else if (item.type === "runtime_snapshot" && item.snapshot?.current_run_view) {
-      for (const message of (item.snapshot.current_run_view.messages || [])) renderMemohToolApproval(message);
-      const msgs = item.snapshot.current_run_view.messages || [];
+      const currentView = item.snapshot.current_run_view;
+      memohCurrentRun = currentView.run_id || memohCurrentRun;
+      memohAbort.disabled = !memohCurrentRun || ["completed","aborted","errored","lost"].includes(currentView.status);
+      for (const message of (currentView.messages || [])) renderMemohToolApproval(message);
+      const msgs = currentView.messages || [];
       const text = msgs.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
       if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
     } else if (item.type === "runtime_delta") {
@@ -276,6 +279,10 @@ async function selectMemohSession(sessionId) {
         memohRunBubble.textContent += parts.join("");
       }
       const view = delta.current_run_view;
+      if (view?.run_id) {
+        memohCurrentRun = view.run_id;
+        memohAbort.disabled = ["completed","aborted","errored","lost"].includes(view.status);
+      }
       if (view && Array.isArray(view.messages)) {
         const text = view.messages.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
         if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
