@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Project Freedom app and background-agent service",
   "scripts": {
-    "test": "node --test backend/src/*.test.js"
+    "test": "node --check app.js && node --check sw.js && node --test backend/src/*.test.js"
   },
   "engines": {
     "node": ">=22"
