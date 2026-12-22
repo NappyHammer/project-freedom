@@ -61,6 +61,30 @@ export class FreedomState {
   }
 }
 
+async function readBodyLimited(request, maxBytes) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
@@ -88,10 +112,8 @@ export default {
       if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
         return json({ error: "Request body exceeds the 16 KB limit." }, 413);
       }
-      const body = await request.text();
-      if (new TextEncoder().encode(body).byteLength > 16_384) {
-        return json({ error: "Request body exceeds the 16 KB limit." }, 413);
-      }
+      const body = await readBodyLimited(request, 16_384);
+      if (body === null) return json({ error: "Request body exceeds the 16 KB limit." }, 413);
       return stub.fetch(new Request("https://state/tasks", {
         method: "POST",
         headers: { "content-type": "application/json" },
