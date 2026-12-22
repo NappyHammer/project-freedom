@@ -121,6 +121,43 @@ test("task creation rejects non-JSON content types and bodies larger than 16 KB"
   assert.match((await oversized.json()).error, /16 KB/);
 });
 
+test("task creation rejects malformed, non-object, and out-of-range fields", async () => {
+  const env = environment();
+  const malformed = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.FREEDOM_API_TOKEN}`,
+      "content-type": "application/json"
+    },
+    body: "{"
+  }), env);
+  assert.equal(malformed.status, 400);
+  assert.match((await malformed.json()).error, /valid JSON/);
+
+  for (const body of [null, [], "not an object", 42]) {
+    const response = await call(env, "/tasks", { method: "POST", body });
+    assert.equal(response.response.status, 400);
+    assert.match(response.data.error, /JSON object/);
+  }
+
+  const invalidFields = [
+    { title: "x".repeat(201) },
+    { title: "Valid title", details: 123 },
+    { title: "Valid title", details: "x".repeat(5001) }
+  ];
+  for (const body of invalidFields) {
+    const response = await call(env, "/tasks", { method: "POST", body });
+    assert.equal(response.response.status, 400);
+  }
+
+  const accepted = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "  Trimmed title  ", details: "" }
+  });
+  assert.equal(accepted.response.status, 201);
+  assert.equal(accepted.data.task.title, "Trimmed title");
+});
+
 test("task creation accepts a JSON body below the 16 KB limit", async () => {
   const env = environment();
   const { response, data } = await call(env, "/tasks", {
