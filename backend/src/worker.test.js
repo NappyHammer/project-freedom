@@ -23,14 +23,14 @@ function environment(token = "test-secret") {
   };
 }
 
-async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN } = {}) {
+async function call(env, path, { method = "GET", body, rawBody, token = env.FREEDOM_API_TOKEN } = {}) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["content-type"] = "application/json";
+  if (body !== undefined || rawBody !== undefined) headers["content-type"] = "application/json";
   const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body)
   }), env);
   return { response, data: await response.json() };
 }
@@ -93,4 +93,35 @@ test("cancellation closes an open task", async () => {
   const cancelled = await call(env, `/tasks/${created.data.task.id}/cancel`, { method: "POST" });
   assert.equal(cancelled.response.status, 200);
   assert.equal(cancelled.data.task.status, "cancelled");
+});
+
+test("task creation rejects malformed JSON and non-object JSON bodies", async () => {
+  const env = environment();
+  const malformed = await call(env, "/tasks", { method: "POST", rawBody: '{"title":' });
+  assert.equal(malformed.response.status, 400);
+  assert.match(malformed.data.error, /valid JSON/);
+
+  const array = await call(env, "/tasks", { method: "POST", rawBody: '[]' });
+  assert.equal(array.response.status, 400);
+  assert.match(array.data.error, /JSON object/);
+});
+
+test("task creation rejects request bodies larger than 16 KiB", async () => {
+  const env = environment();
+  const oversized = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Oversized", details: "x".repeat(17 * 1024) }
+  });
+  assert.equal(oversized.response.status, 413);
+  assert.match(oversized.data.error, /too large/);
+});
+
+test("task details remain bounded to 5000 characters", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Bounded details", details: "x".repeat(6000) }
+  });
+  assert.equal(created.response.status, 201);
+  assert.equal(created.data.task.details.length, 5000);
 });
