@@ -25,13 +25,13 @@ const memohPasswordInput = document.querySelector("#memoh-password");
 const memohBots = document.querySelector("#memoh-bots");
 
 function memohBaseUrl() {
-  const raw = memohBaseInput.value.trim().replace(/\\/+$/, "");
+  const raw = memohBaseInput.value.trim().replace(/\/+$/, "");
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
     throw new Error("Use HTTPS for your Memoh server.");
   }
   if (url.username || url.password) throw new Error("Do not put credentials in the server URL.");
-  return url.toString().replace(/\\/+$/, "");
+  return url.toString().replace(/\/+$/, "");
 }
 async function memohRequest(path, options = {}) {
   const token = sessionStorage.getItem(memohTokenKey);
