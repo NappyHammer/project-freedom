@@ -56,7 +56,7 @@ async function memohRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (token) headers.set("Authorization", "Bearer " + token);
   if (options.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(base + path, { ...options, headers, cache: "no-store" });
+  const response = await fetch(base + path, { ...options, headers, cache: "no-store", credentials: "omit", redirect: "error" });
   if (!response.ok) {
     // A delayed 401 from an old request must not disconnect a newer login.
     if (token && response.status === 401 &&
@@ -135,6 +135,8 @@ memohConnect?.addEventListener("click", async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
       body: JSON.stringify({ username: memohUserInput.value.trim(), password: memohPasswordInput.value })
     });
     const data = await response.json().catch(() => ({}));
