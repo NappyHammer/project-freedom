@@ -12,6 +12,10 @@ An iPhone-first personal AI assistant prototype.
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device.
 
+## Automated tests
+
+Run `npm test` with Node.js 22 or newer to execute the background-agent API regression tests. GitHub Actions runs the suite on pushes and pull requests.
+
 ## Background agent foundation
 
 A separate Cloudflare Worker and Durable Object service has been scaffolded under `backend/`. It includes persistent approval-required task records and a scheduled five-minute heartbeat. It is **not deployed yet**: a Cloudflare account and three GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `FREEDOM_API_TOKEN`) must be configured first. See [`backend/README.md`](backend/README.md) for setup. The current service does not yet include an AI planner or task executor, so it cannot autonomously complete queued tasks yet.
