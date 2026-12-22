@@ -320,6 +320,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
         memohAbort.disabled = ["completed","aborted","errored","lost"].includes(view.status);
       }
       if (view && Array.isArray(view.messages)) {
+        for (const message of view.messages) renderMemohToolApproval(message);
         const text = view.messages.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
         if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
       }
@@ -406,7 +407,7 @@ function renderMemohToolApproval(message) {
   card.append(heading);
   const controls = [];
   for (const question of (Array.isArray(userInput.questions) ? userInput.questions : [])) {
-    if (!question || typeof question.id !== "string") continue;
+    if (!question || typeof question.id !== "string" || !["single_select","multi_select","text"].includes(question.kind)) continue;
     const group = document.createElement("div");
     group.className = "memoh-question";
     const label = document.createElement("label");
