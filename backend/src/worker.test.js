@@ -94,3 +94,39 @@ test("cancellation closes an open task", async () => {
   assert.equal(cancelled.response.status, 200);
   assert.equal(cancelled.data.task.status, "cancelled");
 });
+
+
+test("task creation rejects non-JSON content types and bodies larger than 16 KB", async () => {
+  const env = environment();
+  const wrongType = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.FREEDOM_API_TOKEN}`,
+      "content-type": "text/plain"
+    },
+    body: "not json"
+  }), env);
+  assert.equal(wrongType.status, 415);
+
+  const oversizedBody = JSON.stringify({ title: "Large task", details: "x".repeat(16_500) });
+  const oversized = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.FREEDOM_API_TOKEN}`,
+      "content-type": "application/json"
+    },
+    body: oversizedBody
+  }), env);
+  assert.equal(oversized.status, 413);
+  assert.match((await oversized.json()).error, /16 KB/);
+});
+
+test("task creation accepts a JSON body below the 16 KB limit", async () => {
+  const env = environment();
+  const { response, data } = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Small task", details: "A concise task description." }
+  });
+  assert.equal(response.status, 201);
+  assert.equal(data.task.title, "Small task");
+});
