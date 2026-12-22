@@ -108,3 +108,9 @@ test("hosted Memoh API base paths such as /api are preserved for REST and WebSoc
   assert.match(app, /const apiPath = wsBase\\.pathname\\.replace\\(/);
   assert.doesNotMatch(app, /url\\.pathname && url\\.pathname !== "\/"/);
 });
+
+
+test("the per-bot external-tool approval attestation resets on bot switch and disconnect", () => {
+  assert.match(app, /memohBots\?\.addEventListener\("change", \(\) => \{\n  \/\/ A safety attestation applies only to the bot the user reviewed\.\n  if \(memohSafeMode\) memohSafeMode\.checked = false;/);
+  assert.match(app, /function clearMemohConnection\(message = "Disconnected\."\) \{[\s\S]*?if \(memohSafeMode\) memohSafeMode\.checked = false;/);
+});
