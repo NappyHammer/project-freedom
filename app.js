@@ -146,6 +146,7 @@ const memohChat = document.querySelector("#memoh-chat");
 const memohChatForm = document.querySelector("#memoh-chat-form");
 const memohMessage = document.querySelector("#memoh-message");
 const memohSend = document.querySelector("#memoh-send");
+const memohAbort = document.querySelector("#memoh-abort");
 const memohSafeMode = document.querySelector("#memoh-safe-mode");
 const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
 const memohApprovalNodes = new Map();
@@ -167,6 +168,7 @@ function closeMemohSocket() {
   if (memohSocket) { memohSocket.close(); memohSocket = null; }
   memohCurrentRun = "";
   memohRunBubble = null;
+  if (memohAbort) memohAbort.disabled = true;
 }
 function setMemohChatEnabled(enabled) {
   memohSessionSelect.disabled = !enabled;
@@ -246,6 +248,7 @@ async function selectMemohSession(sessionId) {
     try { item = JSON.parse(event.data); } catch { return; }
     if (item.type === "run_accepted") {
       memohCurrentRun = item.run_id || "";
+      memohAbort.disabled = !memohCurrentRun;
       if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
     } else if (item.type === "runtime_snapshot" && item.snapshot?.current_run_view) {
       for (const message of (item.snapshot.current_run_view.messages || [])) renderMemohToolApproval(message);
@@ -265,10 +268,10 @@ async function selectMemohSession(sessionId) {
         const text = view.messages.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
         if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
       }
-      if (view && ["completed","aborted","errored","lost"].includes(view.status)) { memohCurrentRun = ""; memohRunBubble = null; }
+      if (view && ["completed","aborted","errored","lost"].includes(view.status)) { memohCurrentRun = ""; memohRunBubble = null; memohAbort.disabled = true; }
     } else if (item.type === "run_rejected" || item.type === "error") {
       memohBubble("assistant", item.message || "Memoh could not process that message.");
-      memohCurrentRun = ""; memohRunBubble = null;
+      memohCurrentRun = ""; memohRunBubble = null; memohAbort.disabled = true;
     }
     memohChat.scrollTop = memohChat.scrollHeight;
   };
@@ -321,6 +324,12 @@ function renderMemohToolApproval(message) {
   memohToolApprovals.append(card);
   memohApprovalNodes.set(approval.approval_id, card);
 }
+memohAbort?.addEventListener("click", () => {
+  if (!memohCurrentRun || !memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) return;
+  memohSocket.send(JSON.stringify({ type: "abort", run_id: memohCurrentRun, session_id: memohCurrentSession, control_id: crypto.randomUUID() }));
+  memohAbort.disabled = true;
+  memohStatus.textContent = "Stop requested. Waiting for Memoh to acknowledge…";
+});
 memohSafeMode?.addEventListener("change", () => setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN));
 memohChatForm?.addEventListener("submit", event => {
   event.preventDefault();
