@@ -79,7 +79,25 @@ export default {
       return stub.fetch(new Request("https://state/heartbeat"));
     }
     if (url.pathname === "/tasks" && request.method === "GET") return stub.fetch(new Request("https://state/tasks"));
-    if (url.pathname === "/tasks" && request.method === "POST") return stub.fetch(new Request("https://state/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: await request.text() }));
+    if (url.pathname === "/tasks" && request.method === "POST") {
+      const contentType = request.headers.get("content-type") || "";
+      if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+        return json({ error: "Content-Type must be application/json." }, 415);
+      }
+      const declaredLength = Number(request.headers.get("content-length"));
+      if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
+        return json({ error: "Request body exceeds the 16 KB limit." }, 413);
+      }
+      const body = await request.text();
+      if (new TextEncoder().encode(body).byteLength > 16_384) {
+        return json({ error: "Request body exceeds the 16 KB limit." }, 413);
+      }
+      return stub.fetch(new Request("https://state/tasks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body
+      }));
+    }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
     if (match && request.method === "POST") return stub.fetch(new Request(`https://state/tasks/${match[1]}/${match[2]}`, { method: "POST" }));
     return json({ error: "Not found." }, 404);
