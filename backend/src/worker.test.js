@@ -139,3 +139,13 @@ test("task and heartbeat responses are not cacheable", async () => {
   const heartbeat = await call(env, "/heartbeat");
   assert.equal(heartbeat.response.headers.get("cache-control"), "no-store");
 });
+
+
+test("the public heartbeat route is read-only", async () => {
+  const env = environment();
+  const response = await worker.fetch(new Request("https://freedom.test/heartbeat", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.FREEDOM_API_TOKEN}` }
+  }), env);
+  assert.equal(response.status, 404);
+});
