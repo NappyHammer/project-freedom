@@ -211,8 +211,8 @@ async function selectMemohSession(sessionId) {
   const token = sessionStorage.getItem(memohTokenKey);
   const socketUrl = wsBase.toString().replace(/\/+$/, "") + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
   memohSocket = new WebSocket(socketUrl);
-  memohSocket.onopen = () => { memohStatus.textContent = "Connected. Chat is ready."; };
-  memohSocket.onclose = () => { if (memohSocket) memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect."; };
+  memohSocket.onopen = () => { memohStatus.textContent = "Connected. Chat is ready."; setMemohChatEnabled(true); };
+  memohSocket.onclose = () => { if (memohSocket) { memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect."; setMemohChatEnabled(false); } };
   memohSocket.onerror = () => { memohStatus.textContent = "Chat connection error. Check Memoh server CORS and WebSocket access."; };
   memohSocket.onmessage = event => {
     if (typeof event.data !== "string") return;
@@ -260,7 +260,15 @@ function renderMemohToolApproval(message) {
   detail.textContent = "Review this tool request in Memoh before allowing it to run.";
   info.append(heading, detail);
   card.append(info);
-  const choices = approval.options?.length ? approval.options : [{ id: "approve", name: "Approve once", kind: "allow_once" }, { id: "reject", name: "Reject", kind: "reject_once" }];
+  const choices = approval.options?.length
+    ? approval.options.filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once")
+    : [{ id: "approve", name: "Approve once", kind: "allow_once" }, { id: "reject", name: "Reject once", kind: "reject_once" }];
+  if (!choices.length) {
+    const note = document.createElement("p");
+    note.className = "tiny muted";
+    note.textContent = "This request offers no one-time approval option. Use Memoh to reject or configure a safer option; Freedom will not grant persistent access here.";
+    card.append(note);
+  }
   for (const choice of choices) {
     const btn = document.createElement("button");
     btn.type = "button";
