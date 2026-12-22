@@ -58,8 +58,11 @@ async function memohRequest(path, options = {}) {
   }
   return response.status === 204 ? null : response.json();
 }
-async function loadMemohBots() {
-  const data = await memohRequest("/bots");
+async function loadMemohBots(epoch = memohConnectionEpoch) {
+  let data;
+  try { data = await memohRequest("/bots"); }
+  catch (error) { if (epoch !== memohConnectionEpoch) return; throw error; }
+  if (epoch !== memohConnectionEpoch) return;
   const items = Array.isArray(data.items) ? data.items : [];
   memohBots.replaceChildren();
   for (const bot of items) {
@@ -79,10 +82,13 @@ async function loadMemohBots() {
   memohStatus.textContent = "Connected. Found " + items.length + " accessible bot(s).";
   if (items.length) {
     try { await loadMemohSessions(items[0].id); }
-    catch (error) { memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
+    catch (error) { if (epoch === memohConnectionEpoch) memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
   }
 }
 function clearMemohConnection(message = "Disconnected.") {
+  memohConnectionEpoch++;
+  memohBotSelection++;
+  memohSessionSelection++;
   closeMemohSocket();
   memohCurrentSession = "";
   memohSessionSelect?.replaceChildren();
@@ -103,6 +109,7 @@ function clearMemohConnection(message = "Disconnected.") {
   memohStatus.textContent = message;
 }
 memohConnect?.addEventListener("click", async () => {
+  const epoch = ++memohConnectionEpoch;
   memohConnect.disabled = true;
   memohStatus.textContent = "Signing in to Memoh…";
   try {
@@ -114,14 +121,16 @@ memohConnect?.addEventListener("click", async () => {
       body: JSON.stringify({ username: memohUserInput.value.trim(), password: memohPasswordInput.value })
     });
     const data = await response.json().catch(() => ({}));
+    if (epoch !== memohConnectionEpoch) return;
     if (!response.ok || typeof data.access_token !== "string") {
       throw new Error(data.message || data.error || "Memoh sign-in failed (" + response.status + ").");
     }
     sessionStorage.setItem(memohTokenKey, data.access_token);
     sessionStorage.setItem(memohBaseKey, base);
     memohPasswordInput.value = "";
-    await loadMemohBots();
+    await loadMemohBots(epoch);
   } catch (error) {
+    if (epoch !== memohConnectionEpoch) return;
     memohPasswordInput.value = "";
     clearMemohConnection(error.message || String(error));
   } finally {
@@ -157,6 +166,7 @@ let memohCurrentRun = "";
 let memohRunBubble = null;
 let memohSessionSelection = 0;
 let memohBotSelection = 0;
+let memohConnectionEpoch = 0;
 
 function memohBubble(role, value) {
   const node = document.createElement("div");
