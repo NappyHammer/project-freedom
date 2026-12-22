@@ -30,6 +30,9 @@ The deployment is intentionally not automatic until the account secrets are conf
 
 ## API
 
+`POST /tasks` accepts a JSON object no larger than 16 KiB. Malformed JSON, arrays, primitive JSON values, and oversized bodies are rejected before task creation. Task titles are limited to 200 characters and details to 5,000 characters.
+
+
 - `GET /health` — public service health and executor-configured flag.
 - `GET /heartbeat` — authenticated last scheduled heartbeat.
 - `GET /tasks` — authenticated task list.
