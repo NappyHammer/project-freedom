@@ -212,7 +212,7 @@ async function selectMemohSession(sessionId) {
   const socketUrl = wsBase.toString().replace(/\/+$/, "") + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
   memohSocket = new WebSocket(socketUrl);
   memohSocket.onopen = () => { memohStatus.textContent = "Connected. Chat is ready."; setMemohChatEnabled(true); };
-  memohSocket.onclose = () => { if (memohSocket) { memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect."; setMemohChatEnabled(false); } };
+  memohSocket.onclose = () => { if (memohSocket) { memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect."; memohMessage.disabled = true; memohSend.disabled = true; } };
   memohSocket.onerror = () => { memohStatus.textContent = "Chat connection error. Check Memoh server CORS and WebSocket access."; };
   memohSocket.onmessage = event => {
     if (typeof event.data !== "string") return;
@@ -262,7 +262,7 @@ function renderMemohToolApproval(message) {
   card.append(info);
   const choices = approval.options?.length
     ? approval.options.filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once")
-    : [{ id: "approve", name: "Approve once", kind: "allow_once" }, { id: "reject", name: "Reject once", kind: "reject_once" }];
+    : [{ name: "Approve once", kind: "allow_once" }, { name: "Reject once", kind: "reject_once" }];
   if (!choices.length) {
     const note = document.createElement("p");
     note.className = "tiny muted";
@@ -273,7 +273,7 @@ function renderMemohToolApproval(message) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = choice.kind?.startsWith("reject") ? "secondary" : "";
-    btn.textContent = choice.name || choice.kind || choice.id;
+    btn.textContent = choice.name || choice.kind || "Respond";
     btn.addEventListener("click", () => {
       if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
       const reject = String(choice.kind || choice.id).startsWith("reject");
