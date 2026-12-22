@@ -71,6 +71,15 @@ async function loadMemohBots() {
   }
 }
 function clearMemohConnection(message = "Disconnected.") {
+  closeMemohSocket();
+  memohCurrentSession = "";
+  memohSessionSelect?.replaceChildren();
+  memohChat?.replaceChildren();
+  memohToolApprovals?.replaceChildren();
+  if (memohSessionSelect) memohSessionSelect.disabled = true;
+  if (memohNewSession) memohNewSession.disabled = true;
+  if (memohMessage) memohMessage.disabled = true;
+  if (memohSend) memohSend.disabled = true;
   sessionStorage.removeItem(memohTokenKey);
   sessionStorage.removeItem(memohBaseKey);
   memohBots.replaceChildren();
@@ -132,6 +141,7 @@ let memohSocket = null;
 let memohCurrentSession = "";
 let memohCurrentRun = "";
 let memohRunBubble = null;
+let memohSessionSelection = 0;
 
 function memohBubble(role, value) {
   const node = document.createElement("div");
@@ -185,6 +195,7 @@ async function createMemohSession() {
   await selectMemohSession(session.id);
 }
 async function selectMemohSession(sessionId) {
+  const selection = ++memohSessionSelection;
   const botId = memohBots.value;
   if (!botId || !sessionId) return;
   closeMemohSocket();
@@ -195,6 +206,7 @@ async function selectMemohSession(sessionId) {
   setMemohChatEnabled(true);
   try {
     const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/messages?session_id=" + encodeURIComponent(sessionId) + "&limit=30");
+    if (selection !== memohSessionSelection) return;
     for (const turn of (Array.isArray(data.items) ? data.items : [])) {
       if (turn.role === "user" && typeof turn.text === "string") memohBubble("user", turn.text);
       if (turn.role === "assistant" && Array.isArray(turn.messages)) {
@@ -203,8 +215,10 @@ async function selectMemohSession(sessionId) {
       }
     }
   } catch (error) {
+    if (selection !== memohSessionSelection) return;
     memohBubble("assistant", "Could not load conversation history: " + (error.message || error));
   }
+  if (selection !== memohSessionSelection) return;
   const base = memohBaseUrl();
   const wsBase = new URL(base);
   wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
