@@ -485,7 +485,15 @@ memohChatForm?.addEventListener("submit", event => {
 });
 memohBots?.addEventListener("change", () => {
   closeMemohSocket();
+  memohCurrentSession = "";
+  memohSessionSelection++;
   memohChat.replaceChildren();
+  memohToolApprovals.replaceChildren();
+  memohApprovalNodes.clear();
+  memohSessionSelect.replaceChildren();
+  memohSessionSelect.disabled = true;
+  memohNewSession.disabled = true;
+  setMemohChatEnabled(false);
   if (memohBots.value) loadMemohSessions(memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
 });
 memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSessionSelect.value, memohBots.value));
