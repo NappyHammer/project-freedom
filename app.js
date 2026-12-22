@@ -243,12 +243,29 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
   wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
   const token = sessionStorage.getItem(memohTokenKey);
   const socketUrl = wsBase.toString().replace(/\/+$/, "") + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
-  memohSocket = new WebSocket(socketUrl);
-  memohSocket.onopen = () => { memohStatus.textContent = "Connected. Chat is ready."; setMemohChatEnabled(true); };
-  memohSocket.onclose = () => { if (memohSocket) { memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect."; memohMessage.disabled = true; memohSend.disabled = true; } };
-  memohSocket.onerror = () => { memohStatus.textContent = "Chat connection error. Check Memoh server CORS and WebSocket access."; };
-  memohSocket.onmessage = event => {
-    if (typeof event.data !== "string") return;
+  const socket = new WebSocket(socketUrl);
+  memohSocket = socket;
+  socket.onopen = () => {
+    if (memohSocket !== socket) return;
+    memohStatus.textContent = "Connected. Chat is ready.";
+    setMemohChatEnabled(true);
+  };
+  socket.onclose = () => {
+    if (memohSocket !== socket) return;
+    memohSocket = null;
+    memohCurrentRun = "";
+    memohRunBubble = null;
+    memohPendingControls.clear();
+    memohAbort.disabled = true;
+    memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect.";
+    memohMessage.disabled = true;
+    memohSend.disabled = true;
+  };
+  socket.onerror = () => {
+    if (memohSocket === socket) memohStatus.textContent = "Chat connection error. Check Memoh server CORS and WebSocket access.";
+  };
+  socket.onmessage = event => {
+    if (memohSocket !== socket || typeof event.data !== "string") return;
     let item;
     try { item = JSON.parse(event.data); } catch { return; }
     if (item.type === "run_accepted") {
