@@ -25,3 +25,29 @@ Web search, image generation, email, file access, and iPhone actions are not imp
 
 ## iOS limits
 A PWA cannot freely control other iPhone apps or access private app data. Native integrations must use supported Apple APIs, Shortcuts, App Intents, and explicit permissions.
+
+
+## Memoh integration (bootstrap stage)
+
+Project Freedom is being prepared to use [Memoh](https://memoh.ai/) as its hosted agent runtime. The iPhone app currently provides a safe launch point to the official Memoh web app; this is **not yet an authenticated in-app chat integration**. Memoh's documented chat interface uses authenticated sessions and a WebSocket protocol, so the PWA must not embed account credentials or call private endpoints directly from browser code.
+
+### Activate the agent
+
+1. Open https://app.memoh.net/ and create/sign in to your Memoh account.
+2. Create a bot named **Project Freedom**.
+3. Give it the Project Freedom instructions and configure tool approvals before connecting email, GitHub, or other services.
+4. Use Memoh's official web app on your iPhone as the working chat interface while we build a supported secure bridge.
+
+### Safety defaults
+
+Keep external messages, public posts, purchases, destructive file changes, production changes, and account/security changes behind explicit human approval. Start integrations read-only where possible. Never place Memoh passwords, session cookies, API keys, or OAuth tokens in this public repository or the iPhone PWA source.
+
+### Integration status
+
+- [x] Add an iPhone-friendly launch point to Memoh.
+- [x] Document account and bot setup and safe permission defaults.
+- [ ] Establish an official supported authentication/API bridge for in-app chat.
+- [ ] Sync task status and approvals between Project Freedom and Memoh.
+- [ ] Validate the live iPhone workflow and connected tools.
+
+The legacy Cloudflare task scaffold remains separate and is not the Memoh runtime. Do not represent it as deployed or executing tasks.
