@@ -14,18 +14,18 @@ export class FreedomState {
     if (url.pathname === "/heartbeat" && request.method === "POST") {
       const heartbeat = { lastHeartbeat: new Date().toISOString(), runtime: "cloudflare-workers" };
       await this.state.storage.put("heartbeat", heartbeat);
-      return Response.json({ ok: true, ...heartbeat });
+      return json({ ok: true, ...heartbeat });
     }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
-      return Response.json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
+      return json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
     }
     if (url.pathname === "/tasks" && request.method === "GET") {
-      return Response.json({ tasks: (await this.state.storage.get("tasks")) || [] });
+      return json({ tasks: (await this.state.storage.get("tasks")) || [] });
     }
     if (url.pathname === "/tasks" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
-      if (!title) return Response.json({ error: "A task title is required." }, { status: 400 });
+      if (!title) return json({ error: "A task title is required." }, 400);
       const tasks = (await this.state.storage.get("tasks")) || [];
       const task = {
         id: crypto.randomUUID(),
@@ -38,26 +38,26 @@ export class FreedomState {
       };
       tasks.unshift(task);
       await this.state.storage.put("tasks", tasks.slice(0, 200));
-      return Response.json({ task }, { status: 201 });
+      return json({ task }, 201);
     }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
     if (match && request.method === "POST") {
       const tasks = (await this.state.storage.get("tasks")) || [];
       const task = tasks.find(item => item.id === match[1]);
-      if (!task) return Response.json({ error: "Task not found." }, { status: 404 });
+      if (!task) return json({ error: "Task not found." }, 404);
       const action = match[2];
       if (action === "approve") {
-        if (task.status !== "awaiting_approval") return Response.json({ error: "Task is not awaiting approval." }, { status: 409 });
+        if (task.status !== "awaiting_approval") return json({ error: "Task is not awaiting approval." }, 409);
         task.status = "approved_waiting_for_executor";
         task.approvedAt = new Date().toISOString();
       } else {
-        if (["completed", "cancelled"].includes(task.status)) return Response.json({ error: "Task is already closed." }, { status: 409 });
+        if (["completed", "cancelled"].includes(task.status)) return json({ error: "Task is already closed." }, 409);
         task.status = "cancelled";
       }
       await this.state.storage.put("tasks", tasks);
-      return Response.json({ task });
+      return json({ task });
     }
-    return Response.json({ error: "Not found." }, { status: 404 });
+    return json({ error: "Not found." }, 404);
   }
 }
 
