@@ -65,6 +65,10 @@ async function loadMemohBots() {
     memohBots.append(option);
   }
   memohStatus.textContent = "Connected. Found " + items.length + " accessible bot(s).";
+  if (items.length) {
+    try { await loadMemohSessions(items[0].id); }
+    catch (error) { memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
+  }
 }
 function clearMemohConnection(message = "Disconnected.") {
   sessionStorage.removeItem(memohTokenKey);
