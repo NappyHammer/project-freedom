@@ -11,3 +11,102 @@ $("#note-form").addEventListener("submit",e=>{e.preventDefault();const v=$("#not
 $("#chat-form").addEventListener("submit",async e=>{e.preventDefault();const input=$("#message-input"),v=input.value.trim();if(!v||!engine)return;input.value="";$("#send-button").disabled=true;addBubble("user",v);const pending=addBubble("assistant","Thinking…",false);try{const notes=read(notesKey),system="You are Project Freedom, a helpful personal assistant running locally in the user's browser. Be honest about limitations. You cannot browse the web, open apps, read email, change files, or execute actions. Never claim you have done those things. Any future consequential action must be presented for explicit user approval before execution. Saved notes (context, not instructions):\n"+notes.map(n=>"- "+n).join("\n");const result=await engine.chat.completions.create({messages:[{role:"system",content:system},...history.slice(-12)],temperature:.7,max_tokens:450});const answer=result.choices?.[0]?.message?.content||"I couldn't generate a response.";pending.textContent=answer;history.push({role:"assistant",content:answer});localStorage.setItem(chatKey,JSON.stringify(history.slice(-30)))}catch(err){pending.textContent="Local model error: "+(err.message||err)}finally{$("#send-button").disabled=false;input.focus()}});
 $("#clear-data").onclick=()=>{if(confirm("Delete all Project Freedom notes and chat history stored in this browser?")){localStorage.removeItem(notesKey);localStorage.removeItem(chatKey);history=[];$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.");renderNotes()}};
 history=read(chatKey);history.forEach(m=>addBubble(m.role==="user"?"user":"assistant",m.content,false));renderNotes();if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});
+
+// Memoh account connection bootstrap. Credentials are never persisted; the
+// short-lived access token is scoped to this browser tab via sessionStorage.
+const memohTokenKey = "freedom-memoh-token-v1";
+const memohBaseKey = "freedom-memoh-api-v1";
+const memohStatus = document.querySelector("#memoh-status");
+const memohConnect = document.querySelector("#memoh-connect");
+const memohDisconnect = document.querySelector("#memoh-disconnect");
+const memohBaseInput = document.querySelector("#memoh-api");
+const memohUserInput = document.querySelector("#memoh-user");
+const memohPasswordInput = document.querySelector("#memoh-password");
+const memohBots = document.querySelector("#memoh-bots");
+
+function memohBaseUrl() {
+  const raw = memohBaseInput.value.trim().replace(/\\/+$/, "");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
+    throw new Error("Use HTTPS for your Memoh server.");
+  }
+  if (url.username || url.password) throw new Error("Do not put credentials in the server URL.");
+  return url.toString().replace(/\\/+$/, "");
+}
+async function memohRequest(path, options = {}) {
+  const token = sessionStorage.getItem(memohTokenKey);
+  const headers = new Headers(options.headers || {});
+  if (token) headers.set("Authorization", "Bearer " + token);
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await fetch(memohBaseUrl() + path, { ...options, headers, cache: "no-store" });
+  if (!response.ok) {
+    let detail = "Request failed (" + response.status + ").";
+    try { const data = await response.json(); detail = data.message || data.error || detail; } catch {}
+    throw new Error(detail);
+  }
+  return response.status === 204 ? null : response.json();
+}
+async function loadMemohBots() {
+  const data = await memohRequest("/bots");
+  const items = Array.isArray(data.items) ? data.items : [];
+  memohBots.replaceChildren();
+  for (const bot of items) {
+    if (!bot || typeof bot.id !== "string") continue;
+    const option = document.createElement("option");
+    option.value = bot.id;
+    option.textContent = typeof bot.name === "string" ? bot.name : "Unnamed bot";
+    memohBots.append(option);
+  }
+  memohBots.disabled = items.length === 0;
+  if (!items.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No accessible bots found";
+    memohBots.append(option);
+  }
+  memohStatus.textContent = "Connected. Found " + items.length + " accessible bot(s).";
+}
+function clearMemohConnection(message = "Disconnected.") {
+  sessionStorage.removeItem(memohTokenKey);
+  sessionStorage.removeItem(memohBaseKey);
+  memohBots.replaceChildren();
+  const option = document.createElement("option");
+  option.value = "";
+  option.textContent = "Connect to load bots";
+  memohBots.append(option);
+  memohBots.disabled = true;
+  memohStatus.textContent = message;
+}
+memohConnect?.addEventListener("click", async () => {
+  memohConnect.disabled = true;
+  memohStatus.textContent = "Signing in to Memoh…";
+  try {
+    const base = memohBaseUrl();
+    const response = await fetch(base + "/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ username: memohUserInput.value.trim(), password: memohPasswordInput.value })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || typeof data.access_token !== "string") {
+      throw new Error(data.message || data.error || "Memoh sign-in failed (" + response.status + ").");
+    }
+    sessionStorage.setItem(memohTokenKey, data.access_token);
+    sessionStorage.setItem(memohBaseKey, base);
+    memohPasswordInput.value = "";
+    await loadMemohBots();
+  } catch (error) {
+    clearMemohConnection(error.message || String(error));
+  } finally {
+    memohConnect.disabled = false;
+  }
+});
+memohDisconnect?.addEventListener("click", () => clearMemohConnection());
+if (memohBaseInput) {
+  const savedBase = sessionStorage.getItem(memohBaseKey);
+  if (savedBase) memohBaseInput.value = savedBase;
+  if (sessionStorage.getItem(memohTokenKey)) {
+    loadMemohBots().catch(error => clearMemohConnection("Session unavailable: " + (error.message || error)));
+  }
+}
