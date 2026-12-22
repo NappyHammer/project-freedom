@@ -3,7 +3,7 @@
 An iPhone-first personal AI assistant prototype.
 
 ## Current build
-- On-device chat using WebLLM and Qwen 2.5 0.5B Instruct.
+- On-device chat using WebLLM 0.2.89 and the catalogued Qwen2.5 0.5B Instruct model.
 - Browser downloads model weights and runs inference locally with WebGPU where supported.
 - Local notes are included as chat context; recent chat history is stored in browser storage.
 - No hosted AI account or API key is required.
