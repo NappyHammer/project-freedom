@@ -23,6 +23,9 @@ const memohBaseInput = document.querySelector("#memoh-api");
 const memohUserInput = document.querySelector("#memoh-user");
 const memohPasswordInput = document.querySelector("#memoh-password");
 const memohBots = document.querySelector("#memoh-bots");
+let memohSessionSelection = 0;
+let memohBotSelection = 0;
+let memohConnectionEpoch = 0;
 
 function memohBaseUrl() {
   const raw = memohBaseInput.value.trim().replace(/\/+$/, "");
@@ -165,9 +168,6 @@ let memohSocket = null;
 let memohCurrentSession = "";
 let memohCurrentRun = "";
 let memohRunBubble = null;
-let memohSessionSelection = 0;
-let memohBotSelection = 0;
-let memohConnectionEpoch = 0;
 
 function memohBubble(role, value) {
   const node = document.createElement("div");
