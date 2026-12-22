@@ -23,14 +23,33 @@ export class FreedomState {
       return json({ tasks: (await this.state.storage.get("tasks")) || [] });
     }
     if (url.pathname === "/tasks" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
-      if (!title) return json({ error: "A task title is required." }, 400);
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Request body must contain valid JSON." }, 400);
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return json({ error: "Request body must be a JSON object." }, 400);
+      }
+      if (typeof body.title !== "string" || !body.title.trim()) {
+        return json({ error: "A non-empty task title is required." }, 400);
+      }
+      if (body.title.trim().length > 200) {
+        return json({ error: "Task title must be 200 characters or fewer." }, 400);
+      }
+      if (body.details !== undefined && typeof body.details !== "string") {
+        return json({ error: "Task details must be a string." }, 400);
+      }
+      if (typeof body.details === "string" && body.details.length > 5000) {
+        return json({ error: "Task details must be 5,000 characters or fewer." }, 400);
+      }
+      const title = body.title.trim();
       const tasks = (await this.state.storage.get("tasks")) || [];
       const task = {
         id: crypto.randomUUID(),
         title,
-        details: typeof body.details === "string" ? body.details.slice(0, 5000) : "",
+        details: body.details || "",
         status: "awaiting_approval",
         createdAt: new Date().toISOString(),
         approvedAt: null,
