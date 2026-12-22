@@ -130,3 +130,12 @@ test("task creation accepts a JSON body below the 16 KB limit", async () => {
   assert.equal(response.status, 201);
   assert.equal(data.task.title, "Small task");
 });
+
+
+test("task and heartbeat responses are not cacheable", async () => {
+  const env = environment();
+  const tasks = await call(env, "/tasks");
+  assert.equal(tasks.response.headers.get("cache-control"), "no-store");
+  const heartbeat = await call(env, "/heartbeat");
+  assert.equal(heartbeat.response.headers.get("cache-control"), "no-store");
+});
