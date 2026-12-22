@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const root = new URL("../../", import.meta.url);
+const app = await readFile(new URL("app.js", root), "utf8");
+const html = await readFile(new URL("index.html", root), "utf8");
+const css = await readFile(new URL("styles.css", root), "utf8");
+
+test("Memoh connection pins authenticated requests to the original HTTPS origin", () => {
+  assert.match(app, /url\.protocol !== "https:"/);
+  assert.match(app, /The server address changed while connected/);
+  assert.match(app, /The saved Memoh connection is incomplete/);
+  assert.match(app, /cache: "no-store"/);
+});
+
+test("Memoh tool decisions only expose one-time approval choices", () => {
+  assert.match(app, /choice\.kind === "allow_once" \|\| choice\.kind === "reject_once"/);
+  assert.doesNotMatch(app, /choice\.kind === "allow_always"/);
+  assert.match(app, /type: "tool_approval_response"/);
+  assert.match(app, /decision: reject \? "reject" : "approve"/);
+});
+
+test("Memoh user-input requests support text, single-select, and multi-select answers", () => {
+  assert.match(app, /type: "user_input_response"/);
+  assert.match(app, /question\.kind === "single_select" \|\| question\.kind === "multi_select"/);
+  assert.match(app, /answer\.option_ids/);
+  assert.match(app, /answer\.custom_text/);
+  assert.match(app, /answer\.text = control\.textInput\.value\.trim\(\)/);
+  assert.match(app, /canceled: true/);
+});
+
+test("Memoh active runs expose an explicit abort control and reconcile control acknowledgements", () => {
+  assert.match(html, /id="memoh-abort"/);
+  assert.match(app, /type: "abort"/);
+  assert.match(app, /item\.type === "control_ack"/);
+  assert.match(app, /pending\.buttons\?\.forEach/);
+});
+
+test("Memoh decision UI uses mobile-friendly touch layout", () => {
+  assert.match(css, /\.memoh-choice/);
+  assert.match(css, /#memoh-tool-approvals \.tile/);
+});
