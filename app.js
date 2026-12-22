@@ -64,24 +64,24 @@ async function loadMemohBots(epoch = memohConnectionEpoch) {
   catch (error) { if (epoch !== memohConnectionEpoch) return; throw error; }
   if (epoch !== memohConnectionEpoch) return;
   const items = Array.isArray(data.items) ? data.items : [];
+  const validBots = items.filter(bot => bot && typeof bot.id === "string" && bot.id.trim());
   memohBots.replaceChildren();
-  for (const bot of items) {
-    if (!bot || typeof bot.id !== "string") continue;
+  for (const bot of validBots) {
     const option = document.createElement("option");
     option.value = bot.id;
     option.textContent = typeof bot.name === "string" ? bot.name : "Unnamed bot";
     memohBots.append(option);
   }
-  memohBots.disabled = items.length === 0;
-  if (!items.length) {
+  memohBots.disabled = validBots.length === 0;
+  if (!validBots.length) {
     const option = document.createElement("option");
     option.value = "";
     option.textContent = "No accessible bots found";
     memohBots.append(option);
   }
-  memohStatus.textContent = "Connected. Found " + items.length + " accessible bot(s).";
-  if (items.length) {
-    try { await loadMemohSessions(items[0].id); }
+  memohStatus.textContent = "Connected. Found " + validBots.length + " accessible bot(s).";
+  if (validBots.length) {
+    try { await loadMemohSessions(validBots[0].id); }
     catch (error) { if (epoch === memohConnectionEpoch) memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
   }
 }
