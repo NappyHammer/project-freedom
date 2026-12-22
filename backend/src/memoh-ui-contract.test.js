@@ -86,3 +86,9 @@ test("local AI loads a pinned WebLLM release and a catalogued Qwen model ID", ()
   assert.match(app, /@mlc-ai\/web-llm@0\.2\.89/);
   assert.match(app, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
 });
+
+test("the current Memoh conversation can be reconnected after a socket closes", () => {
+  assert.match(html, /id="memoh-reconnect"/);
+  assert.match(app, /memohReconnect\?\.addEventListener\("click"/);
+  assert.match(app, /memohReconnect\.disabled = !memohCurrentSession/);
+});
