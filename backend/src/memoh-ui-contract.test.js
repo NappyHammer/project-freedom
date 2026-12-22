@@ -20,6 +20,7 @@ test("Memoh tool decisions only expose one-time approval choices", () => {
   assert.doesNotMatch(app, /choice\.kind === "allow_always"/);
   assert.match(app, /type: "tool_approval_response"/);
   assert.match(app, /decision: reject \? "reject" : "approve"/);
+  assert.match(app, /reason: reject \? reasonInput\.value\.trim\(\) : undefined/);
 });
 
 test("Memoh user-input requests support text, single-select, and multi-select answers", () => {
