@@ -57,6 +57,10 @@ async function memohRequest(path, options = {}) {
   if (options.body) headers.set("Content-Type", "application/json");
   const response = await fetch(memohBaseUrl() + path, { ...options, headers, cache: "no-store" });
   if (!response.ok) {
+    if (token && response.status === 401) {
+      clearMemohConnection("Memoh session expired. Sign in again.");
+      throw new Error("Memoh session expired. Sign in again.");
+    }
     let detail = "Request failed (" + response.status + ").";
     try { const data = await response.json(); detail = data.message || data.error || detail; } catch {}
     throw new Error(detail);
