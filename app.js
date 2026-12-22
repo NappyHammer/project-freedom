@@ -97,6 +97,8 @@ function clearMemohConnection(message = "Disconnected.") {
   memohSessionSelect?.replaceChildren();
   memohChat?.replaceChildren();
   memohToolApprovals?.replaceChildren();
+  memohApprovalNodes.clear();
+  memohBackgroundNodes.clear();
   if (memohSessionSelect) memohSessionSelect.disabled = true;
   if (memohNewSession) memohNewSession.disabled = true;
   if (memohMessage) memohMessage.disabled = true;
@@ -163,6 +165,7 @@ const memohAbort = document.querySelector("#memoh-abort");
 const memohSafeMode = document.querySelector("#memoh-safe-mode");
 const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
 const memohApprovalNodes = new Map();
+const memohBackgroundNodes = new Map();
 const memohPendingControls = new Map();
 let memohSocket = null;
 let memohCurrentSession = "";
@@ -239,6 +242,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
   memohChat.replaceChildren();
   memohToolApprovals.replaceChildren();
   memohApprovalNodes.clear();
+  memohBackgroundNodes.clear();
   setMemohChatEnabled(true);
   try {
     const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/messages?session_id=" + encodeURIComponent(sessionId) + "&limit=30");
@@ -335,6 +339,27 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
 }
 function renderMemohToolApproval(message) {
   if (!message || message.type !== "tool") return;
+  const background = message.background_task;
+  if (background) {
+    const key = String(message.tool_call_id || message.id);
+    let card = memohBackgroundNodes.get(key);
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "tile memoh-background-task";
+      memohChat.append(card);
+      memohBackgroundNodes.set(key, card);
+    }
+    const heading = document.createElement("b");
+    heading.textContent = message.name || "Background task";
+    const status = document.createElement("p");
+    status.className = "tiny muted";
+    status.textContent = "Status: " + (background.status || background.event || "in progress") + (background.duration ? " · " + background.duration : "") + (Number.isFinite(background.exit_code) ? " · exit " + background.exit_code : "");
+    const output = document.createElement("pre");
+    output.className = "tiny muted";
+    output.textContent = String(background.output_tail || background.tail || background.chunk || "").slice(-2400);
+    card.replaceChildren(heading, status);
+    if (output.textContent) card.append(output);
+  }
   const approval = message.approval;
   if (approval?.approval_id) {
     const existing = memohApprovalNodes.get(approval.approval_id);
@@ -532,6 +557,7 @@ memohBots?.addEventListener("change", () => {
   memohChat.replaceChildren();
   memohToolApprovals.replaceChildren();
   memohApprovalNodes.clear();
+  memohBackgroundNodes.clear();
   memohSessionSelect.replaceChildren();
   memohSessionSelect.disabled = true;
   memohNewSession.disabled = true;
