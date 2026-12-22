@@ -81,3 +81,8 @@ test("Memoh background task updates are rendered in the conversation", () => {
   assert.match(app, /memohBackgroundNodes\.get\(key\)/);
   assert.match(app, /background\.output_tail \|\| background\.tail \|\| background\.chunk/);
 });
+
+test("local AI loads a pinned WebLLM release and a catalogued Qwen model ID", () => {
+  assert.match(app, /@mlc-ai\/web-llm@0\.2\.89/);
+  assert.match(app, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
+});
