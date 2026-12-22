@@ -64,3 +64,8 @@ test("Memoh decision prompts expose accessible regions and labeled questions", (
   assert.match(app, /group\.setAttribute\("aria-label", question\.text/);
   assert.match(app, /label\.htmlFor = input\.id/);
 });
+
+test("Memoh disconnect clears the password field as well as the session token", () => {
+  assert.match(app, /memohPasswordInput\.value = ""/);
+  assert.match(app, /sessionStorage\.removeItem\(memohTokenKey\)/);
+});
