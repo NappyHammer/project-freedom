@@ -2,12 +2,6 @@ name: Deploy background agent
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - "wrangler.toml"
-      - ".github/workflows/deploy-agent.yml"
 
 jobs:
   deploy:
