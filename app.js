@@ -37,7 +37,10 @@ function memohBaseUrl() {
   const normalized = url.origin;
   const token = sessionStorage.getItem(memohTokenKey);
   const pinnedBase = sessionStorage.getItem(memohBaseKey);
-  if (token && pinnedBase && normalized !== pinnedBase) {
+  if (token && !pinnedBase) {
+    throw new Error("The saved Memoh connection is incomplete. Disconnect and sign in again.");
+  }
+  if (token && normalized !== pinnedBase) {
     throw new Error("The server address changed while connected. Disconnect before switching servers.");
   }
   return normalized;
