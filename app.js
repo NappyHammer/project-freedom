@@ -171,6 +171,7 @@ const memohPendingControls = new Map();
 let memohSocket = null;
 let memohCurrentSession = "";
 let memohCurrentRun = "";
+let memohRunActive = false;
 let memohRunBubble = null;
 
 function memohBubble(role, value) {
@@ -184,6 +185,7 @@ function memohBubble(role, value) {
 function closeMemohSocket() {
   if (memohSocket) { memohSocket.close(); memohSocket = null; }
   memohCurrentRun = "";
+  memohRunActive = false;
   memohRunBubble = null;
   memohPendingControls.clear();
   if (memohAbort) memohAbort.disabled = true;
@@ -193,8 +195,8 @@ function setMemohChatEnabled(enabled) {
   memohSessionSelect.disabled = !enabled;
   memohNewSession.disabled = !enabled;
   const safe = !!memohSafeMode?.checked;
-  memohMessage.disabled = !enabled || !memohCurrentSession || !safe;
-  memohSend.disabled = !enabled || !memohCurrentSession || !safe;
+  memohMessage.disabled = !enabled || !memohCurrentSession || !safe || memohRunActive;
+  memohSend.disabled = !enabled || !memohCurrentSession || !safe || memohRunActive;
   memohReconnect.disabled = enabled || !memohCurrentSession;
 }
 async function loadMemohSessions(botId) {
@@ -280,6 +282,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     if (memohSocket !== socket) return;
     memohSocket = null;
     memohCurrentRun = "";
+    memohRunActive = false;
     memohRunBubble = null;
     memohPendingControls.clear();
     memohAbort.disabled = true;
@@ -297,6 +300,8 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     try { item = JSON.parse(event.data); } catch { return; }
     if (item.type === "run_accepted") {
       memohCurrentRun = item.run_id || "";
+      memohRunActive = !!memohCurrentRun;
+      setMemohChatEnabled(true);
       memohAbort.disabled = !memohCurrentRun;
       if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
     } else if (item.type === "control_ack") {
@@ -312,7 +317,9 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     } else if (item.type === "runtime_snapshot" && item.snapshot?.current_run_view) {
       const currentView = item.snapshot.current_run_view;
       memohCurrentRun = currentView.run_id || memohCurrentRun;
-      memohAbort.disabled = !memohCurrentRun || ["completed","aborted","errored","lost"].includes(currentView.status);
+      memohRunActive = !!memohCurrentRun && !["completed","aborted","errored","lost"].includes(currentView.status);
+      setMemohChatEnabled(true);
+      memohAbort.disabled = !memohRunActive;
       for (const message of (currentView.messages || [])) renderMemohToolApproval(message);
       const msgs = currentView.messages || [];
       const text = msgs.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
@@ -328,17 +335,19 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
       const view = delta.current_run_view;
       if (view?.run_id) {
         memohCurrentRun = view.run_id;
-        memohAbort.disabled = ["completed","aborted","errored","lost"].includes(view.status);
+        memohRunActive = !["completed","aborted","errored","lost"].includes(view.status);
+        setMemohChatEnabled(true);
+        memohAbort.disabled = !memohRunActive;
       }
       if (view && Array.isArray(view.messages)) {
         for (const message of view.messages) renderMemohToolApproval(message);
         const text = view.messages.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
         if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
       }
-      if (view && ["completed","aborted","errored","lost"].includes(view.status)) { memohCurrentRun = ""; memohRunBubble = null; memohAbort.disabled = true; }
+      if (view && ["completed","aborted","errored","lost"].includes(view.status)) { memohCurrentRun = ""; memohRunActive = false; memohRunBubble = null; memohAbort.disabled = true; setMemohChatEnabled(true); }
     } else if (item.type === "run_rejected" || item.type === "error") {
       memohBubble("assistant", item.message || "Memoh could not process that message.");
-      memohCurrentRun = ""; memohRunBubble = null; memohAbort.disabled = true;
+      memohCurrentRun = ""; memohRunActive = false; memohRunBubble = null; memohAbort.disabled = true; setMemohChatEnabled(true);
     }
     memohChat.scrollTop = memohChat.scrollHeight;
   };
@@ -556,9 +565,17 @@ memohChatForm?.addEventListener("submit", event => {
     return;
   }
   memohBubble("user", text);
-  memohSocket.send(JSON.stringify({ type: "message", invocation_id: crypto.randomUUID(), session_id: memohCurrentSession, text }));
-  memohMessage.value = "";
-  memohRunBubble = memohBubble("assistant", "Thinking…");
+  memohRunActive = true;
+  setMemohChatEnabled(true);
+  try {
+    memohSocket.send(JSON.stringify({ type: "message", invocation_id: crypto.randomUUID(), session_id: memohCurrentSession, text }));
+    memohMessage.value = "";
+    memohRunBubble = memohBubble("assistant", "Thinking…");
+  } catch (error) {
+    memohRunActive = false;
+    setMemohChatEnabled(true);
+    memohBubble("assistant", "Message could not be sent: " + (error.message || error));
+  }
 });
 memohBots?.addEventListener("change", () => {
   closeMemohSocket();
