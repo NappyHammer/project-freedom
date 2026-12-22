@@ -129,3 +129,12 @@ test("a stale unauthorized response cannot clear a newer Memoh login", () => {
   assert.ok(app.includes('sessionStorage.getItem(memohBaseKey) === base'));
   assert.ok(app.includes('// A delayed 401 from an old request must not disconnect a newer login.'));
 });
+
+
+test("Memoh message submission enforces the safety attestation and single active run", () => {
+  assert.match(app, /if \(!memohSafeMode\?\.checked\) \{/);
+  assert.match(app, /if \(memohRunActive\) \{/);
+  assert.match(app, /A run is already active/);
+  assert.match(app, /memohSocket\.send\(JSON\.stringify\(\{ type: "message"/);
+  assert.ok(app.indexOf('memohSocket.send(JSON.stringify({ type: "message"') < app.indexOf('memohBubble("user", text);'));
+});
