@@ -1,23 +1,19 @@
 # Project Freedom
 
-An iPhone-first personal AI assistant, starting as an installable Progressive Web App (PWA).
+An iPhone-first personal AI assistant prototype.
 
-## Current status
+## Current build
+- On-device chat using WebLLM and Qwen 2.5 0.5B Instruct.
+- Browser downloads model weights and runs inference locally with WebGPU where supported.
+- Local notes are included as chat context; recent chat history is stored in browser storage.
+- No hosted AI account or API key is required.
+- Initial download is large and requires Wi-Fi, storage, and compatible browser/device.
 
-This repository is the starting point for the Project Freedom PWA. The app shell and core screens are being added in stages.
+## Try it
+Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device.
 
-## Planned areas
+## Not connected yet
+Web search, image generation, email, file access, and iPhone actions are not implemented. The assistant is instructed not to claim it can perform them. Future consequential actions require a separate approval and permission system.
 
-- Chat interface
-- Local notes and memory
-- Tools and integrations
-- Explicit action approvals
-- Settings and activity history
-
-## Safety and iOS platform limits
-
-Project Freedom is designed to request user approval before consequential actions. Ordinary iOS apps cannot have unrestricted control over other apps or private data. Integrations must use supported APIs, Shortcuts, App Intents, and explicit permissions.
-
-## Run locally
-
-Serve this directory over HTTPS (or localhost during development) and open it in Safari on iPhone. Use Share → Add to Home Screen to install the PWA.
+## iOS limits
+A PWA cannot freely control other iPhone apps or access private app data. Native integrations must use supported Apple APIs, Shortcuts, App Intents, and explicit permissions.
