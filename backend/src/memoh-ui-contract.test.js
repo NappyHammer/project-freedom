@@ -120,3 +120,10 @@ test("an expired Memoh session clears the tab token and disconnects the UI", () 
   assert.ok(app.includes('if (token && response.status === 401)'));
   assert.ok(app.includes('clearMemohConnection("Memoh session expired. Sign in again.")'));
 });
+
+
+test("a stale unauthorized response cannot clear a newer Memoh login", () => {
+  assert.ok(app.includes('sessionStorage.getItem(memohTokenKey) === token'));
+  assert.ok(app.includes('sessionStorage.getItem(memohBaseKey) === base'));
+  assert.ok(app.includes('// A delayed 401 from an old request must not disconnect a newer login.'));
+});
