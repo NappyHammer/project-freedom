@@ -572,16 +572,25 @@ memohSafeMode?.addEventListener("change", () => setMemohChatEnabled(!!memohSocke
 memohChatForm?.addEventListener("submit", event => {
   event.preventDefault();
   const text = memohMessage.value.trim();
-  if (!text || !memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) {
+  if (!text) return;
+  if (!memohSafeMode?.checked) {
+    memohStatus.textContent = "Confirm that this bot requires approval for every external tool before sending messages.";
+    return;
+  }
+  if (memohRunActive) {
+    memohStatus.textContent = "A run is already active. Wait for it to finish or stop it before sending another message.";
+    return;
+  }
+  if (!memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) {
     memohStatus.textContent = "Chat is not connected yet. Re-select the conversation.";
     return;
   }
-  memohBubble("user", text);
-  memohRunActive = true;
-  setMemohChatEnabled(true);
   try {
     memohSocket.send(JSON.stringify({ type: "message", invocation_id: crypto.randomUUID(), session_id: memohCurrentSession, text }));
+    memohBubble("user", text);
     memohMessage.value = "";
+    memohRunActive = true;
+    setMemohChatEnabled(true);
     memohRunBubble = memohBubble("assistant", "Thinking…");
   } catch (error) {
     memohRunActive = false;
