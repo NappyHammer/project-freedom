@@ -156,6 +156,7 @@ let memohCurrentSession = "";
 let memohCurrentRun = "";
 let memohRunBubble = null;
 let memohSessionSelection = 0;
+let memohBotSelection = 0;
 
 function memohBubble(role, value) {
   const node = document.createElement("div");
@@ -180,7 +181,9 @@ function setMemohChatEnabled(enabled) {
   memohSend.disabled = !enabled || !memohCurrentSession || !safe;
 }
 async function loadMemohSessions(botId) {
+  const selection = ++memohBotSelection;
   const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions?types=chat&limit=30");
+  if (selection !== memohBotSelection || memohBots.value !== botId) return;
   const items = Array.isArray(data.items) ? data.items : [];
   memohSessionSelect.replaceChildren();
   for (const session of items) {
@@ -192,27 +195,27 @@ async function loadMemohSessions(botId) {
   }
   memohSessionSelect.disabled = false;
   memohNewSession.disabled = false;
-  if (items.length) await selectMemohSession(items[0].id);
-  else await createMemohSession();
+  if (items.length) await selectMemohSession(items[0].id, botId);
+  else await createMemohSession(botId, selection);
 }
-async function createMemohSession() {
-  const botId = memohBots.value;
+async function createMemohSession(botId = memohBots.value, expectedSelection = memohBotSelection) {
   if (!botId) return;
   const session = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions", {
     method: "POST",
     body: JSON.stringify({ title: "New conversation", channel_type: "local", type: "chat" })
   });
+  if (expectedSelection !== memohBotSelection || memohBots.value !== botId) return;
   if (!session || typeof session.id !== "string") throw new Error("Memoh did not return a session ID.");
   const option = document.createElement("option");
   option.value = session.id;
   option.textContent = session.title || "New conversation";
   memohSessionSelect.append(option);
   memohSessionSelect.value = session.id;
-  await selectMemohSession(session.id);
+  await selectMemohSession(session.id, botId);
 }
-async function selectMemohSession(sessionId) {
+async function selectMemohSession(sessionId, botId = memohBots.value) {
   const selection = ++memohSessionSelection;
-  const botId = memohBots.value;
+  const botSelection = memohBotSelection;
   if (!botId || !sessionId) return;
   closeMemohSocket();
   memohCurrentSession = sessionId;
@@ -222,7 +225,7 @@ async function selectMemohSession(sessionId) {
   setMemohChatEnabled(true);
   try {
     const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/messages?session_id=" + encodeURIComponent(sessionId) + "&limit=30");
-    if (selection !== memohSessionSelection) return;
+    if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
     for (const turn of (Array.isArray(data.items) ? data.items : [])) {
       if (turn.role === "user" && typeof turn.text === "string") memohBubble("user", turn.text);
       if (turn.role === "assistant" && Array.isArray(turn.messages)) {
@@ -231,10 +234,10 @@ async function selectMemohSession(sessionId) {
       }
     }
   } catch (error) {
-    if (selection !== memohSessionSelection) return;
+    if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
     memohBubble("assistant", "Could not load conversation history: " + (error.message || error));
   }
-  if (selection !== memohSessionSelection) return;
+  if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
   const base = memohBaseUrl();
   const wsBase = new URL(base);
   wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
@@ -485,5 +488,5 @@ memohBots?.addEventListener("change", () => {
   memohChat.replaceChildren();
   if (memohBots.value) loadMemohSessions(memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
 });
-memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSessionSelect.value));
-memohNewSession?.addEventListener("click", () => createMemohSession().catch(error => memohStatus.textContent = error.message || String(error)));
+memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSessionSelect.value, memohBots.value));
+memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.value, memohBotSelection).catch(error => memohStatus.textContent = error.message || String(error)));
