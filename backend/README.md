@@ -6,7 +6,7 @@ This service is the first cloud foundation for Project Freedom. It is designed t
 
 - Cloudflare Worker entry point.
 - Durable Object-backed persistent task records.
-- Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON and enforces a 16 KB streamed request-body limit.
+- Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input.
 - A scheduled five-minute heartbeat, independent of the phone being open.
 - A clear safety boundary: approval changes a task to `approved_waiting_for_executor`; it does not execute external actions.
 
