@@ -21,7 +21,7 @@
 <button id="memoh-new-session" class="secondary" type="button" disabled>New conversation</button>
 <div id="memoh-chat" class="messages" aria-live="polite"></div>
 <label class="approval-gate"><input id="memoh-safe-mode" type="checkbox"> I have configured this Memoh bot so every external tool requires approval.</label>
-<div id="memoh-tool-approvals"></div>
+<div id="memoh-tool-approvals" role="region" aria-label="Pending agent decisions" aria-live="polite" aria-atomic="false"></div>
 <form id="memoh-chat-form">
 <input id="memoh-message" placeholder="Message your Memoh agent…" autocomplete="off" disabled>
 <button id="memoh-send" type="submit" disabled>Send</button>
