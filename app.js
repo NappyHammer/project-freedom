@@ -161,6 +161,7 @@ const memohChat = document.querySelector("#memoh-chat");
 const memohChatForm = document.querySelector("#memoh-chat-form");
 const memohMessage = document.querySelector("#memoh-message");
 const memohSend = document.querySelector("#memoh-send");
+const memohReconnect = document.querySelector("#memoh-reconnect");
 const memohAbort = document.querySelector("#memoh-abort");
 const memohSafeMode = document.querySelector("#memoh-safe-mode");
 const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
@@ -186,6 +187,7 @@ function closeMemohSocket() {
   memohRunBubble = null;
   memohPendingControls.clear();
   if (memohAbort) memohAbort.disabled = true;
+  if (memohReconnect) memohReconnect.disabled = true;
 }
 function setMemohChatEnabled(enabled) {
   memohSessionSelect.disabled = !enabled;
@@ -193,6 +195,7 @@ function setMemohChatEnabled(enabled) {
   const safe = !!memohSafeMode?.checked;
   memohMessage.disabled = !enabled || !memohCurrentSession || !safe;
   memohSend.disabled = !enabled || !memohCurrentSession || !safe;
+  memohReconnect.disabled = enabled || !memohCurrentSession;
 }
 async function loadMemohSessions(botId) {
   const selection = ++memohBotSelection;
@@ -239,6 +242,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
   if (!botId || !sessionId) return;
   closeMemohSocket();
   memohCurrentSession = sessionId;
+  memohReconnect.disabled = true;
   memohChat.replaceChildren();
   memohToolApprovals.replaceChildren();
   memohApprovalNodes.clear();
@@ -270,6 +274,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     if (memohSocket !== socket) return;
     memohStatus.textContent = "Connected. Chat is ready.";
     setMemohChatEnabled(true);
+    memohReconnect.disabled = true;
   };
   socket.onclose = () => {
     if (memohSocket !== socket) return;
@@ -281,6 +286,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect.";
     memohMessage.disabled = true;
     memohSend.disabled = true;
+    memohReconnect.disabled = !memohCurrentSession;
   };
   socket.onerror = () => {
     if (memohSocket === socket) memohStatus.textContent = "Chat connection error. Check Memoh server CORS and WebSocket access.";
@@ -529,6 +535,10 @@ function renderMemohToolApproval(message) {
   memohToolApprovals.append(card);
   memohApprovalNodes.set(decisionId, card);
 }
+memohReconnect?.addEventListener("click", () => {
+  if (!memohCurrentSession || !memohBots.value) return;
+  selectMemohSession(memohCurrentSession, memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
+});
 memohAbort?.addEventListener("click", () => {
   if (!memohCurrentRun || !memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) return;
   const controlId = crypto.randomUUID();
