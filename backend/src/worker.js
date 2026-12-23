@@ -22,7 +22,7 @@ function publicTask(task) {
 }
 
 function publicAction(action) {
-  const { leaseToken, ...visible } = action;
+  const { leaseToken, userId, ...visible } = action;
   return visible;
 }
 
