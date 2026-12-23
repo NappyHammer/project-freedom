@@ -33,7 +33,7 @@ The deployment is intentionally not automatic until the account secrets are conf
 - `GET /health` — public service health and executor-configured flag.
 - `GET /heartbeat` — authenticated last scheduled heartbeat.
 - `GET /tasks` — authenticated task list.
-- `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates.
+- `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates. Reusing a key with a different payload returns HTTP 409.
 - `POST /tasks/:id/approve` — marks a task approved but waiting for a future executor.
 - `POST /tasks/:id/cancel` — cancels an open task.
 
