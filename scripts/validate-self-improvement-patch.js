@@ -1,0 +1,62 @@
+import fs from "node:fs";
+
+const MAX_PATCH_BYTES = 100_000;
+const ALLOWED_EXACT = new Set([
+  "app.js",
+  "index.html",
+  "styles.css",
+  "model-worker.js",
+  "README.md"
+]);
+const ALLOWED_PREFIXES = ["docs/", "tests/"];
+const ALLOWED_TEST = /^backend\/src\/[^/]+\.test\.js$/;
+
+export function validateSelfImprovementPatch(patch) {
+  if (typeof patch !== "string" || !patch.trim()) {
+    return { ok: false, error: "Patch is empty." };
+  }
+  if (Buffer.byteLength(patch, "utf8") > MAX_PATCH_BYTES) {
+    return { ok: false, error: "Patch exceeds the 100 KB limit." };
+  }
+  if (/\0|^GIT binary patch/m.test(patch) || /^(?:new|old) file mode 120000$/m.test(patch) ||
+      /^similarity index /m.test(patch) || /^rename (?:from|to) /m.test(patch)) {
+    return { ok: false, error: "Binary, symlink, and rename changes are not accepted." };
+  }
+  const headers = [...patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)];
+  if (!headers.length) return { ok: false, error: "No standard Git diff file headers were found." };
+  const paths = [];
+  for (const match of headers) {
+    const oldPath = match[1];
+    const newPath = match[2];
+    if (oldPath !== newPath && oldPath !== "/dev/null") {
+      return { ok: false, error: "Renames and moves are not accepted." };
+    }
+    const path = newPath === "/dev/null" ? oldPath : newPath;
+    if (!path || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === "..") ||
+        !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)) || ALLOWED_TEST.test(path))) {
+      return { ok: false, error: `Path is outside the self-improvement allowlist: ${path}` };
+    }
+    if (/^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker|access-auth|firebase-auth)\.js)/.test(path)) {
+      return { ok: false, error: `Protected project configuration cannot be changed: ${path}` };
+    }
+    paths.push(path);
+  }
+  if (/^deleted file mode /m.test(patch)) {
+    return { ok: false, error: "Self-improvement patches may add or modify files, not delete them." };
+  }
+  return { ok: true, paths: [...new Set(paths)] };
+}
+
+if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+  const patchPath = process.argv[2];
+  if (!patchPath) {
+    process.stderr.write("Usage: node scripts/validate-self-improvement-patch.js <patch-file>\n");
+    process.exit(2);
+  }
+  const result = validateSelfImprovementPatch(fs.readFileSync(patchPath, "utf8"));
+  if (!result.ok) {
+    process.stderr.write(result.error + "\n");
+    process.exit(1);
+  }
+  process.stdout.write("Patch paths approved for isolated testing:\n" + result.paths.map(path => "- " + path).join("\n") + "\n");
+}
