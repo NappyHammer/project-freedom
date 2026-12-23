@@ -1440,12 +1440,27 @@ test("secure Memoh WebSocket bridge uses a single-use Access ticket and upstream
       method: "POST", body: { username: "test-user", password: "one-time-password" }
     });
     assert.equal(connected.response.status, 200);
-    const ticketResult = await accessRequest(env, "/memoh/ws-ticket", token, {
+    let ticketResult = await accessRequest(env, "/memoh/ws-ticket", token, {
       method: "POST", body: { botId: "bot-1" }
     });
     assert.equal(ticketResult.response.status, 200);
     assert.equal(typeof ticketResult.data.ticket, "string");
 
+    const stalePair = ["freedom-chat-v1", "freedom-auth." + ticketResult.data.ticket].join(", ");
+    const staleUpgrade = () => worker.fetch(new Request("https://freedom.test/memoh/bots/bot-1/web/ws", {
+      method: "GET",
+      headers: { upgrade: "websocket", origin: env.FREEDOM_APP_ORIGIN, "sec-websocket-protocol": stalePair }
+    }), env);
+    const reconnected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST", body: { username: "test-user", password: "new-password" }
+    });
+    assert.equal(reconnected.response.status, 200);
+    assert.equal((await staleUpgrade()).status, 409);
+
+    ticketResult = await accessRequest(env, "/memoh/ws-ticket", token, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(ticketResult.response.status, 200);
     const pair = ["freedom-chat-v1", "freedom-auth." + ticketResult.data.ticket].join(", ");
     const upgradeRequest = () => new Request("https://freedom.test/memoh/bots/bot-1/web/ws", {
       method: "GET",
