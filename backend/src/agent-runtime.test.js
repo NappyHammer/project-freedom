@@ -543,7 +543,7 @@ test("one-click candidate workflow forces inspection and submission tools", asyn
     assert.equal(calls, 4);
     assert.equal(stub.codePatches.length, 1);
     assert.deepEqual(stub.codePatches[0].paths, ["docs/AUTONOMOUS-CODING.md"]);
-    assert.match(result.reply, /submitted for isolated validation/i);
+    assert.match(result.reply, /successfully submitted for review/i);
     assert.equal(result.workflow?.type, "code_candidate");
     assert.equal(result.workflow?.submitted, true);
     assert.equal(result.workflow?.queuedForValidation, false);
