@@ -27,7 +27,7 @@ Configure these non-secret Worker variables:
 - `MEMOH_API_BASE_URL`: the one HTTPS Memoh API base URL configured by the operator; the browser cannot choose an upstream host.
 - Secret `FREEDOM_ENCRYPTION_KEY`: canonical base64 encoding of 32 random bytes used for AES-256-GCM session-token envelopes. Keep a protected backup; rotating it without re-encrypting stored envelopes will invalidate existing Memoh sessions.
 
-In Cloudflare Zero Trust, create a self-hosted Access application for the API hostname and require identity for every protected route. Apply an allow policy only to the intended users. The API must receive Cloudflare's verified `Cf-Access-Jwt-Assertion` header. Use a same-site custom domain for the PWA and API where possible; Safari cross-site cookie restrictions and Access preflight behavior must be validated on the actual iPhone.
+In Cloudflare Zero Trust, create a self-hosted Access application for the API hostname and require identity for all ordinary API routes. Apply an allow policy only to the intended users. The API must receive Cloudflare's verified `Cf-Access-Jwt-Assertion` header. Configure a narrow path-based Access bypass for `/memoh/bots/*/web/ws` only: the Worker validates the exact PWA Origin and a 30-second encrypted single-use ticket issued by the Access-protected `POST /memoh/ws-ticket` route. Do not bypass any other API route. Validate the bypass and WebSocket handshake on the actual iPhone.
 
 In the PWA task panel, enable **Use Cloudflare Access sign-in**. It sends browser credentials and does not send a shared bearer token. CORS credentials are allowed only for the exact `FREEDOM_APP_ORIGIN`.
 
@@ -47,7 +47,7 @@ Use Node.js 22 or newer.
 - `npm run worker:dev` — local Wrangler development server.
 - `npm run worker:deploy` — direct Wrangler deploy command; do not use until the deployment prerequisites and authorization are satisfied.
 
-The tests cover task validation, digest binding/redaction, approval and lease transitions, CORS, Access JWT signature/claim validation, and cross-user task/idempotency isolation using signed test tokens.
+The tests cover task validation, digest binding/redaction, approval and lease transitions, CORS, Access JWT signature/claim validation, cross-user task/idempotency isolation, encrypted Memoh sessions, typed REST proxy routes, and one-time WebSocket ticket/proxy behavior using signed test tokens and mocked upstream sockets.
 
 ## Manual deployment workflow
 
@@ -63,8 +63,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 
 - `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
 - `GET /heartbeat` — authenticated scheduled heartbeat.
-- `GET /audit` — the current user's last 100 lifecycle events. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
-- `GET /audit` — Access-authenticated latest 100 metadata-only audit events for the current user.
+- `GET /audit` — Access-authenticated latest 100 metadata-only lifecycle events for the current user. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
 - `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
 - `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
@@ -80,6 +79,8 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
 - `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope. Five login attempts per user per 15 minutes are allowed.
 - `DELETE /memoh/session` — delete the current user's encrypted Memoh session from Freedom storage; it does not revoke the upstream Memoh token.
+- `POST /memoh/ws-ticket` — issue a 30-second, encrypted, single-use, user- and bot-bound WebSocket ticket. The ticket is intended for the `Sec-WebSocket-Protocol` header, not a URL.
+- `GET /memoh/bots/:botId/web/ws` — WebSocket proxy. Requires the exact PWA Origin, `freedom-chat-v1`, and `freedom-auth.<ticket>` subprotocols. The Worker consumes the ticket and authenticates upstream using the Memoh bearer token in the Authorization header.
 - `GET /memoh/bots` — list bots through the server-held Memoh token.
 - `GET /memoh/bots/:botId/sessions?types=chat&limit=30` — list chat sessions for a bot.
 - `POST /memoh/bots/:botId/sessions` — create a chat session with a validated title and local chat type.
@@ -92,7 +93,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 ## Remaining production blockers
 
 - Live chat now uses a short-lived, single-use encrypted ticket and an upstream Authorization header. Validate this flow against a live Memoh deployment, verify token redaction in the user's proxy/telemetry configuration, and add reconnect/session-expiry tests.
-- Upstream Memoh token revocation, per-user memory/connector lifecycle, quotas, complete cross-product deletion, audit export/retention policy, and tamper-evident audit storage.
+- Upstream Memoh token revocation, per-user memory lifecycle, quotas, complete cross-product deletion, audit export/retention policy, and tamper-evident audit storage.
 - Durable server-side planner/executor that consumes action approvals atomically before side effects.
 - Real integrations and sandboxed browser execution with restricted egress.
 - Physical iPhone PWA/WebGPU tests and live Memoh/Cloudflare Access end-to-end tests.
