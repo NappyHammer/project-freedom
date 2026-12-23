@@ -12,6 +12,8 @@ An iPhone-first personal AI assistant prototype.
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device.
 
+See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone checklist and expected results.
+
 ## Automated tests
 
 Run `npm test` with Node.js 22 or newer to execute the background-agent API and browser UI contract regression tests. GitHub Actions also syntax-checks the browser app, service worker, and dedicated model worker on pushes and pull requests.
