@@ -5,7 +5,7 @@ This service is the first cloud foundation for Project Freedom. It is a task-rec
 ## Current capabilities
 
 - Cloudflare Worker entry point and Durable Object-backed task records.
-- Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage.
+- Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage. Task and action proposal creation are each capped at 20 per user per minute; Memoh login is capped at five per 15 minutes and WebSocket tickets at 30 per minute.
 - Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
 - A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
