@@ -977,7 +977,7 @@ function syncFreedomAuthMode() {
     freedomTokenInput.disabled = Boolean(freedomUseAccess?.checked);
   }
   if (freedomTaskStatus) {
-    freedomTaskStatus.textContent = freedomUseAccess.checked
+    freedomTaskStatus.textContent = Boolean(freedomUseAccess?.checked)
       ? "Cloudflare Access mode selected. The API must be protected by an Access application and use the same-site cookie/session configuration."
       : "Single-user prototype token mode selected. Do not share this API across users.";
   }
