@@ -250,6 +250,16 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
     const status = await accessRequest(env, "/memoh/session", token);
     assert.equal(status.data.connected, true);
     assert.equal(typeof status.data.connectedAt, "string");
+    const bobToken = await createAccessToken(keys.privateKey, {
+      iss: "https://memoh-rest.cloudflareaccess.com",
+      aud: ["memoh-rest-audience"],
+      sub: "memoh-rest-user-bob",
+      exp: now + 300
+    }, "memoh-rest-key");
+    const bobBots = await accessRequest(env, "/memoh/bots", bobToken);
+    assert.equal(bobBots.response.status, 409);
+    assert.match(bobBots.data.error, /Connect a Memoh account first/);
+
     const bots = await accessRequest(env, "/memoh/bots", token);
     assert.equal(bots.response.status, 200);
     assert.equal(bots.data.items[0].id, "bot-1");
@@ -443,6 +453,16 @@ test("Memoh REST bridge proxies only typed routes with a server-held token", asy
       method: "PATCH", body: { enabled: false, url: "https://attacker.example" }
     });
     assert.equal(invalidPatch.response.status, 400);
+
+    globalThis.fetch = async input => {
+      const url = String(input);
+      if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      if (url === "https://memoh.example/api/bots") return new Response("x".repeat(140_000), { status: 200 });
+      throw new Error("Unexpected upstream request: " + url);
+    };
+    const oversizedBots = await accessRequest(env, "/memoh/bots", token);
+    assert.equal(oversizedBots.response.status, 502);
+    assert.match(oversizedBots.data.error, /Memoh could not be reached safely/);
   } finally {
     globalThis.fetch = originalFetch;
   }
