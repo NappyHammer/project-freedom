@@ -7,7 +7,7 @@ An iPhone-first personal AI assistant prototype.
 - Browser downloads model weights and runs inference locally with WebGPU where supported.
 - Local notes are included as chat context; recent chat history is stored in browser storage.
 - No hosted AI account or API key is required.
-- Initial download is large and requires Wi-Fi, storage, and compatible browser/device.
+- Initial download is approximately 945 MB and requires Wi-Fi, sufficient available memory/storage, and a WebGPU-capable browser. Local chat streams responses and supports stopping generation.
 
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device.
