@@ -24,9 +24,9 @@ The Cloudflare Worker and Durable Object service is deployed under `backend/`. T
 
 ## Capability gaps
 
-- **Connected:** cloud web search and public webpage reading; private cloud notes/history; approval-gated text research and writing tasks.
+- **Connected:** cloud web search and public webpage reading; private cloud notes/history; approval-gated background text research/writing; and prompt-based image generation through FLUX.1 schnell.
 - **Optional:** Memoh bot and connector integration. Connector availability and cost depend on the configured Memoh server and its Apps.
-- **Not yet integrated into the core app:** image generation, direct email/calendar/file-provider APIs, and native iPhone actions. External write actions must remain behind explicit approval and least-privilege permissions.
+- **Not yet integrated into the core app:** direct email/calendar/file-provider APIs and native iPhone actions. External write actions must remain behind explicit approval and least-privilege permissions.
 
 ## iOS limits
 A PWA cannot freely control other iPhone apps or access private app data. Native integrations must use supported Apple APIs, Shortcuts, App Intents, and explicit permissions.
