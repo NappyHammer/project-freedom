@@ -678,11 +678,30 @@ function json(data, status = 200) {
 }
 
 function bridgeWebSockets(left, right) {
+  const maxFrameBytes = 512 * 1024;
+  const maxBufferedBytes = 1024 * 1024;
+  const frameBytes = data => {
+    if (typeof data === "string") return new TextEncoder().encode(data).byteLength;
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+    return Infinity;
+  };
   const relay = (source, target) => {
     source.addEventListener("message", event => {
-      if (target.readyState === 1) {
-        try { target.send(event.data); }
-        catch { try { target.close(1011, "WebSocket relay failed"); } catch {} }
+      if (target.readyState !== 1) return;
+      if (frameBytes(event.data) > maxFrameBytes) {
+        try { source.close(1009, "Message too large"); } catch {}
+        try { target.close(1009, "Message too large"); } catch {}
+        return;
+      }
+      if (target.bufferedAmount > maxBufferedBytes) {
+        try { source.close(1013, "Relay backpressure"); } catch {}
+        try { target.close(1013, "Relay backpressure"); } catch {}
+        return;
+      }
+      try { target.send(event.data); }
+      catch {
+        try { source.close(1011, "WebSocket relay failed"); } catch {}
+        try { target.close(1011, "WebSocket relay failed"); } catch {}
       }
     });
     source.addEventListener("close", event => {
