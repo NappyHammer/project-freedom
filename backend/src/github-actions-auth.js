@@ -41,7 +41,8 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         claims.workflow_ref !== "NappyHammer/project-freedom/.github/workflows/code-patch-queue.yml@refs/heads/main" ||
         !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
         !audiences.includes("project-freedom-patch-queue") ||
-        typeof claims.jti !== "string" || !claims.jti || claims.jti.length > 256 ||\n        !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
+        typeof claims.jti !== "string" || !claims.jti || claims.jti.length > 256 ||
+        !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
         (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) ||
         (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 || now - claims.iat * 1000 > 10 * 60_000))) return null;
     const keys = await signingKeys(fetcher, now);
