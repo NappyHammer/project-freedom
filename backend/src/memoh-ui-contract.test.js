@@ -165,7 +165,7 @@ test("local model checks for a usable WebGPU adapter before downloading", () => 
 
 test("local chat streams tokens and exposes a stop-generation control", () => {
   assert.match(html, /id="stop-local-generation"/);
-  assert.match(app, /stream: true/);
+  assert.match(app, /stream:true/);
   assert.match(app, /for await\(const chunk of stream\)/);
   assert.match(app, /engine\.interruptGenerate\(\)/);
   assert.match(app, /localGenerationActive/);
