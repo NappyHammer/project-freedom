@@ -974,7 +974,11 @@ test("Memoh credential storage persists only an encrypted envelope and supports 
   assert.equal(persisted.envelope.ciphertext, credential.envelope.ciphertext);
 
   const fetched = await internal.fetch(new Request("https://state/memoh/credential"));
-  assert.deepEqual((await fetched.json()).credential, credential);
+  assert.deepEqual((await fetched.json()).credential, {
+    ...credential,
+    sessionId: null,
+    expiresAt: null
+  });
 
   const disconnected = await internal.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
   assert.equal(disconnected.status, 200);
