@@ -49,14 +49,17 @@ export class FreedomState {
       const create = async storage => {
         const now = Date.now();
         const tasks = (await storage.get("tasks")) || [];
-        const records = (await storage.get("idempotency")) || {};
+        const storedRecords = await storage.get("idempotency");
+        const records = storedRecords instanceof Map
+          ? storedRecords
+          : new Map(Object.entries(storedRecords || {}));
         // Retain replay records for 24 hours, with a hard cap against unbounded storage.
-        for (const [key, record] of Object.entries(records)) {
-          if (!record || now - record.createdAt > 86_400_000) delete records[key];
+        for (const [key, record] of records) {
+          if (!record || now - record.createdAt > 86_400_000) records.delete(key);
         }
         const fingerprint = JSON.stringify({ title, details: body.details || "" });
-        if (idempotencyKey && records[idempotencyKey]) {
-          const previous = records[idempotencyKey];
+        if (idempotencyKey && records.has(idempotencyKey)) {
+          const previous = records.get(idempotencyKey);
           if (previous.fingerprint !== fingerprint) return { conflict: true };
           return { task: previous.task, replay: true };
         }
@@ -72,11 +75,11 @@ export class FreedomState {
         tasks.unshift(task);
         await storage.put("tasks", tasks.slice(0, 200));
         if (idempotencyKey) {
-          records[idempotencyKey] = { task, createdAt: now, fingerprint };
-          const keys = Object.keys(records);
-          if (keys.length > 500) {
-            keys.sort((a, b) => records[a].createdAt - records[b].createdAt);
-            for (const key of keys.slice(0, keys.length - 500)) delete records[key];
+          records.set(idempotencyKey, { task, createdAt: now, fingerprint });
+          if (records.size > 500) {
+            const oldest = [...records.entries()]
+              .sort((a, b) => a[1].createdAt - b[1].createdAt);
+            for (const [key] of oldest.slice(0, records.size - 500)) records.delete(key);
           }
           await storage.put("idempotency", records);
         }
