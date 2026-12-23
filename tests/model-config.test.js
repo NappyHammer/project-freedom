@@ -119,9 +119,10 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.match(html, /id="unified-input"/);
   assert.match(html, /id="unified-messages"/);
   assert.ok(app.includes("Advanced controls and connection settings"));
-  assert.match(app, /const imageIntent =/);
-  assert.match(app, /const compileIntent =/);
-  assert.match(app, /const videoIntent =/);
+  const intent = await readFile(new URL("../unified-intent.js", import.meta.url), "utf8");
+  assert.match(app, /import \\{ classifyUnifiedRequest \\} from "\.\/unified-intent\.js"/);
+  assert.match(app, /const intent = classifyUnifiedRequest\\(request\\)/);
+  assert.match(intent, /export function classifyUnifiedRequest/);
   assert.ok(app.includes("cloudAgentForm.requestSubmit()"));
   assert.ok(app.includes('watchResult("generated-image"'));
   assert.ok(app.includes('watchResult("generated-video"'));
