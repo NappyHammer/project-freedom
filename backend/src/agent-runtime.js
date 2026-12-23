@@ -5,7 +5,7 @@ const TOOL_DEFINITIONS = [
     type: "function",
     function: {
       name: "web_search",
-      description: "Search the public web for current information. Read-only. Use when the answer needs recent facts or sources.",
+      description: "Search the general public web for any subject the user asks about: facts, how-to questions, products, services, documentation, research, discussions, and current events. Use the user's natural-language query; do not restrict searches to predefined topics or websites. Read-only; return source URLs and relevant snippets.",
       parameters: {
         type: "object",
         properties: { query: { type: "string", minLength: 3, maxLength: 200 } },
@@ -248,7 +248,7 @@ async function webSearch(query) {
   ];
 
   const failures = [];
-  const winner = await Promise.any(providers.map(async provider => {
+  const runProvider = async (provider) => {
     try {
       const response = await fetch(provider.url, {
         method: provider.method || "GET",
@@ -267,10 +267,15 @@ async function webSearch(query) {
       failures.push(provider.name + ": " + (error?.message || "request failed"));
       throw error;
     }
-  })).catch(() => null);
-  // Concurrent attempts prevent one slow provider from blocking the others.
+  };
+
+  // Prefer the broad, general-purpose search API. Use legacy sources only if it fails.
+  try {
+    return await runProvider(providers[0]);
+  } catch {}
+  const winner = await Promise.any(providers.slice(1).map(runProvider)).catch(() => null);
   if (winner) return winner;
-  throw new Error("All free web-search providers are temporarily unavailable. " + failures.join("; "));
+  throw new Error("General web search and all free fallback providers are temporarily unavailable. " + failures.join("; "));
 }
 async function openUrl(raw) {
   const url = safePublicHttpsUrl(raw);
