@@ -1268,6 +1268,14 @@ function renderCodePatchCandidates(items) {
       pullRequest.rel = "noopener noreferrer";
       pullRequest.textContent = "Open validation pull request";
     }
+    const workflowRun = document.createElement("a");
+    if (typeof candidate.workflowRunUrl === "string" &&
+        /^https:\/\/github\.com\/NappyHammer\/project-freedom\/actions\/runs\/\d+$/.test(candidate.workflowRunUrl)) {
+      workflowRun.href = candidate.workflowRunUrl;
+      workflowRun.target = "_blank";
+      workflowRun.rel = "noopener noreferrer";
+      workflowRun.textContent = "View validation run";
+    }
     const diff = document.createElement("pre");
     diff.textContent = typeof candidate.patch === "string" ? candidate.patch : "Patch text unavailable.";
     diff.style.whiteSpace = "pre-wrap";
@@ -1289,7 +1297,8 @@ function renderCodePatchCandidates(items) {
     const instructions = document.createElement("p");
     instructions.className = "tiny muted";
     instructions.textContent = "This candidate is not run in the live app. It is automatically checked by a separate isolated runner; only passing patches become reviewable pull requests. No patch is merged or deployed automatically.";
-    card.append(heading, status, summary, statusMessage, ...(pullRequest.href ? [pullRequest] : []), copy, diff, instructions);
+    card.append(heading, status, summary, statusMessage,
+      ...(pullRequest.href ? [pullRequest] : []), ...(workflowRun.href ? [workflowRun] : []), copy, diff, instructions);
     codePatchCandidateList.append(card);
   }
 }
