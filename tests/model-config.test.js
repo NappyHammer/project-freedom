@@ -132,6 +132,7 @@ test("unified assistant routes plain-language image, video, compilation, and res
 test("self-improvement foundation schedules safe dependency update proposals", async () => {
   const config = await readFile(new URL("../.github/dependabot.yml", import.meta.url), "utf8");
   const design = await readFile(new URL("../docs/SELF-IMPROVEMENT.md", import.meta.url), "utf8");
+  const patrol = await readFile(new URL("../.github/workflows/background-improvement.yml", import.meta.url), "utf8");
   assert.match(config, /package-ecosystem: "npm"/);
   assert.match(config, /directory: "\/"/);
   assert.match(config, /directory: "\/backend"/);
@@ -140,6 +141,10 @@ test("self-improvement foundation schedules safe dependency update proposals", a
   assert.match(design, /Never let a model change its own approval requirements/);
   assert.match(design, /isolated patch runner/);
   assert.ok(design.includes("does **not** write source code"));
+  assert.match(patrol, /cron: "\*\/5 \* \* \* \*"/);
+  assert.match(patrol, /github\.rest\.search\.repos/);
+  assert.match(patrol, /License not confirmed/);
+  assert.match(patrol, /No repository code is downloaded, executed, or installed/);
 });
 
 
