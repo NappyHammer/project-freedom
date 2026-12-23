@@ -75,7 +75,7 @@ async function createAccessToken(privateKey, claims, kid = "test-key") {
 }
 
 async function accessRequest(env, path, token, { method = "GET", body } = {}) {
-  const headers = { "cf-access-jwt-assertion": token };
+  const headers = { "cf-access-jwt-assertion": token, origin: env.FREEDOM_APP_ORIGIN };
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body)
@@ -129,16 +129,27 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
 
     const sharedKeyAlice = await worker.fetch(new Request("https://freedom.test/tasks", {
       method: "POST",
-      headers: { "cf-access-jwt-assertion": alice, "content-type": "application/json", "idempotency-key": "same-key" },
+      headers: { "cf-access-jwt-assertion": alice, origin: env.FREEDOM_APP_ORIGIN, "content-type": "application/json", "idempotency-key": "same-key" },
       body: JSON.stringify({ title: "Alice idempotent task" })
     }), env);
     const sharedKeyBob = await worker.fetch(new Request("https://freedom.test/tasks", {
       method: "POST",
-      headers: { "cf-access-jwt-assertion": bob, "content-type": "application/json", "idempotency-key": "same-key" },
+      headers: { "cf-access-jwt-assertion": bob, origin: env.FREEDOM_APP_ORIGIN, "content-type": "application/json", "idempotency-key": "same-key" },
       body: JSON.stringify({ title: "Bob idempotent task" })
     }), env);
     assert.equal(sharedKeyAlice.status, 201);
     assert.equal(sharedKeyBob.status, 201);
+
+    const crossOriginMutation = await worker.fetch(new Request("https://freedom.test/tasks", {
+      method: "POST",
+      headers: {
+        "cf-access-jwt-assertion": alice,
+        origin: "https://attacker.example",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ title: "Cross-site request" })
+    }), env);
+    assert.equal(crossOriginMutation.status, 403);
 
     const badAudience = await createAccessToken(keys.privateKey, {
       ...claims("access-user-alice"), aud: ["wrong-audience"]
