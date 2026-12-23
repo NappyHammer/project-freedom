@@ -237,18 +237,23 @@
       "id": "autonomous-code-generation",
       "name": "Autonomous model-to-code improvement loop",
       "status": "limited",
-      "runtime": "Model proposal foundation plus manual isolated patch intake workflow",
+      "runtime": "Model can inspect allowlisted repository source and save bounded unified-diff candidates to a private per-user review queue; isolated runner handoff remains manual.",
       "providers": [],
       "evidence": [
         "backend/src/agent-runtime.js",
         "backend/src/worker.js",
+        "backend/src/agent-runtime.test.js",
+        "backend/src/worker.test.js",
+        "index.html",
+        "app.js",
         "docs/SELF-IMPROVEMENT.md",
         "scripts/validate-self-improvement-patch.js",
         ".github/workflows/self-improvement-patch.yml"
       ],
       "limits": [
-        "Project Freedom can create structured capability proposals, but it does not yet generate repository-aware unified diffs automatically.",
-        "Candidate patches must currently be supplied to the manual workflow; there is no authenticated model-to-runner handoff.",
+        "Freedom can inspect selected allowlisted application, documentation, and test files from the public main branch; protected authentication, secrets, Worker routing, CI, deployment, and safety-policy files are not exposed.",
+        "Freedom can generate and store bounded unified-diff candidates in a private per-user queue, but candidates are not yet automatically delivered to the isolated runner.",
+        "Candidate patches must still be copied into the manual isolated workflow; there is no automatic model-to-runner credential handoff.",
         "The isolated runner validates allowlisted changes, runs tests and a Worker dry-run, then opens a pull request; it does not merge or deploy.",
         "Authentication, permissions, privacy, safety policy, secrets, billing, Worker routing, deployment configuration, and workflow files remain protected from model-authored patches."
       ],
