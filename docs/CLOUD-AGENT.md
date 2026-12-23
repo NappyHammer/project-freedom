@@ -7,10 +7,10 @@ The Worker includes a lightweight cloud agent powered by Cloudflare Workers AI. 
 - Answer questions using the Cloudflare-hosted `@cf/zai-org/glm-4.7-flash` model.
 - Search the public web through DuckDuckGo and read public HTTPS text/HTML pages.
 - Save private notes only when the user explicitly asks it to remember/save something.
-- Create task drafts in the user's private approval queue only when explicitly requested. Task drafts do not execute until approved.
+- Create task drafts in the user's private approval queue only when explicitly requested. After approval, a Durable Object alarm can run text-only research and writing tasks in the background, even if the PWA is closed.
 - Keep the most recent 40 chat messages and up to 100 notes in the user's isolated Durable Object. Account export includes these records; account data deletion removes them.
 
-The runtime is read-only on the public web. It cannot send email, purchase items, change accounts, post to third-party services, or operate arbitrary apps. Those capabilities require separate connectors and explicitly approved executors.
+The runtime is read-only on the public web. Approved background tasks can search/read pages and generate text results, but cannot send email, purchase items, change accounts, post to third-party services, or operate arbitrary apps. Those capabilities require separate connectors and explicitly approved executors.
 
 ## Free-tier behavior
 
@@ -34,4 +34,4 @@ Check current official limits before relying on the service for heavy workloads:
 
 ## Data and safety
 
-Chat history and saved notes are scoped to the verified Firebase user or Cloudflare Access identity. Webpage text is treated as untrusted input, and only read-only web tools are exposed. The model cannot bypass the Worker-side approval queue for task drafts.
+Chat history and saved notes are scoped to the verified Firebase user or Cloudflare Access identity. Webpage text is treated as untrusted input, and only read-only web tools are exposed. The model cannot bypass the Worker-side approval queue. Only approved task drafts are claimed by the background executor; failures are recorded and are not automatically retried in a loop.
