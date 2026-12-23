@@ -85,4 +85,5 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 
 - Task approval is now cryptographically bound to the exact task title/details payload. The Worker checks the digest again when a task is claimed and fails closed if the payload changed. This is an integrity guard for the current task record, not a substitute for per-action approval in the future planner/executor.
 - The Worker remains single-user and the local executor remains foreground-only. Neither limitation is changed by this backlog.
+- Protected Worker routes now require `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true`; the default is HTTP 503. This opt-in is for isolated testing only and does not make the service multi-user or production-safe.
 - No deployment, live account authorization, paid service, or production credential has been configured by this change.
