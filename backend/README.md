@@ -80,7 +80,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope. Five login attempts per user per 15 minutes are allowed.
 - `DELETE /memoh/session` — delete the current user's encrypted Memoh session from Freedom storage; it does not revoke the upstream Memoh token.
 - `POST /memoh/ws-ticket` — issue a 30-second, encrypted, single-use, user- and bot-bound WebSocket ticket. The ticket is intended for the `Sec-WebSocket-Protocol` header, not a URL.
-- `GET /memoh/bots/:botId/web/ws` — WebSocket proxy. Requires the exact PWA Origin, `freedom-chat-v1`, and `freedom-auth.<ticket>` subprotocols. The Worker consumes the ticket and authenticates upstream using the Memoh bearer token in the Authorization header.
+- `GET /memoh/bots/:botId/web/ws` — WebSocket proxy. Requires the exact PWA Origin, `freedom-chat-v1`, and `freedom-auth.<ticket>` subprotocols. The Worker consumes the ticket, verifies it still matches the exact encrypted Memoh credential version, and authenticates upstream using the Authorization header supported by the pinned Memoh JWT middleware. Ticket issuance is limited to 30 per user per minute.
 - `GET /memoh/bots` — list bots through the server-held Memoh token.
 - `GET /memoh/bots/:botId/sessions?types=chat&limit=30` — list chat sessions for a bot.
 - `POST /memoh/bots/:botId/sessions` — create a chat session with a validated title and local chat type.
