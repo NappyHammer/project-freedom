@@ -1393,6 +1393,26 @@ const compiledVideo = document.querySelector("#compiled-video");
 const downloadCompiledVideo = document.querySelector("#download-compiled-video");
 let compiledVideoUrl = "";
 
+function parseVideoSourceLine(value) {
+  const parts = value.split(/\\s*\\|\\s*/);
+  if (parts.length > 3 || !parts[0]) throw new Error("Use URL | start seconds | end seconds, or just a URL.");
+  let parsed;
+  try { parsed = new URL(parts[0]); } catch { parsed = null; }
+  if (!parsed || parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("Only valid HTTPS direct video file URLs are accepted.");
+  }
+  const parseTime = (raw, fallback) => {
+    if (raw === undefined || raw === "") return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0) throw new Error("Clip trim times must be non-negative numbers of seconds.");
+    return value;
+  };
+  const startAt = parseTime(parts[1], 0);
+  const endAt = parseTime(parts[2], null);
+  if (endAt !== null && endAt <= startAt) throw new Error("A clip end time must be later than its start time.");
+  return { url: parsed.href, label: parsed.pathname.split("/").pop() || "Internet video", startAt, endAt };
+}
+
 function waitForVideoMetadata(video, sourceUrl) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
@@ -1557,15 +1577,12 @@ videoCompileForm?.addEventListener("submit", async event => {
     temporaryUrls.push(url);
     sources.push({ url, label: file.name });
   }
-  for (const value of urls) {
-    let parsed;
-    try { parsed = new URL(value); } catch { parsed = null; }
-    if (!parsed || parsed.protocol !== "https:") {
-      if (videoCompileStatus) videoCompileStatus.textContent = "Only valid HTTPS direct video file URLs are accepted.";
-      temporaryUrls.forEach(url => URL.revokeObjectURL(url));
-      return;
-    }
-    sources.push({ url: parsed.href, label: parsed.pathname.split("/").pop() || "Internet video" });
+  try {
+    for (const value of urls) sources.push(parseVideoSourceLine(value));
+  } catch (error) {
+    if (videoCompileStatus) videoCompileStatus.textContent = error.message || String(error);
+    temporaryUrls.forEach(url => URL.revokeObjectURL(url));
+    return;
   }
   if (videoCompileButton) videoCompileButton.disabled = true;
   if (compiledVideo) compiledVideo.hidden = true;
@@ -1579,7 +1596,13 @@ videoCompileForm?.addEventListener("submit", async event => {
       probe.preload = "metadata";
       probe.crossOrigin = "anonymous";
       source.duration = await waitForVideoMetadata(probe, source.url);
-      totalDuration += source.duration;
+      source.startAt = Math.min(source.startAt || 0, source.duration);
+      source.endAt = source.endAt === null || source.endAt === undefined
+        ? source.duration : Math.min(source.endAt, source.duration);
+      if (source.startAt >= source.duration || source.endAt <= source.startAt) {
+        throw new Error("The trim range for " + source.label + " falls outside its playable duration.");
+      }
+      totalDuration += source.endAt - source.startAt;
       probe.removeAttribute("src");
       probe.load();
     }
