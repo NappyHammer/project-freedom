@@ -2052,12 +2052,30 @@ test("isolated code patch queue validates, leases once, and completes candidates
   const complete = await queue.fetch(new Request("https://state/automation/code-patches/complete", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, runnerRunId: "run-123", status: "pull_request_opened",
-      message: "Checks passed.", pullRequestUrl: "https://github.com/NappyHammer/project-freedom/pull/99" })
+      message: "Checks passed.", pullRequestUrl: "https://github.com/NappyHammer/project-freedom/pull/99",
+      workflowRunUrl: "https://github.com/NappyHammer/project-freedom/actions/runs/12345" })
   }));
   const outcome = await complete.json();
   assert.equal(complete.status, 200);
   assert.equal(outcome.status, "pull_request_opened");
   assert.equal(outcome.ownerNamespace, ownerNamespace);
+  assert.equal(outcome.workflowRunUrl, "https://github.com/NappyHammer/project-freedom/actions/runs/12345");
+
+  const owner = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName(ownerNamespace));
+  const privateCreate = await owner.fetch(new Request("https://state/code-patches", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Private status test", summary: "Check status links.", patch, paths: ["app.js"] })
+  }));
+  const privateCandidate = await privateCreate.json();
+  assert.equal(privateCreate.status, 201);
+  const statusUpdate = await owner.fetch(new Request("https://state/code-patches/" + privateCandidate.candidate.id + "/status", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "validation_failed", message: "See workflow run.", workflowRunUrl: "https://github.com/NappyHammer/project-freedom/actions/runs/12345" })
+  }));
+  assert.equal(statusUpdate.status, 200);
+  const privateList = await owner.fetch(new Request("https://state/code-patches", { method: "GET" }));
+  const listed = await privateList.json();
+  assert.equal(listed.codePatches[0].workflowRunUrl, "https://github.com/NappyHammer/project-freedom/actions/runs/12345");
 });
 
 test("isolated code patch queue rejects protected paths and rate-limits each account", async () => {

@@ -171,6 +171,7 @@ jobs:
           CANDIDATE_ID: ${{ needs.claim.outputs.candidate_id }}
           LEASE_TOKEN: ${{ needs.claim.outputs.lease_token }}
           PR_URL: ${{ needs.open-pull-request.outputs.pull_request_url }}
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           VALIDATION_RESULT: ${{ needs.validate.result }}
           PR_JOB_RESULT: ${{ needs.open-pull-request.result }}
         with:
@@ -186,7 +187,8 @@ jobs:
                 leaseToken: process.env.LEASE_TOKEN,
                 status: opened ? 'pull_request_opened' : 'validation_failed',
                 message: opened ? 'All isolated checks passed and a reviewable pull request was opened.' : 'Isolated validation did not complete successfully. Review the linked GitHub Actions run.',
-                ...(opened ? { pullRequestUrl: process.env.PR_URL } : {})
+                ...(opened ? { pullRequestUrl: process.env.PR_URL } : {}),
+                workflowRunUrl: process.env.WORKFLOW_RUN_URL
               })
             });
             if (!response.ok) throw new Error(`Could not update private candidate status (HTTP ${response.status}).`);
