@@ -15,10 +15,19 @@ class MemoryStorage {
 
 class MemoryNamespace {
   constructor() {
-    this.instance = new FreedomState({ storage: new MemoryStorage() }, {});
+    this.instances = new Map();
+    this.instance = this.createInstance();
+    this.instances.set("primary", this.instance);
+  }
+  createInstance() {
+    return new FreedomState({ storage: new MemoryStorage() }, {});
   }
   idFromName(name) { return name; }
-  get() { return { fetch: request => this.instance.fetch(request) }; }
+  get(name) {
+    if (!this.instances.has(name)) this.instances.set(name, this.createInstance());
+    const instance = this.instances.get(name);
+    return { fetch: request => instance.fetch(request) };
+  }
 }
 
 function environment(token = "test-secret") {
@@ -42,6 +51,106 @@ async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_T
   }), env);
   return { response, data: await response.json() };
 }
+
+async function createAccessToken(privateKey, claims, kid = "test-key") {
+  const encode = value => {
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  };
+  const header = encode({ alg: "RS256", typ: "JWT", kid });
+  const payload = encode(claims);
+  const signingInput = header + "." + payload;
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    privateKey,
+    new TextEncoder().encode(signingInput)
+  );
+  let binary = "";
+  for (const byte of new Uint8Array(signature)) binary += String.fromCharCode(byte);
+  const encodedSignature = btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return signingInput + "." + encodedSignature;
+}
+
+async function accessRequest(env, path, token, { method = "GET", body } = {}) {
+  const headers = { "cf-access-jwt-assertion": token };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+  }), env);
+  return { response, data: await response.json() };
+}
+
+test("Cloudflare Access identities partition tasks and idempotency state per user", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  jwk.kid = "test-key";
+  jwk.use = "sig";
+  jwk.alg = "RS256";
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), {
+    status: 200, headers: { "content-type": "application/json" }
+  });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-app-audience";
+    const now = Math.floor(Date.now() / 1000);
+    const claims = userId => ({
+      iss: "https://freedom-team.cloudflareaccess.com",
+      aud: ["freedom-app-audience"],
+      sub: userId,
+      exp: now + 300
+    });
+    const alice = await createAccessToken(keys.privateKey, claims("access-user-alice"));
+    const bob = await createAccessToken(keys.privateKey, claims("access-user-bob"));
+
+    const aliceCreated = await accessRequest(env, "/tasks", alice, {
+      method: "POST",
+      body: { title: "Alice private task" }
+    });
+    const bobCreated = await accessRequest(env, "/tasks", bob, {
+      method: "POST",
+      body: { title: "Bob private task" }
+    });
+    assert.equal(aliceCreated.response.status, 201);
+    assert.equal(bobCreated.response.status, 201);
+
+    const aliceTasks = await accessRequest(env, "/tasks", alice);
+    const bobTasks = await accessRequest(env, "/tasks", bob);
+    assert.deepEqual(aliceTasks.data.tasks.map(task => task.title), ["Alice private task"]);
+    assert.deepEqual(bobTasks.data.tasks.map(task => task.title), ["Bob private task"]);
+
+    const crossUserApprove = await accessRequest(
+      env,
+      `/tasks/${aliceCreated.data.task.id}/approve`,
+      bob,
+      { method: "POST" }
+    );
+    assert.equal(crossUserApprove.response.status, 404);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Cloudflare Access mode rejects missing assertions and incomplete configuration", async () => {
+  const env = environment();
+  delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+  env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+  env.CF_ACCESS_AUD = "freedom-app-audience";
+  const missing = await worker.fetch(new Request("https://freedom.test/tasks"), env);
+  assert.equal(missing.status, 401);
+
+  delete env.CF_ACCESS_AUD;
+  const partial = await worker.fetch(new Request("https://freedom.test/tasks"), env);
+  assert.equal(partial.status, 503);
+});
 
 test("health is public and reports that no executor is configured", async () => {
   const { response, data } = await call(environment(), "/health", { token: null });
