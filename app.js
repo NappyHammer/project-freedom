@@ -919,6 +919,7 @@ const freedomApiUrl = document.querySelector("#freedom-api-url");
 const freedomTokenInput = document.querySelector("#freedom-api-token");
 const freedomTaskStatus = document.querySelector("#freedom-task-status");
 const freedomTaskList = document.querySelector("#freedom-task-list");
+const freedomActionList = document.querySelector("#freedom-action-list");
 const freedomAuditList = document.querySelector("#freedom-audit-list");
 const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
 function freedomWorkerBase() {
@@ -1068,6 +1069,91 @@ async function loadFreedomTasks() {
   } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
 }
 document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
+function renderFreedomActions(actions) {
+  if (!freedomActionList) return;
+  freedomActionList.replaceChildren();
+  if (!actions.length) {
+    const empty = document.createElement("p");
+    empty.className = "tiny muted";
+    empty.textContent = "No action proposals yet. The planner/executor is not connected; approving a proposal here will not run it.";
+    freedomActionList.append(empty);
+    return;
+  }
+  for (const action of actions) {
+    const card = document.createElement("div");
+    card.className = "tile";
+    const title = document.createElement("b");
+    title.textContent = String(action.tool || "Unknown tool") + " · " + String(action.risk || "unclassified");
+    const status = document.createElement("span");
+    status.textContent = "Status: " + String(action.status || "unknown");
+    const target = document.createElement("p");
+    target.className = "tiny muted";
+    target.textContent = "Target: " + String(action.target || "").slice(0, 2048);
+    const parameters = document.createElement("pre");
+    parameters.className = "tiny muted";
+    try { parameters.textContent = JSON.stringify(action.parameters || {}, null, 2).slice(0, 4000); }
+    catch { parameters.textContent = "Parameters unavailable."; }
+    card.append(title, status, target, parameters);
+    if (action.status === "awaiting_approval") {
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.textContent = action.risk === "consequential" ? "Review and approve" : "Approve read-only action";
+      approve.addEventListener("click", async () => {
+        const explicitConfirmation = action.risk === "consequential";
+        if (explicitConfirmation && !window.confirm(
+          "Approve this exact consequential action?\n\nTool: " + action.tool +
+          "\nTarget: " + action.target +
+          "\n\nThis records your approval but does not execute the action. A separate executor is not connected yet."
+        )) return;
+        approve.disabled = true;
+        try {
+          await freedomWorkerRequest("/actions/" + encodeURIComponent(action.id) + "/approve", {
+            method: "POST", body: { explicitConfirmation }
+          });
+          await loadFreedomActions();
+        } catch (error) {
+          if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+          approve.disabled = false;
+        }
+      });
+      card.append(approve);
+    }
+    if (["awaiting_approval", "approved_waiting_for_executor"].includes(action.status)) {
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "secondary";
+      cancel.textContent = "Cancel proposal";
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+        try {
+          await freedomWorkerRequest("/actions/" + encodeURIComponent(action.id) + "/cancel", { method: "POST" });
+          await loadFreedomActions();
+        } catch (error) {
+          if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+          cancel.disabled = false;
+        }
+      });
+      card.append(cancel);
+    }
+    if (action.status === "approved_waiting_for_executor") {
+      const note = document.createElement("p");
+      note.className = "tiny muted";
+      note.textContent = "Approved and waiting for an executor. No external action has been performed.";
+      card.append(note);
+    }
+    freedomActionList.append(card);
+  }
+}
+async function loadFreedomActions() {
+  if (freedomActionList) freedomActionList.textContent = "Loading action proposals…";
+  try {
+    const data = await freedomWorkerRequest("/actions");
+    renderFreedomActions(Array.isArray(data.actions) ? data.actions : []);
+  } catch (error) {
+    if (freedomActionList) freedomActionList.textContent = "Could not load action proposals: " + (error.message || error);
+  }
+}
+document.querySelector("#freedom-load-actions")?.addEventListener("click", loadFreedomActions);
 async function loadFreedomAudit() {
   if (freedomAuditList) freedomAuditList.textContent = "Loading recent activity…";
   try {
