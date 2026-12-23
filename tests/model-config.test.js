@@ -82,11 +82,11 @@ test("long-form video compilation keeps source access rights and DRM boundaries 
 });
 
 test("Internet video sources support validated per-clip trim ranges", () => {
-  assert.match(app, /function parseVideoSourceLine\\(value\\)/);
-  assert.match(app, /parts\\.length > 3/);
-  assert.match(app, /parsed\\.protocol !== "https:"/);
+  assert.match(app, /function parseVideoSourceLine\(value\)/);
+  assert.match(app, /parts\.length > 3/);
+  assert.match(app, /parsed\.protocol !== "https:"/);
   assert.match(app, /endAt <= startAt/);
-  assert.match(app, /source\\.endAt === null \\|\\| source\\.endAt === undefined/);
-  assert.match(app, /totalDuration \\+= source\\.endAt - source\\.startAt/);
-  assert.match(html, /start seconds \\| end seconds/);
+  assert.match(app, /source\.endAt === null \|\| source\.endAt === undefined/);
+  assert.match(app, /totalDuration \+= source\.endAt - source\.startAt/);
+  assert.match(html, /start seconds \| end seconds/);
 });
