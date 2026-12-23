@@ -264,3 +264,14 @@ test("the background Worker has a reproducible Wrangler configuration", async ()
   assert.match(packageJson.scripts["worker:dev"], /backend\/wrangler\.toml/);
   assert.match(packageJson.scripts["worker:deploy"], /backend\/wrangler\.toml/);
 });
+
+
+test("manual deployment workflow uses the explicit backend config and requires the app origin", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-agent.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /vars\.FREEDOM_APP_ORIGIN/);
+  assert.match(workflow, /Missing FREEDOM_APP_ORIGIN repository variable/);
+  assert.match(workflow, /--config backend\/wrangler\.toml/);
+  assert.match(workflow, /secret put FREEDOM_API_TOKEN/);
+  assert.doesNotMatch(workflow, /wrangler deploy\s*$/m);
+});
