@@ -161,6 +161,37 @@ test("task execution endpoints validate result payloads", async () => {
   assert.equal(tooLong.response.status, 400);
 });
 
+test("concurrent task claims are serialized and lease tokens are not exposed in listings", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Claim once" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claim = () => call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const [a, b] = await Promise.all([claim(), claim()]);
+  assert.deepEqual([a.response.status, b.response.status].sort(), [200, 409]);
+  const listed = await call(env, "/tasks");
+  assert.equal("leaseToken" in listed.data.tasks[0], false);
+  assert.equal(listed.data.tasks[0].status, "running");
+});
+
+test("expired task leases can be reclaimed but old lease tokens cannot complete", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Recover interrupted run" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const first = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const tasks = await storage.get("tasks");
+  tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", tasks);
+  const second = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(second.response.status, 200);
+  assert.equal(second.data.task.attempts, 2);
+  assert.notEqual(second.data.leaseToken, first.data.leaseToken);
+  const stale = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: first.data.leaseToken, output: "Stale result" }
+  });
+  assert.equal(stale.response.status, 409);
+});
+
 
 test("task creation rejects non-JSON content types and bodies larger than 16 KB", async () => {
   const env = environment();
