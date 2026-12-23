@@ -65,13 +65,6 @@ const memohSecureBridge = document.querySelector("#memoh-secure-bridge");
 let memohSecureConnected = false;
 let memohSecureBase = "";
 if (memohSecureBridge) memohSecureBridge.checked = sessionStorage.getItem(memohSecureBridgeKey) === "1";
-memohSecureBridge?.addEventListener("change", () => {
-  sessionStorage.setItem(memohSecureBridgeKey, memohSecureBridge.checked ? "1" : "0");
-  if (memohBaseInput) memohBaseInput.disabled = memohSecureBridge.checked;
-  clearMemohConnection(memohSecureBridge.checked
-    ? "Secure server-side bridge selected. Enable Cloudflare Access and connect your account."
-    : "Direct browser mode selected. This is development-only.");
-});
 function syncMemohLaunchButton(){const button=$("#open-memoh-setup");if(button)button.textContent=(sessionStorage.getItem(memohTokenKey)||memohSecureConnected)?"Open connected Memoh agent":"Connect Memoh agent"}
 syncMemohLaunchButton();
 const memohBaseKey = "freedom-memoh-api-v1";
