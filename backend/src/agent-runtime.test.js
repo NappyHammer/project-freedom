@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runAgentTurn, AGENT_MODEL_ID } from "./agent-runtime.js";
+
+function toolCall(name, args, id = "call-1") {
+  return {
+    choices: [{
+      message: {
+        role: "assistant",
+        content: null,
+        tool_calls: [{
+          id,
+          type: "function",
+          function: { name, arguments: JSON.stringify(args) }
+        }]
+      }
+    }]
+  };
+}
+function finalMessage(content) {
+  return { choices: [{ message: { role: "assistant", content } }] };
+}
+function mockStub() {
+  const notes = [];
+  const tasks = [];
+  return {
+    notes, tasks,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname === "/agent/notes" && request.method === "POST") {
+        const body = await request.json();
+        notes.unshift(body.note);
+        return Response.json({ ok: true, note: body.note }, { status: 201 });
+      }
+      if (url.pathname === "/agent/notes") return Response.json({ notes });
+      if (url.pathname === "/tasks" && request.method === "POST") {
+        const body = await request.json();
+        tasks.push(body);
+        return Response.json({ task: { id: "task-1", ...body, status: "pending_approval" } }, { status: 201 });
+      }
+      return Response.json({ error: "Not found" }, { status: 404 });
+    }
+  };
+}
+
+test("uses the free Workers AI model and returns a normal assistant response", async () => {
+  let calls = 0;
+  const result = await runAgentTurn({
+    env: { AI: { async run(model, options) {
+      calls++;
+      assert.equal(model, AGENT_MODEL_ID);
+      assert.equal(options.tools.length, 5);
+      return finalMessage("Hello from the cloud agent.");
+    } } },
+    stub: mockStub(),
+    message: "Hello"
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.reply, "Hello from the cloud agent.");
+  assert.equal(result.model, "@cf/zai-org/glm-4.7-flash");
+});
+
+test("runs web search tool calls and supplies source URLs to the model", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return new Response('<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Farticle">Example Article</a>', {
+      status: 200, headers: { "content-type": "text/html" }
+    });
+  };
+  try {
+    let modelCalls = 0;
+    const result = await runAgentTurn({
+      env: { AI: { async run(model, options) {
+        modelCalls++;
+        if (modelCalls === 1) return toolCall("web_search", { query: "example research" });
+        assert.ok(options.messages.some(item => item.role === "tool" && item.content.includes("example.com/article")));
+        return finalMessage("I found [Example Article](https://example.com/article).");
+      } } },
+      stub: mockStub(),
+      message: "Search the web for example research."
+    });
+    assert.equal(modelCalls, 2);
+    assert.equal(calls.length, 1);
+    assert.equal(result.sources[0].url, "https://example.com/article");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("rejects private or non-HTTPS destinations before fetching", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async () => { fetchCount++; throw new Error("Should not fetch unsafe URL."); };
+  try {
+    let modelCalls = 0;
+    const result = await runAgentTurn({
+      env: { AI: { async run(model, options) {
+        modelCalls++;
+        if (modelCalls === 1) return toolCall("open_url", { url: "https://127.0.0.1/admin" });
+        assert.ok(options.messages.some(item => item.role === "tool" && item.content.includes("Only public HTTPS")));
+        return finalMessage("I cannot open a private IP address.");
+      } } },
+      stub: mockStub(),
+      message: "Open https://127.0.0.1/admin"
+    });
+    assert.equal(fetchCount, 0);
+    assert.equal(result.reply, "I cannot open a private IP address.");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("saved notes and created tasks stay inside the user's approval-gated state", async () => {
+  const stub = mockStub();
+  let callIndex = 0;
+  const result = await runAgentTurn({
+    env: { AI: { async run() {
+      callIndex++;
+      if (callIndex === 1) return toolCall("save_note", { note: "Prefers concise summaries." }, "save-note");
+      if (callIndex === 2) return toolCall("create_task", { title: "Review my inbox", details: "Draft a review plan." }, "create-task");
+      return finalMessage("I saved the note and created a task draft that still requires your approval.");
+    } } },
+    stub,
+    message: "Remember that I prefer concise summaries and create a task to review my inbox."
+  });
+  assert.deepEqual(stub.notes, ["Prefers concise summaries."]);
+  assert.deepEqual(stub.tasks, [{ title: "Review my inbox", details: "Draft a review plan." }]);
+  assert.match(result.reply, /requires your approval/);
+});
+
+test("requires a configured AI binding and bounds user message length", async () => {
+  await assert.rejects(
+    () => runAgentTurn({ env: {}, stub: mockStub(), message: "Hello" }),
+    /Cloud AI is not enabled/
+  );
+  await assert.rejects(
+    () => runAgentTurn({ env: { AI: { run() {} } }, stub: mockStub(), message: "x".repeat(4001) }),
+    /1–4,000 characters/
+  );
+});
