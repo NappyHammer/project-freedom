@@ -28,7 +28,9 @@ async function fixture() {
   const claims = {
     iss: "https://token.actions.githubusercontent.com",
     aud: "project-freedom-patch-queue",
-    repository: "NappyHammer/project-freedom",\n    repository_id: "1507473486",\n    repository_owner_id: "372244906",
+    repository: "NappyHammer/project-freedom",
+    repository_id: "1507473486",
+    repository_owner_id: "372244906",
     ref: "refs/heads/main",
     workflow_ref: "NappyHammer/project-freedom/.github/workflows/code-patch-queue.yml@refs/heads/main",
     event_name: "schedule",
