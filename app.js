@@ -675,3 +675,100 @@ memohBots?.addEventListener("change", () => {
 });
 memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSessionSelect.value, memohBots.value));
 memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.value, memohBotSelection).catch(error => memohStatus.textContent = error.message || String(error)));
+\n
+/* Background task queue UI. The API token is deliberately memory-only. */
+let freedomApiToken = "";
+const freedomApiUrl = document.querySelector("#freedom-api-url");
+const freedomTokenInput = document.querySelector("#freedom-api-token");
+const freedomTaskStatus = document.querySelector("#freedom-task-status");
+const freedomTaskList = document.querySelector("#freedom-task-list");
+function freedomWorkerBase() {
+  const raw = freedomApiUrl?.value.trim();
+  if (!raw) throw new Error("Enter the Worker API URL.");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("Worker API must use HTTPS.");
+  if (url.username || url.password || url.search || url.hash) throw new Error("Worker URL cannot contain credentials, query parameters, or fragments.");
+  return url.href.replace(/\/$/, "");
+}
+async function freedomWorkerRequest(path, options = {}) {
+  const base = freedomWorkerBase();
+  if (!freedomApiToken) freedomApiToken = freedomTokenInput?.value.trim() || "";
+  if (!freedomApiToken) throw new Error("Enter the Worker API token.");
+  const response = await fetch(base + path, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: "Bearer " + freedomApiToken,
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {})
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error"
+  });
+  let data;
+  try { data = await response.json(); } catch { throw new Error("Worker returned an invalid response."); }
+  if (!response.ok) throw new Error(data.error || "Worker request failed (" + response.status + ").");
+  return data;
+}
+function renderFreedomTasks(tasks) {
+  freedomTaskList.replaceChildren();
+  if (!tasks.length) {
+    const empty = document.createElement("p"); empty.className = "muted"; empty.textContent = "No background tasks yet."; freedomTaskList.append(empty); return;
+  }
+  for (const task of tasks) {
+    const card = document.createElement("div"); card.className = "tile";
+    const title = document.createElement("b"); title.textContent = task.title;
+    const status = document.createElement("span"); status.textContent = "Status: " + task.status;
+    const details = document.createElement("p"); details.className = "tiny muted"; details.textContent = task.details || "";
+    card.append(title, status, details);
+    if (task.status === "awaiting_approval") {
+      const approve = document.createElement("button"); approve.type = "button"; approve.textContent = "Approve (queue only)";
+      approve.addEventListener("click", async () => {
+        approve.disabled = true;
+        try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/approve", { method: "POST" }); await loadFreedomTasks(); }
+        catch (error) { freedomTaskStatus.textContent = error.message || String(error); approve.disabled = false; }
+      });
+      card.append(approve);
+    }
+    if (!["completed", "cancelled"].includes(task.status)) {
+      const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "secondary"; cancel.textContent = "Cancel task";
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+        try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/cancel", { method: "POST" }); await loadFreedomTasks(); }
+        catch (error) { freedomTaskStatus.textContent = error.message || String(error); cancel.disabled = false; }
+      });
+      card.append(cancel);
+    }
+    freedomTaskList.append(card);
+  }
+}
+async function loadFreedomTasks() {
+  freedomApiToken = freedomTokenInput?.value.trim() || freedomApiToken;
+  freedomTaskStatus.textContent = "Connecting…";
+  try {
+    const data = await freedomWorkerRequest("/tasks");
+    renderFreedomTasks(Array.isArray(data.tasks) ? data.tasks : []);
+    freedomTaskStatus.textContent = "Connected. Tasks are stored by the Worker; approved tasks still require a future executor.";
+  } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
+}
+document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
+document.querySelector("#freedom-clear-token")?.addEventListener("click", () => {
+  freedomApiToken = "";
+  if (freedomTokenInput) freedomTokenInput.value = "";
+  freedomTaskList?.replaceChildren();
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Worker token cleared from this page.";
+});
+document.querySelector("#freedom-create-task")?.addEventListener("click", async () => {
+  const title = document.querySelector("#freedom-task-title")?.value.trim() || "";
+  const details = document.querySelector("#freedom-task-details")?.value || "";
+  if (!title) { freedomTaskStatus.textContent = "Enter a task title."; return; }
+  const button = document.querySelector("#freedom-create-task"); button.disabled = true;
+  try {
+    await freedomWorkerRequest("/tasks", { method: "POST", body: { title, details }, idempotencyKey: crypto.randomUUID() });
+    document.querySelector("#freedom-task-title").value = "";
+    document.querySelector("#freedom-task-details").value = "";
+    await loadFreedomTasks();
+  } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
+  finally { button.disabled = false; }
+});
