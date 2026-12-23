@@ -1,5 +1,9 @@
 # Background agent service
 
+## Free-tier deployment target
+
+The Durable Object namespace is configured with the SQLite storage backend (`new_sqlite_classes`), which is supported on Cloudflare Workers Free. The Free plan has daily request/compute and SQLite row/storage limits; when a free limit is exceeded, requests can fail until the limit resets rather than automatically upgrading the account. Do not switch this account to Workers Paid for this project. The initial `v1` SQLite migration must be deployed before this namespace is first created. If a legacy KV-backed `FreedomState` namespace has already been provisioned, stop and plan a safe migration instead of changing its storage backend in place; Cloudflare does not support changing an existing namespace's storage backend.
+
 This service is the first cloud foundation for Project Freedom. It is a task-record service with a foreground local-model runner; it is not yet a cloud autonomous agent.
 
 ## Current capabilities
@@ -53,7 +57,7 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 
 The GitHub Actions workflow is manual only. It now requires:
 
-- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the Cloudflare account on the Workers Free plan; deployment is not authorized by this documentation update.
 - Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `MEMOH_API_BASE_URL`.
 - Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
 
