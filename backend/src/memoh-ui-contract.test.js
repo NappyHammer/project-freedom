@@ -301,5 +301,11 @@ test("approved background tasks can run locally only with the loaded on-device m
   assert.match(html, /Approved text tasks can be run by the local model on this iPhone while the app is open/);
 });
 
-
-test("local task runner renews leases, stops on cancellation, and invalidates its renewal timer", () => {\n  assert.ok(app.includes("/renew"));\n  assert.ok(app.includes("setInterval(() => {"));\n  assert.ok(app.includes("activeLocalTaskId === task.id"));\n  assert.ok(app.includes("await engine?.interruptGenerate()"));\n  assert.ok(app.includes("if (localTaskCancelled) throw new Error(\\"Task was cancelled.\\")"));\n  assert.ok(app.includes("clearInterval(freedomLeaseRenewalTimer)"));\n});\n
+test("local task runner renews leases, stops on cancellation, and invalidates its renewal timer", () => {
+  assert.ok(app.includes("/renew"));
+  assert.ok(app.includes("setInterval(() => {"));
+  assert.ok(app.includes("activeLocalTaskId === task.id"));
+  assert.ok(app.includes("await engine?.interruptGenerate()"));
+  assert.ok(app.includes('if (localTaskCancelled) throw new Error("Task was cancelled.")'));
+  assert.ok(app.includes("clearInterval(freedomLeaseRenewalTimer)"));
+});
