@@ -82,3 +82,18 @@ This test requires a staging API hostname protected by a Cloudflare Access self-
 
 
 11. In Cloudflare Access mode, use the account-data deletion endpoint from a test client and confirm only that user's task records are cleared; verify a second test user's task list is unchanged. This is not a full Freedom/Memoh account deletion flow.
+
+
+## Secure Memoh bridge mode (staging only)
+
+1. Configure Cloudflare Access for the API host and ensure the PWA's exact origin is allowed.
+2. In the Memoh panel, enable **Use secure server-side Memoh bridge**. Confirm it automatically enables Cloudflare Access mode in the Approvals panel and disables the direct Memoh API URL field.
+3. Sign in to Cloudflare Access using the Access login link in the Approvals panel.
+4. Enter the Memoh username/password and connect. Confirm the password field clears after the request.
+5. Confirm bot discovery, chat-session listing/creation, conversation history, connector listing, enable/disable, disconnect, and reauthorization work through the Worker.
+6. Inspect browser session storage and network responses. Confirm no Memoh bearer token appears in browser storage, response bodies, or request URLs.
+7. Confirm the secure mode clearly disables message sending and WebSocket reconnect. This is intentional until a token-safe upstream WebSocket transport is available.
+8. Disconnect. Confirm the Freedom-stored encrypted credential is deleted. Note that this does not revoke the upstream Memoh token; revoke it separately at the Memoh server if needed.
+9. Repeat with a second Access user and verify they cannot see or use the first user's bots or stored session.
+10. Record iPhone Safari/PWA behavior, Access cookie/preflight results, and redacted Worker logs. Do not mark the bridge production-ready based only on mocked upstream tests.
+
