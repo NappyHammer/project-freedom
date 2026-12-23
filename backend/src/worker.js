@@ -21,9 +21,10 @@ function publicTask(task) {
   return visible;
 }
 
-function publicAction(action) {
-  const { leaseToken, userId, ...visible } = action;
-  return visible;
+function publicAction(record) {
+  const { leaseToken, proposal, ...state } = record;
+  const { userId, ...visibleProposal } = proposal || {};
+  return { ...visibleProposal, ...state };
 }
 
 
@@ -96,7 +97,8 @@ export class FreedomState {
         if (actions.length >= 200) return { error: "Action queue is full." };
         if (actions.some(item => item.id === action.id)) return { error: "Action ID already exists." };
         const stored = {
-          ...action,
+          id: action.id,
+          proposal: action,
           status: "awaiting_approval",
           createdAt: new Date(now).toISOString(),
           approvedAt: null,
@@ -132,15 +134,15 @@ export class FreedomState {
             return { status: 400, error: "Approval must include only an explicitConfirmation boolean." };
           }
           if (action.status !== "awaiting_approval") return { status: 409, error: "Action is not awaiting approval." };
-          if (Date.parse(action.expiresAt) <= now) return { status: 409, error: "Action has expired." };
-          const digest = await actionApprovalDigest(action);
+          if (Date.parse(action.proposal.expiresAt) <= now) return { status: 409, error: "Action has expired." };
+          const digest = await actionApprovalDigest(action.proposal);
           const approvalsValue = await storage.get("actionApprovals");
           const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
           approvals.set(actionId, {
             actionId,
-            userId: action.userId,
+            userId: action.proposal.userId,
             actionDigest: digest,
-            expiresAt: new Date(Math.min(Date.parse(action.expiresAt), now + 15 * 60 * 1000)).toISOString(),
+            expiresAt: new Date(Math.min(Date.parse(action.proposal.expiresAt), now + 15 * 60 * 1000)).toISOString(),
             explicitConfirmation: body.explicitConfirmation,
             grantedScopes: action.scopes,
             usedAt: null
@@ -156,7 +158,7 @@ export class FreedomState {
           const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
           const approval = approvals.get(actionId);
           const checked = await checkActionExecution({
-            action,
+            action: action.proposal,
             approval,
             now,
             grantedScopes: approval?.grantedScopes || []
