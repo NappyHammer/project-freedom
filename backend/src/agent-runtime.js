@@ -410,6 +410,34 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation) {
   throw new Error("This tool is not available.");
 }
 
+/**
+ * Run one model-issued batch of independent tool calls concurrently.
+ * Results remain in the original call order for the model's next turn.
+ * A failed tool is isolated and does not discard successful sibling results.
+ */
+export async function executeToolBatch(toolCalls, execute) {
+  return Promise.all(toolCalls.map(async call => {
+    let args = {};
+    try {
+      args = JSON.parse(call.function?.arguments || "{}");
+      if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
+    } catch {
+      args = {};
+    }
+    try {
+      return {
+        call,
+        output: await execute(call, args)
+      };
+    } catch (error) {
+      return {
+        call,
+        output: { error: String(error?.message || "Tool failed.").slice(0, 1000) }
+      };
+    }
+  }));
+}
+
 export async function runAgentTurn({ env, stub, history = [], message, userId = "", allowTaskCreation = true }) {
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 4000) throw new Error("Message must be 1–4,000 characters.");
@@ -479,25 +507,24 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
       content: typeof assistant.content === "string" ? assistant.content : null,
       tool_calls: toolCalls.slice(0, 3 - toolCallsUsed)
     });
-    for (const call of toolCalls.slice(0, 3 - toolCallsUsed)) {
-      toolCallsUsed++;
-      let args = {};
-      try { args = JSON.parse(call.function?.arguments || "{}"); } catch { args = {}; }
-      let output;
-      try {
-        output = await executeTool(call.function?.name, args, stub, userMessage, allowTaskCreation);
-        if (call.function?.name === "open_url" && output?.url) {
-          sources.push({ title: output.title || output.url, url: output.url });
-        }
-        if (call.function?.name === "web_search" && Array.isArray(output?.results)) {
-          for (const item of output.results) sources.push({ title: item.title, url: item.url, snippet: String(item.content || "").slice(0, 500), date: item.date || "" });
-        }
-      } catch (error) {
-        output = { error: error.message || "Tool failed." };
+    const batch = toolCalls.slice(0, 3 - toolCallsUsed);
+    toolCallsUsed += batch.length;
+    // Independent tool calls from one model response run concurrently. Promise.all
+    // preserves the model's original call order when results are added to history.
+    const batchResults = await executeToolBatch(batch, (call, args) =>
+      executeTool(call.function?.name, args, stub, userMessage, allowTaskCreation)
+    );
+    for (let index = 0; index < batchResults.length; index++) {
+      const { call, output } = batchResults[index];
+      if (call.function?.name === "open_url" && output?.url) {
+        sources.push({ title: output.title || output.url, url: output.url });
+      }
+      if (call.function?.name === "web_search" && Array.isArray(output?.results)) {
+        for (const item of output.results) sources.push({ title: item.title, url: item.url, snippet: String(item.content || "").slice(0, 500), date: item.date || "" });
       }
       messages.push({
         role: "tool",
-        tool_call_id: typeof call.id === "string" ? call.id : "tool-" + toolCallsUsed,
+        tool_call_id: typeof call.id === "string" ? call.id : "tool-" + (toolCallsUsed - batch.length + index + 1),
         content: JSON.stringify(output).slice(0, 12_000)
       });
     }
