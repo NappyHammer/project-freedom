@@ -159,14 +159,14 @@ test("the approvals center reflects pending Memoh decisions and links to their c
 
 
 test("local model checks for a usable WebGPU adapter before downloading", () => {
-  assert.match(app, /await navigator\\.gpu\\.requestAdapter\\(\\)/);
+  assert.match(app, /await navigator\.gpu\.requestAdapter\(\)/);
   assert.match(app, /could not create a WebGPU adapter/i);
 });
 
 test("local chat streams tokens and exposes a stop-generation control", () => {
   assert.match(html, /id="stop-local-generation"/);
   assert.match(app, /stream: true/);
-  assert.match(app, /for await\\(const chunk of stream\\)/);
-  assert.match(app, /engine\\.interruptGenerate\\(\\)/);
+  assert.match(app, /for await\(const chunk of stream\)/);
+  assert.match(app, /engine\.interruptGenerate\(\)/);
   assert.match(app, /localGenerationActive/);
 });
