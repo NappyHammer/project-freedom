@@ -1,5 +1,6 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
 import { decryptSecret, encryptSecret } from "./secret-vault.js";
+import { actionApprovalDigest, checkActionExecution, validateActionProposal } from "./action-policy.js";
 
 /**
  * Project Freedom background-agent foundation.
@@ -19,6 +20,12 @@ function publicTask(task) {
   const { leaseToken, approvedPayloadDigest, ...visible } = task;
   return visible;
 }
+
+function publicAction(action) {
+  const { leaseToken, ...visible } = action;
+  return visible;
+}
+
 
 export class FreedomState {
   constructor(state, env) {
@@ -69,6 +76,133 @@ export class FreedomState {
     if (url.pathname === "/memoh/credential" && request.method === "DELETE") {
       await this.state.storage.delete("memohCredential");
       return json({ ok: true, deleted: true });
+    }
+    if (url.pathname === "/actions" && request.method === "GET") {
+      return json({ actions: ((await this.state.storage.get("actions")) || []).map(publicAction) });
+    }
+    if (url.pathname === "/actions" && request.method === "POST") {
+      let action;
+      try { action = await request.json(); }
+      catch { return json({ error: "Action proposal must be valid JSON." }, 400); }
+      const validation = validateActionProposal(action);
+      if (!validation.ok) return json({ error: validation.error }, 400);
+      const now = Date.now();
+      const expiresAt = Date.parse(action.expiresAt);
+      if (expiresAt <= now || expiresAt > now + 24 * 60 * 60 * 1000) {
+        return json({ error: "Action expiry must be within the next 24 hours." }, 400);
+      }
+      const result = await this.state.storage.transaction(async storage => {
+        const actions = (await storage.get("actions")) || [];
+        if (actions.length >= 200) return { error: "Action queue is full." };
+        if (actions.some(item => item.id === action.id)) return { error: "Action ID already exists." };
+        const stored = {
+          ...action,
+          status: "awaiting_approval",
+          createdAt: new Date(now).toISOString(),
+          approvedAt: null,
+          completedAt: null
+        };
+        actions.unshift(stored);
+        await storage.put("actions", actions);
+        return { action: stored };
+      });
+      if (result.error) return json({ error: result.error }, 409);
+      return json({ action: publicAction(result.action) }, 201);
+    }
+    const actionMatch = url.pathname.match(/^\\/actions\\/([\\w-]+)\\/(approve|claim|complete|fail)$/);
+    if (actionMatch && request.method === "POST") {
+      const actionId = actionMatch[1];
+      const operation = actionMatch[2];
+      let body = {};
+      if (["approve", "complete", "fail"].includes(operation)) {
+        try { body = await request.json(); }
+        catch { return json({ error: "Action request must be valid JSON." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return json({ error: "Action request must be a JSON object." }, 400);
+        }
+      }
+      const result = await this.state.storage.transaction(async storage => {
+        const actions = (await storage.get("actions")) || [];
+        const action = actions.find(item => item.id === actionId);
+        if (!action) return { status: 404, error: "Action not found." };
+        const now = Date.now();
+        if (operation === "approve") {
+          if (Object.keys(body).some(key => key !== "explicitConfirmation") ||
+              typeof body.explicitConfirmation !== "boolean") {
+            return { status: 400, error: "Approval must include only an explicitConfirmation boolean." };
+          }
+          if (action.status !== "awaiting_approval") return { status: 409, error: "Action is not awaiting approval." };
+          if (Date.parse(action.expiresAt) <= now) return { status: 409, error: "Action has expired." };
+          const digest = await actionApprovalDigest(action);
+          const approvalsValue = await storage.get("actionApprovals");
+          const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+          approvals.set(actionId, {
+            actionId,
+            userId: action.userId,
+            actionDigest: digest,
+            expiresAt: new Date(Math.min(Date.parse(action.expiresAt), now + 15 * 60 * 1000)).toISOString(),
+            explicitConfirmation: body.explicitConfirmation,
+            grantedScopes: action.scopes,
+            usedAt: null
+          });
+          action.status = "approved_waiting_for_executor";
+          action.approvedAt = new Date(now).toISOString();
+          await storage.put("actionApprovals", approvals);
+        } else if (operation === "claim") {
+          if (action.status !== "approved_waiting_for_executor") {
+            return { status: 409, error: "Action is not approved and available for execution." };
+          }
+          const approvalsValue = await storage.get("actionApprovals");
+          const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+          const approval = approvals.get(actionId);
+          const checked = await checkActionExecution({
+            action,
+            approval,
+            now,
+            grantedScopes: approval?.grantedScopes || []
+          });
+          if (!checked.allowed) return { status: 409, error: checked.reason };
+          // Consume approval and create the lease in one Durable Object transaction.
+          approval.usedAt = new Date(now).toISOString();
+          action.status = "executing";
+          action.leaseToken = crypto.randomUUID();
+          action.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+          await storage.put("actionApprovals", approvals);
+          await storage.put("actions", actions);
+          return { status: 200, action, leaseToken: action.leaseToken };
+        } else {
+          if (typeof body.leaseToken !== "string" || action.status !== "executing" ||
+              body.leaseToken !== action.leaseToken ||
+              Date.parse(action.leaseExpiresAt || "") <= now) {
+            return { status: 409, error: "Action execution lease is invalid or expired." };
+          }
+          if (operation === "complete") {
+            if (Object.keys(body).some(key => !["leaseToken", "output"].includes(key)) ||
+                typeof body.output !== "string" || body.output.length > 12_000) {
+              return { status: 400, error: "Completion requires a leaseToken and output up to 12,000 characters." };
+            }
+            action.status = "completed";
+            action.output = body.output;
+            action.completedAt = new Date(now).toISOString();
+          } else {
+            if (Object.keys(body).some(key => !["leaseToken", "error"].includes(key)) ||
+                typeof body.error !== "string" || body.error.length > 1000) {
+              return { status: 400, error: "Failure requires a leaseToken and error up to 1,000 characters." };
+            }
+            action.status = "failed";
+            action.lastError = body.error;
+          }
+          delete action.leaseToken;
+          delete action.leaseExpiresAt;
+        }
+        await storage.put("actions", actions);
+        return { status: 200, action };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json({
+        action: publicAction(result.action),
+        ...(result.leaseToken ? { leaseToken: result.leaseToken } : {})
+      }, result.status || 200);
     }
     if (url.pathname === "/heartbeat" && request.method === "POST") {
       const heartbeat = { lastHeartbeat: new Date().toISOString(), runtime: "cloudflare-workers" };
