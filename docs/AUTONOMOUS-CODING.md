@@ -38,4 +38,5 @@ The canonical machine-readable criteria are in `capabilities.json` under `autono
 - Working: structured capability-upgrade proposals stored per authenticated user.
 - Working: model-driven repository inspection, bounded unified-diff generation, private per-user candidate storage, internal queue, and in-app status/PR link.
 - Working in this branch: OIDC-authenticated queue-to-runner handoff, one-time token IDs, thirty-minute workflow-run-bound leases, independent allowlist validation, disposable runner, full regression suite, Worker dry-run, and PR creation after success.
+- The GitHub workflow separates identity-token claim, read-only untrusted validation, write-enabled PR creation that never executes candidate code, and identity-token-only status reporting into independent jobs.
 - Not yet verified end-to-end: a live candidate submitted from an authenticated app session on the deployed Worker and its resulting PR status appearing back in the app.
