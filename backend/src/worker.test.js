@@ -2043,6 +2043,12 @@ test("isolated code patch queue validates, leases once, and completes candidates
   assert.equal(claimed.candidate.patch, patch);
   const secondClaim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runnerRunId: "run-123" }) }));
   assert.equal((await secondClaim.json()).candidate, null);
+  const wrongRun = await queue.fetch(new Request("https://state/automation/code-patches/complete", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, runnerRunId: "another-run",
+      status: "pull_request_opened", message: "Wrong run." })
+  }));
+  assert.equal(wrongRun.status, 409);
   const complete = await queue.fetch(new Request("https://state/automation/code-patches/complete", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, runnerRunId: "run-123", status: "pull_request_opened",
@@ -2086,4 +2092,19 @@ test("automation queue endpoints reject callers without GitHub Actions OIDC", as
     method: "POST", headers: { authorization: "Bearer forged-token" }
   }), env);
   assert.equal(response.status, 401);
+});
+
+
+test("automation queue consumes each GitHub OIDC token identifier only once", async () => {
+  const env = environment();
+  const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
+  const body = { jti: "unique-runner-token-id", expiresAt: Date.now() + 5 * 60 * 1000 };
+  const first = await queue.fetch(new Request("https://state/automation/oidc/consume", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  }));
+  assert.equal(first.status, 200);
+  const replay = await queue.fetch(new Request("https://state/automation/oidc/consume", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  }));
+  assert.equal(replay.status, 409);
 });
