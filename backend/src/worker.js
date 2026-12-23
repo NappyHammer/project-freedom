@@ -613,13 +613,20 @@ export class FreedomState {
   async alarm() {
     await this.state.storage.deleteAlarm();
     const tasks = (await this.state.storage.get("tasks")) || [];
-    const nextTask = tasks.find(task => task.status === "approved_waiting_for_executor" && !task.lastError);
-    if (!nextTask) return;
+    // Keep background concurrency deliberately small so free-tier inference
+    // quotas and per-user isolation remain predictable.
+    const candidates = tasks
+      .filter(task => task.status === "approved_waiting_for_executor" && !task.lastError)
+      .slice(0, 2);
+    const claimed = [];
+    for (const task of candidates) {
+      const response = await this.fetch(new Request("https://state/tasks/" + task.id + "/claim", { method: "POST" }));
+      if (response.ok) claimed.push(await response.json());
+    }
 
-    const claimResponse = await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/claim", { method: "POST" }));
-    if (claimResponse.ok) {
-      const claim = await claimResponse.json();
+    await Promise.all(claimed.map(async claim => {
       const leaseToken = claim.leaseToken;
+      const taskId = claim.task.id;
       try {
         if (!this.env.AI || typeof this.env.AI.run !== "function") {
           throw new Error("Cloud AI is not configured for background task execution.");
@@ -636,20 +643,20 @@ export class FreedomState {
         }
         const sources = (result.sources || []).map(source => "- " + source.title + ": " + source.url).join("\n");
         const output = (result.reply + (sources ? "\n\nSources:\n" + sources : "")).slice(0, 12_000);
-        const completeResponse = await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/complete", {
+        const completeResponse = await this.fetch(new Request("https://state/tasks/" + taskId + "/complete", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ leaseToken, output })
         }));
         if (!completeResponse.ok) throw new Error("The approved task result could not be stored.");
       } catch (error) {
-        await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/fail", {
+        await this.fetch(new Request("https://state/tasks/" + taskId + "/fail", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ leaseToken, error: String(error.message || "Background task failed.").slice(0, 1000) })
         }));
       }
-    }
+    }));
 
     const remaining = (await this.state.storage.get("tasks")) || [];
     if (remaining.some(task => task.status === "approved_waiting_for_executor" && !task.lastError)) {
