@@ -6,10 +6,15 @@
 // Bind approval to the exact immutable task payload. The executor re-checks
 // this digest immediately before issuing a lease; a changed task fails closed.
 async function taskApprovalDigest(task) {
-  const canonical = JSON.stringify({ title: task.title, details: task.details || "" });
+  const canonical = JSON.stringify({ id: task.id, title: task.title, details: task.details || "" });
   const bytes = new TextEncoder().encode(canonical);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function publicTask(task) {
+  const { leaseToken, approvedPayloadDigest, ...visible } = task;
+  return visible;
 }
 
 export class FreedomState {
@@ -29,7 +34,7 @@ export class FreedomState {
       return json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
     }
     if (url.pathname === "/tasks" && request.method === "GET") {
-      return json({ tasks: ((await this.state.storage.get("tasks")) || []).map(({ leaseToken, ...task }) => task) });
+      return json({ tasks: ((await this.state.storage.get("tasks")) || []).map(publicTask) });
     }
     if (url.pathname === "/tasks" && request.method === "POST") {
       let body;
@@ -155,8 +160,7 @@ export class FreedomState {
           task.attempts = (task.attempts || 0) + 1;
           task.startedAt = new Date(now).toISOString();
           await storage.put("tasks", tasks);
-          const { leaseToken, ...publicTask } = task;
-          return { status: 200, task: publicTask, leaseToken };
+          return { status: 200, task: publicTask(task), leaseToken };
         } else if (action === "renew") {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
             return { status: 409, error: "Execution lease is invalid or expired." };
@@ -166,8 +170,7 @@ export class FreedomState {
           }
           task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
           await storage.put("tasks", tasks);
-          const { leaseToken, ...publicTask } = task;
-          return { status: 200, task: publicTask, leaseToken };
+          return { status: 200, task: publicTask(task), leaseToken };
         } else {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
             return { status: 409, error: "Execution lease is invalid or expired." };
@@ -190,7 +193,7 @@ export class FreedomState {
         return { status: 200, task };
       });
       if (result.error) return json({ error: result.error }, result.status);
-      return json({ task: result.task, ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
+      return json({ task: publicTask(result.task), ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
     }
     return json({ error: "Not found." }, 404);
   }
