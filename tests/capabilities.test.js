@@ -45,7 +45,7 @@ test("autonomous coding capability remains limited until the full model-to-PR lo
   assert.equal(capability.status, "limited");
   assert.ok(Array.isArray(capability.acceptanceCriteria) && capability.acceptanceCriteria.length >= 7);
   assert.ok(capability.acceptanceCriteria.every(item => typeof item === "string" && item.length > 20));
-  assert.match(capability.limits.join(" "), /no authenticated model-to-runner handoff/i);
+  assert.match(capability.limits.join(" "), /GitHub Actions OIDC identity/i);
 });
 
 test("known incomplete capabilities are not labelled fully local or hosted", () => {

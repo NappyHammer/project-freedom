@@ -1257,6 +1257,17 @@ function renderCodePatchCandidates(items) {
       " · " + (candidate.createdAt || "");
     const summary = document.createElement("p");
     summary.textContent = candidate.summary || "";
+    const statusMessage = document.createElement("p");
+    statusMessage.className = "tiny muted";
+    statusMessage.textContent = candidate.statusMessage || "";
+    const pullRequest = document.createElement("a");
+    if (typeof candidate.pullRequestUrl === "string" &&
+        /^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(candidate.pullRequestUrl)) {
+      pullRequest.href = candidate.pullRequestUrl;
+      pullRequest.target = "_blank";
+      pullRequest.rel = "noopener noreferrer";
+      pullRequest.textContent = "Open validation pull request";
+    }
     const diff = document.createElement("pre");
     diff.textContent = typeof candidate.patch === "string" ? candidate.patch : "Patch text unavailable.";
     diff.style.whiteSpace = "pre-wrap";
@@ -1278,7 +1289,7 @@ function renderCodePatchCandidates(items) {
     const instructions = document.createElement("p");
     instructions.className = "tiny muted";
     instructions.textContent = "Not executed or deployed. The patch must pass the isolated self-improvement workflow before it can become a pull request.";
-    card.append(heading, status, summary, copy, diff, instructions);
+    card.append(heading, status, summary, statusMessage, ...(pullRequest.href ? [pullRequest] : []), copy, diff, instructions);
     codePatchCandidateList.append(card);
   }
 }

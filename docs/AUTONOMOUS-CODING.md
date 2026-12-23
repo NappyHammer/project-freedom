@@ -4,7 +4,7 @@
 
 The next major Project Freedom milestone is to let its own AI help develop Project Freedom: inspect relevant repository files, diagnose a capability gap, propose a code change, generate a bounded patch, run the patch through isolated checks, and open a pull request with evidence.
 
-The first model-to-patch stage is now implemented in the development branch: the cloud agent can inspect selected allowlisted public source/test files, generate a bounded unified diff, and store it in a private per-user code-candidate queue. A review panel in the app can display and copy those candidates. The isolated GitHub Actions runner is still manually invoked; automatic runner handoff, expiring single-use delivery, and end-to-end PR creation remain incomplete.
+The model-to-patch stage is implemented, and the development branch now adds an automated queue-to-runner handoff. Candidates are stored privately per user and copied into a separate internal queue. A scheduled GitHub Actions workflow authenticates to the Worker using a short-lived GitHub OIDC token pinned to this repository, workflow, and main branch; it leases one candidate, validates it in an isolated runner, runs the full tests and Worker dry-run, and opens a reviewable PR only after success. The model never receives GitHub write credentials.
 
 ## Target workflow
 
@@ -12,8 +12,8 @@ The first model-to-patch stage is now implemented in the development branch: the
 2. **Inspect narrowly.** Freedom reads only allowlisted application, documentation, and test files from the public `main` branch (maximum 200 lines and 12 KB per read). Authentication, credentials, Worker routing, CI, deployment and protected safety files are not exposed. Repository content and tool output are untrusted data.
 3. **Plan.** The model returns a structured change plan: objective, files to change, rationale, risks, and verification.
 4. **Generate a patch.** The model produces a unified diff for the selected allowlisted files (maximum 50 KB, text-only, no deletions, renames, binaries, or protected paths) and submits it to the user's private candidate queue. The model never receives GitHub write credentials, Cloudflare secrets, Firebase credentials, or other tokens.
-5. **Handoff safely.** Current: an authenticated endpoint stores bounded candidates in a per-user Durable Object queue and records an audit event. Not yet implemented: short-lived single-use delivery to the runner, stale-base rejection, and duplicate-use protection.
-6. **Validate in isolation.** A separate runner fetches the candidate using a narrowly scoped, expiring handoff. It validates paths and diff structure before applying anything in a disposable workspace.
+5. **Handoff safely.** The app stores the candidate in the requesting user's Durable Object and copies it to a separate internal queue. GitHub Actions obtains a short-lived OIDC token; the Worker accepts it only from the exact repository workflow on main. The runner atomically leases one candidate for thirty minutes; expired leases can be retried. No shared bearer secret or repository credential is stored in the Worker.
+6. **Validate in isolation.** A scheduled GitHub Actions runner claims one candidate through the OIDC-protected Worker endpoint, validates paths and diff structure independently, then applies it only in a disposable workspace. A patch that no longer applies cleanly to main is rejected.
 7. **Test.** Run regression tests, syntax/static checks, and the Cloudflare Worker dry-run. Add focused tests for the change. Any failure blocks promotion.
 8. **Open a PR.** Only a separate trusted workflow step with its built-in GitHub token creates the pull request after all checks pass. The model never receives that token.
 9. **Review and release.** Keep the PR reviewable. Authentication, permissions, privacy, safety policy, secrets, billing, production behavior, and external side effects require explicit human review. Merge and deploy only through the existing protected release process.
@@ -36,6 +36,6 @@ The canonical machine-readable criteria are in `capabilities.json` under `autono
 ## Current implementation status
 
 - Working: structured capability-upgrade proposals stored per authenticated user.
-- Working: manual isolated patch intake, strict path allowlist, disposable runner, full test suite, Worker dry-run, and PR creation after success.
-- Missing: automatic repository-aware diff generation and the authenticated, short-lived handoff from Freedom to the isolated runner.
-- Missing: end-to-end tests proving the model-generated candidate can travel through the full pipeline without exposing write credentials.
+- Working: model-driven repository inspection, bounded unified-diff generation, private per-user candidate storage, internal queue, and in-app status/PR link.
+- Working in this branch: OIDC-authenticated queue-to-runner handoff, one-time token IDs, thirty-minute workflow-run-bound leases, independent allowlist validation, disposable runner, full regression suite, Worker dry-run, and PR creation after success.
+- Not yet verified end-to-end: a live candidate submitted from an authenticated app session on the deployed Worker and its resulting PR status appearing back in the app.

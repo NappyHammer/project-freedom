@@ -1,4 +1,5 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
+import { verifyFreedomRunnerToken } from "./github-actions-auth.js";
 import { verifyFirebaseIdToken } from "./firebase-auth.js";
 import { runAgentTurn, generateAgentImage } from "./agent-runtime.js";
 import { decryptSecret, encryptSecret } from "./secret-vault.js";
@@ -152,6 +153,139 @@ export class FreedomState {
         return entry;
       });
       return json({ ok: true, note: notes }, 201);
+    }
+    const codePatchStatusMatch = url.pathname.match(/^\/code-patches\/([0-9a-f-]{36})\/status$/i);
+    if (codePatchStatusMatch && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid status payload." }, 400); }
+      if (!["queued_for_validation", "validating", "pull_request_opened", "validation_failed"].includes(body?.status) ||
+          typeof body.message !== "string" || body.message.length > 300 ||
+          (body.pullRequestUrl !== undefined && (typeof body.pullRequestUrl !== "string" ||
+            !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl)))) {
+        return json({ error: "Invalid code candidate status." }, 400);
+      }
+      const items = (await this.state.storage.get("codePatches")) || [];
+      const index = items.findIndex(item => item.id === codePatchStatusMatch[1]);
+      if (index < 0) return json({ error: "Code candidate not found." }, 404);
+      items[index] = { ...items[index], status: body.status, statusMessage: body.message,
+        ...(body.pullRequestUrl ? { pullRequestUrl: body.pullRequestUrl } : {}),
+        updatedAt: new Date().toISOString() };
+      await this.state.storage.put("codePatches", items);
+      await appendAuditEvent(this.state.storage, { entityType: "code_patch", entityId: codePatchStatusMatch[1], event: body.status, status: body.status });
+      return json({ ok: true });
+    }
+    if (url.pathname === "/automation/oidc/consume" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid token identifier." }, 400); }
+      if (typeof body?.jti !== "string" || !body.jti || body.jti.length > 256 ||
+          !Number.isFinite(body.expiresAt) || body.expiresAt <= Date.now() || body.expiresAt > Date.now() + 15 * 60 * 1000) {
+        return json({ error: "Invalid or expired token identifier." }, 400);
+      }
+      const accepted = await this.state.storage.transaction(async storage => {
+        const now = Date.now();
+        const used = ((await storage.get("usedRunnerOidcJtis")) || []).filter(item => item.expiresAt > now);
+        if (used.some(item => item.jti === body.jti)) return false;
+        used.push({ jti: body.jti, expiresAt: body.expiresAt });
+        await storage.put("usedRunnerOidcJtis", used.slice(-1000));
+        return true;
+      });
+      return accepted ? json({ ok: true }) : json({ error: "Token already consumed." }, 409);
+    }
+    if (url.pathname === "/automation/code-patches/enqueue" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid queue candidate." }, 400); }
+      const pathAllowed = path => ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
+        path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
+      const headers = typeof body?.patch === "string" ? [...body.patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)] : [];
+      const paths = headers.map(match => match[2]);
+      const validPaths = paths.length > 0 && paths.length <= 12 &&
+        headers.every(match => match[1] === match[2] && pathAllowed(match[2]) &&
+          /^[A-Za-z0-9._/-]+$/.test(match[2]) && !match[2].split("/").some(part => !part || part === "." || part === "..") &&
+          !/(?:auth|secret|credential|worker|wrangler|package\.json|safety|policy)/i.test(match[2])) &&
+        Array.isArray(body.paths) && body.paths.length === paths.length &&
+        new Set(body.paths).size === paths.length && body.paths.every(path => paths.includes(path));
+      if (!body || !/^user-[a-f0-9]{64}$/.test(body.ownerNamespace || "") ||
+          typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id) ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 100 || /[\r\n\u0000-\u001f\u007f]/.test(body.title) ||
+          typeof body.summary !== "string" || !body.summary.trim() || body.summary.length > 500 ||
+          typeof body.patch !== "string" || !body.patch.trim() || new TextEncoder().encode(body.patch).length > 50000 ||
+          !validPaths || new Set(paths).size !== paths.length ||
+          /^deleted file mode |^GIT binary patch|^new file mode 120000|^old file mode 120000|^rename (?:from|to) /m.test(body.patch)) {
+        return json({ error: "Candidate failed the independent queue validation." }, 400);
+      }
+      const result = await this.state.storage.transaction(async storage => {
+        const now = Date.now();
+        const rateKey = "codePatchRate:" + body.ownerNamespace;
+        const attempts = ((await storage.get(rateKey)) || []).filter(value => now - value < 60 * 60 * 1000);
+        if (attempts.length >= 3) return { error: "Code candidate submission limit reached; try again later.", status: 429 };
+        const queue = (await storage.get("automationCodePatches")) || [];
+        if (queue.some(item => item.id === body.id)) return { error: "Candidate already queued.", status: 409 };
+        attempts.push(now);
+        await storage.put(rateKey, attempts);
+        const candidate = { id: body.id, ownerNamespace: body.ownerNamespace, title: body.title.trim(),
+          summary: body.summary.trim(), patch: body.patch, paths, status: "queued_for_validation",
+          createdAt: new Date(now).toISOString(), leaseToken: null, leaseExpiresAt: 0 };
+        const retained = queue.filter(item => item.status === "queued_for_validation" ||
+          item.status === "validating" || now - Date.parse(item.createdAt) < 30 * 24 * 60 * 60 * 1000);
+        if (retained.filter(item => ["queued_for_validation", "validating"].includes(item.status)).length >= 50) {
+          return { error: "The isolated validation queue is full; try again later.", status: 429 };
+        }
+        retained.unshift(candidate);
+        await storage.put("automationCodePatches", retained.slice(0, 100));
+        return { candidate: { id: candidate.id, status: candidate.status } };
+      });
+      return result.error ? json({ error: result.error }, result.status) : json({ ok: true, candidate: result.candidate }, 201);
+    }
+    if (url.pathname === "/automation/code-patches/claim" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid claim payload." }, 400); }
+      const claim = await this.state.storage.transaction(async storage => {
+        const now = Date.now();
+        const runnerRunId = typeof body?.runnerRunId === "string" ? body.runnerRunId : "";
+        if (!runnerRunId || runnerRunId.length > 64) return null;
+        const queue = (await storage.get("automationCodePatches")) || [];
+        const candidate = queue.find(item => item.status === "queued_for_validation" ||
+          (item.status === "validating" && item.leaseExpiresAt <= now));
+        if (!candidate) return null;
+        candidate.status = "validating";
+        candidate.leaseToken = crypto.randomUUID();
+        candidate.leaseExpiresAt = now + 30 * 60 * 1000;
+        candidate.leaseRunId = runnerRunId;
+        candidate.attempts = (candidate.attempts || 0) + 1;
+        await storage.put("automationCodePatches", queue);
+        return { ...candidate };
+      });
+      return claim ? json({ candidate: claim }) : json({ candidate: null });
+    }
+    if (url.pathname === "/automation/code-patches/complete" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid completion payload." }, 400); }
+      const result = await this.state.storage.transaction(async storage => {
+        const queue = (await storage.get("automationCodePatches")) || [];
+        const candidate = queue.find(item => item.id === body?.id);
+        if (!candidate || candidate.status !== "validating" || !candidate.leaseToken ||
+            candidate.leaseToken !== body.leaseToken || candidate.leaseExpiresAt < Date.now() ||
+            candidate.leaseRunId !== body.runnerRunId) {
+          return { error: "Candidate lease is invalid or expired.", status: 409 };
+        }
+        if (!["pull_request_opened", "validation_failed"].includes(body.status) ||
+            typeof body.message !== "string" || body.message.length > 300 ||
+            (body.pullRequestUrl !== undefined && (typeof body.pullRequestUrl !== "string" ||
+              !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl)))) {
+          return { error: "Invalid candidate completion.", status: 400 };
+        }
+        candidate.status = body.status;
+        candidate.statusMessage = body.message;
+        if (body.pullRequestUrl) candidate.pullRequestUrl = body.pullRequestUrl;
+        candidate.completedAt = new Date().toISOString();
+        candidate.leaseToken = null;
+        candidate.leaseExpiresAt = 0;
+        candidate.leaseRunId = "";
+        await storage.put("automationCodePatches", queue);
+        return { ownerNamespace: candidate.ownerNamespace, id: candidate.id, status: candidate.status,
+          message: candidate.statusMessage, pullRequestUrl: candidate.pullRequestUrl || null };
+      });
+      return result.error ? json({ error: result.error }, result.status) : json(result);
     }
     if (url.pathname === "/code-patches" && request.method === "GET") {
       return json({ codePatches: ((await this.state.storage.get("codePatches")) || []).slice(0, 20) });
@@ -1235,6 +1369,55 @@ export default {
         "access-control-max-age": "600",
         "vary": "Origin"
       } });
+    }
+    if (url.pathname === "/automation/code-patches/claim" || url.pathname === "/automation/code-patches/complete") {
+      if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+      const bearer = request.headers.get("authorization") || "";
+      const token = bearer.startsWith("Bearer ") ? bearer.slice(7) : "";
+      const runner = await verifyFreedomRunnerToken(token);
+      if (!runner) return json({ error: "A valid Project Freedom GitHub Actions identity is required." }, 401);
+      const queueId = env.FREEDOM_STATE.idFromName("automation-code-patch-queue");
+      const queueStub = env.FREEDOM_STATE.get(queueId);
+      const consumed = await queueStub.fetch(new Request("https://state/automation/oidc/consume", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jti: runner.jti, expiresAt: runner.expiresAt })
+      }));
+      if (!consumed.ok) return json({ error: "GitHub Actions identity token was already used or is invalid." }, 401);
+      if (url.pathname.endsWith("/claim")) {
+        const claimed = await queueStub.fetch(new Request("https://state/automation/code-patches/claim", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ runnerRunId: runner.runId })
+        }));
+        const claimData = await claimed.clone().json();
+        if (claimData.candidate?.ownerNamespace && /^user-[a-f0-9]{64}$/.test(claimData.candidate.ownerNamespace)) {
+          const ownerId = env.FREEDOM_STATE.idFromName(claimData.candidate.ownerNamespace);
+          const ownerStub = env.FREEDOM_STATE.get(ownerId);
+          await ownerStub.fetch(new Request("https://state/code-patches/" + claimData.candidate.id + "/status", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ status: "validating", message: "The isolated runner has claimed this candidate and is testing it." })
+          }));
+        }
+        return claimed;
+      }
+      const raw = await readBodyLimited(request, 4096);
+      if (raw === null) return json({ error: "Completion payload exceeds the 4 KB limit." }, 413);
+      let body;
+      try { body = JSON.parse(raw || ""); } catch { return json({ error: "Invalid completion payload." }, 400); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Invalid completion payload." }, 400);
+      body.runnerRunId = runner.runId;
+      const completed = await queueStub.fetch(new Request("https://state/automation/code-patches/complete", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+      }));
+      const outcome = await completed.clone().json();
+      if (completed.ok && outcome.ownerNamespace && /^user-[a-f0-9]{64}$/.test(outcome.ownerNamespace)) {
+        const ownerId = env.FREEDOM_STATE.idFromName(outcome.ownerNamespace);
+        const ownerStub = env.FREEDOM_STATE.get(ownerId);
+        await ownerStub.fetch(new Request("https://state/code-patches/" + outcome.id + "/status", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ status: outcome.status, message: outcome.message, pullRequestUrl: outcome.pullRequestUrl || undefined })
+        }));
+      }
+      return completed;
     }
     const firebaseProjectConfigured = typeof env.FIREBASE_PROJECT_ID === "string" && /^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(env.FIREBASE_PROJECT_ID);
     const firebaseAllowedEmails = typeof env.FIREBASE_ALLOWED_EMAILS === "string"
