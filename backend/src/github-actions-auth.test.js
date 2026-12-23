@@ -88,7 +88,7 @@ test("GitHub Actions OIDC verifier accepts numeric run IDs and small clock skew"
   try {
     const token = await tokenFor(f.keys.privateKey, {
       ...f.claims, run_id: 12345, nbf: f.now + 30
-    });
+    }, f.jwk.kid);
     const verified = await verifyFreedomRunnerToken(token, { now: f.now * 1000 });
     assert.equal(verified.runId, "12345");
   } finally { globalThis.fetch = originalFetch; }
