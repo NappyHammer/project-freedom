@@ -144,6 +144,11 @@ test("active execution leases can be renewed only by their current lease token",
   assert.equal(renewed.response.status, 200);
   assert.ok(Date.parse(renewed.data.task.leaseExpiresAt) > Date.parse(before));
   assert.equal(renewed.data.leaseToken, claimed.data.leaseToken);
+  const tasks = await storage.get("tasks");
+  tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", tasks);
+  const expired = await call(env, `/tasks/${created.data.task.id}/renew`, { method: "POST", body: { leaseToken: claimed.data.leaseToken } });
+  assert.equal(expired.response.status, 409);
 });
 test("failed local task execution releases its lease for a retry", async () => {
   const env = environment();
