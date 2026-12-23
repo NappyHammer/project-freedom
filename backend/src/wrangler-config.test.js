@@ -17,10 +17,6 @@ test("Workers AI binding is configured for the free cloud agent", async () => {
 });
 
 
-test("Cloudflare Workers AI binding is configured for the cloud agent", async () => {
-  const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
-  assert.match(config, /\[ai\]\s*binding\s*=\s*"AI"/);
-});
 
 test("Worker exposes the configured workers.dev route and exact PWA origin", async () => {
   const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
