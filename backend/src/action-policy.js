@@ -73,7 +73,7 @@ export function validateActionProposal(action) {
     return { ok: false, error: "Tool name is invalid." };
   }
   if (typeof action.target !== "string" || !action.target || action.target.length > 2048 ||
-      /[\\u0000-\\u001f\\u007f]/.test(action.target)) {
+      /[\u0000-\u001f\u007f]/.test(action.target)) {
     return { ok: false, error: "Action target is invalid." };
   }
   if (!isPlainObject(action.parameters) || !isJsonValue(action.parameters)) return { ok: false, error: "Action parameters must be a JSON object containing only finite JSON values." };
