@@ -82,12 +82,8 @@ export class FreedomState {
       const stored = await (await stub.fetch(new Request("https://state/memoh/credential"))).json();
       if (!stored.credential?.envelope) return respond(json({ error: "Memoh is not connected for this account." }, 401));
       let memohBase;
-      try {
-        const configured = new URL(env.MEMOH_API_BASE_URL || "");
-        if (configured.protocol !== "https:" || configured.username || configured.password ||
-            configured.search || configured.hash) throw new Error("invalid");
-        memohBase = configured.origin + configured.pathname.replace(/\/+$/, "");
-      } catch {
+      try { memohBase = configuredMemohBase(env); }
+      catch {
         return respond(json({ error: "Server Memoh API base URL is not configured as a valid HTTPS URL." }, 503));
       }
       let token;
@@ -583,8 +579,13 @@ export default {
           credentials: "omit",
           cache: "no-store"
         });
-        const data = await upstream.json().catch(() => ({}));
-        if (!upstream.ok || typeof data.access_token !== "string" ||
+        if (!upstream.ok) {
+          return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
+        }
+        let data;
+        try { data = JSON.parse(await readResponseLimited(upstream, 32_768)); }
+        catch { return respond(json({ error: "Memoh returned an invalid sign-in response." }, 502)); }
+        if (!data || typeof data.access_token !== "string" ||
             !data.access_token || data.access_token.length > 32_768) {
           return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
         }
