@@ -461,7 +461,7 @@ test("repository inspection refuses protected paths before making a network requ
 
 test("agent stores a bounded code patch candidate for isolated validation", async () => {
   const stub = mockStub();
-  const patch = "diff --git a/app.js b/app.js\\nindex 1111111..2222222 100644\\n--- a/app.js\\n+++ b/app.js\\n@@ -1 +1 @@\\n-const answer = 1;\\n+const answer = 2;\\n";
+  const patch = "diff --git a/app.js b/app.js\nindex 1111111..2222222 100644\n--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-const answer = 1;\n+const answer = 2;\n";
   let calls = 0;
   await runAgentTurn({
     env: { AI: { async run() {
@@ -480,7 +480,7 @@ test("agent stores a bounded code patch candidate for isolated validation", asyn
 
 test("agent refuses code candidates that target protected security or infrastructure paths", async () => {
   const stub = mockStub();
-  const patch = "diff --git a/backend/src/worker.js b/backend/src/worker.js\\n--- a/backend/src/worker.js\\n+++ b/backend/src/worker.js\\n@@ -1 +1 @@\\n-a\\n+b\\n";
+  const patch = "diff --git a/backend/src/worker.js b/backend/src/worker.js\n--- a/backend/src/worker.js\n+++ b/backend/src/worker.js\n@@ -1 +1 @@\n-a\n+b\n";
   let calls = 0;
   await runAgentTurn({
     env: { AI: { async run() {
