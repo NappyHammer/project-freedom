@@ -96,3 +96,14 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - This is a tested policy primitive only. It is **not** connected to Memoh or a production executor. The future executor must persist approvals and atomically consume `usedAt` in the same transaction as the action claim; this helper alone cannot prevent replay.
 - The current task-queue digest is now bound to the task ID as well as its title/details. Approval digests are kept server-side and omitted from public task API responses.
 
+
+
+## Per-user task API authentication option
+
+- The Worker now supports Cloudflare Access JWT verification using `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`. It verifies RS256 signatures against the team's Access JWKS, checks issuer/audience/subject/expiry/not-before, refreshes once for an unknown key ID, and fails closed on invalid assertions.
+- In Access mode, the verified immutable Access subject is hashed into a per-user Durable Object namespace. Task lists, task IDs, and idempotency records are therefore isolated between authenticated Access users.
+- The task PWA has a separate Cloudflare Access mode that sends browser credentials and omits the shared bearer token. CORS allows credentials only for the exact configured `FREEDOM_APP_ORIGIN`.
+- Configure a Cloudflare Access self-hosted application for the API hostname and restrict it to intended users. Set the exact team domain (hostname only), the app's audience tag, and the exact PWA origin in Worker configuration. Use a same-site custom domain for the PWA/API where possible; cross-site cookie restrictions and Access preflight behavior must be tested on the target iPhone.
+- Do not enable the prototype flag in Access mode. If only one of the two Access settings is present, protected routes return 503. If both are present, the Worker ignores the prototype bearer token and requires a valid Access JWT.
+- This isolates the **task API only**. It does not yet authenticate Memoh, provide a Freedom-wide account/session system, add per-user quotas/deletion/audit retention, or make task execution cloud-durable. Live Cloudflare Access setup and end-to-end browser/iPhone validation remain outstanding.
+
