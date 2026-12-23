@@ -28,6 +28,32 @@ function publicAction(record) {
 }
 
 
+async function appendAuditEvent(storage, { entityType, entityId, event, status, now = Date.now() }) {
+  const cutoff = now - 90 * 24 * 60 * 60 * 1000;
+  const events = ((await storage.get("auditEvents")) || [])
+    .filter(item => Number.isFinite(Date.parse(item.timestamp)) && Date.parse(item.timestamp) >= cutoff);
+  events.unshift({
+    id: crypto.randomUUID(),
+    entityType,
+    entityId,
+    event,
+    status,
+    timestamp: new Date(now).toISOString()
+  });
+  await storage.put("auditEvents", events.slice(0, 2000));
+}
+
+function publicAuditEvent(event) {
+  return {
+    id: event.id,
+    entityType: event.entityType,
+    entityId: event.entityId,
+    event: event.event,
+    status: event.status,
+    timestamp: event.timestamp
+  };
+}
+
 export class FreedomState {
   constructor(state, env) {
     this.state = state;
@@ -36,6 +62,9 @@ export class FreedomState {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/audit" && request.method === "GET") {
+      return json({ events: ((await this.state.storage.get("auditEvents")) || []).slice(0, 100).map(publicAuditEvent) });
+    }
     if (url.pathname === "/account/data" && request.method === "DELETE") {
       await this.state.storage.deleteAll();
       return json({ ok: true, deleted: true });
