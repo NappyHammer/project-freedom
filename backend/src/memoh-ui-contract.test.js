@@ -279,6 +279,10 @@ test("manual deployment workflow uses the explicit backend config and requires t
   assert.match(workflow, /--config backend\/wrangler\.toml/);
   assert.match(workflow, /vars\.CF_ACCESS_TEAM_DOMAIN/);
   assert.match(workflow, /vars\.CF_ACCESS_AUD/);
+  assert.match(workflow, /secrets\.FREEDOM_ENCRYPTION_KEY/);
+  assert.match(workflow, /vars\.MEMOH_API_BASE_URL/);
+  assert.match(workflow, /secret put FREEDOM_ENCRYPTION_KEY/);
+  assert.match(workflow, /FREEDOM_ENCRYPTION_KEY must be canonical base64/);
   assert.match(workflow, /CF_ACCESS_TEAM_DOMAIN:\$CF_ACCESS_TEAM_DOMAIN/);
   assert.match(workflow, /CF_ACCESS_AUD:\$CF_ACCESS_AUD/);
   assert.doesNotMatch(workflow, /FREEDOM_API_TOKEN/);
