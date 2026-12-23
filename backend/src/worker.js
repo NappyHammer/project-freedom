@@ -130,6 +130,18 @@ export class FreedomState {
       await this.state.storage.delete("memohCredential");
       return json({ ok: true, deleted: true });
     }
+    if (url.pathname === "/memoh/ws-ticket/issue" && request.method === "POST") {
+      const now = Date.now();
+      const allowed = await this.state.storage.transaction(async storage => {
+        const recent = ((await storage.get("memohWsTicketIssueTimes")) || [])
+          .filter(timestamp => Number.isFinite(timestamp) && now - timestamp < 60_000);
+        if (recent.length >= 30) return false;
+        recent.push(now);
+        await storage.put("memohWsTicketIssueTimes", recent);
+        return true;
+      });
+      return allowed ? json({ ok: true }) : json({ error: "Too many WebSocket tickets. Wait before reconnecting." }, 429);
+    }
     if (url.pathname === "/memoh/ws-ticket/consume" && request.method === "POST") {
       let body;
       try { body = await request.json(); }
@@ -697,7 +709,8 @@ async function handleMemohWebSocket(request, env, botId) {
   const protocols = (request.headers.get("sec-websocket-protocol") || "")
     .split(",").map(value => value.trim()).filter(Boolean);
   const authProtocol = protocols.find(value => value.startsWith("freedom-auth."));
-  if (protocols.length !== 2 || !protocols.includes("freedom-chat-v1") || !authProtocol) {
+  if (protocols.length !== 2 || !protocols.includes("freedom-chat-v1") ||
+      !authProtocol || authProtocol.length > 4096) {
     return json({ error: "A valid one-time Freedom WebSocket ticket is required." }, 401);
   }
 
@@ -711,6 +724,7 @@ async function handleMemohWebSocket(request, env, botId) {
   const now = Date.now();
   if (!payload || payload.botId !== botId ||
       typeof payload.namespaceName !== "string" || !/^user-[a-f0-9]{64}$/.test(payload.namespaceName) ||
+      typeof payload.connectedAt !== "string" ||
       typeof payload.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.nonce) ||
       !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now || payload.expiresAt > now + 30_000) {
     return json({ error: "WebSocket ticket is invalid or expired." }, 401);
@@ -727,7 +741,9 @@ async function handleMemohWebSocket(request, env, botId) {
 
   const stored = await stub.fetch(new Request("https://state/memoh/credential"));
   const data = await stored.json();
-  if (!data.credential?.envelope) return json({ error: "Memoh account is not connected." }, 409);
+  if (!data.credential?.envelope || data.credential.connectedAt !== payload.connectedAt) {
+    return json({ error: "Memoh account changed after this WebSocket ticket was issued." }, 409);
+  }
 
   let token;
   let base;
@@ -915,16 +931,20 @@ export default {
       try { body = JSON.parse(raw); }
       catch { return respond(json({ error: "WebSocket ticket request must be valid JSON." }, 400)); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).length !== 1 || Object.keys(body)[0] !== "botId" ||
           typeof body.botId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.botId)) {
         return respond(json({ error: "Bot ID is invalid." }, 400));
       }
       const stored = await stub.fetch(new Request("https://state/memoh/credential"));
       const credential = await stored.json();
       if (!credential.credential?.envelope) return respond(json({ error: "Connect a Memoh account first." }, 409));
+      const rateLimit = await stub.fetch(new Request("https://state/memoh/ws-ticket/issue", { method: "POST" }));
+      if (rateLimit.status === 429) return respond(json({ error: "Too many WebSocket tickets. Wait before reconnecting." }, 429));
       const expiresAt = Date.now() + 30_000;
       const payload = {
         namespaceName,
         botId: body.botId,
+        connectedAt: credential.credential.connectedAt,
         expiresAt,
         nonce: crypto.randomUUID()
       };
