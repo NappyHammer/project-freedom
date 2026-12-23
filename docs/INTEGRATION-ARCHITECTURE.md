@@ -12,7 +12,7 @@ This is an implementation plan for the current repository state. It does not cla
 
 Use Memoh for bot orchestration, conversations, memory, and MCP tool execution. Do not add a second general-purpose agent framework unless a tested capability gap remains.
 
-The current PWA-to-Memoh connection is still a development bootstrap: the browser holds a short-lived token and Memoh's WebSocket protocol places its token in the URL query. Do not ship this existing direct connection as the production credential architecture. The Worker now has an Access-only first-stage login endpoint: credentials are sent only to a server-configured HTTPS Memoh host, the returned token is AES-256-GCM encrypted with per-user context before Durable Object storage, and the browser receives only a connected status. The complete authenticated REST/WebSocket proxy and PWA migration are still outstanding.
+The PWA now has a secure server-side bridge mode for Access-authenticated users. Credentials are sent only to a server-configured HTTPS Memoh host; the returned token is AES-256-GCM encrypted with per-user context in the user's Durable Object. The browser never receives the token. Typed REST routes proxy bot discovery, chat-session listing/creation, message history, and connected-service management. Secure mode intentionally disables live chat because the pinned Memoh WebSocket protocol places its token in the URL query and a token-safe upstream transport has not been validated. Direct browser mode remains development-only.
 
 ### 2. Connect-It is the first integration to validate
 
@@ -76,9 +76,10 @@ The existing Cloudflare Worker is only a task-record/heartbeat scaffold. It has 
 ### Gate A — secure bridge
 - Establish supported Memoh authentication/session API.
 - [x] Add Access-only login bootstrap to a single operator-configured HTTPS Memoh host; encrypt the resulting token with AES-256-GCM and per-user associated data before storage. Login attempts are capped at five per user per 15 minutes. The token is never returned to the PWA.
-- [ ] Build authenticated server-side REST and WebSocket proxy routes; the current PWA still uses its development direct-token path.
-- [ ] Remove browser-held Memoh password and bearer token from the production flow.
-- [ ] Avoid query-string bearer tokens in Freedom-owned proxy logs and telemetry; verify whether the pinned Memoh WebSocket server can accept an Authorization header or add a carefully reviewed server-side adapter.
+- [x] Build authenticated server-side REST proxy routes for bot/session/history and connector operations; secure PWA mode uses these routes.
+- [x] Keep the Memoh password out of storage and the bearer token out of browser storage, responses, and request URLs in secure mode.
+- [ ] Build a token-safe WebSocket bridge. Verify whether the pinned Memoh server accepts an Authorization header or implement an upstream adapter; do not expose a token-bearing upstream URL to browser telemetry or logs.
+- [ ] Verify token revocation/expiry behavior and full disconnect lifecycle against a live Memoh server.
 - [ ] Enforce per-user isolation, CSRF/origin protections, rate limits, and secret redaction across every proxied route.
 - [ ] Add live contract tests against the pinned Memoh version.
 
@@ -111,7 +112,7 @@ The existing Cloudflare Worker is only a task-record/heartbeat scaffold. It has 
 
 ## Current state
 
-- Memoh browser bootstrap exists on the open draft PR; it is not production-ready.
+- The secure Memoh REST bridge and server-enforced action approval queue exist on the open draft PR. Live chat remains disabled in secure mode; direct browser mode is development-only.
 - Connect-It, n8n, agent-browser, and LoopForge are evaluated candidates, not integrated dependencies.
-- The Cloudflare task scaffold has API validation, CORS, and idempotency protections, but no autonomous planner/executor.
+- The Cloudflare task scaffold has per-user Access isolation, API validation, CORS, idempotency, encrypted Memoh session storage, and action approval/lease primitives. It still has no AI planner or side-effect executor.
 - A successful syntax/unit test run does not replace live server, security, and real-device validation.
