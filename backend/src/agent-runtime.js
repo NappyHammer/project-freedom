@@ -690,9 +690,17 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
     toolCallsUsed += batch.length;
     // Independent tool calls from one model response run concurrently. Promise.all
     // preserves the model's original call order when results are added to history.
-    const batchResults = await executeToolBatch(batch, (call, args) =>
-      executeTool(call.function?.name, args, stub, userMessage, allowTaskCreation, env, userId)
-    );
+    const batchResults = await executeToolBatch(batch, (call, args) => {
+      if (candidateWorkflow && call.function?.name === "submit_code_patch") {
+        const completedInspections = candidateToolTrace.filter(step =>
+          step.tool === "inspect_project_file" && step.status === "succeeded"
+        ).length;
+        if (completedInspections < 2) {
+          throw new Error("Submission is blocked until two repository inspections have succeeded.");
+        }
+      }
+      return executeTool(call.function?.name, args, stub, userMessage, allowTaskCreation, env, userId);
+    });
     for (let index = 0; index < batchResults.length; index++) {
       const { call, output } = batchResults[index];
       if (candidateWorkflow) {
