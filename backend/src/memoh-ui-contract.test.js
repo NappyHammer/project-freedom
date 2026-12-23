@@ -374,6 +374,7 @@ test("task creation reuses its idempotency key when retrying the same payload", 
 test("secure Memoh mode uses the Access-authenticated Worker and never stores a browser token", () => {
   assert.match(html, /id="memoh-secure-bridge"/);
   assert.match(app, /freedomWorkerRequest\("\/memoh" \+ path/);
+  assert.match(app, /Worker API URL must be an origin without a path/);
   assert.match(app, /freedomWorkerRequest\("\/memoh\/session"/);
   assert.match(app, /memohSecureConnected = true/);
   assert.match(app, /sessionStorage\.removeItem\(memohTokenKey\)/);
