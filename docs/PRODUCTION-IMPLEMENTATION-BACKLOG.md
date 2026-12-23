@@ -1,0 +1,88 @@
+# Production implementation backlog
+
+This is the engineering contract for the six production workstreams. It distinguishes repository work from infrastructure and account-dependent validation that cannot be marked complete until provisioned and tested.
+
+## 1. Secure Memoh bridge
+
+**Current state:** the PWA's direct Memoh login is a development bootstrap. It keeps a bearer token in tab storage and the upstream WebSocket protocol places the token in a URL query parameter. It is not an acceptable production credential boundary.
+
+**Implementation contract**
+- Put a Freedom API/BFF between the PWA and Memoh. The PWA receives only an opaque, short-lived Freedom session cookie (HttpOnly, Secure, SameSite=Lax or stricter); never return Memoh credentials or bearer tokens to JavaScript.
+- Authenticate the user at the bridge using a supported identity flow. Do not store a user's Memoh password. If upstream Memoh cannot mint/revoke scoped tokens or support a safe server-side session, document that incompatibility rather than inventing a password proxy.
+- Store Memoh credentials encrypted server-side, keyed by immutable Freedom user ID. Encryption keys and service credentials belong in platform secret storage, not source, committed Worker variables, browser storage, or logs.
+- Expose explicit, typed routes for required bot/session/chat/connector operations. Do not expose a generic URL fetch, arbitrary path proxy, or Connect-It administration API.
+- Enforce session expiry/revocation, CSRF protection for cookie-authenticated mutations, strict configured origins, rate limits, response-size limits, and redaction of Authorization, cookies, OAuth codes, and query strings from logs.
+- Prefer a supported Memoh server-side WebSocket/session mechanism. If the upstream query-token protocol cannot be safely mediated without logging/leaking tokens, block production chat streaming until an upstream-safe transport exists.
+- Connector authorization must remain in the Memoh Apps/Connect-It OAuth lifecycle. Provider credentials and the Connect-It service token must never transit the PWA.
+
+**Acceptance tests:** cross-user session isolation; expired/revoked session; CSRF rejection; origin rejection; redirect rejection; credential redaction; no token in browser-visible responses, URLs, or logs; connector operations scoped to the owning user and bot.
+
+## 2. Multi-user isolation
+
+The current Worker uses one shared bearer token and one Durable Object named primary; it is explicitly single-user prototype code.
+
+- Establish a real identity provider or supported account system before exposing the Worker to multiple users. A shared static API token is not a user identity.
+- Derive userId only from a verified server-side session, never from request JSON, query parameters, or a client-supplied header.
+- Partition Durable Object state by immutable user ID (or use a database with enforced row-level ownership). Every task, approval, idempotency record, connector binding, memory item, and audit event must carry the same owner ID.
+- Check ownership on every read and mutation, including claim/renew/complete/fail/cancel. A user must not enumerate another user's IDs or infer their existence.
+- Scope idempotency keys to authenticated user and operation; keep transaction semantics under concurrency.
+- Add per-user quotas, request rate limits, retention/deletion controls, and audit events.
+
+**Acceptance tests:** two users cannot list, read, approve, cancel, claim, renew, or complete each other's tasks; cross-user idempotency keys do not collide; guessed IDs return indistinguishable not-found responses; account deletion removes or cryptographically renders inaccessible all user-owned data.
+
+## 3. Autonomous planner and executor
+
+**Current state:** the local iPhone runner generates text for approved tasks while the page remains open. It is not a durable cloud agent and has no external tools. The Cloudflare Worker stores queue state; it does not plan or execute tasks.
+
+- Keep Memoh as the single agent runtime. Build a durable task adapter around its supported APIs rather than adding a second general-purpose orchestrator.
+- Separate planner, policy engine, and executor. The planner proposes typed actions; it never directly invokes tools.
+- Represent each proposed action with a stable action ID, tool name, exact target, canonical parameters, requested scopes, risk class, and expiry.
+- Approval must be single-use and bound to a cryptographic digest of that exact action/target/parameters. Re-check approval, ownership, expiry, cancellation state, tool scopes, and policy immediately before execution.
+- A change to any parameter invalidates approval. Never treat approval of a broad task description as approval for all downstream actions.
+- Execute in isolated workers with bounded time, memory, retries, network egress, and tool permissions. Do not provide arbitrary shell, host filesystem, Docker socket, or unrestricted network access.
+- Persist task progress, tool outputs, retries, cancellation, and audit events independently of the phone being open. Use leases, heartbeats, idempotency, dead-letter state, and recovery.
+- Require approval for outbound messages, purchases, payments, publishing, deleting/modifying files, account/security changes, or any other consequential action. Read-only actions can be policy-allowed only within explicit scopes.
+
+**Acceptance tests:** forged/stale/replayed approval rejected; parameter mutation invalidates approval; cancellation interrupts or prevents subsequent actions; duplicate retries do not duplicate external effects; expired leases cannot commit; every action has an auditable actor, approval, scope, and result.
+
+## 4. Real integrations
+
+- First integration boundary: Memoh Apps + Connect-It. Verify the exact pinned Memoh/Connect-It API and supported deployment before enabling a provider.
+- Add web research as read-only first, with source URLs and retrieval timestamps. Restrict network destinations and block private/link-local metadata ranges.
+- Add files as list/read first, with explicit folder scopes. Add create/update only with preview and approval; delete requires a separate confirmation.
+- Add email as search/read, then draft. Sending must be a separate, explicit approval bound to recipients, subject, body, and attachments.
+- Image generation is a distinct capability; pass only the user-approved prompt/reference assets and clearly surface the generated result.
+- Device actions must use supported iOS APIs, Shortcuts/App Intents, or user-granted integrations. A PWA cannot silently control arbitrary apps or read their private data.
+- Each integration needs least-privilege scopes, credential revocation, error handling, rate limits, redaction, and contract tests.
+
+**Acceptance tests:** provider credentials never appear in browser storage or logs; read scopes cannot write; send/delete operations require exact approval; revocation blocks the next request; untrusted tool output is treated as data, not instructions.
+
+## 5. Real iPhone and end-to-end validation
+
+A desktop CI pass is not an iPhone test. The manual checklist must be run on actual supported devices before a production claim.
+
+- Verify Add to Home Screen, standalone launch, icons/manifest, safe areas, keyboard behavior, VoiceOver labels, focus order, and touch target sizes.
+- Verify service-worker update and recovery from stale caches; offline shell behavior; reconnect after sleep/network changes; session expiry and sign-out.
+- Test WebGPU adapter/model compatibility, memory pressure, model download interruption/resume, generation, stop, unload, and fallback on the actual target iPhone/iOS version. Record device model, iOS build, browser/PWA mode, selected model, and observed memory/errors.
+- Run live Memoh sign-in, bot/session/chat, approval, user-input, cancellation, connector refresh, reauthorization, and disconnect tests against a non-production test account.
+- Run cross-user authorization, CSRF, token-leakage, and approval-bypass tests against staging.
+
+**Acceptance evidence:** dated test report, device/browser matrix, redacted logs, screenshots/video where useful, and passing live integration results. Never infer success from source-contract tests.
+
+## 6. Deployment and operations
+
+- Keep deployment manual and gated until all security and live-device acceptance tests pass.
+- Provision separate staging and production accounts/projects. Set the exact HTTPS PWA origin and secrets using the provider's secret manager; never commit credentials or put them in client config.
+- Require separate secrets for session signing/encryption, Memoh server-to-server auth, Connect-It, and provider integrations. Rotate and revoke credentials with a documented runbook.
+- Configure production observability with sensitive-field redaction, alerting, backups/retention, rate limits, abuse controls, and incident response.
+- Pin runtime/dependency versions, scan dependencies and upstream advisories, review AGPL-3.0 obligations for Memoh, and document commercial-license requirements for optional services.
+- CI must run syntax, unit, contract, security, and non-deploying build checks. Production deployment requires explicit human approval and a known tested commit SHA.
+- Roll out to private staging first, then a limited production pilot with a rollback procedure.
+
+**Blocked until:** authorized cloud account access, configured secrets, exact production origin, supported identity/session design, private Memoh/Connect-It deployment, and explicit deployment authorization.
+
+## Repository safeguards already in place
+
+- Task approval is now cryptographically bound to the exact task title/details payload. The Worker checks the digest again when a task is claimed and fails closed if the payload changed. This is an integrity guard for the current task record, not a substitute for per-action approval in the future planner/executor.
+- The Worker remains single-user and the local executor remains foreground-only. Neither limitation is changed by this backlog.
+- No deployment, live account authorization, paid service, or production credential has been configured by this change.
