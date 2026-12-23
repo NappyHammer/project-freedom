@@ -5,7 +5,7 @@ const TOOL_DEFINITIONS = [
     type: "function",
     function: {
       name: "web_search",
-      description: "Search the general public web for any subject the user asks about: facts, how-to questions, products, services, documentation, research, discussions, and current events. Use the user's natural-language query; do not restrict searches to predefined topics or websites. Read-only; return source URLs and relevant snippets.",
+      description: "Search multiple independent general-purpose public web indexes for the exact subject the user asks about, including lawful adult topics and controversial subjects. Preserve the user's query without topic-based rewriting. Combine results from every provider that responds; news and discussion indexes are supplemental, not substitutes for general web search. Read-only; return source URLs and relevant snippets.",
       parameters: {
         type: "object",
         properties: { query: { type: "string", minLength: 3, maxLength: 200 } },
