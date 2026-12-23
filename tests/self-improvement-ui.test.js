@@ -13,6 +13,13 @@ test("self-improvement panel exposes a one-click candidate request", () => {
   assert.match(app, /submit_code_patch/);
 });
 
+test("candidate refresh prevents overlapping authenticated requests", () => {
+  assert.match(app, /let codePatchRefreshInFlight = false/);
+  assert.match(app, /if \\(!codePatchLoadButton \\|\\| codePatchRefreshInFlight\\) return/);
+  assert.match(app, /codePatchRefreshInFlight = true/);
+  assert.match(app, /codePatchRefreshInFlight = false/);
+});
+
 test("one-click request keeps the candidate inside the documented safety boundary", () => {
   const handler = app.slice(app.indexOf("const startCodeCandidateButton"), app.indexOf("codePatchLoadButton?.addEventListener"));
   assert.match(handler, /allowlisted source files/);
