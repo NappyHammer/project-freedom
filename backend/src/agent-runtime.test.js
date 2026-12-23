@@ -90,6 +90,39 @@ test("runs web search tool calls and supplies source URLs to the model", async (
   } finally { globalThis.fetch = originalFetch; }
 });
 
+
+test("preserves web results when the model cannot compose a final summary", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(String(url), "https://api.tavily.com/search");
+    assert.equal(options.method, "POST");
+    return Response.json({ results: [{
+      title: "Heat pump basics",
+      url: "https://example.com/heat-pumps",
+      content: "Heat pumps move heat rather than generating it directly.",
+      published_date: "2026-12-23"
+    }] });
+  };
+  try {
+    let modelCalls = 0;
+    const result = await runAgentTurn({
+      env: { AI: { async run(model, options) {
+        modelCalls++;
+        if (modelCalls <= 3) return toolCall("web_search", { query: "how heat pumps work" }, "search-" + modelCalls);
+        return finalMessage("");
+      } } },
+      stub: mockStub(),
+      message: "Search for how heat pumps work."
+    });
+    assert.equal(modelCalls, 4);
+    assert.match(result.reply, /Heat pump basics/);
+    assert.match(result.reply, /Heat pumps move heat/);
+    assert.match(result.reply, /https:\/\/example.com\/heat-pumps/);
+    assert.equal(result.sources[0].url, "https://example.com/heat-pumps");
+    assert.equal(result.sources[0].snippet, "Heat pumps move heat rather than generating it directly.");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("rejects private or non-HTTPS destinations before fetching", async () => {
   const originalFetch = globalThis.fetch;
   let fetchCount = 0;
