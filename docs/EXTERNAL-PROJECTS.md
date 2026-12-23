@@ -48,3 +48,10 @@ Memoh already describes isolated agent workspaces, multi-user/multi-bot operatio
 ## Current implementation boundary
 
 The existing Cloudflare Worker task scaffold does not yet run an AI planner or executor. The Memoh browser connection in the current draft PR is a development bootstrap, not a production credential boundary. No candidate in this shortlist has been installed, deployed, or granted access to user accounts by this document.
+
+
+## Memoh WebSocket authentication contract (pinned source review)
+
+The pinned Memoh source commit `cf00437571918804e736046597489c1fa6841f34` in `felinics/Memoh` configures JWT lookup with both `header:Authorization:Bearer` and the legacy `query:token` fallback in `internal/auth/jwt.go`. The server-side Freedom WebSocket bridge therefore sends the stored Memoh token only as an upstream `Authorization: Bearer` header; it does not put the provider token in the upstream URL. The browser receives only a 30-second encrypted, single-use, bot- and user-bound ticket in `Sec-WebSocket-Protocol`. The Worker consumes its nonce before connecting and selects only the public `freedom-chat-v1` subprotocol in the browser handshake.
+
+The pinned source also sanitizes request URI logging by omitting query strings in its HTTP request logger. The secure bridge does not rely on this for the Memoh token because it does not send the token in a query parameter. A live deployment and any reverse-proxy/edge logging configuration still need verification before production use.
