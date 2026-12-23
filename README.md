@@ -3,14 +3,14 @@
 An iPhone-first personal AI assistant prototype.
 
 ## Current build
-- On-device chat using WebLLM 0.2.89 and the catalogued Qwen2.5 0.5B Instruct model.
+- On-device chat using WebLLM 0.2.89, with a lower-memory SmolLM2 360M option (376 MB catalogued GPU memory) and a stronger Qwen2.5 0.5B option (945 MB).
 - Browser downloads model weights and runs inference locally with WebGPU where supported; compute runs in a dedicated module worker so the chat UI remains responsive.
 - Local notes are included as chat context; recent chat history is stored in browser storage.
 - No hosted AI account or API key is required.
-- The model's catalogued VRAM requirement is approximately 945 MB; the initial weight download is separate and large. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
+- The selected model's catalogued GPU-memory requirement is approximately 376 MB or 945 MB; initial weight downloads are separate. The smaller model is the default on phones, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
 
 ## Try it
-Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device.
+Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device. iPhone browser memory limits can still terminate even a small model; this has not yet been validated on the target phone.
 
 See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone checklist and expected results.
 
