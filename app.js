@@ -183,7 +183,7 @@ async function loadMemohConnectors(botId = memohBots.value) {
             if (!current()) return;
             if (typeof result.authorization_url !== "string" || !result.authorization_url) throw new Error("Memoh did not return an authorization URL.");
             const url = new URL(result.authorization_url);
-            if (url.protocol !== "https:" || url.username || url.password) throw new Error("Memoh returned an unsafe authorization URL.");
+            if ((url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) || url.username || url.password) throw new Error("Memoh returned an unsafe authorization URL.");
             const link = document.createElement("a");
             link.href = url.href;
             link.target = "_blank";
