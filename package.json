@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "description": "Project Freedom app and background-agent service",
   "scripts": {
-    "test": "node --check app.js && node --check sw.js && node --check model-worker.js && node --test backend/src/*.test.js"
+    "test": "node --check app.js && node --check sw.js && node --check model-worker.js && node --test backend/src/*.test.js",
+    "worker:dev": "npx wrangler --config backend/wrangler.toml dev",
+    "worker:deploy": "npx wrangler --config backend/wrangler.toml deploy"
   },
   "engines": {
     "node": ">=22"
