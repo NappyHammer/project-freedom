@@ -43,7 +43,7 @@ Project Freedom should continuously research better AI models, open-source softw
 - [x] Store generated candidates in a private per-user queue, audit candidate creation, and display/copy candidates in the app.
 - [x] Connect queued candidates to the isolated runner using GitHub OIDC, single-use token IDs, and a ten-minute workflow-run-bound candidate lease.
 - [ ] Complete a live end-to-end test from an authenticated app session through candidate generation, runner validation, and PR status appearing in the app.
-- [ ] Add an isolated patch runner with strict file allowlists, resource limits, and no production secrets.
+- [x] Add an isolated patch runner with strict file allowlists, bounded candidate size, disposable workspace, and no repository/deployment secrets during candidate execution.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
 - [ ] Add a pull-request workflow with explicit approval gates for protected changes.
 - [ ] Add staged deployment, health verification, and one-click rollback to the last known-good release.
