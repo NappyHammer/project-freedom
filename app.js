@@ -1201,6 +1201,108 @@ const imageGenerationButton = document.querySelector("#image-gen-button");
 const imageGenerationStatus = document.querySelector("#image-gen-status");
 const generatedImage = document.querySelector("#generated-image");
 const downloadGeneratedImage = document.querySelector("#download-generated-image");
+const comfyEndpointInput = document.querySelector("#comfy-image-endpoint");
+const comfyCheckpointInput = document.querySelector("#comfy-image-checkpoint");
+const comfySaveButton = document.querySelector("#comfy-image-save");
+const comfyEnabledInput = document.querySelector("#comfy-image-enabled");
+const COMFY_SETTINGS_KEY = "freedom-comfy-image-settings";
+
+function readComfySettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COMFY_SETTINGS_KEY) || "{}");
+    return {
+      enabled: saved.enabled === true,
+      endpoint: typeof saved.endpoint === "string" ? saved.endpoint : "",
+      checkpoint: typeof saved.checkpoint === "string" ? saved.checkpoint : ""
+    };
+  } catch { return { enabled: false, endpoint: "", checkpoint: "" }; }
+}
+
+function saveComfySettings() {
+  const settings = {
+    enabled: comfyEnabledInput?.checked === true,
+    endpoint: (comfyEndpointInput?.value || "").trim().replace(/\\/+$/, ""),
+    checkpoint: (comfyCheckpointInput?.value || "").trim()
+  };
+  if (settings.endpoint) {
+    let parsed;
+    try { parsed = new URL(settings.endpoint); } catch { throw new Error("Enter a valid ComfyUI server URL."); }
+    const localHost = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
+    if (!["https:", ...(localHost ? ["http:"] : [])].includes(parsed.protocol)) {
+      throw new Error("Use HTTPS for a remote ComfyUI server. HTTP is allowed only for localhost.");
+    }
+    if (parsed.username || parsed.password) throw new Error("Do not put credentials in the server URL.");
+  }
+  if (settings.enabled && (!settings.endpoint || !settings.checkpoint)) {
+    throw new Error("Enter your ComfyUI server URL and exact checkpoint filename.");
+  }
+  localStorage.setItem(COMFY_SETTINGS_KEY, JSON.stringify(settings));
+  return settings;
+}
+
+function comfyWorkflow(prompt, checkpoint) {
+  const seed = Math.floor(Math.random() * 2147483647);
+  return {
+    "4": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: checkpoint } },
+    "5": { class_type: "CLIPTextEncode", inputs: { text: prompt, clip: ["4", 1] } },
+    "6": { class_type: "CLIPTextEncode", inputs: { text: "low quality, blurry, malformed anatomy, extra fingers, watermark, text", clip: ["4", 1] } },
+    "7": { class_type: "EmptyLatentImage", inputs: { width: 1024, height: 1024, batch_size: 1 } },
+    "3": { class_type: "KSampler", inputs: { seed, steps: 28, cfg: 6.5, sampler_name: "dpmpp_2m", scheduler: "karras", denoise: 1, model: ["4", 0], positive: ["5", 0], negative: ["6", 0], latent_image: ["7", 0] } },
+    "8": { class_type: "VAEDecode", inputs: { samples: ["3", 0], vae: ["4", 2] } },
+    "9": { class_type: "SaveImage", inputs: { filename_prefix: "project-freedom", images: ["8", 0] } }
+  };
+}
+
+async function generateWithComfy(prompt, settings) {
+  const base = settings.endpoint;
+  const headers = { "content-type": "application/json" };
+  const queued = await fetch(base + "/prompt", {
+    method: "POST", headers, body: JSON.stringify({ prompt: comfyWorkflow(prompt, settings.checkpoint) })
+  });
+  const queuedData = await queued.json().catch(() => ({}));
+  if (!queued.ok || !queuedData.prompt_id) {
+    throw new Error(queuedData.error?.message || queuedData.error || "ComfyUI could not queue the image. Check the server, checkpoint name, and CORS settings.");
+  }
+  const promptId = queuedData.prompt_id;
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    const historyResponse = await fetch(base + "/history/" + encodeURIComponent(promptId));
+    if (!historyResponse.ok) throw new Error("Could not read the ComfyUI generation status.");
+    const history = await historyResponse.json();
+    const record = history[promptId];
+    if (!record) continue;
+    if (record.status?.status_str === "error" || record.status?.completed === false && record.status?.messages?.some(item => item[0] === "execution_error")) {
+      throw new Error("ComfyUI reported a workflow error. Check that the selected checkpoint and standard nodes are available.");
+    }
+    const images = Object.values(record.outputs || {}).flatMap(output => output.images || []);
+    if (images.length) {
+      const item = images[0];
+      const query = new URLSearchParams({ filename: item.filename, subfolder: item.subfolder || "", type: item.type || "output" });
+      const imageResponse = await fetch(base + "/view?" + query.toString());
+      if (!imageResponse.ok) throw new Error("ComfyUI finished but its image could not be downloaded.");
+      const blob = await imageResponse.blob();
+      if (!blob.type.startsWith("image/")) throw new Error("ComfyUI returned a non-image file.");
+      return { dataUri: await new Promise((resolve, reject) => {
+        const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error("Could not read the generated image.")); reader.readAsDataURL(blob);
+      }), model: "ComfyUI · " + settings.checkpoint };
+    }
+  }
+  throw new Error("ComfyUI did not finish within ten minutes. Check its local queue.");
+}
+
+const initialComfySettings = readComfySettings();
+if (comfyEnabledInput) comfyEnabledInput.checked = initialComfySettings.enabled;
+if (comfyEndpointInput) comfyEndpointInput.value = initialComfySettings.endpoint;
+if (comfyCheckpointInput) comfyCheckpointInput.value = initialComfySettings.checkpoint;
+comfySaveButton?.addEventListener("click", () => {
+  try {
+    saveComfySettings();
+    if (imageGenerationStatus) imageGenerationStatus.textContent = "ComfyUI settings saved on this device. Your server must be running and reachable.";
+  } catch (error) {
+    if (imageGenerationStatus) imageGenerationStatus.textContent = error.message;
+  }
+});
 
 imageGenerationForm?.addEventListener("submit", async event => {
   event.preventDefault();
@@ -1212,10 +1314,10 @@ imageGenerationForm?.addEventListener("submit", async event => {
   if (imageGenerationButton) imageGenerationButton.disabled = true;
   if (imageGenerationStatus) imageGenerationStatus.textContent = "Generating your image… This can take a little while.";
   try {
-    const result = await freedomWorkerRequest("/agent/image", {
-      method: "POST",
-      body: { prompt }
-    });
+    const settings = readComfySettings();
+    const result = settings.enabled
+      ? await generateWithComfy(prompt, settings)
+      : await freedomWorkerRequest("/agent/image", { method: "POST", body: { prompt } });
     if (!result || typeof result.dataUri !== "string" || !result.dataUri.startsWith("data:image/jpeg;base64,")) {
       throw new Error("The image service returned an invalid image.");
     }
