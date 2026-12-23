@@ -1,0 +1,117 @@
+# iPhone test plan
+
+This is a manual test checklist for the current draft branch. It is not evidence that the app has already passed on a physical iPhone.
+
+## Before testing
+
+- Use iOS 26 or later and the latest Safari.
+- Open the published Project Freedom page in Safari, not an embedded in-app browser. The updated draft branch is not live until the PR is merged and a Pages deployment is authorized.
+- Use Wi-Fi and keep the page in the foreground during the first model download.
+- Confirm that Safari has enough free device storage. The default SmolLM2 360M model has a catalogued GPU-memory requirement of about 376 MB; Qwen2.5 0.5B is about 945 MB. These are model estimates, not guarantees of iPhone compatibility.
+
+## Local model
+
+1. Open the Chat view and leave the default **SmolLM2 360M · iPhone-friendly** selected for the first test. It is smaller and less capable than Qwen2.5 0.5B.
+2. Tap **Load local AI**.
+3. Confirm that WebGPU adapter checking starts, then model initialization/download progress appears.
+4. Wait for the status to say the model is ready.
+5. Send: \`Reply with exactly: FREEDOM LOCAL TEST PASSED\`.
+6. Confirm that text appears progressively rather than only after the whole answer is finished.
+7. Start a longer response and tap **Stop**. Confirm generation stops and the send control becomes available again.
+8. Open Memory, save a harmless test note such as \`My test color is blue\`, then ask the model what the test color is.
+9. Refresh the page and confirm saved chat history and notes still appear.
+10. Tap **Unload model**. Confirm the status reports that the model is unloaded and the Load button becomes available.
+11. Load the model again and confirm chat still works.
+
+## Memoh connection (development bootstrap only)
+
+Use only a Memoh server you trust. Direct browser sign-in is development-only and places the upstream token in the URL. Secure mode keeps the token server-side and uses Memoh's supported Authorization-header authentication for the upstream WebSocket.
+
+1. Create a Memoh bot and paste in \`docs/PROJECT-FREEDOM-MEMOH-INSTRUCTIONS.md\`.
+2. Ensure the bot requires approval for every external tool; do not enable auto-allowed external actions.
+3. Connect using the Memoh API base URL configured by your server operator.
+4. Select the bot, create or select a session, and send a harmless message.
+5. If the server emits a tool approval, confirm the approval UI displays it and that approve/reject sends a one-time decision.
+6. If the server requests user input, test a text response and a selection response.
+7. Test Stop only with a harmless, read-only request.
+8. Open Connected services and confirm the selected bot's connectors and status are listed.
+9. Disable and re-enable a harmless connector; refresh and confirm the state persists.
+10. For a connector marked as requiring authorization, prepare its reauthorization link, open it, complete OAuth, then refresh and confirm the status changes.
+11. Disconnect only a test connector and confirm the explicit warning appears before its saved credentials are deleted.
+12. Switch bots and confirm connector lists do not leak across bots; disconnect and confirm the connector panel and Apps link are cleared.
+
+13. Disconnect and confirm the password field and session token are cleared.
+
+The approval checkbox is only a user attestation. It does not enforce Memoh's server-side tool policy. Do not use the bootstrap for sensitive accounts or production work.
+
+## Approved local tasks
+
+1. Create a harmless text-only task and confirm it starts in the approval-required state.
+2. Approve it, then run it with the loaded local model.
+3. Run a task that takes longer than five minutes and confirm its lease is renewed while the app stays foregrounded.
+4. Cancel an active task and confirm local generation stops and no result is saved as completed.
+5. Simulate a dropped network response during task creation; retry the unchanged payload and confirm no duplicate task appears.
+6. Refresh the app and confirm chat history and task output remain visible.
+
+## What is not a pass yet
+
+- The Cloudflare task API is a single-user prototype and has no planner or executor.
+- No real iPhone/WebGPU run, live Memoh sign-in, or live Memoh end-to-end test has been completed by the project maintainers.
+- Web search, image generation, email, file access, arbitrary iPhone app control, and durable autonomous task execution are not implemented in the current PWA.
+
+## Report a failure
+
+Record the iOS version, browser, the exact status/error text, which step failed, and whether it happened before or after the model began downloading. Do not share passwords, session tokens, API keys, or screenshots that expose private account data.
+
+
+## Cloudflare Access task API mode (staging only)
+
+This test requires a staging API hostname protected by a Cloudflare Access self-hosted application, an allow policy for the test user, the correct Access audience tag, and a same-site PWA/API origin where possible. Do not use the shared-token prototype mode for this test.
+
+1. Enable **Use Cloudflare Access sign-in** in the Approvals task panel. Confirm the prototype token field becomes disabled.
+2. Tap **Sign in to Access**. Complete the Cloudflare Access login in the opened Safari tab, then return to Project Freedom.
+3. Tap **Connect / refresh**. Confirm the task list loads without entering or sending a Worker bearer token.
+4. Create a harmless test task and confirm it appears after refresh.
+5. Open the same PWA/API using a second authorized test identity. Confirm the first user's task is not listed.
+6. Attempt to approve the first user's task using the second identity's task ID. Confirm the API returns not found and does not change the task.
+7. Reuse the same idempotency key under both test identities with different task content. Confirm each user gets an independent task.
+8. Sign out of Cloudflare Access, refresh, and confirm protected API requests fail closed.
+9. Test on iPhone Safari and the installed PWA. Record whether Access cookies are sent, whether preflight succeeds, and whether cross-site cookie restrictions interfere.
+10. Confirm the health endpoint reports `taskApiUserIsolationConfigured: true` but `multiUserReady: false`; this is task-level isolation, not proof that all of Project Freedom is production-ready.
+
+
+
+11. In Cloudflare Access mode, use the account-data deletion endpoint from a test client and confirm only that user's task records are cleared; verify a second test user's task list is unchanged. This is not a full Freedom/Memoh account deletion flow.
+
+
+## Secure Memoh bridge mode (staging only)
+
+1. Configure Cloudflare Access for the API host and ensure the PWA's exact origin is allowed. Require Access on all normal API routes; add a narrow path-based bypass for `/memoh/bots/*/web/ws` only, because that route authenticates with a 30-second single-use encrypted ticket and validates the exact PWA Origin.
+2. In the Memoh panel, enable **Use secure server-side Memoh bridge**. Confirm it automatically enables Cloudflare Access mode in the Approvals panel and disables the direct Memoh API URL field.
+3. Sign in to Cloudflare Access using the Access login link in the Approvals panel.
+4. Enter the Memoh username/password and connect. Confirm the password field clears after the request.
+5. Confirm bot discovery, chat-session listing/creation, conversation history, connector listing, enable/disable, disconnect, and reauthorization work through the Worker.
+6. With a staging token nearing expiry, confirm the Worker refreshes the Memoh session before REST and WebSocket use, updates the encrypted credential, and never returns either bearer token to the browser.
+7. Inspect browser session storage and network responses. Confirm no Memoh bearer token appears in browser storage, response bodies, or request URLs.
+8. Confirm secure mode requests a short-lived ticket from the Access-protected Worker and opens the Worker WebSocket with the `freedom-chat-v1` and encrypted one-time ticket subprotocols. Confirm the browser URL contains no Memoh bearer token and that live messages stream normally.
+9. Disconnect. Confirm the Freedom-stored encrypted credential is deleted. Note that this does not revoke the upstream Memoh token; revoke it separately at the Memoh server if needed.
+10. Use **Export my data** while signed in with Access. Verify the JSON download contains only the current user's task/action/audit data and Memoh connection metadata, with no provider token, password, lease token, or approval digest.
+11. Repeat with a second Access user and verify they cannot see or use the first user's bots or stored session.
+12. Record iPhone Safari/PWA behavior, Access cookie/preflight results, and redacted Worker logs. Do not mark the bridge production-ready based only on mocked upstream tests.
+
+
+
+## Local plan-only action proposal flow
+
+This test requires the local WebLLM model to load successfully and the task API to be in Cloudflare Access mode.
+
+1. Load the local model and enable Cloudflare Access sign-in in the task panel.
+2. In Approvals, enter a harmless planning objective that does not require inventing a recipient or file path.
+3. Tap **Draft action proposals**. Confirm the local model is used and the status says planning is local with no tools/network.
+4. Confirm proposals appear with exact tool, target, parameters, risk, and expiry; invalid tools or malformed parameters are rejected by the Worker.
+5. Confirm the model has not sent email, changed files, browsed, purchased, or performed any other external action.
+6. For a consequential proposal, tap **Review and approve** and confirm the exact tool/target in the confirmation dialog. Verify the status changes to approved-but-waiting-for-executor and that no external action occurs.
+7. Cancel an approved-but-unclaimed proposal and confirm it becomes cancelled; an internal claim attempt must be rejected.
+8. Confirm the action list is isolated to the signed-in Access user and appears in the server-data export.
+
+The local planner only drafts proposals. It is not an autonomous executor and does not make external network requests.

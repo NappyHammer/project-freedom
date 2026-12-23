@@ -1,46 +1,104 @@
 # Background agent service
 
-This service is the first cloud foundation for Project Freedom. It is designed to run independently of the iPhone PWA.
+This service is the first cloud foundation for Project Freedom. It is a task-record service with a foreground local-model runner; it is not yet a cloud autonomous agent.
 
-## What this first version provides
+## Current capabilities
 
-- Cloudflare Worker entry point.
-- Durable Object-backed persistent task records.
-- Authenticated API routes for task creation, listing, approval, and cancellation.
-- A scheduled five-minute heartbeat, independent of the phone being open.
-- A clear safety boundary: approval changes a task to `approved_waiting_for_executor`; it does not execute external actions.
+- Cloudflare Worker entry point and Durable Object-backed task records.
+- Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage. Task and action proposal creation are each capped at 20 per user per minute; Memoh login is capped at five per 15 minutes and WebSocket tickets at 30 per minute.
+- Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
+- Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
+- A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
+- Typed action proposals now pass through the Access-scoped API and Durable Object. The server stores an immutable proposal separately from mutable state, binds approval to a canonical SHA-256 digest, requires explicit confirmation for consequential actions, and consumes approval atomically when an internal executor claims a five-minute lease. The claim/complete/fail routes are Durable Object-internal only; no public client can claim work. No external tool executor is connected yet.
+- An Access-only Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, refreshes expiring access JWTs server-side, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
+- The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. Live chat uses a 30-second, single-use encrypted ticket in the WebSocket subprotocol; the Worker decrypts it, consumes its nonce transactionally, and connects upstream using the Memoh bearer token in an Authorization header. The provider token never enters the browser URL or WebSocket subprotocol. The relay rejects frames larger than 512 KB and closes overloaded peers when buffered output exceeds 1 MB. Direct browser mode remains development-only.
 
-## Not implemented yet
+## Authentication modes
 
-This is infrastructure, not a completed autonomous agent. There is no model provider, planner, browser executor, email/file connector, push notification service, or iOS integration yet. The heartbeat proves scheduled code can run; it does not prove that tasks are being autonomously completed. Those components must be added and tested before enabling execution.
+### Cloudflare Access mode (per-user task isolation)
 
-## Deploy
+The Worker verifies the Cloudflare Access JWT in the `Cf-Access-Jwt-Assertion` request header using the configured Access team's JWKS. It checks RS256 signature, issuer, audience, subject, expiry, and not-before. The verified subject is hashed into a per-user Durable Object namespace, isolating task lists and idempotency records between Access identities.
 
-1. Create a Cloudflare account and a Worker API token with permission to deploy Workers and manage Durable Objects for this account.
-2. In the repository's GitHub Actions secrets, add:
-   - `CLOUDFLARE_API_TOKEN`
-   - `CLOUDFLARE_ACCOUNT_ID`
-   - `FREEDOM_API_TOKEN` (generate a long random secret; never commit it)
-3. Deploy from a trusted environment with Wrangler:
-   `npx wrangler secret put FREEDOM_API_TOKEN`
-   `npx wrangler deploy`
-4. Keep `FREEDOM_API_TOKEN` private. All API calls require `Authorization: Bearer <token>`.
+Configure these non-secret Worker variables:
 
-The deployment is intentionally not automatic until the account secrets are configured. Do not put tokens in the PWA, source code, chat, or GitHub commits.
+- `FREEDOM_APP_ORIGIN`: exact HTTPS origin of the PWA, no path or trailing slash.
+- `CF_ACCESS_TEAM_DOMAIN`: hostname only, for example `your-team.cloudflareaccess.com`.
+- `CF_ACCESS_AUD`: the audience tag for the Cloudflare Access application protecting the API hostname.
+- `MEMOH_API_BASE_URL`: the one HTTPS Memoh API base URL configured by the operator; the browser cannot choose an upstream host.
+- Secret `FREEDOM_ENCRYPTION_KEY`: canonical base64 encoding of 32 random bytes used for AES-256-GCM session-token envelopes. Keep a protected backup; rotating it without re-encrypting stored envelopes will invalidate existing Memoh sessions.
+
+In Cloudflare Zero Trust, create a self-hosted Access application for the API hostname and require identity for all ordinary API routes. Apply an allow policy only to the intended users. The API must receive Cloudflare's verified `Cf-Access-Jwt-Assertion` header. Configure a narrow path-based Access bypass for `/memoh/bots/*/web/ws` only: the Worker validates the exact PWA Origin and a 30-second encrypted single-use ticket issued by the Access-protected `POST /memoh/ws-ticket` route. Do not bypass any other API route. Validate the bypass and WebSocket handshake on the actual iPhone.
+
+In the PWA task panel, enable **Use Cloudflare Access sign-in**. It sends browser credentials and does not send a shared bearer token. CORS credentials are allowed only for the exact `FREEDOM_APP_ORIGIN`.
+
+Cloudflare Access now protects the task/action API, audit reads, and server-side Memoh REST/session bridge, with task, action, audit, and encrypted Memoh session state partitioned by verified Access subject. Audit records retain event type, entity ID, status, and timestamp only (no task details, passwords, or provider tokens), with a 90-day/2,000-event per-user cap. Task/action transitions are recorded in their Durable Object transaction; Memoh connector events are best-effort after upstream success. This is not a compliance-grade immutable audit log and does not yet provide Freedom-wide identity for every app feature, per-user quotas, upstream Memoh token revocation, or a durable cloud executor. The browser-direct Memoh/WebSocket mode remains development-only. Do not describe the whole app as multi-user production-ready.
+
+### Shared-token prototype mode (isolated testing only)
+
+The legacy shared bearer token and single global Durable Object are disabled by default. To use this mode for isolated development only, explicitly set Worker variable `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true` and secret `FREEDOM_API_TOKEN`. Every client using that token shares the same task data. Never expose this mode to multiple users or the public internet.
+
+If either Cloudflare Access setting is supplied without the other, protected routes fail with HTTP 503. If both are configured, Access mode takes precedence and the prototype token is ignored.
+
+## Local development and tests
+
+Use Node.js 22 or newer.
+
+- `npm test` — browser syntax checks and Node regression suite.
+- `npm run worker:dev` — local Wrangler development server.
+- `npm run worker:deploy` — direct Wrangler deploy command; do not use until the deployment prerequisites and authorization are satisfied.
+
+The tests cover task validation, digest binding/redaction, approval and lease transitions, CORS, Access JWT signature/claim validation, cross-user task/idempotency isolation, encrypted Memoh sessions, typed REST proxy routes, and one-time WebSocket ticket/proxy behavior using signed test tokens and mocked upstream sockets.
+
+## Manual deployment workflow
+
+The GitHub Actions workflow is manual only. It now requires:
+
+- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `MEMOH_API_BASE_URL`.
+- Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
+
+It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately. Do not run the workflow until the account, app hostname, Access application, audience tag, and intended-user policy are ready and deployment is explicitly authorized.
 
 ## API
 
-- `GET /health` — public service health and executor-configured flag.
-- `GET /heartbeat` — authenticated last scheduled heartbeat.
-- `GET /tasks` — authenticated task list.
-- `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task.
-- `POST /tasks/:id/approve` — marks a task approved but waiting for a future executor.
-- `POST /tasks/:id/cancel` — cancels an open task.
+- `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
+- `GET /heartbeat` — authenticated scheduled heartbeat.
+- `GET /audit` — Access-authenticated latest 100 metadata-only lifecycle events for the current user. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
+- `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
+- `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
+- `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
+- `POST /actions/:id/cancel` — atomically cancel an unclaimed proposal and revoke any unused approval.
+- `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
+- `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
+- `POST /tasks/:id/approve` — approve the task record for local-device execution.
+- `POST /tasks/:id/claim` — claim an approved task and receive a short-lived lease token.
+- `POST /tasks/:id/renew` — renew a currently valid lease.
+- `POST /tasks/:id/complete` — store text output with the current lease token.
+- `POST /tasks/:id/fail` — release a failed run for retry.
+- `POST /tasks/:id/cancel` — cancel an open task.
+- `GET /account/export` — Access-only JSON export of all retained server-side tasks (up to 200), action proposals (up to 200), audit events (up to 2,000), and Memoh connection metadata. Internal lease/digest fields, provider credentials, bearer tokens, local browser chat/notes, and Memoh chat history are excluded.
+- `DELETE /account/data` — Access-only deletion of the current user's entire Freedom Durable Object storage, including task/action records, idempotency records, audit events, login and WebSocket-ticket throttle state, consumed ticket nonces, and the encrypted Memoh session; disabled in shared-token prototype mode.
+- `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
+- `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope plus a non-secret session generation/expiry. Five login attempts per user per 15 minutes are allowed. The Worker refreshes an expiring token when it is within two minutes of expiry.
+- `DELETE /memoh/session` — delete the current user's encrypted Memoh session from Freedom storage; it does not revoke the upstream Memoh token.
+- `POST /memoh/ws-ticket` — issue a 30-second, encrypted, single-use, user- and bot-bound WebSocket ticket. The ticket is intended for the `Sec-WebSocket-Protocol` header, not a URL.
+- `GET /memoh/bots/:botId/web/ws` — WebSocket proxy. Requires the exact PWA Origin, `freedom-chat-v1`, and `freedom-auth.<ticket>` subprotocols. The Worker consumes the ticket, verifies it still matches the exact encrypted Memoh credential version, and authenticates upstream using the Authorization header supported by the pinned Memoh JWT middleware. Ticket issuance is limited to 30 per user per minute.
+- `GET /memoh/bots` — list bots through the server-held Memoh token.
+- `GET /memoh/bots/:botId/sessions?types=chat&limit=30` — list chat sessions for a bot.
+- `POST /memoh/bots/:botId/sessions` — create a chat session with a validated title and local chat type.
+- `GET /memoh/bots/:botId/messages?session_id=...&limit=30` — read conversation history.
+- `GET /memoh/bots/:botId/connectors` — list connected services.
+- `PATCH /memoh/bots/:botId/connectors/:connectionId` — change only the enabled flag.
+- `DELETE /memoh/bots/:botId/connectors/:connectionId` — disconnect a service.
+- `POST /memoh/bots/:botId/connectors/:connectionId/reauth` — request a provider reauthorization URL.
 
-## Tests
+## Remaining production blockers
 
-From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, task validation, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+- Live chat now uses a short-lived, single-use encrypted ticket and an upstream Authorization header. Validate this flow against a live Memoh deployment, verify token redaction in the user's proxy/telemetry configuration, and add reconnect/session-expiry tests.
+- Upstream Memoh token revocation, per-user memory lifecycle, quotas, complete cross-product deletion, audit export/retention policy, and tamper-evident audit storage.
+- Durable server-side planner/executor that consumes action approvals atomically before side effects.
+- Real integrations and sandboxed browser execution with restricted egress.
+- Physical iPhone PWA/WebGPU tests and live Memoh/Cloudflare Access end-to-end tests.
+- Operational monitoring, backup/recovery, key rotation, incident response, dependency/license review, and a private staging rollout.
 
-## Local validation
-
-Use Node.js 22 or newer. Run `npm test` for the regression suite, then use `npx wrangler dev` in an environment where Wrangler is installed to test the Worker runtime. Deploy only after setting the secrets above.
+No live account credentials are stored in this repository, and no deployment has been performed by these changes.

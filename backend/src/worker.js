@@ -1,8 +1,69 @@
+import { verifyCloudflareAccessJwt } from "./access-auth.js";
+import { decryptSecret, encryptSecret } from "./secret-vault.js";
+import { actionApprovalDigest, checkActionExecution, validateActionProposal } from "./action-policy.js";
+
 /**
  * Project Freedom background-agent foundation.
- * Durable task storage and scheduled heartbeat. No external action is executed
- * until a separately configured executor and approval policy are added.
+ * Durable per-user task/action state, approval checks, audit events, and scheduled
+ * heartbeat. No external action runs until a separately configured executor is
+ * implemented and its side-effect adapters are independently validated.
  */
+// Bind approval to the exact immutable task payload. The executor re-checks
+// this digest immediately before issuing a lease; a changed task fails closed.
+async function taskApprovalDigest(task) {
+  const canonical = JSON.stringify({ id: task.id, title: task.title, details: task.details || "" });
+  const bytes = new TextEncoder().encode(canonical);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function publicTask(task) {
+  const { leaseToken, approvedPayloadDigest, ...visible } = task;
+  return visible;
+}
+
+function publicAction(record) {
+  const { leaseToken, proposal, ...state } = record;
+  const { userId, ...visibleProposal } = proposal || {};
+  return { ...visibleProposal, ...state };
+}
+
+
+async function consumeRateLimit(storage, key, limit, windowMs, now = Date.now()) {
+  const attempts = ((await storage.get(key)) || [])
+    .filter(timestamp => Number.isFinite(timestamp) && now - timestamp < windowMs);
+  if (attempts.length >= limit) return false;
+  attempts.push(now);
+  await storage.put(key, attempts);
+  return true;
+}
+
+async function appendAuditEvent(storage, { entityType, entityId, event, status, now = Date.now() }) {
+  const cutoff = now - 90 * 24 * 60 * 60 * 1000;
+  const events = ((await storage.get("auditEvents")) || [])
+    .filter(item => Number.isFinite(Date.parse(item.timestamp)) && Date.parse(item.timestamp) >= cutoff);
+  events.unshift({
+    id: crypto.randomUUID(),
+    entityType,
+    entityId,
+    event,
+    status,
+    timestamp: new Date(now).toISOString()
+  });
+  await storage.put("auditEvents", events.slice(0, 2000));
+}
+
+function publicAuditEvent(event) {
+  return {
+    id: event.id,
+    entityType: event.entityType,
+    entityId: event.entityId,
+    event: event.event,
+    status: event.status,
+    timestamp: event.timestamp
+  };
+}
+
 export class FreedomState {
   constructor(state, env) {
     this.state = state;
@@ -11,78 +72,1362 @@ export class FreedomState {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/audit" && request.method === "GET") {
+      return json({ events: ((await this.state.storage.get("auditEvents")) || []).slice(0, 100).map(publicAuditEvent) });
+    }
+    // Internal-only audit append route; the public Worker exposes GET only.
+    if (url.pathname === "/audit" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Audit event must be valid JSON." }, 400); }
+      const allowed = new Set([
+        "memoh.connected", "memoh.disconnected", "memoh.chat_connected",
+        "memoh.tool_approval_requested", "memoh.tool_approved", "memoh.tool_rejected",
+        "session.created",
+        "connector.updated", "connector.disconnected", "connector.reauth_requested"
+      ]);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          !allowed.has(body.event) ||
+          typeof body.entityId !== "string" || !body.entityId || body.entityId.length > 256) {
+        return json({ error: "Audit event is invalid." }, 400);
+      }
+      const [entityType, eventName] = body.event.split(".");
+      await this.state.storage.transaction(async storage => {
+        await appendAuditEvent(storage, {
+          entityType, entityId: body.entityId, event: eventName,
+          status: typeof body.status === "string" ? body.status.slice(0, 64) : "recorded"
+        });
+      });
+      return json({ ok: true });
+    }
+    if (url.pathname === "/account/export" && request.method === "GET") {
+      const tasks = (await this.state.storage.get("tasks")) || [];
+      const actions = (await this.state.storage.get("actions")) || [];
+      const auditEvents = (await this.state.storage.get("auditEvents")) || [];
+      const credential = (await this.state.storage.get("memohCredential")) || null;
+      return json({
+        exportedAt: new Date().toISOString(),
+        tasks: tasks.slice(0, 200).map(publicTask),
+        actions: actions.slice(0, 200).map(publicAction),
+        auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
+        memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
+      });
+    }
+    if (url.pathname === "/account/data" && request.method === "DELETE") {
+      await this.state.storage.deleteAll();
+      return json({ ok: true, deleted: true });
+    }
+    if (url.pathname === "/memoh/login-attempt" && request.method === "POST") {
+      const now = Date.now();
+      const attempts = await this.state.storage.transaction(async storage => {
+        const recent = ((await storage.get("memohLoginAttempts")) || [])
+          .filter(timestamp => Number.isFinite(timestamp) && now - timestamp < 15 * 60 * 1000);
+        if (recent.length >= 5) return { limited: true, count: recent.length };
+        recent.push(now);
+        await storage.put("memohLoginAttempts", recent);
+        return { limited: false, count: recent.length };
+      });
+      return json(attempts, attempts.limited ? 429 : 200);
+    }
+    // Internal Durable Object credential slot. The Worker bridge stores only
+    // an AES-GCM envelope here; provider passwords and plaintext tokens never
+    // enter Durable Object storage.
+    if (url.pathname === "/memoh/credential" && request.method === "GET") {
+      return json({ credential: (await this.state.storage.get("memohCredential")) || null });
+    }
+    if (url.pathname === "/memoh/credential" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Credential envelope must be valid JSON." }, 400); }
+      if (!body || typeof body !== "object" ||
+          typeof body.connectedAt !== "string" || !body.envelope ||
+          body.envelope.version !== 1 || body.envelope.algorithm !== "A256GCM" ||
+          typeof body.envelope.iv !== "string" || typeof body.envelope.ciphertext !== "string") {
+        return json({ error: "Credential envelope is invalid." }, 400);
+      }
+      await this.state.storage.put("memohCredential", {
+        connectedAt: body.connectedAt,
+        sessionId: typeof body.sessionId === "string" ? body.sessionId : null,
+        expiresAt: typeof body.expiresAt === "string" ? body.expiresAt : null,
+        envelope: body.envelope
+      });
+      return json({ ok: true, stored: true });
+    }
+    if (url.pathname === "/memoh/credential" && request.method === "DELETE") {
+      await this.state.storage.delete("memohCredential");
+      return json({ ok: true, deleted: true });
+    }
+    if (url.pathname === "/memoh/ws-ticket/issue" && request.method === "POST") {
+      const now = Date.now();
+      const allowed = await this.state.storage.transaction(async storage => {
+        const recent = ((await storage.get("memohWsTicketIssueTimes")) || [])
+          .filter(timestamp => Number.isFinite(timestamp) && now - timestamp < 60_000);
+        if (recent.length >= 30) return false;
+        recent.push(now);
+        await storage.put("memohWsTicketIssueTimes", recent);
+        return true;
+      });
+      return allowed ? json({ ok: true }) : json({ error: "Too many WebSocket tickets. Wait before reconnecting." }, 429);
+    }
+    if (url.pathname === "/memoh/ws-ticket/consume" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "WebSocket ticket request is invalid." }, 400); }
+      if (!body || typeof body.nonce !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(body.nonce) ||
+          !Number.isFinite(body.expiresAt)) {
+        return json({ error: "WebSocket ticket request is invalid." }, 400);
+      }
+      const consumed = await this.state.storage.transaction(async storage => {
+        const now = Date.now();
+        const used = ((await storage.get("usedMemohWsTickets")) || [])
+          .filter(item => item.expiresAt > now);
+        if (used.some(item => item.nonce === body.nonce)) return false;
+        if (body.expiresAt <= now || body.expiresAt > now + 30_000) return false;
+        used.push({ nonce: body.nonce, expiresAt: body.expiresAt });
+        await storage.put("usedMemohWsTickets", used.slice(-200));
+        return true;
+      });
+      return consumed ? json({ ok: true }) : json({ error: "WebSocket ticket is expired or already used." }, 401);
+    }
+    if (url.pathname === "/actions" && request.method === "GET") {
+      return json({ actions: ((await this.state.storage.get("actions")) || []).map(publicAction) });
+    }
+    if (url.pathname === "/actions" && request.method === "POST") {
+      let action;
+      try { action = await request.json(); }
+      catch { return json({ error: "Action proposal must be valid JSON." }, 400); }
+      const validation = validateActionProposal(action);
+      if (!validation.ok) return json({ error: validation.error }, 400);
+      const now = Date.now();
+      const expiresAt = Date.parse(action.expiresAt);
+      if (expiresAt <= now || expiresAt > now + 24 * 60 * 60 * 1000) {
+        return json({ error: "Action expiry must be within the next 24 hours." }, 400);
+      }
+      const result = await this.state.storage.transaction(async storage => {
+        const actions = (await storage.get("actions")) || [];
+        if (actions.length >= 200) return { error: "Action queue is full.", status: 409 };
+        if (actions.some(item => item.id === action.id)) return { error: "Action ID already exists.", status: 409 };
+        if (!await consumeRateLimit(storage, "actionCreateTimes", 20, 60_000, now)) {
+          return { error: "Action proposal limit reached. Try again in one minute.", status: 429 };
+        }
+        const stored = {
+          id: action.id,
+          proposal: action,
+          status: "awaiting_approval",
+          createdAt: new Date(now).toISOString(),
+          approvedAt: null,
+          completedAt: null
+        };
+        actions.unshift(stored);
+        await storage.put("actions", actions);
+        await appendAuditEvent(storage, {
+          entityType: "action", entityId: action.id, event: "proposed",
+          status: stored.status, now
+        });
+        return { action: stored };
+      });
+      if (result.error) return json({ error: result.error }, result.status || 409);
+      return json({ action: publicAction(result.action) }, 201);
+    }
+    const actionMatch = url.pathname.match(/^\/actions\/([\w-]+)\/(approve|claim|complete|fail|cancel)$/);
+    if (actionMatch && request.method === "POST") {
+      const actionId = actionMatch[1];
+      const operation = actionMatch[2];
+      let body = {};
+      if (["approve", "complete", "fail"].includes(operation)) {
+        try { body = await request.json(); }
+        catch { return json({ error: "Action request must be valid JSON." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return json({ error: "Action request must be a JSON object." }, 400);
+        }
+      }
+      const result = await this.state.storage.transaction(async storage => {
+        const actions = (await storage.get("actions")) || [];
+        const action = actions.find(item => item.id === actionId);
+        if (!action) return { status: 404, error: "Action not found." };
+        const now = Date.now();
+        if (operation === "approve") {
+          if (Object.keys(body).some(key => key !== "explicitConfirmation") ||
+              typeof body.explicitConfirmation !== "boolean") {
+            return { status: 400, error: "Approval must include only an explicitConfirmation boolean." };
+          }
+          if (action.status !== "awaiting_approval") return { status: 409, error: "Action is not awaiting approval." };
+          if (action.proposal.risk === "consequential" && body.explicitConfirmation !== true) {
+            return { status: 409, error: "Explicit confirmation is required for consequential actions." };
+          }
+          if (Date.parse(action.proposal.expiresAt) <= now) return { status: 409, error: "Action has expired." };
+          const digest = await actionApprovalDigest(action.proposal);
+          const approvalsValue = await storage.get("actionApprovals");
+          const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+          approvals.set(actionId, {
+            actionId,
+            userId: action.proposal.userId,
+            actionDigest: digest,
+            expiresAt: new Date(Math.min(Date.parse(action.proposal.expiresAt), now + 15 * 60 * 1000)).toISOString(),
+            explicitConfirmation: body.explicitConfirmation,
+            grantedScopes: action.proposal.scopes,
+            usedAt: null
+          });
+          action.status = "approved_waiting_for_executor";
+          action.approvedAt = new Date(now).toISOString();
+          await storage.put("actionApprovals", approvals);
+        } else if (operation === "claim") {
+          if (action.status !== "approved_waiting_for_executor") {
+            return { status: 409, error: "Action is not approved and available for execution." };
+          }
+          const approvalsValue = await storage.get("actionApprovals");
+          const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+          const approval = approvals.get(actionId);
+          const checked = await checkActionExecution({
+            action: action.proposal,
+            approval,
+            now,
+            grantedScopes: approval?.grantedScopes || []
+          });
+          if (!checked.allowed) return { status: 409, error: checked.reason };
+          // Consume approval and create the lease in one Durable Object transaction.
+          approval.usedAt = new Date(now).toISOString();
+          action.status = "executing";
+          action.leaseToken = crypto.randomUUID();
+          action.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+          await storage.put("actionApprovals", approvals);
+          await storage.put("actions", actions);
+          await appendAuditEvent(storage, {
+            entityType: "action", entityId: action.id, event: "claimed",
+            status: action.status, now
+          });
+          return { status: 200, action, leaseToken: action.leaseToken };
+        } else if (operation === "cancel") {
+          if (!["awaiting_approval", "approved_waiting_for_executor"].includes(action.status)) {
+            return { status: 409, error: "Action can no longer be cancelled." };
+          }
+          action.status = "cancelled";
+          action.cancelledAt = new Date(now).toISOString();
+          const approvalsValue = await storage.get("actionApprovals");
+          const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+          const approval = approvals.get(actionId);
+          if (approval && !approval.usedAt) {
+            approval.usedAt = new Date(now).toISOString();
+            approval.revokedAt = new Date(now).toISOString();
+            await storage.put("actionApprovals", approvals);
+          }
+        } else {
+          if (typeof body.leaseToken !== "string" || action.status !== "executing" ||
+              body.leaseToken !== action.leaseToken ||
+              Date.parse(action.leaseExpiresAt || "") <= now) {
+            return { status: 409, error: "Action execution lease is invalid or expired." };
+          }
+          if (operation === "complete") {
+            if (Object.keys(body).some(key => !["leaseToken", "output"].includes(key)) ||
+                typeof body.output !== "string" || body.output.length > 12_000) {
+              return { status: 400, error: "Completion requires a leaseToken and output up to 12,000 characters." };
+            }
+            action.status = "completed";
+            action.output = body.output;
+            action.completedAt = new Date(now).toISOString();
+          } else {
+            if (Object.keys(body).some(key => !["leaseToken", "error"].includes(key)) ||
+                typeof body.error !== "string" || body.error.length > 1000) {
+              return { status: 400, error: "Failure requires a leaseToken and error up to 1,000 characters." };
+            }
+            action.status = "failed";
+            action.lastError = body.error;
+          }
+          delete action.leaseToken;
+          delete action.leaseExpiresAt;
+        }
+        await storage.put("actions", actions);
+        await appendAuditEvent(storage, {
+          entityType: "action",
+          entityId: action.id,
+          event: operation === "approve" ? "approved" :
+            operation === "complete" ? "completed" :
+            operation === "fail" ? "failed" : operation,
+          status: action.status,
+          now
+        });
+        return { status: 200, action };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json({
+        action: publicAction(result.action),
+        ...(result.leaseToken ? { leaseToken: result.leaseToken } : {})
+      }, result.status || 200);
+    }
     if (url.pathname === "/heartbeat" && request.method === "POST") {
       const heartbeat = { lastHeartbeat: new Date().toISOString(), runtime: "cloudflare-workers" };
       await this.state.storage.put("heartbeat", heartbeat);
-      return Response.json({ ok: true, ...heartbeat });
+      return json({ ok: true, ...heartbeat });
     }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
-      return Response.json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
+      return json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
     }
     if (url.pathname === "/tasks" && request.method === "GET") {
-      return Response.json({ tasks: (await this.state.storage.get("tasks")) || [] });
+      return json({ tasks: ((await this.state.storage.get("tasks")) || []).map(publicTask) });
     }
     if (url.pathname === "/tasks" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
-      if (!title) return Response.json({ error: "A task title is required." }, { status: 400 });
-      const tasks = (await this.state.storage.get("tasks")) || [];
-      const task = {
-        id: crypto.randomUUID(),
-        title,
-        details: typeof body.details === "string" ? body.details.slice(0, 5000) : "",
-        status: "awaiting_approval",
-        createdAt: new Date().toISOString(),
-        approvedAt: null,
-        completedAt: null
-      };
-      tasks.unshift(task);
-      await this.state.storage.put("tasks", tasks.slice(0, 200));
-      return Response.json({ task }, { status: 201 });
-    }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
-    if (match && request.method === "POST") {
-      const tasks = (await this.state.storage.get("tasks")) || [];
-      const task = tasks.find(item => item.id === match[1]);
-      if (!task) return Response.json({ error: "Task not found." }, { status: 404 });
-      const action = match[2];
-      if (action === "approve") {
-        if (task.status !== "awaiting_approval") return Response.json({ error: "Task is not awaiting approval." }, { status: 409 });
-        task.status = "approved_waiting_for_executor";
-        task.approvedAt = new Date().toISOString();
-      } else {
-        if (["completed", "cancelled"].includes(task.status)) return Response.json({ error: "Task is already closed." }, { status: 409 });
-        task.status = "cancelled";
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Request body must contain valid JSON." }, 400);
       }
-      await this.state.storage.put("tasks", tasks);
-      return Response.json({ task });
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return json({ error: "Request body must be a JSON object." }, 400);
+      }
+      if (typeof body.title !== "string" || !body.title.trim()) {
+        return json({ error: "A non-empty task title is required." }, 400);
+      }
+      if (body.title.trim().length > 200) {
+        return json({ error: "Task title must be 200 characters or fewer." }, 400);
+      }
+      if (body.details !== undefined && typeof body.details !== "string") {
+        return json({ error: "Task details must be a string." }, 400);
+      }
+      if (typeof body.details === "string" && body.details.length > 5000) {
+        return json({ error: "Task details must be 5,000 characters or fewer." }, 400);
+      }
+      const title = body.title.trim();
+      const idempotencyKey = request.headers.get("idempotency-key");
+      const create = async storage => {
+        const now = Date.now();
+        const tasks = (await storage.get("tasks")) || [];
+        const storedRecords = await storage.get("idempotency");
+        const records = storedRecords instanceof Map
+          ? storedRecords
+          : new Map(Object.entries(storedRecords || {}));
+        // Retain replay records for 24 hours, with a hard cap against unbounded storage.
+        for (const [key, record] of records) {
+          if (!record || now - record.createdAt > 86_400_000) records.delete(key);
+        }
+        const fingerprint = JSON.stringify({ title, details: body.details || "" });
+        if (idempotencyKey && records.has(idempotencyKey)) {
+          const previous = records.get(idempotencyKey);
+          if (previous.fingerprint !== fingerprint) return { conflict: true };
+          return { task: previous.task, replay: true };
+        }
+        if (!await consumeRateLimit(storage, "taskCreateTimes", 20, 60_000, now)) {
+          return { rateLimited: true };
+        }
+        const task = {
+          id: crypto.randomUUID(),
+          title,
+          details: body.details || "",
+          status: "awaiting_approval",
+          createdAt: new Date(now).toISOString(),
+          approvedAt: null,
+          completedAt: null
+        };
+        tasks.unshift(task);
+        await storage.put("tasks", tasks.slice(0, 200));
+        await appendAuditEvent(storage, {
+          entityType: "task", entityId: task.id, event: "created",
+          status: task.status, now
+        });
+        if (idempotencyKey) {
+          records.set(idempotencyKey, { task, createdAt: now, fingerprint });
+          if (records.size > 500) {
+            const oldest = [...records.entries()]
+              .sort((a, b) => a[1].createdAt - b[1].createdAt);
+            for (const [key] of oldest.slice(0, records.size - 500)) records.delete(key);
+          }
+          await storage.put("idempotency", records);
+        }
+        return { task, replay: false };
+      };
+      // A Durable Object transaction prevents two simultaneous retries from
+      // creating duplicate tasks with the same key.
+      const result = await this.state.storage.transaction(create);
+      if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
+      if (result.rateLimited) return json({ error: "Task creation limit reached. Try again in one minute." }, 429);
+      return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
-    return Response.json({ error: "Not found." }, { status: 404 });
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
+    if (match && request.method === "POST") {
+      const action = match[2];
+      let body = {};
+      if (["renew", "complete", "fail"].includes(action)) {
+        try { body = await request.json(); }
+        catch { return json({ error: "Request body must contain valid JSON." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return json({ error: "Request body must be a JSON object." }, 400);
+        }
+      }
+      if (action === "renew" && typeof body.leaseToken !== "string") {
+        return json({ error: "A valid leaseToken is required." }, 400);
+      }
+      if (action === "complete" &&
+          (typeof body.leaseToken !== "string" || typeof body.output !== "string" || body.output.length > 12000)) {
+        return json({ error: "A valid leaseToken and output (up to 12,000 characters) are required." }, 400);
+      }
+      if (action === "fail" &&
+          (typeof body.leaseToken !== "string" || typeof body.error !== "string" || body.error.length > 1000)) {
+        return json({ error: "A valid leaseToken and error (up to 1,000 characters) are required." }, 400);
+      }
+      // State transitions and lease checks are serialized by the Durable Object.
+      const result = await this.state.storage.transaction(async storage => {
+        const tasks = (await storage.get("tasks")) || [];
+        const task = tasks.find(item => item.id === match[1]);
+        if (!task) return { status: 404, error: "Task not found." };
+        const now = Date.now();
+        if (action === "approve") {
+          if (task.status !== "awaiting_approval") return { status: 409, error: "Task is not awaiting approval." };
+          task.approvedPayloadDigest = await taskApprovalDigest(task);
+          task.approvedAt = new Date(now).toISOString();
+          task.status = "approved_waiting_for_executor";
+        } else if (action === "cancel") {
+          if (["completed", "cancelled"].includes(task.status)) return { status: 409, error: "Task is already closed." };
+          task.status = "cancelled";
+          delete task.leaseToken;
+          delete task.leaseExpiresAt;
+        } else if (action === "claim") {
+          const leaseExpired = task.status === "running" && Date.parse(task.leaseExpiresAt || "") <= now;
+          if (task.status !== "approved_waiting_for_executor" && !leaseExpired) {
+            return { status: 409, error: "Task is not approved and available to run." };
+          }
+          // Legacy approvals without a payload digest are intentionally not
+          // executable: ask the user to approve again under the bound policy.
+          const currentApprovalDigest = await taskApprovalDigest(task);
+          if (!task.approvedPayloadDigest || task.approvedPayloadDigest !== currentApprovalDigest) {
+            return { status: 409, error: "Approval no longer matches this task. Review and approve it again." };
+          }
+          task.status = "running";
+          task.leaseToken = crypto.randomUUID();
+          task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+          task.attempts = (task.attempts || 0) + 1;
+          task.startedAt = new Date(now).toISOString();
+          await storage.put("tasks", tasks);
+          await appendAuditEvent(storage, {
+            entityType: "task", entityId: task.id, event: "claimed",
+            status: task.status, now
+          });
+          return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
+        } else if (action === "renew") {
+          if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
+            return { status: 409, error: "Execution lease is invalid or expired." };
+          }
+          if (Date.parse(task.leaseExpiresAt || "") <= now) {
+            return { status: 409, error: "Execution lease has expired." };
+          }
+          const previousExpiry = Date.parse(task.leaseExpiresAt || "");
+          task.leaseExpiresAt = new Date(Math.max(now + 5 * 60 * 1000, previousExpiry + 1)).toISOString();
+          await storage.put("tasks", tasks);
+          return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
+        } else {
+          if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
+            return { status: 409, error: "Execution lease is invalid or expired." };
+          }
+          if (Date.parse(task.leaseExpiresAt || "") <= now) {
+            return { status: 409, error: "Execution lease has expired." };
+          }
+          if (action === "complete") {
+            task.status = "completed";
+            task.output = body.output;
+            task.completedAt = new Date(now).toISOString();
+          } else {
+            task.status = "approved_waiting_for_executor";
+            task.lastError = body.error;
+          }
+          delete task.leaseToken;
+          delete task.leaseExpiresAt;
+        }
+        await storage.put("tasks", tasks);
+        if (["approve", "cancel", "complete", "fail"].includes(action)) {
+          await appendAuditEvent(storage, {
+            entityType: "task",
+            entityId: task.id,
+            event: action === "approve" ? "approved" :
+              action === "complete" ? "completed" :
+              action === "fail" ? "failed" :
+              action === "cancel" ? "cancelled" : action,
+            status: task.status,
+            now
+          });
+        }
+        return { status: 200, task };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json({ task: publicTask(result.task), ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
+    }
+    return json({ error: "Not found." }, 404);
   }
+}
+
+function encodeBase64UrlText(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function decodeBase64UrlText(value) {
+  if (typeof value !== "string" || value.length > 4096 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new TypeError("WebSocket ticket is malformed.");
+  }
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+async function readResponseLimited(response, maxBytes) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Memoh response exceeded the configured size limit.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function configuredMemohBase(env) {
+  let url;
+  try { url = new URL(env.MEMOH_API_BASE_URL || ""); }
+  catch { throw new Error("Memoh server is not configured."); }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+      (url.port && url.port !== "443")) throw new Error("Memoh server configuration is invalid.");
+  return url.origin + url.pathname.replace(/\/+$/, "");
+}
+
+async function recordMemohRestAudit(stub, method, path, data) {
+  let event = null;
+  let entityId = path;
+  const connector = path.match(/^\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)(?:\/reauth)?$/);
+  const session = path.match(/^\/bots\/([A-Za-z0-9_-]+)\/sessions$/);
+  if (method === "PATCH" && connector) {
+    event = "connector.updated";
+    entityId = connector[1] + ":" + connector[2];
+  } else if (method === "DELETE" && connector) {
+    event = "connector.disconnected";
+    entityId = connector[1] + ":" + connector[2];
+  } else if (method === "POST" && connector && path.endsWith("/reauth")) {
+    event = "connector.reauth_requested";
+    entityId = connector[1] + ":" + connector[2];
+  } else if (method === "POST" && session) {
+    event = "session.created";
+    entityId = typeof data?.id === "string" ? data.id : session[1] + ":session";
+  }
+  if (!event) return;
+  try {
+    await stub.fetch(new Request("https://state/audit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event, entityId, status: "success" })
+    }));
+  } catch {
+    // The upstream operation has already succeeded; do not misreport it as failed.
+  }
+}
+
+async function getMemohCredential(env, stub, namespaceName) {
+  if (!env.FREEDOM_ENCRYPTION_KEY) return { response: json({ error: "Server-side credential encryption is not configured." }, 503) };
+  const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+  const storedData = await stored.json();
+  const credential = storedData.credential;
+  if (!credential?.envelope) return { response: json({ error: "Connect a Memoh account first." }, 409) };
+  let token;
+  try {
+    token = await decryptSecret(credential.envelope, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
+  } catch {
+    return { response: json({ error: "The saved Memoh credential could not be decrypted. Reconnect the account." }, 503) };
+  }
+
+  const expiresAt = Date.parse(credential.expiresAt || "");
+  if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 120_000) {
+    let base;
+    try { base = configuredMemohBase(env); }
+    catch { return { response: json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503) }; }
+    let refreshed;
+    try {
+      refreshed = await fetch(base + "/auth/refresh", {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, accept: "application/json" },
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store"
+      });
+    } catch {
+      return { response: json({ error: "Memoh session refresh could not be reached safely." }, 502) };
+    }
+    if (refreshed.status === 401) {
+      await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+      await stub.fetch(new Request("https://state/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "expired" })
+      }));
+      return { response: json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401) };
+    }
+    if (!refreshed.ok) return { response: json({ error: "Memoh session refresh failed." }, 502) };
+    let refreshData;
+    try { refreshData = JSON.parse(await readResponseLimited(refreshed, 32_768)); }
+    catch { return { response: json({ error: "Memoh returned an invalid session refresh response." }, 502) }; }
+    const nextExpiry = typeof refreshData?.expires_at === "string" ? refreshData.expires_at : "";
+    if (typeof refreshData?.access_token !== "string" || !refreshData.access_token ||
+        refreshData.access_token.length > 32_768 || !Number.isFinite(Date.parse(nextExpiry)) ||
+        Date.parse(nextExpiry) <= Date.now()) {
+      return { response: json({ error: "Memoh returned an invalid refreshed session." }, 502) };
+    }
+    try {
+      const envelope = await encryptSecret(refreshData.access_token, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
+      await stub.fetch(new Request("https://state/memoh/credential", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ connectedAt: credential.connectedAt, sessionId: credential.sessionId, expiresAt: nextExpiry, envelope })
+      }));
+    } catch {
+      return { response: json({ error: "The refreshed Memoh session could not be stored safely." }, 502) };
+    }
+    token = refreshData.access_token;
+  }
+  return { token, connectedAt: credential.connectedAt, sessionId: credential.sessionId };
+}
+
+async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET", body } = {}) {
+  let base;
+  try { base = configuredMemohBase(env); }
+  catch { return json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503); }
+  const credential = await getMemohCredential(env, stub, namespaceName);
+  if (credential.response) return credential.response;
+  const token = credential.token;
+  try {
+    const upstream = await fetch(base + path, {
+      method,
+      headers: {
+        authorization: "Bearer " + token,
+        accept: "application/json",
+        ...(body !== undefined ? { "content-type": "application/json" } : {})
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store"
+    });
+    if (upstream.status === 204) {
+      await recordMemohRestAudit(stub, method, path, null);
+      return json({ ok: true });
+    }
+    if (!upstream.ok) {
+      if (upstream.status === 401) {
+        await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "expired" })
+        }));
+        return json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401);
+      }
+      return json({ error: "Memoh API request failed." }, 502);
+    }
+    const raw = await readResponseLimited(upstream, 128_000);
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { return json({ error: "Memoh returned an invalid response." }, 502); }
+    await recordMemohRestAudit(stub, method, path, data);
+    return json(data, upstream.status);
+  } catch {
+    return json({ error: "Memoh could not be reached safely." }, 502);
+  }
+}
+
+function parseMemohLimit(value) {
+  if (value === null || !/^(?:[1-9]|[12][0-9]|30)$/.test(value)) return null;
+  return Number(value);
+}
+
+async function readBodyLimited(request, maxBytes) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
+function bridgeWebSockets(left, right, { onClientMessage, onServerMessage } = {}) {
+  const maxFrameBytes = 512 * 1024;
+  const maxBufferedBytes = 1024 * 1024;
+  const frameBytes = data => {
+    if (typeof data === "string") return new TextEncoder().encode(data).byteLength;
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+    return Infinity;
+  };
+  const relay = (source, target, observe) => {
+    source.addEventListener("message", event => {
+      try {
+        const observed = observe?.(event.data);
+        if (observed && typeof observed.catch === "function") observed.catch(() => {});
+      } catch {}
+      if (target.readyState !== 1) return;
+      if (frameBytes(event.data) > maxFrameBytes) {
+        try { source.close(1009, "Message too large"); } catch {}
+        try { target.close(1009, "Message too large"); } catch {}
+        return;
+      }
+      if (target.bufferedAmount > maxBufferedBytes) {
+        try { source.close(1013, "Relay backpressure"); } catch {}
+        try { target.close(1013, "Relay backpressure"); } catch {}
+        return;
+      }
+      try { target.send(event.data); }
+      catch {
+        try { source.close(1011, "WebSocket relay failed"); } catch {}
+        try { target.close(1011, "WebSocket relay failed"); } catch {}
+      }
+    });
+    source.addEventListener("close", event => {
+      if (target.readyState < 2) {
+        const code = event.code === 1000 || (event.code >= 3000 && event.code <= 4999)
+          ? event.code : 1011;
+        try { target.close(code, ""); } catch {}
+      }
+    });
+    source.addEventListener("error", () => {
+      if (target.readyState < 2) {
+        try { target.close(1011, "WebSocket relay failed"); } catch {}
+      }
+    });
+  };
+  relay(left, right, onClientMessage);
+  relay(right, left, onServerMessage);
+}
+
+function auditMemohToolDecision(stub, direction, data) {
+  if (typeof data !== "string" || data.length > 64 * 1024) return;
+  let message;
+  try { message = JSON.parse(data); }
+  catch { return; }
+  let event = null;
+  let entityId = null;
+  let status = null;
+  if (direction === "server" && message?.type === "tool" &&
+      message.approval?.status === "pending" &&
+      typeof message.approval.approval_id === "string") {
+    event = "memoh.tool_approval_requested";
+    entityId = message.approval.approval_id;
+    status = "pending";
+  } else if (direction === "client" && message?.type === "tool_approval_response" &&
+      typeof message.decision_id === "string" &&
+      (message.decision === "approve" || message.decision === "reject")) {
+    event = message.decision === "approve" ? "memoh.tool_approved" : "memoh.tool_rejected";
+    entityId = message.decision_id;
+    status = message.decision;
+  }
+  if (!event) return;
+  return stub.fetch(new Request("https://state/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ event, entityId, status })
+  }));
+}
+
+async function handleMemohWebSocket(request, env, botId) {
+  if (new URL(request.url).search) {
+    return json({ error: "WebSocket URL query parameters are not allowed." }, 400);
+  }
+  if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+    return json({ error: "WebSocket origin is not allowed." }, 403);
+  }
+  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
+    return json({ error: "WebSocket upgrade is required." }, 426);
+  }
+  if (!env.FREEDOM_ENCRYPTION_KEY) return json({ error: "Server-side credential encryption is not configured." }, 503);
+
+  const protocols = (request.headers.get("sec-websocket-protocol") || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const authProtocol = protocols.find(value => value.startsWith("freedom-auth."));
+  if (protocols.length !== 2 || !protocols.includes("freedom-chat-v1") ||
+      !authProtocol || authProtocol.length > 4096) {
+    return json({ error: "A valid one-time Freedom WebSocket ticket is required." }, 401);
+  }
+
+  let payload;
+  try {
+    const envelope = JSON.parse(decodeBase64UrlText(authProtocol.slice("freedom-auth.".length)));
+    payload = JSON.parse(await decryptSecret(envelope, env.FREEDOM_ENCRYPTION_KEY, "memoh-ws-ticket"));
+  } catch {
+    return json({ error: "WebSocket ticket is invalid or expired." }, 401);
+  }
+  const now = Date.now();
+  if (!payload || payload.botId !== botId ||
+      typeof payload.namespaceName !== "string" || !/^user-[a-f0-9]{64}$/.test(payload.namespaceName) ||
+      typeof payload.credentialVersion !== "string" ||
+      typeof payload.sessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.sessionId) ||
+      typeof payload.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.nonce) ||
+      !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now || payload.expiresAt > now + 30_000) {
+    return json({ error: "WebSocket ticket is invalid or expired." }, 401);
+  }
+
+  const userId = env.FREEDOM_STATE.idFromName(payload.namespaceName);
+  const stub = env.FREEDOM_STATE.get(userId);
+  const consumed = await stub.fetch(new Request("https://state/memoh/ws-ticket/consume", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce: payload.nonce, expiresAt: payload.expiresAt })
+  }));
+  if (!consumed.ok) return json({ error: "WebSocket ticket is expired or already used." }, 401);
+
+  const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+  const data = await stored.json();
+  if (!data.credential?.envelope || data.credential.envelope.iv !== payload.credentialVersion) {
+    return json({ error: "Memoh account changed after this WebSocket ticket was issued." }, 409);
+  }
+  const credential = await getMemohCredential(env, stub, payload.namespaceName);
+  if (credential.response) return credential.response;
+  if (credential.sessionId !== payload.sessionId) {
+    return json({ error: "Memoh account changed after this WebSocket ticket was issued." }, 409);
+  }
+  const token = credential.token;
+  let base;
+  try { base = configuredMemohBase(env); }
+  catch { return json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503); }
+
+  try {
+    const upstreamUrl = base + "/bots/" + encodeURIComponent(botId) + "/web/ws";
+    const upstream = await fetch(upstreamUrl, {
+      headers: {
+        upgrade: "websocket",
+        authorization: "Bearer " + token,
+        origin: new URL(base).origin
+      },
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store"
+    });
+    if (upstream.status !== 101 || !upstream.webSocket) {
+      if (upstream.status === 401) {
+        await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "expired" })
+        }));
+        return json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401);
+      }
+      return json({ error: "Memoh WebSocket connection could not be established." }, 502);
+    }
+
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    server.accept();
+    upstream.webSocket.accept();
+    bridgeWebSockets(server, upstream.webSocket, {
+      onClientMessage: data => auditMemohToolDecision(stub, "client", data),
+      onServerMessage: data => auditMemohToolDecision(stub, "server", data)
+    });
+    try {
+      await stub.fetch(new Request("https://state/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "memoh.chat_connected", entityId: botId, status: "connected" })
+      }));
+    } catch {}
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: {
+        "sec-websocket-protocol": "freedom-chat-v1",
+        "cache-control": "no-store"
+      }
+    });
+  } catch {
+    return json({ error: "Memoh WebSocket connection could not be established safely." }, 502);
+  }
+}
+
+function memohRouteMethods(path) {
+  if (path === "/memoh/session") return ["GET", "POST", "DELETE"];
+  if (path === "/memoh/ws-ticket") return ["POST"];
+  if (path === "/memoh/bots") return ["GET"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/sessions$/.test(path)) return ["GET", "POST"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/messages$/.test(path)) return ["GET"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/connectors$/.test(path)) return ["GET"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/connectors\/[A-Za-z0-9_-]+\/reauth$/.test(path)) return ["POST"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/connectors\/[A-Za-z0-9_-]+$/.test(path)) return ["PATCH", "DELETE"];
+  return null;
+}
+
+function withCors(response, request, env) {
+  const origin = request.headers.get("origin");
+  if (!origin || !env.FREEDOM_APP_ORIGIN || origin !== env.FREEDOM_APP_ORIGIN) return response;
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", env.FREEDOM_APP_ORIGIN);
+  headers.set("access-control-allow-credentials", "true");
+  headers.set("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
+  headers.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key");
+  headers.set("access-control-max-age", "600");
+  headers.append("vary", "Origin");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const respond = response => withCors(response, request, env);
+    if (request.method === "OPTIONS") {
+      if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+        return respond(json({ error: "Origin is not allowed." }, 403));
+      }
+      const memohMethods = memohRouteMethods(url.pathname);
+      const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
+      const routeMethods = url.pathname === "/actions"
+        ? ["GET", "POST"]
+        : url.pathname === "/audit"
+          ? ["GET"]
+          : actionApprovalRoute
+          ? ["POST"]
+          : url.pathname === "/tasks"
+            ? ["GET", "POST"]
+        : url.pathname === "/heartbeat"
+          ? ["GET"]
+          : url.pathname === "/account/data"
+            ? ["DELETE"]
+            : memohMethods || (url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 &&
+              (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname)) ? ["POST"] : []);
+      if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
+      const requestedMethod = (request.headers.get("access-control-request-method") || "").toUpperCase();
+      if (!routeMethods.includes(requestedMethod)) {
+        return respond(json({ error: "Requested method is not allowed for this route." }, 405));
+      }
+      const allowedHeaders = new Set(["authorization", "content-type", "idempotency-key"]);
+      const requestedHeaders = (request.headers.get("access-control-request-headers") || "")
+        .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+      if (requestedHeaders.some(header => !allowedHeaders.has(header))) {
+        return respond(json({ error: "Requested header is not allowed." }, 403));
+      }
+      return new Response(null, { status: 204, headers: {
+        "access-control-allow-origin": env.FREEDOM_APP_ORIGIN,
+        "access-control-allow-credentials": "true",
+        "access-control-allow-methods": routeMethods.join(", ") + ", OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key",
+        "access-control-max-age": "600",
+        "vary": "Origin"
+      } });
+    }
+    const accessDomainConfigured = typeof env.CF_ACCESS_TEAM_DOMAIN === "string" && env.CF_ACCESS_TEAM_DOMAIN.length > 0;
+    const accessAudienceConfigured = typeof env.CF_ACCESS_AUD === "string" && env.CF_ACCESS_AUD.length > 0;
+    const accessConfigured = accessDomainConfigured && accessAudienceConfigured;
+    const accessPartiallyConfigured = accessDomainConfigured !== accessAudienceConfigured;
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "project-freedom-agent", executorConfigured: false });
+      return respond(json({
+        ok: true,
+        service: "project-freedom-agent",
+        executorConfigured: false,
+        deploymentMode: accessConfigured ? "cloudflare-access-per-user" :
+          env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
+        taskApiUserIsolationConfigured: accessConfigured,
+        multiUserReady: false
+      }));
     }
-    if (!env.FREEDOM_API_TOKEN) return json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503);
-    if (request.headers.get("authorization") !== `Bearer ${env.FREEDOM_API_TOKEN}`) return json({ error: "Unauthorized." }, 401);
-    const id = env.FREEDOM_STATE.idFromName("primary");
+
+    const memohWebSocketMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/web\/ws$/);
+    // This route intentionally relies on a short-lived, single-use ticket
+    // issued through the Access-protected endpoint, not a browser Memoh token.
+    if (memohWebSocketMatch && request.method === "GET") {
+      return handleMemohWebSocket(request, env, memohWebSocketMatch[1]);
+    }
+
+    let namespaceName;
+    if (accessConfigured) {
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+          request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+        return respond(json({ error: "Mutation origin is not allowed." }, 403));
+      }
+      const assertion = request.headers.get("cf-access-jwt-assertion");
+      const principal = await verifyCloudflareAccessJwt(assertion, {
+        teamDomain: env.CF_ACCESS_TEAM_DOMAIN,
+        audience: env.CF_ACCESS_AUD
+      });
+      if (!principal) return respond(json({ error: "A valid Cloudflare Access identity is required." }, 401));
+      const userBytes = new TextEncoder().encode(principal.userId);
+      const userDigest = await crypto.subtle.digest("SHA-256", userBytes);
+      const userKey = [...new Uint8Array(userDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      namespaceName = "user-" + userKey;
+    } else {
+      if (accessPartiallyConfigured) {
+        return respond(json({ error: "Cloudflare Access configuration is incomplete; both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required." }, 503));
+      }
+      // Fail closed by default. This shared-token/global-namespace prototype
+      // is available only through an explicit isolated-testing opt-in.
+      if (env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE !== "true") {
+        return respond(json({ error: "This Worker is disabled. Configure Cloudflare Access for per-user isolation; the single-user prototype requires explicit opt-in." }, 503));
+      }
+      if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
+      if (request.headers.get("authorization") !== "Bearer " + env.FREEDOM_API_TOKEN) return respond(json({ error: "Unauthorized." }, 401));
+      namespaceName = "primary";
+    }
+    const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
-    if (url.pathname === "/heartbeat") {
-      return stub.fetch(new Request("https://state/heartbeat"));
+    if (url.pathname === "/account/export" && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Account data export is available only in per-user Cloudflare Access mode." }, 403));
+      return respond(await stub.fetch(new Request("https://state/account/export")));
     }
-    if (url.pathname === "/tasks" && request.method === "GET") return stub.fetch(new Request("https://state/tasks"));
-    if (url.pathname === "/tasks" && request.method === "POST") return stub.fetch(new Request("https://state/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: await request.text() }));
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
-    if (match && request.method === "POST") return stub.fetch(new Request(`https://state/tasks/${match[1]}/${match[2]}`, { method: "POST" }));
-    return json({ error: "Not found." }, 404);
+    if (url.pathname === "/account/data" && request.method === "DELETE") {
+      if (!accessConfigured) return respond(json({ error: "Account data deletion is available only in per-user Cloudflare Access mode." }, 403));
+      return respond(await stub.fetch(new Request("https://state/account/data", { method: "DELETE" })));
+    }
+    if (url.pathname === "/memoh/ws-ticket" && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh WebSocket tickets require Cloudflare Access mode." }, 403));
+      if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 2048);
+      if (raw === null) return respond(json({ error: "WebSocket ticket request exceeds the 2 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw); }
+      catch { return respond(json({ error: "WebSocket ticket request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).length !== 1 || Object.keys(body)[0] !== "botId" ||
+          typeof body.botId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.botId)) {
+        return respond(json({ error: "Bot ID is invalid." }, 400));
+      }
+      const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+      const credential = await stored.json();
+      if (!credential.credential?.envelope) return respond(json({ error: "Connect a Memoh account first." }, 409));
+      const rateLimit = await stub.fetch(new Request("https://state/memoh/ws-ticket/issue", { method: "POST" }));
+      if (rateLimit.status === 429) return respond(json({ error: "Too many WebSocket tickets. Wait before reconnecting." }, 429));
+      const expiresAt = Date.now() + 30_000;
+      const payload = {
+        namespaceName,
+        botId: body.botId,
+        credentialVersion: credential.credential.envelope.iv,
+        sessionId: credential.credential.sessionId,
+        expiresAt,
+        nonce: crypto.randomUUID()
+      };
+      const envelope = await encryptSecret(JSON.stringify(payload), env.FREEDOM_ENCRYPTION_KEY, "memoh-ws-ticket");
+      return respond(json({ ticket: encodeBase64UrlText(JSON.stringify(envelope)), expiresAt }));
+    }
+    if (url.pathname === "/memoh/session" && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      const stored = await (await stub.fetch(new Request("https://state/memoh/credential"))).json();
+      return respond(json({
+        connected: Boolean(stored.credential),
+        connectedAt: stored.credential?.connectedAt || null,
+        baseUrl: stored.credential ? env.MEMOH_API_BASE_URL : null
+      }));
+    }
+    if (url.pathname === "/memoh/session" && request.method === "DELETE") {
+      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+      await stub.fetch(new Request("https://state/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "disconnected" })
+      }));
+      return respond(json({ ok: true, disconnected: true }));
+    }
+    if (url.pathname === "/memoh/session" && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      const contentType = request.headers.get("content-type") || "";
+      if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
+      if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
+      let login;
+      try { login = await readBodyLimited(request, 8192); }
+      catch { return respond(json({ error: "Login request could not be read." }, 400)); }
+      if (login === null) return respond(json({ error: "Login request exceeds the 8 KB limit." }, 413));
+      let credentials;
+      try { credentials = JSON.parse(login || ""); }
+      catch { return respond(json({ error: "Login request must be valid JSON." }, 400)); }
+      if (!credentials || typeof credentials !== "object" || Array.isArray(credentials) ||
+          typeof credentials.username !== "string" || !credentials.username.trim() || credentials.username.length > 256 ||
+          typeof credentials.password !== "string" || !credentials.password || credentials.password.length > 1024) {
+        return respond(json({ error: "A valid username and password are required." }, 400));
+      }
+      let memohBase;
+      try { memohBase = configuredMemohBase(env); }
+      catch {
+        return respond(json({ error: "Server Memoh API base URL is not configured as a valid HTTPS URL." }, 503));
+      }
+      const attempt = await stub.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
+      if (attempt.status === 429) return respond(json({ error: "Too many Memoh sign-in attempts. Try again in 15 minutes." }, 429));
+      try {
+        const upstream = await fetch(memohBase + "/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ username: credentials.username.trim(), password: credentials.password }),
+          redirect: "error",
+          credentials: "omit",
+          cache: "no-store"
+        });
+        if (!upstream.ok) {
+          return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
+        }
+        let data;
+        try { data = JSON.parse(await readResponseLimited(upstream, 32_768)); }
+        catch { return respond(json({ error: "Memoh returned an invalid sign-in response." }, 502)); }
+        if (!data || typeof data.access_token !== "string" ||
+            !data.access_token || data.access_token.length > 32_768) {
+          return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
+        }
+        const expiresAt = typeof data.expires_at === "string" ? data.expires_at : "";
+        if (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {
+          return respond(json({ error: "Memoh returned an invalid session expiry." }, 502));
+        }
+        const envelope = await encryptSecret(data.access_token, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
+        await stub.fetch(new Request("https://state/memoh/credential", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ connectedAt: new Date().toISOString(), sessionId: crypto.randomUUID(), expiresAt, envelope })
+        }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "memoh.connected", entityId: "account", status: "connected" })
+        }));
+        return respond(json({ ok: true, connected: true }));
+      } catch {
+        return respond(json({ error: "Memoh could not be reached or its session could not be stored." }, 502));
+      }
+    }
+    if (url.pathname === "/memoh/bots" && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (url.search) return respond(json({ error: "Memoh bot query parameters are not supported." }, 400));
+      return respond(await proxyMemohRequest(env, stub, namespaceName, "/bots"));
+    }
+    const sessionsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/sessions$/);
+    if (sessionsMatch && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      const allowedQuery = new Set(["types", "limit"]);
+      if ([...url.searchParams.keys()].some(key => !allowedQuery.has(key)) ||
+          url.searchParams.getAll("types").length > 1 || url.searchParams.getAll("limit").length > 1) {
+        return respond(json({ error: "Memoh session query is invalid." }, 400));
+      }
+      const types = url.searchParams.get("types") || "chat";
+      const limit = url.searchParams.has("limit") ? parseMemohLimit(url.searchParams.get("limit")) : 30;
+      if (types !== "chat" || !limit) return respond(json({ error: "Memoh session query is invalid." }, 400));
+      const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions?types=chat&limit=" + limit;
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path);
+      if (proxied.ok) await recordMemohRestAudit(stub, "GET", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
+    }
+    if (sessionsMatch && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 4096);
+      if (raw === null) return respond(json({ error: "Session request exceeds the 4 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Session request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 200 ||
+          body.channel_type !== "local" || body.type !== "chat") {
+        return respond(json({ error: "Session request is invalid." }, 400));
+      }
+      const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions";
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path,
+        { method: "POST", body: { title: body.title.trim(), channel_type: "local", type: "chat" } });
+      if (proxied.ok) await recordMemohRestAudit(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
+    }
+    const messagesMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/messages$/);
+    if (messagesMatch && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      const allowedQuery = new Set(["session_id", "limit"]);
+      const sessionId = url.searchParams.get("session_id");
+      const limit = url.searchParams.has("limit") ? parseMemohLimit(url.searchParams.get("limit")) : 30;
+      if ([...url.searchParams.keys()].some(key => !allowedQuery.has(key)) ||
+          url.searchParams.getAll("session_id").length !== 1 || url.searchParams.getAll("limit").length > 1 ||
+          typeof sessionId !== "string" || !sessionId || sessionId.length > 256 || !limit) {
+        return respond(json({ error: "Memoh message query is invalid." }, 400));
+      }
+      const query = "?session_id=" + encodeURIComponent(sessionId) + "&limit=" + limit;
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(messagesMatch[1]) + "/messages" + query));
+    }
+    const connectorsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors$/);
+    if (connectorsMatch && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(connectorsMatch[1]) + "/connectors"));
+    }
+    const reauthMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)\/reauth$/);
+    if (reauthMatch && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      const path = "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth";
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "POST" });
+      if (proxied.ok) await recordMemohRestAudit(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
+    }
+    const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
+    if (connectorMatch && request.method === "PATCH") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 2048);
+      if (raw === null) return respond(json({ error: "Connector update exceeds the 2 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Connector update must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.enabled !== "boolean" || Object.keys(body).some(key => key !== "enabled")) {
+        return respond(json({ error: "Connector update must contain only a boolean enabled field." }, 400));
+      }
+      const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path,
+        { method: "PATCH", body: { enabled: body.enabled } });
+      if (proxied.ok) await recordMemohRestAudit(stub, "PATCH", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
+    }
+    if (connectorMatch && request.method === "DELETE") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "DELETE" });
+      if (proxied.ok) await recordMemohRestAudit(stub, "DELETE", path, {});
+      return respond(proxied);
+    }
+    if (url.pathname === "/audit" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/audit")));
+    }
+    if (url.pathname === "/actions" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/actions")));
+    }
+    if (url.pathname === "/actions" && request.method === "POST") {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 32_768);
+      if (raw === null) return respond(json({ error: "Action proposal exceeds the 32 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Action proposal must be valid JSON." }, 400)); }
+      const allowed = new Set(["tool", "target", "parameters", "scopes", "risk", "expiresAt"]);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).some(key => !allowed.has(key))) {
+        return respond(json({ error: "Action proposal contains unsupported fields." }, 400));
+      }
+      const action = {
+        id: crypto.randomUUID(),
+        userId: namespaceName,
+        tool: body.tool,
+        target: body.target,
+        parameters: body.parameters,
+        scopes: body.scopes,
+        risk: body.risk,
+        expiresAt: body.expiresAt
+      };
+      const validation = validateActionProposal(action);
+      if (!validation.ok) return respond(json({ error: validation.error }, 400));
+      return respond(await stub.fetch(new Request("https://state/actions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(action)
+      })));
+    }
+    const actionApprovalMatch = url.pathname.match(/^\/actions\/([\w-]+)\/approve$/);
+    if (actionApprovalMatch && request.method === "POST") {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 1024);
+      if (raw === null) return respond(json({ error: "Approval request exceeds the 1 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Approval request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).length !== 1 || typeof body.explicitConfirmation !== "boolean") {
+        return respond(json({ error: "Approval must contain only an explicitConfirmation boolean." }, 400));
+      }
+      return respond(await stub.fetch(new Request("https://state/actions/" + actionApprovalMatch[1] + "/approve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+      })));
+    }
+    const actionCancelMatch = url.pathname.match(/^\/actions\/([\w-]+)\/cancel$/);
+    if (actionCancelMatch && request.method === "POST") {
+      return respond(await stub.fetch(new Request("https://state/actions/" + actionCancelMatch[1] + "/cancel", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}"
+      })));
+    }
+    if (url.pathname === "/heartbeat" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/heartbeat")));
+    }
+    if (url.pathname === "/tasks" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/tasks")));
+    }
+    if (url.pathname === "/tasks" && request.method === "POST") {
+      const contentType = request.headers.get("content-type") || "";
+      if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const idempotencyKey = request.headers.get("idempotency-key");
+      if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
+        return respond(json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400));
+      }
+      const declaredLength = Number(request.headers.get("content-length"));
+      if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
+        return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+      }
+      const body = await readBodyLimited(request, 16_384);
+      if (body === null) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+      return respond(await stub.fetch(new Request("https://state/tasks", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {})
+        },
+        body
+      })));
+    }
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
+    if (match && request.method === "POST") {
+      let body;
+      if (["renew", "complete", "fail"].includes(match[2])) {
+        const contentType = request.headers.get("content-type") || "";
+        if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
+        const declaredLength = Number(request.headers.get("content-length"));
+        if (Number.isFinite(declaredLength) && declaredLength > 16_384) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+        body = await readBodyLimited(request, 16_384);
+        if (body === null) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+      }
+      return respond(await stub.fetch(new Request("https://state/tasks/" + match[1] + "/" + match[2], {
+        method: "POST",
+        ...(body !== undefined ? { headers: { "content-type": "application/json" }, body } : {})
+      })));
+    }
+    return respond(json({ error: "Not found." }, 404));
   },
   async scheduled(controller, env) {
     const id = env.FREEDOM_STATE.idFromName("primary");

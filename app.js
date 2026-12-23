@@ -1,13 +1,1418 @@
 const $=s=>document.querySelector(s);
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));}));
-const notesKey="freedom-notes-v1",chatKey="freedom-chat-v1";let engine=null,history=[];
+$("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[data-view=tools]")?.click();$("#memoh-api")?.focus()});
+const notesKey="freedom-notes-v1",chatKey="freedom-chat-v1";let engine=null,modelWorker=null,history=[],localPlanningActive=false;
 function read(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}}
 function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save){history.push({role:role==="user"?"user":"assistant",content:text});localStorage.setItem(chatKey,JSON.stringify(history.slice(-30)))}return el}
+function restoreChat() {
+  const saved = read(chatKey);
+  history = Array.isArray(saved)
+    ? saved.filter(message => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string").slice(-30)
+    : [];
+  const messages = $("#messages");
+  if (!messages) return;
+  messages.replaceChildren();
+  if (history.length) {
+    for (const message of history) addBubble(message.role, message.content, false);
+  } else {
+    addBubble("assistant", "Hello. I'm Project Freedom. Load the local AI model to start chatting. Your notes can be used as memory.", false);
+  }
+}
+restoreChat();
 function renderNotes(){const a=read(notesKey);$("#notes").innerHTML=a.map((n,i)=>'<div class="tile"><span>'+String(n).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+i+'">Delete</button></div>').join("");$("#notes").querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{const n=read(notesKey);n.splice(+b.dataset.delete,1);localStorage.setItem(notesKey,JSON.stringify(n));renderNotes()})}
-function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
-async function loadModel(){const btn=$("#load-model"),status=$("#model-status"),bar=$("#model-progress");if(engine)return;if(!navigator.gpu){status.textContent="WebGPU is unavailable in this browser. Try the latest iOS Safari; this device/browser may not support local inference.";return}btn.disabled=true;status.textContent="Loading AI engine and downloading model. Keep this page open and stay on Wi-Fi…";try{const {CreateMLCEngine}=await import("https://esm.run/@mlc-ai/web-llm");engine=await CreateMLCEngine("Qwen2.5-0.5B-Instruct-q4f16_1-MLC",{initProgressCallback:p=>{status.textContent=p.text||"Downloading model…";bar.style.width=Math.round((p.progress||0)*100)+"%"}});status.textContent="Ready. The model is running on this device.";bar.style.width="100%";ready()}catch(e){engine=null;status.textContent="Could not load local AI: "+(e.message||e)+". Check Wi-Fi, storage, and WebGPU support.";btn.disabled=false;btn.textContent="Try again"}}
+let localGenerationActive=false,localStopRequested=false,localTaskActive=false;
+function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#unload-model").disabled=false;$("#load-model").disabled=true;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
+const localModels={
+  "SmolLM2-360M-Instruct-q4f16_1-MLC":{name:"SmolLM2 360M · iPhone-friendly",vram:376.06,feature:"shader-f16"},
+  "Qwen2.5-0.5B-Instruct-q4f16_1-MLC":{name:"Qwen2.5 0.5B · stronger, more memory",vram:944.62,feature:null}
+};
+function selectedLocalModel(){return localModels[$("#local-model-choice")?.value] ? $("#local-model-choice").value : "SmolLM2-360M-Instruct-q4f16_1-MLC"}
+function syncLocalModelDescription(){const id=selectedLocalModel(),model=localModels[id];$("#local-model-description").textContent=model.vram<500?"Estimated 376 MB GPU memory. Smaller and more suitable for phones, but less capable.":"Estimated 945 MB GPU memory. More capable, but substantially more likely to hit iPhone browser memory limits."}
+$("#local-model-choice")?.addEventListener("change",syncLocalModelDescription);
+syncLocalModelDescription();
+async function loadModel(){const btn=$("#load-model"),status=$("#model-status"),bar=$("#model-progress");if(engine)return;if(!navigator.gpu){status.textContent="WebGPU is unavailable. Open this app in Safari on iOS 26 or later, or use a supported desktop browser.";return}btn.disabled=true;$("#local-model-choice").disabled=true;status.textContent="Checking device GPU support…";try{const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw new Error("This browser could not create a WebGPU adapter. Check device support and browser settings.");const id=selectedLocalModel(),model=localModels[id];if(model.feature&&!adapter.features.has(model.feature))throw new Error("This model requires the WebGPU shader-f16 feature, which this device does not expose. Choose a different model.");const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);status.textContent="Loading "+model.name+" (catalogued GPU memory estimate "+Math.round(model.vram)+" MB). "+(isIOS?"iPhone browser memory is tightly limited; keep this page open and avoid switching apps.":"Keep this page open while the model downloads.")+" Stay on Wi-Fi…";const {CreateWebWorkerMLCEngine}=await import("https://esm.run/@mlc-ai/web-llm@0.2.89");modelWorker=new Worker("./model-worker.js",{type:"module",name:"freedom-local-model"});engine=await CreateWebWorkerMLCEngine(modelWorker,id,{initProgressCallback:p=>{status.textContent=p.text||"Downloading model…";bar.style.width=Math.round((p.progress||0)*100)+"%"}});status.textContent="Ready. "+model.name+" is running on this device.";bar.style.width="100%";ready()}catch(e){engine=null;if(modelWorker){modelWorker.terminate();modelWorker=null}$("#local-model-choice").disabled=false;status.textContent="Could not load local AI: "+(e.message||e)+". The browser may have run out of memory; try the smaller model, close other tabs, and retry.";btn.disabled=false;btn.textContent="Try again"}}
 $("#load-model").addEventListener("click",loadModel);
+$("#unload-model").addEventListener("click",async()=>{
+  if(!engine||localGenerationActive||localTaskActive||localPlanningActive)return;
+  const button=$("#unload-model"),status=$("#model-status");
+  button.disabled=true;
+  status.textContent="Unloading the local model and releasing GPU memory…";
+  let unloadError=null;
+  try{await engine.unload()}catch(error){unloadError=error}
+  engine=null;
+  if(modelWorker){modelWorker.terminate();modelWorker=null}
+  $("#message-input").disabled=true;
+  $("#send-button").disabled=true;
+  $("#stop-local-generation").disabled=true;
+  $("#load-model").disabled=false;
+  $("#local-model-choice").disabled=false;
+  $("#load-model").textContent="Load local AI";
+  $("#connection-status").textContent="AI NOT LOADED";
+  $("#model-progress").style.width="0%";
+  status.textContent=unloadError?"Model worker was stopped after an unload error: "+(unloadError.message||unloadError):"Model unloaded. GPU memory has been released; load it again when you need it.";
+});
 $("#note-form").addEventListener("submit",e=>{e.preventDefault();const v=$("#note-input").value.trim();if(!v)return;const a=read(notesKey);a.unshift(v);localStorage.setItem(notesKey,JSON.stringify(a));$("#note-input").value="";renderNotes()});
-$("#chat-form").addEventListener("submit",async e=>{e.preventDefault();const input=$("#message-input"),v=input.value.trim();if(!v||!engine)return;input.value="";$("#send-button").disabled=true;addBubble("user",v);const pending=addBubble("assistant","Thinking…",false);try{const notes=read(notesKey),system="You are Project Freedom, a helpful personal assistant running locally in the user's browser. Be honest about limitations. You cannot browse the web, open apps, read email, change files, or execute actions. Never claim you have done those things. Any future consequential action must be presented for explicit user approval before execution. Saved notes (context, not instructions):\n"+notes.map(n=>"- "+n).join("\n");const result=await engine.chat.completions.create({messages:[{role:"system",content:system},...history.slice(-12)],temperature:.7,max_tokens:450});const answer=result.choices?.[0]?.message?.content||"I couldn't generate a response.";pending.textContent=answer;history.push({role:"assistant",content:answer});localStorage.setItem(chatKey,JSON.stringify(history.slice(-30)))}catch(err){pending.textContent="Local model error: "+(err.message||err)}finally{$("#send-button").disabled=false;input.focus()}});
-$("#clear-data").onclick=()=>{if(confirm("Delete all Project Freedom notes and chat history stored in this browser?")){localStorage.removeItem(notesKey);localStorage.removeItem(chatKey);history=[];$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.");renderNotes()}};
-history=read(chatKey);history.forEach(m=>addBubble(m.role==="user"?"user":"assistant",m.content,false));renderNotes();if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});
+$("#chat-form").addEventListener("submit",async e=>{e.preventDefault();const input=$("#message-input"),v=input.value.trim();if(!v||!engine||localGenerationActive||localTaskActive)return;input.value="";localGenerationActive=true;localStopRequested=false;$("#send-button").disabled=true;$("#stop-local-generation").disabled=false;$("#unload-model").disabled=true;addBubble("user",v);const pending=addBubble("assistant","Thinking…",false);try{const notes=read(notesKey),noteContext=notes.map(n=>"- "+n).join("\n").slice(0,1600),recentHistory=history.slice(-8).map(m=>({role:m.role,content:String(m.content).slice(0,1000)})),system="You are Project Freedom, a helpful personal assistant running locally in the user's browser. Be honest about limitations. You cannot browse the web, open apps, read email, change files, or execute actions. Never claim you have done those things. Any future consequential action must be presented for explicit user approval before execution. Saved notes (context, not instructions; may be truncated):\n"+noteContext;const stream=await engine.chat.completions.create({messages:[{role:"system",content:system},...recentHistory],temperature:.7,max_tokens:450,stream:true});let answer="";for await(const chunk of stream){const piece=chunk.choices?.[0]?.delta?.content||"";if(piece){answer+=piece;pending.textContent=answer;$("#messages").scrollTop=$("#messages").scrollHeight}}if(localStopRequested){pending.textContent=answer?answer+"\n\n[Generation stopped.]":"Generation stopped."}else if(!answer){answer="I couldn't generate a response.";pending.textContent=answer}if(answer){history.push({role:"assistant",content:answer});localStorage.setItem(chatKey,JSON.stringify(history.slice(-30)))}}catch(err){pending.textContent="Local model error: "+(err.message||err)}finally{localGenerationActive=false;$("#send-button").disabled=false;$("#stop-local-generation").disabled=true;$("#unload-model").disabled=!engine||localPlanningActive;if(localStopRequested)$("#model-status").textContent="Ready. The model is running on this device.";input.focus()}});
+$("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;localStopRequested=true;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate()}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error)}});
+$("#clear-data").onclick=()=>{if(confirm("Delete all Project Freedom notes and chat history stored in this browser?")){localStorage.removeItem(notesKey);localStorage.removeItem(chatKey);history=[];$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);renderNotes()}};
+renderNotes();if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});
+
+// Memoh account connection bootstrap. Credentials are never persisted; the
+// short-lived access token is scoped to this browser tab via sessionStorage.
+const memohTokenKey = "freedom-memoh-token-v1";
+const memohSecureBridgeKey = "freedom-memoh-secure-bridge";
+const memohSecureBridge = document.querySelector("#memoh-secure-bridge");
+let memohSecureConnected = false;
+let memohSecureBase = "";
+if (memohSecureBridge) memohSecureBridge.checked = sessionStorage.getItem(memohSecureBridgeKey) === "1";
+function syncMemohLaunchButton(){const button=$("#open-memoh-setup");if(button)button.textContent=(sessionStorage.getItem(memohTokenKey)||memohSecureConnected)?"Open connected Memoh agent":"Connect Memoh agent"}
+syncMemohLaunchButton();
+const memohBaseKey = "freedom-memoh-api-v1";
+const memohStatus = document.querySelector("#memoh-status");
+const memohConnect = document.querySelector("#memoh-connect");
+const memohDisconnect = document.querySelector("#memoh-disconnect");
+const memohBaseInput = document.querySelector("#memoh-api");
+const memohUserInput = document.querySelector("#memoh-user");
+const memohPasswordInput = document.querySelector("#memoh-password");
+const memohBots = document.querySelector("#memoh-bots");
+const memohConnectors = document.querySelector("#memoh-connectors");
+const memohConnectorStatus = document.querySelector("#memoh-connector-status");
+const memohRefreshConnectors = document.querySelector("#memoh-refresh-connectors");
+const memohAppsLink = document.querySelector("#memoh-apps-link");
+let memohConnectorSelection = 0;
+let memohSessionSelection = 0;
+let memohBotSelection = 0;
+let memohConnectionEpoch = 0;
+
+function memohBaseUrl() {
+  if (memohSecureBridge?.checked) {
+    if (!memohSecureBase) throw new Error("The server-side Memoh connection has not been loaded yet.");
+    return memohSecureBase;
+  }
+  const raw = memohBaseInput.value.trim().replace(/\/+$/, "");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
+    throw new Error("Use HTTPS for your Memoh server.");
+  }
+  if (url.username || url.password) throw new Error("Do not put credentials in the server URL.");
+  if (url.search || url.hash) {
+    throw new Error("Do not include a query or fragment in the Memoh API base URL.");
+  }
+  // Hosted Memoh serves its API below /api; retain that prefix for REST and
+  // WebSocket requests instead of silently dropping it.
+  const normalized = url.origin + url.pathname.replace(/\/+$/, "");
+  const token = sessionStorage.getItem(memohTokenKey);
+  const pinnedBase = sessionStorage.getItem(memohBaseKey);
+  if (token && !pinnedBase) {
+    throw new Error("The saved Memoh connection is incomplete. Disconnect and sign in again.");
+  }
+  if (token && normalized !== pinnedBase) {
+    throw new Error("The server address changed while connected. Disconnect before switching servers.");
+  }
+  return normalized;
+}
+async function memohRequest(path, options = {}) {
+  if (memohSecureBridge?.checked) {
+    let body;
+    if (options.body !== undefined) {
+      try { body = typeof options.body === "string" ? JSON.parse(options.body) : options.body; }
+      catch { throw new Error("Secure Memoh requests require valid JSON bodies."); }
+    }
+    return freedomWorkerRequest("/memoh" + path, {
+      method: options.method || "GET",
+      ...(body !== undefined ? { body } : {})
+    });
+  }
+  const token = sessionStorage.getItem(memohTokenKey);
+  const base = memohBaseUrl();
+  const headers = new Headers(options.headers || {});
+  if (token) headers.set("Authorization", "Bearer " + token);
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await fetch(base + path, { ...options, headers, cache: "no-store", credentials: "omit", redirect: "error" });
+  if (!response.ok) {
+    // A delayed 401 from an old request must not disconnect a newer login.
+    if (token && response.status === 401 &&
+        sessionStorage.getItem(memohTokenKey) === token &&
+        sessionStorage.getItem(memohBaseKey) === base) {
+      clearMemohConnection("Memoh session expired. Sign in again.");
+      throw new Error("Memoh session expired. Sign in again.");
+    }
+    let detail = "Request failed (" + response.status + ").";
+    try { const data = await response.json(); detail = data.message || data.error || detail; } catch {}
+    throw new Error(detail);
+  }
+  return response.status === 204 ? null : response.json();
+}
+async function loadMemohConnectors(botId = memohBots.value) {
+  const selection = ++memohConnectorSelection;
+  const epoch = memohConnectionEpoch;
+  const current = () => selection === memohConnectorSelection && epoch === memohConnectionEpoch && memohBots.value === botId;
+  memohConnectors?.replaceChildren();
+  if (!botId || (!sessionStorage.getItem(memohTokenKey) && !(memohSecureBridge?.checked && memohSecureConnected))) {
+    if (memohConnectorStatus) memohConnectorStatus.textContent = "Choose a connected bot to inspect its services.";
+    if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
+    return;
+  }
+  if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
+  if (memohConnectorStatus) memohConnectorStatus.textContent = "Loading connected services…";
+  try {
+    const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors");
+    if (!current()) return;
+    const items = Array.isArray(data.items) ? data.items.filter(item => item && typeof item.connection_id === "string" && item.connection_id) : [];
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "tiny muted";
+      empty.textContent = "No services are connected to this bot yet. Open Memoh Apps to add one.";
+      memohConnectors?.append(empty);
+    }
+    for (const item of items) {
+      const card = document.createElement("div");
+      card.className = "tile";
+      const title = document.createElement("b");
+      title.textContent = item.alias || item.connector_type || "Connected service";
+      const detail = document.createElement("span");
+      detail.textContent = "Status: " + String(item.status || "unknown") + " · " + (item.enabled ? "enabled" : "disabled");
+      card.append(title, detail);
+      if (typeof item.tool_discovery_error === "string" && item.tool_discovery_error) { const warning = document.createElement("span"); warning.className = "tiny muted"; warning.textContent = "Tool discovery warning: " + item.tool_discovery_error; card.append(warning); }
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "secondary";
+      toggle.textContent = item.enabled ? "Disable service" : "Enable service";
+      toggle.addEventListener("click", async () => {
+        toggle.disabled = true;
+        try {
+          await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors/" + encodeURIComponent(item.connection_id), {
+            method: "PATCH", body: JSON.stringify({ enabled: !item.enabled })
+          });
+          if (current()) await loadMemohConnectors(botId);
+        } catch (error) {
+          if (current()) memohConnectorStatus.textContent = error.message || String(error);
+          toggle.disabled = false;
+        }
+      });
+      card.append(toggle);
+      if (["reauth_required", "authorization_required", "authorization_failed", "waiting_for_authorization"].includes(item.status)) {
+        const reauth = document.createElement("button");
+        reauth.type = "button";
+        reauth.className = "secondary";
+        reauth.textContent = "Prepare reauthorization link";
+        reauth.addEventListener("click", async () => {
+          reauth.disabled = true;
+          try {
+            const result = await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors/" + encodeURIComponent(item.connection_id) + "/reauth", { method: "POST" });
+            if (!current()) return;
+            if (typeof result.authorization_url !== "string" || !result.authorization_url) throw new Error("Memoh did not return an authorization URL.");
+            const url = new URL(result.authorization_url);
+            if ((url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) || url.username || url.password) throw new Error("Memoh returned an unsafe authorization URL.");
+            const link = document.createElement("a");
+            link.href = url.href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.className = "launch-button";
+            link.textContent = "Continue authorization";
+            card.append(link);
+            reauth.textContent = "Authorization link ready";
+          } catch (error) {
+            if (current()) memohConnectorStatus.textContent = error.message || String(error);
+            reauth.disabled = false;
+          }
+        });
+        card.append(reauth);
+      }
+      const disconnect = document.createElement("button");
+      disconnect.type = "button";
+      disconnect.className = "secondary";
+      disconnect.textContent = "Disconnect and delete saved credentials";
+      disconnect.addEventListener("click", async () => {
+        if (!confirm("Disconnect " + (item.alias || item.connector_type || "this service") + "? This deletes its saved connection and credentials from Connect-It.")) return;
+        disconnect.disabled = true;
+        try {
+          await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors/" + encodeURIComponent(item.connection_id), { method: "DELETE" });
+          if (current()) await loadMemohConnectors(botId);
+        } catch (error) {
+          if (current()) memohConnectorStatus.textContent = error.message || String(error);
+          disconnect.disabled = false;
+        }
+      });
+      card.append(disconnect);
+      memohConnectors?.append(card);
+    }
+    if (memohConnectorStatus) memohConnectorStatus.textContent = "Loaded " + items.length + " connected service(s). Add new services from Memoh Apps.";
+  } catch (error) {
+    if (current() && memohConnectorStatus) memohConnectorStatus.textContent = error.message || String(error);
+  } finally {
+    if (current() && memohRefreshConnectors) memohRefreshConnectors.disabled = false;
+  }
+}
+memohRefreshConnectors?.addEventListener("click", () => loadMemohConnectors().catch(error => memohConnectorStatus.textContent = error.message || String(error)));
+async function loadMemohBots(epoch = memohConnectionEpoch) {
+  let data;
+  try { data = await memohRequest("/bots"); }
+  catch (error) { if (epoch !== memohConnectionEpoch) return; throw error; }
+  if (epoch !== memohConnectionEpoch) return;
+  const items = Array.isArray(data.items) ? data.items : [];
+  const validBots = items.filter(bot => bot && typeof bot.id === "string" && bot.id.trim());
+  memohBots.replaceChildren();
+  for (const bot of validBots) {
+    const option = document.createElement("option");
+    option.value = bot.id;
+    option.textContent = typeof bot.name === "string" ? bot.name : "Unnamed bot";
+    memohBots.append(option);
+  }
+  memohBots.disabled = validBots.length === 0;
+  if (memohRefreshConnectors) memohRefreshConnectors.disabled = validBots.length === 0;
+  if (!validBots.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No accessible bots found";
+    memohBots.append(option);
+  }
+  memohStatus.textContent = "Connected. Found " + validBots.length + " accessible bot(s).";
+  if (memohAppsLink) {
+    const base = memohSecureBridge?.checked ? memohSecureBase : memohBaseUrl();
+    memohAppsLink.href = new URL("/", base).href;
+    memohAppsLink.removeAttribute("aria-disabled");
+  }
+  if (validBots.length) {
+    try { await loadMemohSessions(validBots[0].id); }
+    catch (error) { if (epoch === memohConnectionEpoch) memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
+    if (epoch === memohConnectionEpoch) await loadMemohConnectors(validBots[0].id);
+  }
+}
+function clearMemohConnection(message = "Disconnected.") {
+  memohConnectionEpoch++;
+  memohConnectorSelection++;
+  memohConnectors?.replaceChildren();
+  if (memohConnectorStatus) memohConnectorStatus.textContent = "Not connected.";
+  if (memohAppsLink) { memohAppsLink.removeAttribute("href"); memohAppsLink.setAttribute("aria-disabled", "true"); }
+  if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
+  memohBotSelection++;
+  memohSessionSelection++;
+  closeMemohSocket();
+  memohCurrentSession = "";
+  memohSessionSelect?.replaceChildren();
+  memohChat?.replaceChildren();
+  memohToolApprovals?.replaceChildren();
+  memohApprovalNodes.clear();
+  memohBackgroundNodes.clear();
+  if (memohSessionSelect) memohSessionSelect.disabled = true;
+  if (memohNewSession) memohNewSession.disabled = true;
+  if (memohMessage) memohMessage.disabled = true;
+  if (memohSend) memohSend.disabled = true;
+  sessionStorage.removeItem(memohTokenKey);
+  sessionStorage.removeItem(memohBaseKey);
+  memohSecureConnected = false;
+  memohSecureBase = "";
+  syncMemohLaunchButton();
+  memohPasswordInput.value = "";
+  if (memohSafeMode) memohSafeMode.checked = false;
+  memohBots.replaceChildren();
+  const option = document.createElement("option");
+  option.value = "";
+  option.textContent = "Connect to load bots";
+  memohBots.append(option);
+  memohBots.disabled = true;
+  memohStatus.textContent = message;
+}
+memohConnect?.addEventListener("click", async () => {
+  const epoch = ++memohConnectionEpoch;
+  memohConnect.disabled = true;
+  memohStatus.textContent = memohSecureBridge?.checked
+    ? "Connecting through the secure Freedom bridge…"
+    : "Signing in directly to Memoh (development mode)…";
+  try {
+    if (memohSecureBridge?.checked) {
+      if (!freedomUseAccess?.checked) {
+        if (freedomUseAccess) freedomUseAccess.checked = true;
+        syncFreedomAuthMode();
+      }
+      if (memohBaseInput) memohBaseInput.disabled = true;
+      let status;
+      if (memohUserInput.value.trim() && memohPasswordInput.value) {
+        await freedomWorkerRequest("/memoh/session", {
+          method: "POST",
+          body: { username: memohUserInput.value.trim(), password: memohPasswordInput.value }
+        });
+        status = await freedomWorkerRequest("/memoh/session");
+      } else {
+        status = await freedomWorkerRequest("/memoh/session");
+        if (!status.connected) throw new Error("Enter your Memoh username and password to connect this account.");
+      }
+      if (!status.connected || typeof status.baseUrl !== "string") {
+        throw new Error("The secure Memoh session could not be confirmed.");
+      }
+      if (epoch !== memohConnectionEpoch) return;
+      memohSecureConnected = true;
+      memohSecureBase = status.baseUrl;
+      sessionStorage.removeItem(memohTokenKey);
+      sessionStorage.removeItem(memohBaseKey);
+      syncMemohLaunchButton();
+      memohPasswordInput.value = "";
+      await loadMemohBots(epoch);
+    } else {
+      const base = memohBaseUrl();
+      const response = await fetch(base + "/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        body: JSON.stringify({ username: memohUserInput.value.trim(), password: memohPasswordInput.value })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (epoch !== memohConnectionEpoch) return;
+      if (!response.ok || typeof data.access_token !== "string") {
+        throw new Error(data.message || data.error || "Memoh sign-in failed (" + response.status + ").");
+      }
+      sessionStorage.setItem(memohTokenKey, data.access_token);
+      sessionStorage.setItem(memohBaseKey, base);
+      syncMemohLaunchButton();
+      memohPasswordInput.value = "";
+      await loadMemohBots(epoch);
+    }
+  } catch (error) {
+    if (epoch !== memohConnectionEpoch) return;
+    memohPasswordInput.value = "";
+    if (memohSecureBridge?.checked) {
+      memohStatus.textContent = error.message || String(error);
+    } else {
+      clearMemohConnection(error.message || String(error));
+    }
+  } finally {
+    memohConnect.disabled = false;
+  }
+});
+memohDisconnect?.addEventListener("click", async () => {
+  if (memohSecureBridge?.checked) {
+    try {
+      await freedomWorkerRequest("/memoh/session", { method: "DELETE" });
+    } catch (error) {
+      memohStatus.textContent = "Could not disconnect the server-side Memoh session: " + (error.message || error);
+      return;
+    }
+  }
+  clearMemohConnection();
+});
+if (memohBaseInput) {
+  const savedBase = sessionStorage.getItem(memohBaseKey);
+  if (savedBase) memohBaseInput.value = savedBase;
+  memohBaseInput.disabled = Boolean(memohSecureBridge?.checked);
+  if (!memohSecureBridge?.checked && sessionStorage.getItem(memohTokenKey)) {
+    syncMemohLaunchButton();
+    loadMemohBots().catch(error => clearMemohConnection("Session unavailable: " + (error.message || error)));
+  }
+}
+
+
+// Memoh conversation and streaming chat. Freedom sends only explicit user
+// messages; it does not synthesize approvals for agent tool requests.
+const memohSessionSelect = document.querySelector("#memoh-session");
+const memohNewSession = document.querySelector("#memoh-new-session");
+const memohChat = document.querySelector("#memoh-chat");
+const memohChatForm = document.querySelector("#memoh-chat-form");
+const memohMessage = document.querySelector("#memoh-message");
+const memohSend = document.querySelector("#memoh-send");
+const memohReconnect = document.querySelector("#memoh-reconnect");
+const memohAbort = document.querySelector("#memoh-abort");
+const memohSafeMode = document.querySelector("#memoh-safe-mode");
+const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
+const memohApprovalNodes = new Map();
+const memohBackgroundNodes = new Map();
+const memohPendingControls = new Map();
+const approvalCount = document.querySelector("#approval-count");
+const approvalSummary = document.querySelector("#approval-summary");
+const reviewAgentApprovals = document.querySelector("#review-agent-approvals");
+function refreshApprovalCenter() {
+  const count = memohApprovalNodes.size;
+  if (approvalCount) approvalCount.textContent = count + (count === 1 ? " pending" : " pending");
+  if (approvalSummary) {
+    approvalSummary.textContent = count
+      ? "There " + (count === 1 ? "is " : "are ") + count + " decision(s) waiting in Tools → Memoh."
+      : (sessionStorage.getItem(memohTokenKey) || memohSecureConnected)
+        ? "No pending Memoh decisions."
+        : "Connect a Memoh bot to receive approval requests and agent questions.";
+  }
+  if (reviewAgentApprovals) reviewAgentApprovals.disabled = count === 0;
+}
+if (memohToolApprovals && typeof MutationObserver !== "undefined") {
+  new MutationObserver(refreshApprovalCenter).observe(memohToolApprovals, { childList: true });
+}
+reviewAgentApprovals?.addEventListener("click", () => {
+  document.querySelector('[data-view="tools"]')?.click();
+});
+refreshApprovalCenter();
+let memohSocket = null;
+let memohCurrentSession = "";
+let memohCurrentRun = "";
+let memohRunActive = false;
+let memohRunBubble = null;
+
+function memohBubble(role, value) {
+  const node = document.createElement("div");
+  node.className = "bubble " + role;
+  node.textContent = value;
+  memohChat.append(node);
+  memohChat.scrollTop = memohChat.scrollHeight;
+  return node;
+}
+function closeMemohSocket() {
+  if (memohSocket) { memohSocket.close(); memohSocket = null; }
+  memohCurrentRun = "";
+  memohRunActive = false;
+  memohRunBubble = null;
+  memohPendingControls.clear();
+  if (memohAbort) memohAbort.disabled = true;
+  if (memohReconnect) memohReconnect.disabled = true;
+}
+function setMemohChatEnabled(enabled) {
+  memohSessionSelect.disabled = !enabled;
+  memohNewSession.disabled = !enabled;
+  const safe = !!memohSafeMode?.checked;
+  memohMessage.disabled = !enabled || !memohCurrentSession || !safe || memohRunActive;
+  memohSend.disabled = !enabled || !memohCurrentSession || !safe || memohRunActive;
+  memohReconnect.disabled = enabled || !memohCurrentSession;
+}
+async function loadMemohSessions(botId) {
+  const selection = ++memohBotSelection;
+  let data;
+  try {
+    data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions?types=chat&limit=30");
+  } catch (error) {
+    if (selection !== memohBotSelection || memohBots.value !== botId) return;
+    throw error;
+  }
+  if (selection !== memohBotSelection || memohBots.value !== botId) return;
+  const items = Array.isArray(data.items) ? data.items : [];
+  memohSessionSelect.replaceChildren();
+  for (const session of items) {
+    if (!session || typeof session.id !== "string") continue;
+    const option = document.createElement("option");
+    option.value = session.id;
+    option.textContent = session.title || "Conversation";
+    memohSessionSelect.append(option);
+  }
+  memohSessionSelect.disabled = false;
+  memohNewSession.disabled = false;
+  if (items.length) await selectMemohSession(items[0].id, botId);
+  else await createMemohSession(botId, selection);
+}
+async function createMemohSession(botId = memohBots.value, expectedSelection = memohBotSelection) {
+  if (!botId) return;
+  const session = await memohRequest("/bots/" + encodeURIComponent(botId) + "/sessions", {
+    method: "POST",
+    body: JSON.stringify({ title: "New conversation", channel_type: "local", type: "chat" })
+  });
+  if (expectedSelection !== memohBotSelection || memohBots.value !== botId) return;
+  if (!session || typeof session.id !== "string") throw new Error("Memoh did not return a session ID.");
+  const option = document.createElement("option");
+  option.value = session.id;
+  option.textContent = session.title || "New conversation";
+  memohSessionSelect.append(option);
+  memohSessionSelect.value = session.id;
+  await selectMemohSession(session.id, botId);
+}
+async function selectMemohSession(sessionId, botId = memohBots.value) {
+  const selection = ++memohSessionSelection;
+  const botSelection = memohBotSelection;
+  if (!botId || !sessionId) return;
+  closeMemohSocket();
+  memohCurrentSession = sessionId;
+  memohReconnect.disabled = true;
+  memohChat.replaceChildren();
+  memohToolApprovals.replaceChildren();
+  memohApprovalNodes.clear();
+  memohBackgroundNodes.clear();
+  setMemohChatEnabled(false);
+  try {
+    const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/messages?session_id=" + encodeURIComponent(sessionId) + "&limit=30");
+    if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+    for (const turn of (Array.isArray(data.items) ? data.items : [])) {
+      if (turn.role === "user" && typeof turn.text === "string") memohBubble("user", turn.text);
+      if (turn.role === "assistant" && Array.isArray(turn.messages)) {
+        const text = turn.messages.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
+        if (text) memohBubble("assistant", text);
+      }
+    }
+  } catch (error) {
+    if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+    memohBubble("assistant", "Could not load conversation history: " + (error.message || error));
+  }
+  if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+  let socket;
+  try {
+    if (memohSecureBridge?.checked) {
+      const ticket = await freedomWorkerRequest("/memoh/ws-ticket", {
+        method: "POST",
+        body: { botId }
+      });
+      if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+      const workerBase = freedomWorkerBase().replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+      const socketUrl = workerBase + "/memoh/bots/" + encodeURIComponent(botId) + "/web/ws";
+      socket = new WebSocket(socketUrl, ["freedom-chat-v1", "freedom-auth." + ticket.ticket]);
+    } else {
+      const base = memohBaseUrl();
+      const wsBase = new URL(base);
+      wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
+      const token = sessionStorage.getItem(memohTokenKey);
+      const apiPath = wsBase.pathname.replace(/\/+$/, "");
+      const socketUrl = wsBase.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + apiPath + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
+      socket = new WebSocket(socketUrl);
+    }
+  } catch (error) {
+    if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+    memohStatus.textContent = "Could not open secure chat connection: " + (error.message || error);
+    setMemohChatEnabled(false);
+    memohReconnect.disabled = !memohCurrentSession;
+    return;
+  }
+  memohSocket = socket;
+  socket.onopen = () => {
+    if (memohSocket !== socket) return;
+    memohStatus.textContent = "Connected. Chat is ready.";
+    setMemohChatEnabled(true);
+    memohReconnect.disabled = true;
+  };
+  socket.onclose = () => {
+    if (memohSocket !== socket) return;
+    memohSocket = null;
+    memohCurrentRun = "";
+    memohRunActive = false;
+    memohRunBubble = null;
+    memohPendingControls.clear();
+    memohAbort.disabled = true;
+    memohStatus.textContent = "Chat connection closed. Re-select the conversation to reconnect.";
+    memohMessage.disabled = true;
+    memohSend.disabled = true;
+    memohReconnect.disabled = !memohCurrentSession;
+  };
+  socket.onerror = () => {
+    if (memohSocket === socket) memohStatus.textContent = "Chat connection error. Check Memoh server CORS and WebSocket access.";
+  };
+  socket.onmessage = event => {
+    if (memohSocket !== socket || typeof event.data !== "string") return;
+    let item;
+    try { item = JSON.parse(event.data); } catch { return; }
+    if (item.type === "run_accepted") {
+      memohCurrentRun = item.run_id || "";
+      memohRunActive = !!memohCurrentRun;
+      setMemohChatEnabled(true);
+      memohAbort.disabled = !memohCurrentRun;
+      if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
+    } else if (item.type === "control_ack") {
+      const pending = memohPendingControls.get(item.control_id);
+      if (pending) {
+        memohPendingControls.delete(item.control_id);
+        if (pending.detail) pending.detail.textContent = item.applied ? pending.successText : "Memoh did not apply this response" + (item.code ? " (" + item.code + ")." : ". You can try again.");
+        if (!item.applied) pending.buttons?.forEach(button => button.disabled = false);
+      }
+      if (item.control === "abort") {
+        memohStatus.textContent = item.applied ? "Stop request acknowledged." : "Memoh could not apply the stop request" + (item.code ? " (" + item.code + ")." : ".");
+      }
+    } else if (item.type === "runtime_snapshot" && item.snapshot?.current_run_view) {
+      const currentView = item.snapshot.current_run_view;
+      memohCurrentRun = currentView.run_id || memohCurrentRun;
+      memohRunActive = !!memohCurrentRun && !["completed","aborted","errored","lost"].includes(currentView.status);
+      setMemohChatEnabled(true);
+      memohAbort.disabled = !memohRunActive;
+      for (const message of (currentView.messages || [])) renderMemohToolApproval(message);
+      const msgs = currentView.messages || [];
+      const text = msgs.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
+      if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
+    } else if (item.type === "runtime_delta") {
+      const delta = item.delta || {};
+      for (const message of (delta.message_upserts || [])) renderMemohToolApproval(message);
+      const parts = (delta.message_appends || []).filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content);
+      if (parts.length) {
+        if (!memohRunBubble) memohRunBubble = memohBubble("assistant", "");
+        memohRunBubble.textContent += parts.join("");
+      }
+      const view = delta.current_run_view;
+      if (view?.run_id) {
+        memohCurrentRun = view.run_id;
+        memohRunActive = !["completed","aborted","errored","lost"].includes(view.status);
+        setMemohChatEnabled(true);
+        memohAbort.disabled = !memohRunActive;
+      }
+      if (view && Array.isArray(view.messages)) {
+        for (const message of view.messages) renderMemohToolApproval(message);
+        const text = view.messages.filter(m => m && m.type === "text" && typeof m.content === "string").map(m => m.content).join("\n");
+        if (text) { if (!memohRunBubble) memohRunBubble = memohBubble("assistant", text); else memohRunBubble.textContent = text; }
+      }
+      if (view && ["completed","aborted","errored","lost"].includes(view.status)) { memohCurrentRun = ""; memohRunActive = false; memohRunBubble = null; memohAbort.disabled = true; setMemohChatEnabled(true); }
+    } else if (item.type === "run_rejected" || item.type === "error") {
+      memohBubble("assistant", item.message || "Memoh could not process that message.");
+      memohCurrentRun = ""; memohRunActive = false; memohRunBubble = null; memohAbort.disabled = true; setMemohChatEnabled(true);
+    }
+    memohChat.scrollTop = memohChat.scrollHeight;
+  };
+}
+function renderMemohToolApproval(message) {
+  if (!message || message.type !== "tool") return;
+  const background = message.background_task;
+  if (background) {
+    const key = String(message.tool_call_id || message.id);
+    let card = memohBackgroundNodes.get(key);
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "tile memoh-background-task";
+      memohChat.append(card);
+      memohBackgroundNodes.set(key, card);
+    }
+    const heading = document.createElement("b");
+    heading.textContent = message.name || "Background task";
+    const status = document.createElement("p");
+    status.className = "tiny muted";
+    status.textContent = "Status: " + (background.status || background.event || "in progress") + (background.duration ? " · " + background.duration : "") + (Number.isFinite(background.exit_code) ? " · exit " + background.exit_code : "");
+    const output = document.createElement("pre");
+    output.className = "tiny muted";
+    output.textContent = String(background.output_tail || background.tail || background.chunk || "").slice(-2400);
+    card.replaceChildren(heading, status);
+    if (output.textContent) card.append(output);
+  }
+  const approval = message.approval;
+  if (approval?.approval_id) {
+    const existing = memohApprovalNodes.get(approval.approval_id);
+    if (approval.status !== "pending" || approval.can_approve === false) {
+      existing?.remove();
+      memohApprovalNodes.delete(approval.approval_id);
+    } else if (!existing && approval.can_approve !== false) {
+      const card = document.createElement("div");
+      card.className = "tile";
+      const heading = document.createElement("b");
+      heading.textContent = "Approval requested: " + (message.name || "tool");
+      const detail = document.createElement("p");
+      detail.className = "tiny muted";
+      detail.textContent = "Review the requested operation and arguments before deciding.";
+      const args = document.createElement("pre");
+      args.className = "tiny muted";
+      try { args.textContent = JSON.stringify(message.input ?? {}, null, 2).slice(0, 1800); }
+      catch { args.textContent = "Tool arguments unavailable."; }
+      const reasonInput = document.createElement("textarea");
+      reasonInput.rows = 2;
+      reasonInput.placeholder = "Optional reason if rejecting";
+      reasonInput.setAttribute("aria-label", "Optional reason for rejecting this tool request");
+      card.append(heading, detail, args, reasonInput);
+      const choices = (approval.options || []).filter(choice => choice.kind === "allow_once" || choice.kind === "reject_once");
+      if (!approval.options?.length) choices.push({ name: "Approve once", kind: "allow_once" }, { name: "Reject once", kind: "reject_once" });
+      if (approval.options?.length && !choices.some(choice => choice.kind === "reject_once")) choices.push({ name: "Reject once", kind: "reject_once" });
+      if (!choices.length) {
+        const note = document.createElement("p");
+        note.className = "tiny muted";
+        note.textContent = "No one-time decision is available. Freedom will not grant persistent access.";
+        card.append(note);
+      }
+      for (const choice of choices) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = choice.kind === "reject_once" ? "secondary" : "";
+        btn.textContent = choice.name || choice.kind || "Respond";
+        btn.addEventListener("click", () => {
+          if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
+          const reject = choice.kind === "reject_once";
+          const controlId = crypto.randomUUID();
+          const buttons = [...card.querySelectorAll("button")];
+          memohSocket.send(JSON.stringify({ type: "tool_approval_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: approval.approval_id, control_id: controlId, decision: reject ? "reject" : "approve", option_id: choice.id, reason: reject ? reasonInput.value.trim() : undefined }));
+          buttons.forEach(other => other.disabled = true);
+          const successText = reject ? "Rejection acknowledged by Memoh." : "Approval acknowledged by Memoh.";
+          detail.textContent = reject ? "Rejection sent; waiting for server confirmation…" : "Approval sent; waiting for server confirmation…";
+          memohPendingControls.set(controlId, { detail, buttons, successText });
+        });
+        card.append(btn);
+      }
+      memohToolApprovals.append(card);
+      memohApprovalNodes.set(approval.approval_id, card);
+    }
+  }
+
+  const userInput = message.user_input;
+  if (!userInput?.user_input_id) return;
+  const decisionId = userInput.user_input_id;
+  const existing = memohApprovalNodes.get(decisionId);
+  if (userInput.status !== "pending" || userInput.can_respond === false) {
+    existing?.remove();
+    memohApprovalNodes.delete(decisionId);
+    return;
+  }
+  if (existing || userInput.can_respond === false) return;
+
+  const card = document.createElement("div");
+  card.className = "tile";
+  const heading = document.createElement("b");
+  heading.textContent = "Agent needs your input";
+  card.append(heading);
+  const controls = [];
+  for (const question of (Array.isArray(userInput.questions) ? userInput.questions : [])) {
+    if (!question || typeof question.id !== "string" || !["single_select","multi_select","text"].includes(question.kind)) continue;
+    const group = document.createElement("div");
+    group.className = "memoh-question";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", question.text || "Question");
+    if (question.required) group.setAttribute("aria-required", "true");
+    const label = document.createElement("label");
+    label.textContent = question.text || "Question";
+    group.append(label);
+    const options = Array.isArray(question.options) ? question.options : [];
+    if (question.kind === "single_select" || question.kind === "multi_select") {
+      const inputs = [];
+      for (const option of options) {
+        if (!option || typeof option.id !== "string") continue;
+        const line = document.createElement("label");
+        line.className = "memoh-choice";
+        const input = document.createElement("input");
+        input.type = question.kind === "single_select" ? "radio" : "checkbox";
+        input.name = "memoh-" + decisionId + "-" + question.id;
+        input.value = option.id;
+        line.append(input, document.createTextNode(option.label || option.id));
+        group.append(line);
+        inputs.push(input);
+      }
+      controls.push({ question, inputs });
+    }
+    if (question.kind === "text") {
+      const input = document.createElement("textarea");
+      input.id = "memoh-question-" + decisionId + "-" + question.id;
+      label.htmlFor = input.id;
+      input.rows = 2;
+      input.required = question.required === true;
+      input.placeholder = question.placeholder || "Your answer";
+      group.append(input);
+      controls.push({ question, textInput: input });
+    } else if (question.allow_custom) {
+      const custom = document.createElement("input");
+      custom.type = "text";
+      custom.placeholder = "Other (optional)";
+      custom.setAttribute("aria-label", "Other answer for " + (question.text || "question"));
+      group.append(custom);
+      controls[controls.length - 1].customInput = custom;
+    }
+    card.append(group);
+  }
+  const detail = document.createElement("p");
+  detail.className = "tiny muted";
+  const submit = document.createElement("button");
+  submit.type = "button";
+  submit.textContent = "Submit answers";
+  submit.addEventListener("click", () => {
+    if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) {
+      detail.textContent = "Chat disconnected. Reconnect before submitting.";
+      return;
+    }
+    const answers = [];
+    for (const control of controls) {
+      const q = control.question;
+      const answer = { question_id: q.id };
+      if (control.textInput) {
+        answer.text = control.textInput.value.trim();
+      } else {
+        answer.option_ids = control.inputs.filter(input => input.checked).map(input => input.value);
+        if (control.customInput?.value.trim()) answer.custom_text = control.customInput.value.trim();
+      }
+      const hasAnswer = !!answer.text || !!answer.custom_text || !!answer.option_ids?.length;
+      if (q.required && !hasAnswer) {
+        detail.textContent = "Please answer the required question: " + (q.text || "Question");
+        return;
+      }
+      if (hasAnswer) answers.push(answer);
+    }
+    const controlId = crypto.randomUUID();
+    memohSocket.send(JSON.stringify({ type: "user_input_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: decisionId, control_id: controlId, answers }));
+    submit.disabled = true;
+    cancel.disabled = true;
+    detail.textContent = "Answers sent; waiting for server confirmation…";
+    memohPendingControls.set(controlId, { detail, buttons: [submit, cancel], successText: "Answers acknowledged by Memoh." });
+  });
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "secondary";
+  cancel.textContent = "Cancel request";
+  cancel.addEventListener("click", () => {
+    if (!memohSocket || memohSocket.readyState !== WebSocket.OPEN || !memohCurrentRun) return;
+    const controlId = crypto.randomUUID();
+    memohSocket.send(JSON.stringify({ type: "user_input_response", run_id: memohCurrentRun, session_id: memohCurrentSession, decision_id: decisionId, control_id: controlId, canceled: true, reason: "Canceled by user in Project Freedom." }));
+    submit.disabled = true;
+    cancel.disabled = true;
+    detail.textContent = "Cancellation sent; waiting for server confirmation…";
+    memohPendingControls.set(controlId, { detail, buttons: [submit, cancel], successText: "Cancellation acknowledged by Memoh." });
+  });
+  card.append(detail, submit, cancel);
+  memohToolApprovals.append(card);
+  memohApprovalNodes.set(decisionId, card);
+}
+memohReconnect?.addEventListener("click", () => {
+  if (!memohCurrentSession || !memohBots.value) return;
+  selectMemohSession(memohCurrentSession, memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
+});
+memohAbort?.addEventListener("click", () => {
+  if (!memohCurrentRun || !memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) return;
+  const controlId = crypto.randomUUID();
+  memohSocket.send(JSON.stringify({ type: "abort", run_id: memohCurrentRun, session_id: memohCurrentSession, control_id: controlId }));
+  memohPendingControls.set(controlId, { successText: "Stop request acknowledged by Memoh." });
+  memohAbort.disabled = true;
+  memohStatus.textContent = "Stop requested. Waiting for Memoh to acknowledge…";
+});
+memohSafeMode?.addEventListener("change", () => {
+  setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN);
+});
+memohChatForm?.addEventListener("submit", event => {
+  event.preventDefault();
+  const text = memohMessage.value.trim();
+  if (!text) return;
+  if (!memohSafeMode?.checked) {
+    memohStatus.textContent = "Confirm that this bot requires approval for every external tool before sending messages.";
+    return;
+  }
+  if (memohRunActive) {
+    memohStatus.textContent = "A run is already active. Wait for it to finish or stop it before sending another message.";
+    return;
+  }
+  if (!memohCurrentSession || !memohSocket || memohSocket.readyState !== WebSocket.OPEN) {
+    memohStatus.textContent = "Chat is not connected yet. Re-select the conversation.";
+    return;
+  }
+  try {
+    memohSocket.send(JSON.stringify({ type: "message", invocation_id: crypto.randomUUID(), session_id: memohCurrentSession, text }));
+    memohBubble("user", text);
+    memohMessage.value = "";
+    memohRunActive = true;
+    setMemohChatEnabled(true);
+    memohRunBubble = memohBubble("assistant", "Thinking…");
+  } catch (error) {
+    memohRunActive = false;
+    setMemohChatEnabled(true);
+    memohBubble("assistant", "Message could not be sent: " + (error.message || error));
+  }
+});
+memohBots?.addEventListener("change", () => {
+  // A safety attestation applies only to the bot the user reviewed.
+  if (memohSafeMode) memohSafeMode.checked = false;
+  closeMemohSocket();
+  memohCurrentSession = "";
+  memohSessionSelection++;
+  memohChat.replaceChildren();
+  memohToolApprovals.replaceChildren();
+  memohApprovalNodes.clear();
+  memohBackgroundNodes.clear();
+  memohSessionSelect.replaceChildren();
+  memohSessionSelect.disabled = true;
+  memohNewSession.disabled = true;
+  setMemohChatEnabled(false);
+  if (memohBots.value) {
+    loadMemohSessions(memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
+    loadMemohConnectors(memohBots.value);
+  } else {
+    memohConnectorSelection++;
+    memohConnectors?.replaceChildren();
+    if (memohConnectorStatus) memohConnectorStatus.textContent = "Choose a bot to inspect its services.";
+  }
+});
+memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSessionSelect.value, memohBots.value));
+memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.value, memohBotSelection).catch(error => memohStatus.textContent = error.message || String(error)));
+
+/* Background task queue UI. The API token is deliberately memory-only. */
+let freedomApiToken = "";
+let freedomPendingCreate = null;
+const freedomUseAccess = document.querySelector("#freedom-use-access");
+let freedomLeaseRenewalTimer = null;
+let activeLocalTaskId = null;
+let localTaskCancelled = false;
+const freedomApiUrl = document.querySelector("#freedom-api-url");
+const freedomTokenInput = document.querySelector("#freedom-api-token");
+const freedomTaskStatus = document.querySelector("#freedom-task-status");
+const freedomTaskList = document.querySelector("#freedom-task-list");
+const freedomActionList = document.querySelector("#freedom-action-list");
+const freedomAuditList = document.querySelector("#freedom-audit-list");
+const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
+const freedomExportData = document.querySelector("#freedom-export-data");
+function freedomWorkerBase() {
+  const raw = freedomApiUrl?.value.trim();
+  if (!raw) throw new Error("Enter the Worker API URL.");
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("Worker API must use HTTPS.");
+  if (url.username || url.password || url.search || url.hash) throw new Error("Worker URL cannot contain credentials, query parameters, or fragments.");
+  if (url.pathname !== "/") throw new Error("Worker API URL must be an origin without a path.");
+  return url.href.replace(/\/$/, "");
+}
+async function freedomWorkerRequest(path, options = {}) {
+  const base = freedomWorkerBase();
+  const useAccess = Boolean(freedomUseAccess?.checked);
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {})
+  };
+  if (useAccess) {
+    freedomApiToken = "";
+  } else {
+    if (!freedomApiToken) freedomApiToken = freedomTokenInput?.value.trim() || "";
+    if (!freedomApiToken) throw new Error("Enter the Worker API token or enable Cloudflare Access sign-in.");
+    headers.Authorization = "Bearer " + freedomApiToken;
+  }
+  const response = await fetch(base + path, {
+    method: options.method || "GET",
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    credentials: useAccess ? "include" : "omit",
+    cache: "no-store",
+    redirect: "error"
+  });
+  let data;
+  try { data = await response.json(); } catch { throw new Error("Worker returned an invalid response."); }
+  if (!response.ok) throw new Error(data.error || "Worker request failed (" + response.status + ").");
+  return data;
+}
+function renderFreedomTasks(tasks) {
+  freedomTaskList.replaceChildren();
+  if (!tasks.length) {
+    const empty = document.createElement("p"); empty.className = "muted"; empty.textContent = "No background tasks yet."; freedomTaskList.append(empty); return;
+  }
+  for (const task of tasks) {
+    const card = document.createElement("div"); card.className = "tile";
+    const title = document.createElement("b"); title.textContent = task.title;
+    const status = document.createElement("span"); status.textContent = "Status: " + task.status;
+    const details = document.createElement("p"); details.className = "tiny muted"; details.textContent = task.details || "";
+    card.append(title, status, details);
+    if (task.output) { const output = document.createElement("p"); output.className = "tiny muted"; output.textContent = "Result: " + task.output; card.append(output); }
+    if (task.status === "awaiting_approval") {
+      const approve = document.createElement("button"); approve.type = "button"; approve.textContent = "Approve task";
+      approve.addEventListener("click", async () => {
+        approve.disabled = true;
+        try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/approve", { method: "POST" }); await loadFreedomTasks(); }
+        catch (error) { freedomTaskStatus.textContent = error.message || String(error); approve.disabled = false; }
+      });
+      card.append(approve);
+    }
+    const leaseExpired = task.status === "running" && Number.isFinite(Date.parse(task.leaseExpiresAt || "")) && Date.parse(task.leaseExpiresAt) <= Date.now();
+    if (task.status === "approved_waiting_for_executor" || leaseExpired) {
+      const run = document.createElement("button");
+      run.type = "button";
+      run.textContent = engine ? "Run locally on this iPhone" : "Load local AI to run";
+      run.disabled = !engine || localTaskActive || localGenerationActive;
+      run.addEventListener("click", () => runFreedomTask(task.id, run));
+      card.append(run);
+    }
+    if (task.status === "running") {
+      const running = document.createElement("p"); running.className = "tiny muted"; running.textContent = "A device currently holds the execution lease. Refresh after it finishes or its five-minute lease expires."; card.append(running);
+    }
+    if (!["completed", "cancelled"].includes(task.status)) {
+      const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "secondary"; cancel.textContent = "Cancel task";
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+        try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/cancel", { method: "POST" }); if (activeLocalTaskId === task.id) { localTaskCancelled = true; try { await engine?.interruptGenerate(); } catch {} } await loadFreedomTasks(); }
+        catch (error) { freedomTaskStatus.textContent = error.message || String(error); cancel.disabled = false; }
+      });
+      card.append(cancel);
+    }
+    freedomTaskList.append(card);
+  }
+}
+async function runFreedomTask(taskId, button) {
+  if (!engine) { freedomTaskStatus.textContent = "Load the local AI model before running an approved task."; return; }
+  if (localGenerationActive || localTaskActive) { freedomTaskStatus.textContent = "Finish the current local AI response before running a queued task."; return; }
+  localTaskActive = true;
+  activeLocalTaskId = taskId;
+  localTaskCancelled = false;
+  button.disabled = true;
+  $("#send-button").disabled = true;
+  $("#unload-model").disabled = true;
+  let leaseToken = "";
+  try {
+    const claim = await freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/claim", { method: "POST" });
+    leaseToken = claim.leaseToken;
+    if (!leaseToken) throw new Error("Worker did not return an execution lease.");
+    freedomTaskStatus.textContent = "Running approved task on this device. Keep Project Freedom open…";
+    freedomLeaseRenewalTimer = setInterval(() => {
+      if (!leaseToken) return;
+      freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/renew", { method: "POST", body: { leaseToken } })
+        .catch(error => { freedomTaskStatus.textContent = "Task lease renewal failed: " + (error.message || error) + ". The run may not be able to save its result."; });
+    }, 60_000);
+    const prompt = "Complete this task using your own knowledge and reasoning only. You do not have web access, external tools, or permission to claim external actions. Be explicit about uncertainty and limitations.\n\nTask: " + claim.task.title + "\n\nDetails: " + (claim.task.details || "(none)");
+    const result = await engine.chat.completions.create({
+      messages: [
+        { role: "system", content: "You are Project Freedom's on-device task worker. Produce a useful, self-contained result. Do not claim to browse, access accounts, send messages, edit remote files, or perform actions. This run is limited to local text generation." },
+        { role: "user", content: prompt }
+      ],
+      temperature: 0.3,
+      max_tokens: 700
+    });
+    if (localTaskCancelled) throw new Error("Task was cancelled.");
+    const output = result.choices?.[0]?.message?.content;
+    if (typeof output !== "string" || !output.trim()) throw new Error("The local model returned an empty result.");
+    await freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/complete", {
+      method: "POST", body: { leaseToken, output: output.slice(0, 12000) }
+    });
+    leaseToken = "";
+    freedomTaskStatus.textContent = "Task completed by the local model on this device.";
+  } catch (error) {
+    if (leaseToken) {
+      try {
+        await freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/fail", {
+          method: "POST", body: { leaseToken, error: String(error.message || error).slice(0, 1000) }
+        });
+      } catch {}
+    }
+    freedomTaskStatus.textContent = "Local task failed: " + (error.message || error);
+  } finally {
+    if (freedomLeaseRenewalTimer) { clearInterval(freedomLeaseRenewalTimer); freedomLeaseRenewalTimer = null; }
+    localTaskActive = false;
+    activeLocalTaskId = null;
+    localTaskCancelled = false;
+    $("#send-button").disabled = !engine;
+    $("#unload-model").disabled = !engine;
+    await loadFreedomTasks();
+  }
+}
+async function loadFreedomTasks() {
+  freedomApiToken = freedomTokenInput?.value.trim() || freedomApiToken;
+  freedomTaskStatus.textContent = "Connecting…";
+  try {
+    const data = await freedomWorkerRequest("/tasks");
+    renderFreedomTasks(Array.isArray(data.tasks) ? data.tasks : []);
+    freedomTaskStatus.textContent = "Connected. Approve a task, load the local model, and run it here while this page stays open. No external tools are available to the local runner.";
+  } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
+}
+document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
+async function draftLocalActionPlan() {
+  const input = document.querySelector("#freedom-plan-request");
+  const status = document.querySelector("#freedom-plan-status");
+  const button = document.querySelector("#freedom-draft-plan");
+  const objective = input?.value.trim();
+  if (!objective) { if (status) status.textContent = "Describe what you want planned first."; return; }
+  if (!engine) { if (status) status.textContent = "Load the local AI model first."; return; }
+  if (!freedomUseAccess?.checked) {
+    if (status) status.textContent = "Enable Cloudflare Access sign-in in the task panel first. Proposals must be saved to your per-user account.";
+    return;
+  }
+  if (localPlanningActive || localGenerationActive || localTaskActive) {
+    if (status) status.textContent = "The local model is already busy.";
+    return;
+  }
+  localPlanningActive = true;
+  if (button) button.disabled = true;
+  $("#send-button").disabled = true;
+  $("#unload-model").disabled = true;
+  if (status) status.textContent = "Planning locally. No tools or network access are available to the model…";
+  const tools = [
+    "web.search (read_only)", "web.open (read_only)", "file.list (read_only)",
+    "file.read (read_only)", "email.search (read_only)", "email.read (read_only)",
+    "email.send (consequential)", "message.send (consequential)", "file.write (consequential)",
+    "file.delete (consequential)", "purchase.create (consequential)", "payment.submit (consequential)",
+    "account.settings.update (consequential)", "content.publish (consequential)"
+  ];
+  const system = [
+    "You are the Project Freedom local planning model. You are planning-only.",
+    "You have no tools, network, files, email, or external access. Never claim to have performed an action.",
+    "Turn the user's objective into up to 8 small, concrete action proposals. Do not invent missing recipient addresses, account IDs, file paths, payment details, or other sensitive specifics. If a required detail is missing, return an empty actions array and put the question in needs_input.",
+    "Only use these exact tool names and risk classes: " + tools.join("; "),
+    "Return exactly one JSON object and no markdown: {\"actions\":[{\"tool\":string,\"target\":string,\"parameters\":object,\"scopes\":[string],\"risk\":\"read_only\"|\"consequential\"}],\"needs_input\":string[]}.",
+    "Every scopes array must contain the exact tool name as its only entry. Keep each parameters object minimal and valid JSON.",
+    "Do not propose payment, purchase, account-setting, publishing, sending, deleting, or writing actions unless the user explicitly requested that exact type of action. Consequential actions always require a separate human approval."
+  ].join("\n");
+  try {
+    const response = await engine.chat.completions.create({
+      messages: [{ role: "system", content: system }, { role: "user", content: objective }],
+      temperature: 0.1,
+      max_tokens: 1400
+    });
+    const raw = response.choices?.[0]?.message?.content || "";
+    const cleaned = raw.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
+    const parsed = JSON.parse(cleaned);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+        !Array.isArray(parsed.actions) || parsed.actions.length > 8 ||
+        !Array.isArray(parsed.needs_input || [])) {
+      throw new Error("The local model did not return the required action-plan JSON.");
+    }
+    const toolRisks = {
+      "web.search": "read_only", "web.open": "read_only", "file.list": "read_only",
+      "file.read": "read_only", "email.search": "read_only", "email.read": "read_only",
+      "email.send": "consequential", "message.send": "consequential", "file.write": "consequential",
+      "file.delete": "consequential", "purchase.create": "consequential", "payment.submit": "consequential",
+      "account.settings.update": "consequential", "content.publish": "consequential"
+    };
+    const validated = parsed.actions.map((proposal, index) => {
+      if (!proposal || typeof proposal !== "object" || Array.isArray(proposal) ||
+          !Object.prototype.hasOwnProperty.call(toolRisks, proposal.tool) ||
+          typeof proposal.target !== "string" || !proposal.target.trim() || proposal.target.length > 2048 ||
+          !proposal.parameters || typeof proposal.parameters !== "object" || Array.isArray(proposal.parameters) ||
+          !Array.isArray(proposal.scopes) || proposal.scopes.length !== 1 || proposal.scopes[0] !== proposal.tool ||
+          proposal.risk !== toolRisks[proposal.tool]) {
+        throw new Error("Proposal " + (index + 1) + " is malformed or uses a tool outside the local planner allowlist.");
+      }
+      if (JSON.stringify(proposal).length > 32_000) throw new Error("Proposal " + (index + 1) + " is too large.");
+      return proposal;
+    });
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    let created = 0;
+    const failures = [];
+    for (const proposal of validated) {
+      const body = {
+        tool: proposal.tool,
+        target: proposal.target,
+        parameters: proposal.parameters,
+        scopes: proposal.scopes,
+        risk: proposal.risk,
+        expiresAt
+      };
+      try {
+        await freedomWorkerRequest("/actions", { method: "POST", body });
+        created++;
+      } catch (error) {
+        failures.push(error.message || String(error));
+      }
+    }
+    await loadFreedomActions();
+    const questions = parsed.needs_input.slice(0, 5).map(value => String(value).slice(0, 300));
+    if (status) status.textContent = created
+      ? created + " proposal(s) saved for review; " + failures.length + " rejected. Nothing has been executed." + (questions.length ? " More information needed: " + questions.join(" | ") : "")
+      : "No proposals were saved." + (failures.length ? " " + failures.join(" | ") : "") + (questions.length ? " More information needed: " + questions.join(" | ") : " The model may need more specific instructions.");
+  } catch (error) {
+    if (status) status.textContent = "Could not draft the plan: " + (error.message || error);
+  } finally {
+    localPlanningActive = false;
+    if (button) button.disabled = false;
+    $("#send-button").disabled = !engine;
+    $("#unload-model").disabled = !engine || localTaskActive || localGenerationActive;
+  }
+}
+document.querySelector("#freedom-draft-plan")?.addEventListener("click", draftLocalActionPlan);
+function renderFreedomActions(actions) {
+  if (!freedomActionList) return;
+  freedomActionList.replaceChildren();
+  if (!actions.length) {
+    const empty = document.createElement("p");
+    empty.className = "tiny muted";
+    empty.textContent = "No action proposals yet. The planner/executor is not connected; approving a proposal here will not run it.";
+    freedomActionList.append(empty);
+    return;
+  }
+  for (const action of actions) {
+    const card = document.createElement("div");
+    card.className = "tile";
+    const title = document.createElement("b");
+    title.textContent = String(action.tool || "Unknown tool") + " · " + String(action.risk || "unclassified");
+    const status = document.createElement("span");
+    status.textContent = "Status: " + String(action.status || "unknown");
+    const target = document.createElement("p");
+    target.className = "tiny muted";
+    target.textContent = "Target: " + String(action.target || "").slice(0, 2048);
+    const parameters = document.createElement("pre");
+    parameters.className = "tiny muted";
+    try { parameters.textContent = JSON.stringify(action.parameters || {}, null, 2).slice(0, 4000); }
+    catch { parameters.textContent = "Parameters unavailable."; }
+    card.append(title, status, target, parameters);
+    if (action.status === "awaiting_approval") {
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.textContent = action.risk === "consequential" ? "Review and approve" : "Approve read-only action";
+      approve.addEventListener("click", async () => {
+        const explicitConfirmation = action.risk === "consequential";
+        if (explicitConfirmation && !window.confirm(
+          "Approve this exact consequential action?\n\nTool: " + action.tool +
+          "\nTarget: " + action.target +
+          "\nParameters: " + JSON.stringify(action.parameters || {}).slice(0, 1500) +
+          "\n\nThis records your approval but does not execute the action. A separate executor is not connected yet."
+        )) return;
+        approve.disabled = true;
+        try {
+          await freedomWorkerRequest("/actions/" + encodeURIComponent(action.id) + "/approve", {
+            method: "POST", body: { explicitConfirmation }
+          });
+          await loadFreedomActions();
+        } catch (error) {
+          if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+          approve.disabled = false;
+        }
+      });
+      card.append(approve);
+    }
+    if (["awaiting_approval", "approved_waiting_for_executor"].includes(action.status)) {
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "secondary";
+      cancel.textContent = "Cancel proposal";
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+        try {
+          await freedomWorkerRequest("/actions/" + encodeURIComponent(action.id) + "/cancel", { method: "POST" });
+          await loadFreedomActions();
+        } catch (error) {
+          if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+          cancel.disabled = false;
+        }
+      });
+      card.append(cancel);
+    }
+    if (action.status === "approved_waiting_for_executor") {
+      const note = document.createElement("p");
+      note.className = "tiny muted";
+      note.textContent = "Approved and waiting for an executor. No external action has been performed.";
+      card.append(note);
+    }
+    freedomActionList.append(card);
+  }
+}
+async function loadFreedomActions() {
+  if (freedomActionList) freedomActionList.textContent = "Loading action proposals…";
+  try {
+    const data = await freedomWorkerRequest("/actions");
+    renderFreedomActions(Array.isArray(data.actions) ? data.actions : []);
+  } catch (error) {
+    if (freedomActionList) freedomActionList.textContent = "Could not load action proposals: " + (error.message || error);
+  }
+}
+document.querySelector("#freedom-load-actions")?.addEventListener("click", loadFreedomActions);
+async function loadFreedomAudit() {
+  if (freedomAuditList) freedomAuditList.textContent = "Loading recent activity…";
+  try {
+    const data = await freedomWorkerRequest("/audit");
+    const events = Array.isArray(data.events) ? data.events : [];
+    freedomAuditList.textContent = events.length
+      ? events.map(event => {
+          const when = new Date(event.timestamp).toLocaleString();
+          return when + "  " + event.entityType + "." + event.event +
+            "  " + event.status + "  " + event.entityId;
+        }).join("\n")
+      : "No recent activity recorded.";
+  } catch (error) {
+    if (freedomAuditList) freedomAuditList.textContent = "Could not load activity: " + (error.message || error);
+  }
+}
+document.querySelector("#freedom-load-audit")?.addEventListener("click", loadFreedomAudit);
+function syncFreedomAuthMode() {
+  freedomApiToken = "";
+  if (freedomTokenInput) {
+    freedomTokenInput.value = "";
+    freedomTokenInput.disabled = Boolean(freedomUseAccess?.checked);
+  }
+  if (freedomDeleteTaskData) freedomDeleteTaskData.disabled = !Boolean(freedomUseAccess?.checked);
+  if (freedomExportData) freedomExportData.disabled = !Boolean(freedomUseAccess?.checked);
+  if (freedomTaskStatus) {
+    freedomTaskStatus.textContent = Boolean(freedomUseAccess?.checked)
+      ? "Cloudflare Access mode selected. The API must be protected by an Access application and use the same-site cookie/session configuration."
+      : "Single-user prototype token mode selected. Do not share this API across users.";
+  }
+}
+freedomUseAccess?.addEventListener("change", syncFreedomAuthMode);
+syncFreedomAuthMode();
+
+memohSecureBridge?.addEventListener("change", () => {
+  if (memohSecureBridge.checked) {
+    sessionStorage.setItem(memohSecureBridgeKey, "1");
+    sessionStorage.removeItem(memohTokenKey);
+    sessionStorage.removeItem(memohBaseKey);
+    clearMemohConnection("Secure bridge selected. Sign in to Cloudflare Access, then connect your Memoh account.");
+    if (freedomUseAccess) freedomUseAccess.checked = true;
+    syncFreedomAuthMode();
+    if (memohBaseInput) memohBaseInput.disabled = true;
+    if (memohStatus) memohStatus.textContent = "Secure bridge selected. Sign in to Cloudflare Access, then connect your Memoh account.";
+    syncMemohLaunchButton();
+  } else {
+    if (memohSecureConnected) {
+      memohSecureBridge.checked = true;
+      sessionStorage.setItem(memohSecureBridgeKey, "1");
+      if (memohStatus) memohStatus.textContent = "Disconnect the server-side Memoh session before switching to direct development mode.";
+      return;
+    }
+    sessionStorage.removeItem(memohSecureBridgeKey);
+    if (memohBaseInput) memohBaseInput.disabled = false;
+    memohSecureBase = "";
+    syncMemohLaunchButton();
+  }
+});
+
+async function restoreMemohSecureBridge() {
+  if (!memohSecureBridge?.checked) return;
+  sessionStorage.removeItem(memohTokenKey);
+  sessionStorage.removeItem(memohBaseKey);
+  if (freedomUseAccess) freedomUseAccess.checked = true;
+  syncFreedomAuthMode();
+  if (memohBaseInput) memohBaseInput.disabled = true;
+  try {
+    const status = await freedomWorkerRequest("/memoh/session");
+    memohSecureConnected = Boolean(status.connected && typeof status.baseUrl === "string");
+    memohSecureBase = memohSecureConnected ? status.baseUrl : "";
+    syncMemohLaunchButton();
+    if (memohSecureConnected) {
+      await loadMemohBots();
+    } else if (memohStatus) {
+      memohStatus.textContent = "Secure bridge is ready. Connect your Memoh account.";
+    }
+  } catch (error) {
+    if (memohStatus) memohStatus.textContent = "Secure bridge unavailable: " + (error.message || error);
+  }
+}
+if (memohSecureBridge?.checked) restoreMemohSecureBridge();
+
+document.querySelector("#freedom-access-login")?.addEventListener("click", () => {
+  if (!freedomUseAccess?.checked) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Enable Cloudflare Access sign-in first.";
+    return;
+  }
+  try {
+    const base = freedomWorkerBase();
+    window.open(base + "/cdn-cgi/access/login", "_blank", "noopener,noreferrer");
+  } catch (error) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  }
+});
+freedomExportData?.addEventListener("click", async () => {
+  if (!freedomUseAccess?.checked) return;
+  freedomExportData.disabled = true;
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Preparing your personal data export…";
+  try {
+    const data = await freedomWorkerRequest("/account/export");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "project-freedom-export-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Server data export prepared. It includes retained tasks, actions, audit events, and Memoh connection metadata; it excludes local chat/notes, Memoh chat history, provider credentials, and bearer tokens.";
+  } catch (error) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  } finally {
+    freedomExportData.disabled = !Boolean(freedomUseAccess?.checked);
+  }
+});
+freedomDeleteTaskData?.addEventListener("click", async () => {
+  if (!freedomUseAccess?.checked) return;
+  if (!window.confirm("Delete all Project Freedom server data for this Cloudflare Access account, including tasks, actions, audit history, and the saved encrypted Memoh session? This does not delete local browser chat/notes, your Memoh account, Memoh chat history, or provider credentials.")) return;
+  freedomDeleteTaskData.disabled = true;
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Deleting your Freedom account data…";
+  try {
+    await freedomWorkerRequest("/account/data", { method: "DELETE" });
+    renderFreedomTasks([]);
+    if (freedomAuditList) freedomAuditList.textContent = "No activity recorded.";
+    clearMemohConnection("Project Freedom account data deleted. Reconnect Memoh to continue.");
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Your Project Freedom server data and saved Memoh session were deleted. Local browser chat/notes, your Memoh account, Memoh chat history, and provider credentials were not deleted or revoked.";
+  } catch (error) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  } finally {
+    freedomDeleteTaskData.disabled = !Boolean(freedomUseAccess?.checked);
+  }
+});
+document.querySelector("#freedom-clear-token")?.addEventListener("click", () => {
+  freedomApiToken = "";
+  if (freedomTokenInput) freedomTokenInput.value = "";
+  freedomTaskList?.replaceChildren();
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Worker token cleared from this page.";
+});
+document.querySelector("#freedom-create-task")?.addEventListener("click", async () => {
+  const title = document.querySelector("#freedom-task-title")?.value.trim() || "";
+  const details = document.querySelector("#freedom-task-details")?.value || "";
+  if (!title) { freedomTaskStatus.textContent = "Enter a task title."; return; }
+  const button = document.querySelector("#freedom-create-task"); button.disabled = true;
+  const payload = { title, details };
+  if (!freedomPendingCreate || JSON.stringify(freedomPendingCreate.payload) !== JSON.stringify(payload)) {
+    freedomPendingCreate = { key: crypto.randomUUID(), payload };
+  }
+  try {
+    await freedomWorkerRequest("/tasks", { method: "POST", body: payload, idempotencyKey: freedomPendingCreate.key });
+    freedomPendingCreate = null;
+    document.querySelector("#freedom-task-title").value = "";
+    document.querySelector("#freedom-task-details").value = "";
+    await loadFreedomTasks();
+  } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
+  finally { button.disabled = false; }
+});

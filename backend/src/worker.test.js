@@ -1,30 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { FreedomState } from "./worker.js";
+import { decryptSecret } from "./secret-vault.js";
 
 class MemoryStorage {
-  constructor() { this.values = new Map(); }
+  constructor() { this.values = new Map(); this.lock = Promise.resolve(); }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
+  async delete(key) { return this.values.delete(key); }
+  async deleteAll() { this.values.clear(); }
+  transaction(callback) {
+    const run = this.lock.then(() => callback(this));
+    this.lock = run.then(() => undefined, () => undefined);
+    return run;
+  }
 }
 
 class MemoryNamespace {
   constructor() {
-    this.instance = new FreedomState({ storage: new MemoryStorage() }, {});
+    this.instances = new Map();
+    this.instance = this.createInstance();
+    this.instances.set("primary", this.instance);
+  }
+  createInstance() {
+    return new FreedomState({ storage: new MemoryStorage() }, {});
   }
   idFromName(name) { return name; }
-  get() { return { fetch: request => this.instance.fetch(request) }; }
+  get(name) {
+    if (!this.instances.has(name)) this.instances.set(name, this.createInstance());
+    const instance = this.instances.get(name);
+    return { fetch: request => instance.fetch(request) };
+  }
 }
 
 function environment(token = "test-secret") {
   return {
     FREEDOM_API_TOKEN: token,
+    FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE: "true",
+    FREEDOM_APP_ORIGIN: "https://freedom.example",
     FREEDOM_STATE: new MemoryNamespace()
   };
 }
 
-async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN } = {}) {
-  const headers = {};
+async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN, extraHeaders = {}, origin } = {}) {
+  const headers = { ...extraHeaders };
+  if (origin) headers.origin = origin;
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
@@ -35,11 +55,1056 @@ async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_T
   return { response, data: await response.json() };
 }
 
+async function createAccessToken(privateKey, claims, kid = "test-key") {
+  const encode = value => {
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  };
+  const header = encode({ alg: "RS256", typ: "JWT", kid });
+  const payload = encode(claims);
+  const signingInput = header + "." + payload;
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    privateKey,
+    new TextEncoder().encode(signingInput)
+  );
+  let binary = "";
+  for (const byte of new Uint8Array(signature)) binary += String.fromCharCode(byte);
+  const encodedSignature = btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  return signingInput + "." + encodedSignature;
+}
+
+async function accessRequest(env, path, token, { method = "GET", body } = {}) {
+  const headers = { "cf-access-jwt-assertion": token, origin: env.FREEDOM_APP_ORIGIN };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+  }), env);
+  return { response, data: await response.json() };
+}
+
+test("Cloudflare Access identities partition tasks and idempotency state per user", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  jwk.kid = "test-key";
+  jwk.use = "sig";
+  jwk.alg = "RS256";
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), {
+    status: 200, headers: { "content-type": "application/json" }
+  });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-app-audience";
+    const health = await accessRequest(env, "/health", "");
+    assert.equal(health.data.deploymentMode, "cloudflare-access-per-user");
+    assert.equal(health.data.taskApiUserIsolationConfigured, true);
+    assert.equal(health.data.multiUserReady, false);
+    const now = Math.floor(Date.now() / 1000);
+    const claims = userId => ({
+      iss: "https://freedom-team.cloudflareaccess.com",
+      aud: ["freedom-app-audience"],
+      sub: userId,
+      exp: now + 300
+    });
+    const alice = await createAccessToken(keys.privateKey, claims("access-user-alice"));
+    const bob = await createAccessToken(keys.privateKey, claims("access-user-bob"));
+
+    const aliceCreated = await accessRequest(env, "/tasks", alice, {
+      method: "POST",
+      body: { title: "Alice private task" }
+    });
+    const bobCreated = await accessRequest(env, "/tasks", bob, {
+      method: "POST",
+      body: { title: "Bob private task" }
+    });
+    assert.equal(aliceCreated.response.status, 201);
+    assert.equal(bobCreated.response.status, 201);
+
+    const sharedKeyAlice = await worker.fetch(new Request("https://freedom.test/tasks", {
+      method: "POST",
+      headers: { "cf-access-jwt-assertion": alice, origin: env.FREEDOM_APP_ORIGIN, "content-type": "application/json", "idempotency-key": "same-key" },
+      body: JSON.stringify({ title: "Alice idempotent task" })
+    }), env);
+    const sharedKeyBob = await worker.fetch(new Request("https://freedom.test/tasks", {
+      method: "POST",
+      headers: { "cf-access-jwt-assertion": bob, origin: env.FREEDOM_APP_ORIGIN, "content-type": "application/json", "idempotency-key": "same-key" },
+      body: JSON.stringify({ title: "Bob idempotent task" })
+    }), env);
+    assert.equal(sharedKeyAlice.status, 201);
+    assert.equal(sharedKeyBob.status, 201);
+
+    const crossOriginMutation = await worker.fetch(new Request("https://freedom.test/tasks", {
+      method: "POST",
+      headers: {
+        "cf-access-jwt-assertion": alice,
+        origin: "https://attacker.example",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ title: "Cross-site request" })
+    }), env);
+    assert.equal(crossOriginMutation.status, 403);
+
+    const badAudience = await createAccessToken(keys.privateKey, {
+      ...claims("access-user-alice"), aud: ["wrong-audience"]
+    });
+    assert.equal((await accessRequest(env, "/tasks", badAudience)).response.status, 401);
+    const expiredToken = await createAccessToken(keys.privateKey, {
+      ...claims("access-user-alice"), exp: now - 10
+    });
+    assert.equal((await accessRequest(env, "/tasks", expiredToken)).response.status, 401);
+    const [tokenHeader, tokenPayload, tokenSignature] = alice.split(".");
+    const tamperedToken = tokenHeader + "." + tokenPayload +
+      "." + (tokenSignature[0] === "A" ? "B" : "A") + tokenSignature.slice(1);
+    assert.equal((await accessRequest(env, "/tasks", tamperedToken)).response.status, 401);
+
+    const aliceAudit = await accessRequest(env, "/audit", alice);
+    const bobAudit = await accessRequest(env, "/audit", bob);
+    assert.equal(aliceAudit.data.events.length, 2);
+    assert.equal(bobAudit.data.events.length, 2);
+    assert.ok(aliceAudit.data.events.every(event => event.entityId !== bobCreated.data.task.id));
+    assert.ok(bobAudit.data.events.every(event => event.entityId !== aliceCreated.data.task.id));
+
+    const aliceTasks = await accessRequest(env, "/tasks", alice);
+    const bobTasks = await accessRequest(env, "/tasks", bob);
+    assert.deepEqual(aliceTasks.data.tasks.map(task => task.title), ["Alice idempotent task", "Alice private task"]);
+    assert.deepEqual(bobTasks.data.tasks.map(task => task.title), ["Bob idempotent task", "Bob private task"]);
+
+    const crossUserApprove = await accessRequest(
+      env,
+      `/tasks/${aliceCreated.data.task.id}/approve`,
+      bob,
+      { method: "POST" }
+    );
+    assert.equal(crossUserApprove.response.status, 404);
+
+    const aliceDelete = await accessRequest(env, "/account/data", alice, { method: "DELETE" });
+    assert.equal(aliceDelete.response.status, 200);
+    assert.equal(aliceDelete.data.deleted, true);
+    assert.deepEqual((await accessRequest(env, "/tasks", alice)).data.tasks, []);
+    assert.deepEqual((await accessRequest(env, "/audit", alice)).data.events, []);
+    assert.deepEqual((await accessRequest(env, "/tasks", bob)).data.tasks.map(task => task.title), [
+      "Bob idempotent task", "Bob private task"
+    ]);
+    assert.equal((await accessRequest(env, "/audit", bob)).data.events.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Access action approvals are exact, server-enforced, and consumed once in a transaction", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "action-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-actions.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-actions-audience";
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://freedom-actions.cloudflareaccess.com",
+      aud: ["freedom-actions-audience"],
+      sub: "action-user-alice",
+      exp: now + 300
+    }, "action-key");
+    const bobToken = await createAccessToken(keys.privateKey, {
+      iss: "https://freedom-actions.cloudflareaccess.com",
+      aud: ["freedom-actions-audience"],
+      sub: "action-user-bob",
+      exp: now + 300
+    }, "action-key");
+    const spoofedOwner = await accessRequest(env, "/actions", token, {
+      method: "POST",
+      body: {
+        userId: "action-user-bob",
+        tool: "email.send",
+        target: "message:recipient@example.test",
+        parameters: { to: ["recipient@example.test"], subject: "Spoof", body: "No." },
+        scopes: ["email.send:recipient@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      }
+    });
+    assert.equal(spoofedOwner.response.status, 400);
+    assert.match(spoofedOwner.data.error, /unsupported fields/);
+
+    const proposal = await accessRequest(env, "/actions", token, {
+      method: "POST",
+      body: {
+        tool: "email.send",
+        target: "message:recipient@example.test",
+        parameters: { to: ["recipient@example.test"], subject: "Approved only", body: "Hello." },
+        scopes: ["email.send:recipient@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      }
+    });
+    assert.equal(proposal.response.status, 201);
+    assert.equal(proposal.data.action.status, "awaiting_approval");
+    assert.equal(proposal.data.action.userId, undefined);
+    const actionId = proposal.data.action.id;
+    const bobList = await accessRequest(env, "/actions", bobToken);
+    assert.deepEqual(bobList.data.actions, []);
+    const bobApprove = await accessRequest(env, "/actions/" + actionId + "/approve", bobToken, {
+      method: "POST", body: { explicitConfirmation: true }
+    });
+    assert.equal(bobApprove.response.status, 404);
+
+    const deniedApproval = await accessRequest(env, "/actions/" + actionId + "/approve", token, {
+      method: "POST", body: { explicitConfirmation: false }
+    });
+    assert.equal(deniedApproval.response.status, 409);
+    assert.match(deniedApproval.data.error, /Explicit confirmation/);
+
+    const approved = await accessRequest(env, "/actions/" + actionId + "/approve", token, {
+      method: "POST", body: { explicitConfirmation: true }
+    });
+    assert.equal(approved.response.status, 200);
+    assert.equal(approved.data.action.status, "approved_waiting_for_executor");
+
+    const ownerNamespace = [...env.FREEDOM_STATE.instances.values()]
+      .find(instance => (instance.state.storage.values.get("actions") || []).some(item => item.id === actionId));
+    assert.ok(ownerNamespace);
+    const claim = await ownerNamespace.fetch(new Request("https://state/actions/" + actionId + "/claim", { method: "POST" }));
+    assert.equal(claim.status, 200);
+    const claimData = await claim.json();
+    assert.equal(claimData.action.status, "executing");
+    assert.equal(typeof claimData.leaseToken, "string");
+
+    const replay = await ownerNamespace.fetch(new Request("https://state/actions/" + actionId + "/claim", { method: "POST" }));
+    assert.equal(replay.status, 409);
+    assert.match((await replay.json()).error, /not approved/);
+
+    const completed = await ownerNamespace.fetch(new Request("https://state/actions/" + actionId + "/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ leaseToken: claimData.leaseToken, output: "Draft prepared; no message sent." })
+    }));
+    assert.equal(completed.status, 200);
+    assert.equal((await completed.json()).action.status, "completed");
+    const actions = await accessRequest(env, "/actions", token);
+    assert.equal(actions.data.actions[0].status, "completed");
+    assert.equal(actions.data.actions[0].output, "Draft prepared; no message sent.");
+    const audit = await accessRequest(env, "/audit", token);
+    assert.equal(audit.response.status, 200);
+    const actionEvents = audit.data.events.filter(event => event.entityType === "action" && event.entityId === actionId);
+    assert.deepEqual(actionEvents.map(event => event.event).sort(), ["approved", "claimed", "completed", "proposed"]);
+    assert.ok(actionEvents.every(event => typeof event.timestamp === "string" && event.timestamp.length > 0));
+    assert.ok(actionEvents.every(event => !JSON.stringify(event).includes("recipient@example.test")));
+    const exported = await accessRequest(env, "/account/export", token);
+    assert.equal(exported.response.status, 200);
+    assert.equal(exported.data.actions[0].id, actionId);
+    assert.equal(exported.data.memoh.connected, false);
+    const exportedJson = JSON.stringify(exported.data);
+    assert.equal(exportedJson.includes("actionDigest"), false);
+    assert.equal(exportedJson.includes("leaseToken"), false);
+    assert.equal(exportedJson.includes("userId"), false);
+    const secondProposal = await accessRequest(env, "/actions", token, {
+      method: "POST",
+      body: {
+        tool: "email.send",
+        target: "message:second-recipient@example.test",
+        parameters: { to: ["second-recipient@example.test"], subject: "Cancel me", body: "Not sent." },
+        scopes: ["email.send:second-recipient@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      }
+    });
+    assert.equal(secondProposal.response.status, 201);
+    const secondId = secondProposal.data.action.id;
+    const secondApproval = await accessRequest(env, "/actions/" + secondId + "/approve", token, {
+      method: "POST", body: { explicitConfirmation: true }
+    });
+    assert.equal(secondApproval.response.status, 200);
+    const cancelled = await accessRequest(env, "/actions/" + secondId + "/cancel", token, { method: "POST" });
+    assert.equal(cancelled.response.status, 200);
+    assert.equal(cancelled.data.action.status, "cancelled");
+    const secondOwnerNamespace = [...env.FREEDOM_STATE.instances.values()]
+      .find(instance => (instance.state.storage.values.get("actions") || []).some(item => item.id === secondId));
+    assert.ok(secondOwnerNamespace);
+    const cancelledClaim = await secondOwnerNamespace.fetch(new Request("https://state/actions/" + secondId + "/claim", { method: "POST" }));
+    assert.equal(cancelledClaim.status, 409);
+
+    const deleted = await accessRequest(env, "/account/data", token, { method: "DELETE" });
+    assert.equal(deleted.response.status, 200);
+    assert.deepEqual((await accessRequest(env, "/actions", token)).data.actions, []);
+    assert.deepEqual((await accessRequest(env, "/actions", bobToken)).data.actions, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Memoh login bridge encrypts per-user sessions and never returns bearer tokens", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const token = await createAccessToken(keys.privateKey, {
+    iss: "https://memoh-login.cloudflareaccess.com",
+    aud: ["memoh-login-audience"],
+    sub: "memoh-user-alice",
+    exp: now + 300
+  });
+  const providerToken = "memoh-secret-token-must-never-reach-the-browser";
+  const calls = [];
+  let rejectNextProxy = false;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("/cdn-cgi/access/certs")) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/auth/login") {
+      return new Response(JSON.stringify({ access_token: providerToken, expires_at: new Date(Date.now() + 60 * 60_000).toISOString() }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots") {
+      if (rejectNextProxy) {
+        rejectNextProxy = false;
+        return new Response("{}", { status: 401 });
+      }
+      return new Response(JSON.stringify({ items: [{ id: "bot-1", name: "Test bot" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/sessions?types=chat&limit=30") {
+      return new Response(JSON.stringify({ items: [{ id: "session-1" }] }), { status: 200 });
+    }
+    throw new Error("Unexpected outbound request: " + url);
+  };
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-login.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-login-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
+    const connected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST",
+      body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+    assert.deepEqual(connected.data, { ok: true, connected: true });
+    assert.equal(JSON.stringify(connected.data).includes(providerToken), false);
+    assert.equal(calls.some(call => call.url === "https://memoh.example/api/auth/login"), true);
+    assert.equal(calls.find(call => call.url === "https://memoh.example/api/auth/login").init.redirect, "error");
+
+    const status = await accessRequest(env, "/memoh/session", token);
+    assert.equal(status.data.connected, true);
+    assert.equal(typeof status.data.connectedAt, "string");
+    const bobToken = await createAccessToken(keys.privateKey, {
+      iss: "https://memoh-login.cloudflareaccess.com",
+      aud: ["memoh-login-audience"],
+      sub: "memoh-user-bob",
+      exp: now + 300
+    }, "test-key");
+    const bobBots = await accessRequest(env, "/memoh/bots", bobToken);
+    assert.equal(bobBots.response.status, 409);
+    assert.match(bobBots.data.error, /Connect a Memoh account first/);
+
+    const bots = await accessRequest(env, "/memoh/bots", token);
+    assert.equal(bots.response.status, 200);
+    assert.equal(bots.data.items[0].id, "bot-1");
+    const sessions = await accessRequest(env, "/memoh/bots/bot-1/sessions?types=chat&limit=30", token);
+    assert.equal(sessions.data.items[0].id, "session-1");
+    const proxiedCall = calls.find(call => call.url === "https://memoh.example/api/bots");
+    assert.equal(proxiedCall.init.headers.authorization, "Bearer " + providerToken);
+    assert.equal(JSON.stringify(bots.data).includes(providerToken), false);
+    const blockedQuery = await accessRequest(env, "/memoh/bots?arbitrary=1", token);
+    assert.equal(blockedQuery.response.status, 400);
+    rejectNextProxy = true;
+    const expired = await accessRequest(env, "/memoh/bots", token);
+    assert.equal(expired.response.status, 401);
+    assert.equal((await accessRequest(env, "/memoh/session", token)).data.connected, false);
+    const reconnected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST",
+      body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(reconnected.response.status, 200);
+    const stored = [...env.FREEDOM_STATE.instances.values()]
+      .map(instance => instance.state.storage.values.get("memohCredential"))
+      .find(Boolean);
+    assert.ok(stored?.envelope);
+    assert.equal(stored.baseUrl, undefined);
+    assert.equal(JSON.stringify(stored).includes(providerToken), false);
+    assert.equal(JSON.stringify(stored).includes("one-time-password"), false);
+
+    const disconnected = await accessRequest(env, "/memoh/session", token, { method: "DELETE" });
+    assert.equal(disconnected.data.disconnected, true);
+    assert.equal((await accessRequest(env, "/memoh/session", token)).data.connected, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("per-user task and action proposal creation limits reject bursts", async () => {
+  const state = new FreedomState({ storage: new MemoryStorage() }, {});
+  for (let index = 0; index < 20; index++) {
+    const response = await state.fetch(new Request("https://state/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Task " + index })
+    }));
+    assert.equal(response.status, 201);
+  }
+  const taskLimited = await state.fetch(new Request("https://state/tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Task overflow" })
+  }));
+  assert.equal(taskLimited.status, 429);
+
+  for (let index = 0; index < 20; index++) {
+    const response = await state.fetch(new Request("https://state/actions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "action-rate-" + index,
+        userId: "user-rate-limit-test",
+        tool: "email.send",
+        target: "message:rate-limit@example.test",
+        parameters: { to: ["rate-limit@example.test"], subject: "Rate test", body: "No send." },
+        scopes: ["email.send:rate-limit@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      })
+    }));
+    assert.equal(response.status, 201);
+  }
+  const actionLimited = await state.fetch(new Request("https://state/actions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: "action-rate-overflow",
+      userId: "user-rate-limit-test",
+      tool: "email.send",
+      target: "message:rate-limit@example.test",
+      parameters: { to: ["rate-limit@example.test"], subject: "Rate test", body: "No send." },
+      scopes: ["email.send:rate-limit@example.test"],
+      risk: "consequential",
+      expiresAt: new Date(Date.now() + 60_000).toISOString()
+    })
+  }));
+  assert.equal(actionLimited.status, 429, JSON.stringify(await actionLimited.clone().json()));
+});
+
+test("Memoh login attempt limiter caps one Access user at five attempts per fifteen minutes", async () => {
+  const state = new FreedomState({ storage: new MemoryStorage() }, {});
+  for (let index = 0; index < 5; index++) {
+    const response = await state.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
+    assert.equal(response.status, 200);
+  }
+  const limited = await state.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).limited, true);
+});
+
+test("Memoh login bridge fails closed without encryption configuration or in prototype mode", async () => {
+  const env = environment();
+  const prototype = await call(env, "/memoh/session", {
+    method: "POST",
+    body: { username: "alice", password: "secret" }
+  });
+  assert.equal(prototype.response.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-no-key.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-no-key-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://memoh-no-key.cloudflareaccess.com",
+      aud: ["memoh-no-key-audience"],
+      sub: "memoh-user-no-key",
+      exp: now + 300
+    });
+    const missingKey = await accessRequest(env, "/memoh/session", token, {
+      method: "POST",
+      body: { username: "alice", password: "secret" }
+    });
+    assert.equal(missingKey.response.status, 503);
+    assert.match(missingKey.data.error, /encryption/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Memoh WebSocket ticket consumption is one-time and expires", async () => {
+  const internal = environment().FREEDOM_STATE.instance;
+  const nonce = crypto.randomUUID();
+  const expiresAt = Date.now() + 20_000;
+  const consume = () => internal.fetch(new Request("https://state/memoh/ws-ticket/consume", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce, expiresAt })
+  }));
+  assert.equal((await consume()).status, 200);
+  assert.equal((await consume()).status, 401);
+
+  const expired = await internal.fetch(new Request("https://state/memoh/ws-ticket/consume", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce: crypto.randomUUID(), expiresAt: Date.now() - 1 })
+  }));
+  assert.equal(expired.status, 401);
+});
+
+test("Memoh WebSocket ticket issuance is rate-limited per Access user", async () => {
+  const internal = environment().FREEDOM_STATE.instance;
+  for (let index = 0; index < 30; index++) {
+    const response = await internal.fetch(new Request("https://state/memoh/ws-ticket/issue", { method: "POST" }));
+    assert.equal(response.status, 200);
+  }
+  const limited = await internal.fetch(new Request("https://state/memoh/ws-ticket/issue", { method: "POST" }));
+  assert.equal(limited.status, 429);
+});
+
+test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, never a token URL", async () => {
+  const originalFetch = globalThis.fetch;
+  const OriginalResponse = globalThis.Response;
+  const OriginalWebSocketPair = globalThis.WebSocketPair;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "memoh-ws-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const accessToken = await createAccessToken(keys.privateKey, {
+    iss: "https://memoh-ws.cloudflareaccess.com",
+    aud: ["memoh-ws-audience"],
+    sub: "memoh-ws-user",
+    exp: now + 300
+  }, "memoh-ws-key");
+  const providerToken = "memoh-ws-provider-secret";
+  const pairState = { pair: null, upstream: null, upstreamCalls: [] };
+
+  class FakeSocket {
+    constructor() { this.readyState = 1; this.listeners = new Map(); this.sent = []; this.accepted = false; }
+    accept() { this.accepted = true; }
+    addEventListener(type, callback) {
+      const list = this.listeners.get(type) || [];
+      list.push(callback);
+      this.listeners.set(type, list);
+    }
+    send(data) { this.sent.push(data); }
+    close(code, reason) { this.readyState = 3; this.closed = { code, reason }; }
+    emit(type, event = {}) {
+      for (const callback of this.listeners.get(type) || []) callback(event);
+    }
+  }
+
+  class FakeWebSocketPair {
+    constructor() {
+      this[0] = new FakeSocket();
+      this[1] = new FakeSocket();
+      pairState.pair = this;
+    }
+  }
+
+  class ResponseWithWebSocket extends OriginalResponse {
+    constructor(body, init = {}) {
+      if (init.status === 101) {
+        return { status: 101, webSocket: init.webSocket, headers: new Headers(init.headers) };
+      }
+      super(body, init);
+    }
+  }
+
+  globalThis.WebSocketPair = FakeWebSocketPair;
+  globalThis.Response = ResponseWithWebSocket;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/cdn-cgi/access/certs")) {
+      return new OriginalResponse(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/auth/login") {
+      return new OriginalResponse(JSON.stringify({ access_token: providerToken, expires_at: new Date(Date.now() + 60 * 60_000).toISOString() }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/web/ws") {
+      pairState.upstreamCalls.push({ url, init });
+      pairState.upstream = new FakeSocket();
+      return { status: 101, webSocket: pairState.upstream };
+    }
+    throw new Error("Unexpected upstream request: " + url);
+  };
+
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-ws.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-ws-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 3)));
+
+    const connected = await accessRequest(env, "/memoh/session", accessToken, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+
+    const issued = await accessRequest(env, "/memoh/ws-ticket", accessToken, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(issued.response.status, 200);
+    assert.equal(typeof issued.data.ticket, "string");
+    assert.equal(issued.data.ticket.includes(providerToken), false);
+
+    const protocols = "freedom-chat-v1, freedom-auth." + issued.data.ticket;
+    const wsRequest = (origin, botId = "bot-1", query = "") => new Request(
+      "https://freedom.test/memoh/bots/" + botId + "/web/ws" + (query ? "?" + query : ""),
+      { headers: { origin, upgrade: "websocket", "sec-websocket-protocol": protocols } }
+    );
+    const wrongOrigin = await worker.fetch(wsRequest("https://attacker.example"), env);
+    assert.equal(wrongOrigin.status, 403);
+    const wrongBot = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN, "bot-2"), env);
+    assert.equal(wrongBot.status, 401);
+    const queryToken = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN, "bot-1", "token=must-not-appear"), env);
+    assert.equal(queryToken.status, 400);
+
+    const opened = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
+    assert.equal(opened.status, 101);
+    assert.equal(opened.headers.get("sec-websocket-protocol"), "freedom-chat-v1");
+    assert.equal(opened.webSocket, pairState.pair[0]);
+    assert.equal(pairState.upstreamCalls.length, 1);
+    assert.equal(pairState.upstreamCalls[0].url.includes("?"), false);
+    assert.equal(pairState.upstreamCalls[0].init.headers.authorization, "Bearer " + providerToken);
+    assert.equal(pairState.upstreamCalls[0].init.headers.upgrade, "websocket");
+    assert.equal(pairState.upstreamCalls[0].init.credentials, "omit");
+    assert.equal(pairState.upstreamCalls[0].init.redirect, "error");
+    assert.equal(pairState.upstreamCalls[0].init.cache, "no-store");
+    assert.equal(pairState.upstreamCalls[0].init.headers["sec-websocket-protocol"], undefined);
+    assert.equal(pairState.pair[1].accepted, true);
+    assert.equal(pairState.upstream.accepted, true);
+
+    pairState.pair[1].emit("message", { data: "client-frame" });
+    pairState.upstream.emit("message", { data: "server-frame" });
+    assert.deepEqual(pairState.upstream.sent, ["client-frame"]);
+    assert.deepEqual(pairState.pair[1].sent, ["server-frame"]);
+    const wsAudit = await accessRequest(env, "/audit", accessToken);
+    assert.ok(wsAudit.data.events.some(event => event.entityType === "memoh" && event.event === "chat_connected"));
+    pairState.upstream.emit("message", { data: JSON.stringify({
+      type: "tool", name: "email.send", approval: { approval_id: "approval-audit-1", status: "pending" }
+    }) });
+    pairState.pair[1].emit("message", { data: JSON.stringify({
+      type: "tool_approval_response", decision_id: "approval-audit-1", decision: "approve"
+    }) });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const decisionAudit = await accessRequest(env, "/audit", accessToken);
+    assert.ok(decisionAudit.data.events.some(event => event.event === "tool_approval_requested"));
+    assert.ok(decisionAudit.data.events.some(event => event.event === "tool_approved"));
+    assert.equal(decisionAudit.data.events.some(event => JSON.stringify(event).includes("email.send")), false);
+
+    pairState.pair[1].emit("message", { data: "x".repeat(512 * 1024 + 1) });
+    assert.equal(pairState.pair[1].closed.code, 1009);
+    assert.equal(pairState.upstream.closed.code, 1009);
+
+    const replay = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
+    assert.equal(replay.status, 401);
+    assert.equal(pairState.upstreamCalls.length, 1);
+
+    const queryLeak = await worker.fetch(new Request(
+      "https://freedom.test/memoh/bots/bot-1/web/ws?token=must-not-appear",
+      { headers: { origin: env.FREEDOM_APP_ORIGIN, upgrade: "websocket", "sec-websocket-protocol": protocols } }
+    ), env);
+    assert.equal(queryLeak.status, 400);
+
+    const staleTicket = await accessRequest(env, "/memoh/ws-ticket", accessToken, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(staleTicket.response.status, 200);
+    const disconnected = await accessRequest(env, "/memoh/session", accessToken, { method: "DELETE" });
+    assert.equal(disconnected.response.status, 200);
+    const reconnected = await accessRequest(env, "/memoh/session", accessToken, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(reconnected.response.status, 200);
+    const staleProtocols = "freedom-chat-v1, freedom-auth." + staleTicket.data.ticket;
+    const staleConnection = await worker.fetch(new Request(
+      "https://freedom.test/memoh/bots/bot-1/web/ws",
+      { headers: { origin: env.FREEDOM_APP_ORIGIN, upgrade: "websocket", "sec-websocket-protocol": staleProtocols } }
+    ), env);
+    assert.equal(staleConnection.status, 409);
+    assert.equal(pairState.upstreamCalls.length, 1);
+
+    const pressureTicket = await accessRequest(env, "/memoh/ws-ticket", accessToken, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(pressureTicket.response.status, 200);
+    const pressureProtocols = "freedom-chat-v1, freedom-auth." + pressureTicket.data.ticket;
+    const pressureConnection = await worker.fetch(new Request(
+      "https://freedom.test/memoh/bots/bot-1/web/ws",
+      { headers: { origin: env.FREEDOM_APP_ORIGIN, upgrade: "websocket", "sec-websocket-protocol": pressureProtocols } }
+    ), env);
+    assert.equal(pressureConnection.status, 101);
+    pairState.upstream.bufferedAmount = 1024 * 1024 + 1;
+    pairState.pair[1].emit("message", { data: "backpressure-test" });
+    assert.equal(pairState.pair[1].closed.code, 1013);
+    assert.equal(pairState.upstream.closed.code, 1013);
+    assert.equal(pairState.upstreamCalls.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.Response = OriginalResponse;
+    globalThis.WebSocketPair = OriginalWebSocketPair;
+  }
+});
+
+test("Memoh REST bridge refreshes encrypted sessions before expiry without exposing either token", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "memoh-refresh-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const accessToken = await createAccessToken(keys.privateKey, {
+    iss: "https://memoh-refresh.cloudflareaccess.com",
+    aud: ["memoh-refresh-audience"],
+    sub: "memoh-refresh-user",
+    exp: now + 300
+  }, "memoh-refresh-key");
+  const oldProviderToken = "server-only-expiring-memoh-token";
+  const newProviderToken = "server-only-refreshed-memoh-token";
+  let expectedRefreshToken = oldProviderToken;
+  let rejectRefresh = false;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    if (url === "https://memoh.example/api/auth/login") {
+      return new Response(JSON.stringify({
+        access_token: oldProviderToken,
+        expires_at: new Date(Date.now() + 30_000).toISOString()
+      }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/auth/refresh") {
+      assert.equal(init.method, "POST");
+      assert.equal(init.headers.authorization, "Bearer " + expectedRefreshToken);
+      assert.equal(init.credentials, "omit");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      if (rejectRefresh) return new Response("expired", { status: 401 });
+      expectedRefreshToken = newProviderToken;
+      return new Response(JSON.stringify({
+        access_token: newProviderToken,
+        expires_at: new Date(Date.now() + 60 * 60_000).toISOString()
+      }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots") {
+      assert.equal(init.headers.authorization, "Bearer " + newProviderToken);
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+    throw new Error("Unexpected upstream request: " + url);
+  };
+
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-refresh.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-refresh-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 11)));
+
+    const connected = await accessRequest(env, "/memoh/session", accessToken, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+    const bots = await accessRequest(env, "/memoh/bots", accessToken);
+    assert.equal(bots.response.status, 200);
+    assert.deepEqual(bots.data.items, []);
+    assert.equal(calls.filter(call => call.url.endsWith("/auth/refresh")).length, 1);
+    assert.equal(JSON.stringify(bots.data).includes(oldProviderToken), false);
+    assert.equal(JSON.stringify(bots.data).includes(newProviderToken), false);
+
+    const ownerDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("memoh-refresh-user"));
+    const ownerKey = [...new Uint8Array(ownerDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    const ownerStub = env.FREEDOM_STATE.get("user-" + ownerKey);
+    const status = await accessRequest(env, "/memoh/session", accessToken);
+    assert.equal(status.data.connected, true);
+    const stored = await ownerStub.fetch(new Request("https://state/memoh/credential"));
+    const credential = (await stored.json()).credential;
+    assert.ok(credential?.envelope);
+    assert.equal(Date.parse(credential.expiresAt) > Date.now(), true);
+    const serialized = JSON.stringify(credential);
+    assert.equal(serialized.includes(oldProviderToken), false);
+    assert.equal(serialized.includes(newProviderToken), false);
+
+    await ownerStub.fetch(new Request("https://state/memoh/credential", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...credential, expiresAt: new Date(Date.now() - 1000).toISOString() })
+    }));
+    rejectRefresh = true;
+    const expired = await accessRequest(env, "/memoh/bots", accessToken);
+    assert.equal(expired.response.status, 401);
+    const cleared = await ownerStub.fetch(new Request("https://state/memoh/credential"));
+    assert.equal((await cleared.json()).credential, null);
+    const audit = await ownerStub.fetch(new Request("https://state/audit"));
+    const auditData = await audit.json();
+    assert.ok(auditData.events.some(event => event.entityType === "memoh" && event.event === "disconnected" && event.status === "expired"), JSON.stringify(auditData.events));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Memoh REST bridge proxies only typed routes with a server-held token", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "memoh-rest-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const token = await createAccessToken(keys.privateKey, {
+    iss: "https://memoh-rest.cloudflareaccess.com",
+    aud: ["memoh-rest-audience"],
+    sub: "memoh-rest-user",
+    exp: now + 300
+  }, "memoh-rest-key");
+  const providerToken = "server-only-memoh-rest-token";
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    if (url === "https://memoh.example/api/auth/login") {
+      return new Response(JSON.stringify({ access_token: providerToken, expires_at: new Date(Date.now() + 60 * 60_000).toISOString() }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots") {
+      assert.equal(init.headers.authorization, "Bearer " + providerToken);
+      return new Response(JSON.stringify({ items: [{ id: "bot-1", name: "Freedom" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/sessions?types=chat&limit=30") {
+      assert.equal(init.headers.authorization, "Bearer " + providerToken);
+      return new Response(JSON.stringify({ items: [{ id: "session-1", title: "Chat" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/sessions" && init.method === "POST") {
+      assert.deepEqual(JSON.parse(init.body), { title: "New conversation", channel_type: "local", type: "chat" });
+      return new Response(JSON.stringify({ id: "session-2", title: "New conversation" }), { status: 201 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/messages?session_id=session-1&limit=30") {
+      return new Response(JSON.stringify({ items: [{ role: "user", text: "Hello" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors") {
+      return new Response(JSON.stringify({ items: [{ connection_id: "conn-1", enabled: true }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors/conn-1" && init.method === "PATCH") {
+      assert.deepEqual(JSON.parse(init.body), { enabled: false });
+      return new Response(JSON.stringify({ enabled: false }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors/conn-1/reauth") {
+      return new Response(JSON.stringify({ authorization_url: "https://provider.example/oauth" }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors/conn-1" && init.method === "DELETE") {
+      return new Response(null, { status: 204 });
+    }
+    throw new Error("Unexpected upstream request: " + url);
+  };
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-rest.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-rest-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
+
+    const connected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+
+    const bots = await accessRequest(env, "/memoh/bots", token);
+    assert.deepEqual(bots.data.items, [{ id: "bot-1", name: "Freedom" }]);
+    assert.equal(JSON.stringify(bots.data).includes(providerToken), false);
+
+    const sessions = await accessRequest(env, "/memoh/bots/bot-1/sessions?types=chat&limit=30", token);
+    assert.equal(sessions.data.items[0].id, "session-1");
+
+    const createdSession = await accessRequest(env, "/memoh/bots/bot-1/sessions", token, {
+      method: "POST", body: { title: "New conversation", channel_type: "local", type: "chat" }
+    });
+    assert.equal(createdSession.response.status, 201);
+    assert.equal(createdSession.data.id, "session-2");
+
+    const messages = await accessRequest(env, "/memoh/bots/bot-1/messages?session_id=session-1&limit=30", token);
+    assert.equal(messages.data.items[0].text, "Hello");
+
+    const connectors = await accessRequest(env, "/memoh/bots/bot-1/connectors", token);
+    assert.equal(connectors.data.items[0].connection_id, "conn-1");
+
+    const toggled = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, {
+      method: "PATCH", body: { enabled: false }
+    });
+    assert.equal(toggled.data.enabled, false);
+
+    const reauth = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1/reauth", token, { method: "POST" });
+    assert.equal(reauth.data.authorization_url, "https://provider.example/oauth");
+
+    const disconnected = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, { method: "DELETE" });
+    assert.equal(disconnected.response.status, 200);
+    assert.equal(disconnected.data.ok, true);
+
+    const audit = await accessRequest(env, "/audit", token);
+    const auditTypes = audit.data.events.map(event => event.entityType + "." + event.event);
+    assert.ok(auditTypes.includes("memoh.connected"));
+    assert.ok(auditTypes.includes("session.created"));
+    assert.ok(auditTypes.includes("connector.updated"));
+    assert.ok(auditTypes.includes("connector.reauth_requested"));
+    assert.ok(auditTypes.includes("connector.disconnected"));
+    assert.equal(JSON.stringify(audit.data.events).includes(providerToken), false);
+    assert.equal(JSON.stringify(audit.data.events).includes("one-time-password"), false);
+
+    const invalidQuery = await accessRequest(env, "/memoh/bots/bot-1/messages?session_id=session-1&limit=30&path=https://attacker.example", token);
+    assert.equal(invalidQuery.response.status, 400);
+    assert.equal(calls.some(call => call.url.includes("attacker.example")), false);
+
+    const invalidPatch = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, {
+      method: "PATCH", body: { enabled: false, url: "https://attacker.example" }
+    });
+    assert.equal(invalidPatch.response.status, 400);
+
+    globalThis.fetch = async input => {
+      const url = String(input);
+      if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      if (url === "https://memoh.example/api/bots") return new Response("x".repeat(140_000), { status: 200 });
+      throw new Error("Unexpected upstream request: " + url);
+    };
+    const oversizedBots = await accessRequest(env, "/memoh/bots", token);
+    assert.equal(oversizedBots.response.status, 502);
+    assert.match(oversizedBots.data.error, /Memoh could not be reached safely/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Cloudflare Access mode rejects missing assertions and incomplete configuration", async () => {
+  const env = environment();
+  delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+  env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+  env.CF_ACCESS_AUD = "freedom-app-audience";
+  const missing = await worker.fetch(new Request("https://freedom.test/tasks"), env);
+  assert.equal(missing.status, 401);
+
+  delete env.CF_ACCESS_AUD;
+  const partial = await worker.fetch(new Request("https://freedom.test/tasks"), env);
+  assert.equal(partial.status, 503);
+});
+
 test("health is public and reports that no executor is configured", async () => {
   const { response, data } = await call(environment(), "/health", { token: null });
   assert.equal(response.status, 200);
   assert.equal(data.ok, true);
   assert.equal(data.executorConfigured, false);
+  assert.equal(data.deploymentMode, "single-user-prototype");
+  assert.equal(data.multiUserReady, false);
+});
+
+test("protected routes fail closed unless single-user prototype mode is explicitly enabled", async () => {
+  const env = environment();
+  delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+  const { response, data } = await call(env, "/tasks");
+  assert.equal(response.status, 503);
+  assert.match(data.error, /single-user prototype/);
+});
+
+test("Memoh credential storage persists only an encrypted envelope and supports disconnect", async () => {
+  const env = environment();
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const internal = env.FREEDOM_STATE.instance;
+  const credential = {
+    connectedAt: new Date().toISOString(),
+    envelope: {
+      version: 1,
+      algorithm: "A256GCM",
+      iv: "dGVzdC1pdi0xMjM0NTY",
+      ciphertext: "ZW5jcnlwdGVkLXRva2Vu"
+    }
+  };
+  const stored = await internal.fetch(new Request("https://state/memoh/credential", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credential)
+  }));
+  assert.equal(stored.status, 200);
+  const persisted = await storage.get("memohCredential");
+  assert.equal(JSON.stringify(persisted).includes("access_token"), false);
+  assert.equal(persisted.envelope.ciphertext, credential.envelope.ciphertext);
+
+  const fetched = await internal.fetch(new Request("https://state/memoh/credential"));
+  assert.deepEqual((await fetched.json()).credential, {
+    ...credential,
+    sessionId: null,
+    expiresAt: null
+  });
+
+  const disconnected = await internal.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+  assert.equal(disconnected.status, 200);
+  assert.equal(await storage.get("memohCredential"), undefined);
+});
+
+test("Memoh credential storage rejects plaintext or malformed credential records", async () => {
+  const internal = environment().FREEDOM_STATE.instance;
+  const invalid = await internal.fetch(new Request("https://state/memoh/credential", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ baseUrl: "http://memoh.example", access_token: "plaintext-token" })
+  }));
+  assert.equal(invalid.status, 400);
+});
+
+test("task audit events are written atomically without storing task details", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST", body: { title: "Private task title", details: "Sensitive task details must not enter the audit trail." }
+  });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Completed." }
+  });
+  const audit = await call(env, "/audit");
+  assert.deepEqual(audit.data.events.map(event => event.event), ["completed", "claimed", "approved", "created"]);
+  assert.equal(JSON.stringify(audit.data.events).includes("Sensitive task details"), false);
+  assert.equal(JSON.stringify(audit.data.events).includes("Private task title"), false);
+  assert.ok(audit.data.events.every(event => event.entityType === "task" && event.entityId === created.data.task.id));
+});
+
+test("account data deletion is unavailable in shared-token prototype mode", async () => {
+  const { response, data } = await call(environment(), "/account/data", { method: "DELETE" });
+  assert.equal(response.status, 403);
+  assert.match(data.error, /per-user Cloudflare Access mode/);
 });
 
 test("protected routes reject missing server configuration", async () => {
@@ -87,10 +1152,461 @@ test("approval changes state but does not claim execution", async () => {
   assert.equal(duplicate.response.status, 409);
 });
 
+test("execution fails closed if a task changes after the user approved it", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST", body: { title: "Send a report", details: "Draft only; do not send." }
+  });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+
+  // Simulate a storage mutation or future bug that changes the action payload
+  // after approval. The executor must not accept the old approval.
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const tasks = await storage.get("tasks");
+  tasks[0].details = "Send the report to an external recipient.";
+  await storage.put("tasks", tasks);
+
+  const claim = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(claim.response.status, 409);
+  assert.match(claim.data.error, /approve it again/);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
+});
+
+test("approval digests remain server-side across task API responses", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST", body: { title: "Private approval metadata" }
+  });
+  assert.equal("approvedPayloadDigest" in created.data.task, false);
+
+  const approved = await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  assert.equal(approved.response.status, 200);
+  assert.equal("approvedPayloadDigest" in approved.data.task, false);
+
+  const listed = await call(env, "/tasks");
+  assert.equal("approvedPayloadDigest" in listed.data.tasks[0], false);
+
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(claimed.response.status, 200);
+  assert.equal("approvedPayloadDigest" in claimed.data.task, false);
+  assert.equal("leaseToken" in claimed.data.task, false);
+});
+
 test("cancellation closes an open task", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Cancel me" } });
   const cancelled = await call(env, `/tasks/${created.data.task.id}/cancel`, { method: "POST" });
   assert.equal(cancelled.response.status, 200);
   assert.equal(cancelled.data.task.status, "cancelled");
+});
+
+test("only approved tasks can be claimed and a lease can complete one local run", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Summarize a topic" } });
+  const earlyClaim = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(earlyClaim.response.status, 409);
+
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(claimed.response.status, 200);
+  assert.equal(claimed.data.task.status, "running");
+  assert.equal(claimed.data.task.attempts, 1);
+  assert.equal(typeof claimed.data.leaseToken, "string");
+
+  const invalid = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: "wrong", output: "No." }
+  });
+  assert.equal(invalid.response.status, 409);
+
+  const completed = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Research summary." }
+  });
+  assert.equal(completed.response.status, 200);
+  assert.equal(completed.data.task.status, "completed");
+  assert.equal(completed.data.task.output, "Research summary.");
+  assert.ok(completed.data.task.completedAt);
+  assert.equal("leaseToken" in completed.data.task, false);
+});
+
+
+test("active execution leases can be renewed only by their current lease token", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Long local run" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const before = (await storage.get("tasks"))[0].leaseExpiresAt;
+  const invalid = await call(env, `/tasks/${created.data.task.id}/renew`, { method: "POST", body: { leaseToken: "wrong" } });
+  assert.equal(invalid.response.status, 409);
+  const renewed = await call(env, `/tasks/${created.data.task.id}/renew`, { method: "POST", body: { leaseToken: claimed.data.leaseToken } });
+  assert.equal(renewed.response.status, 200);
+  assert.ok(Date.parse(renewed.data.task.leaseExpiresAt) > Date.parse(before));
+  assert.equal(renewed.data.leaseToken, claimed.data.leaseToken);
+  const tasks = await storage.get("tasks");
+  tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", tasks);
+  const expired = await call(env, `/tasks/${created.data.task.id}/renew`, { method: "POST", body: { leaseToken: claimed.data.leaseToken } });
+  assert.equal(expired.response.status, 409);
+});
+test("failed local task execution releases its lease for a retry", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Retry me" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const first = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const failed = await call(env, `/tasks/${created.data.task.id}/fail`, {
+    method: "POST", body: { leaseToken: first.data.leaseToken, error: "Local model unavailable." }
+  });
+  assert.equal(failed.response.status, 200);
+  assert.equal(failed.data.task.status, "approved_waiting_for_executor");
+  assert.equal(failed.data.task.lastError, "Local model unavailable.");
+  const second = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(second.response.status, 200);
+  assert.equal(second.data.task.attempts, 2);
+});
+
+test("task execution endpoints validate result payloads", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Validate result" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const missing = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { output: "Missing lease." }
+  });
+  assert.equal(missing.response.status, 400);
+  const tooLong = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "x".repeat(12001) }
+  });
+  assert.equal(tooLong.response.status, 400);
+});
+
+test("concurrent task claims are serialized and lease tokens are not exposed in listings", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Claim once" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claim = () => call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const [a, b] = await Promise.all([claim(), claim()]);
+  assert.deepEqual([a.response.status, b.response.status].sort(), [200, 409]);
+  const listed = await call(env, "/tasks");
+  assert.equal("leaseToken" in listed.data.tasks[0], false);
+  assert.equal(listed.data.tasks[0].status, "running");
+});
+
+test("expired task leases can be reclaimed but old lease tokens cannot complete", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Recover interrupted run" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const first = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const tasks = await storage.get("tasks");
+  tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", tasks);
+  const second = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(second.response.status, 200);
+  assert.equal(second.data.task.attempts, 2);
+  assert.notEqual(second.data.leaseToken, first.data.leaseToken);
+  const stale = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: first.data.leaseToken, output: "Stale result" }
+  });
+  assert.equal(stale.response.status, 409);
+});
+
+
+test("task creation rejects non-JSON content types and bodies larger than 16 KB", async () => {
+  const env = environment();
+  const wrongType = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.FREEDOM_API_TOKEN}`,
+      "content-type": "text/plain"
+    },
+    body: "not json"
+  }), env);
+  assert.equal(wrongType.status, 415);
+
+  const oversizedBody = JSON.stringify({ title: "Large task", details: "x".repeat(16_500) });
+  const oversized = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.FREEDOM_API_TOKEN}`,
+      "content-type": "application/json"
+    },
+    body: oversizedBody
+  }), env);
+  assert.equal(oversized.status, 413);
+  assert.match((await oversized.json()).error, /16 KB/);
+});
+
+test("task creation rejects malformed, non-object, and out-of-range fields", async () => {
+  const env = environment();
+  const malformed = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.FREEDOM_API_TOKEN}`,
+      "content-type": "application/json"
+    },
+    body: "{"
+  }), env);
+  assert.equal(malformed.status, 400);
+  assert.match((await malformed.json()).error, /valid JSON/);
+
+  for (const body of [null, [], "not an object", 42]) {
+    const response = await call(env, "/tasks", { method: "POST", body });
+    assert.equal(response.response.status, 400);
+    assert.match(response.data.error, /JSON object/);
+  }
+
+  const invalidFields = [
+    { title: "x".repeat(201) },
+    { title: "Valid title", details: 123 },
+    { title: "Valid title", details: "x".repeat(5001) }
+  ];
+  for (const body of invalidFields) {
+    const response = await call(env, "/tasks", { method: "POST", body });
+    assert.equal(response.response.status, 400);
+  }
+
+  const accepted = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "  Trimmed title  ", details: "" }
+  });
+  assert.equal(accepted.response.status, 201);
+  assert.equal(accepted.data.task.title, "Trimmed title");
+});
+
+test("task creation accepts a JSON body below the 16 KB limit", async () => {
+  const env = environment();
+  const { response, data } = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Small task", details: "A concise task description." }
+  });
+  assert.equal(response.status, 201);
+  assert.equal(data.task.title, "Small task");
+});
+
+
+test("task and heartbeat responses are not cacheable", async () => {
+  const env = environment();
+  const tasks = await call(env, "/tasks");
+  assert.equal(tasks.response.headers.get("cache-control"), "no-store");
+  const heartbeat = await call(env, "/heartbeat");
+  assert.equal(heartbeat.response.headers.get("cache-control"), "no-store");
+});
+
+
+test("the public heartbeat route is read-only", async () => {
+  const env = environment();
+  const response = await worker.fetch(new Request("https://freedom.test/heartbeat", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.FREEDOM_API_TOKEN}` }
+  }), env);
+  assert.equal(response.status, 404);
+});
+
+
+test("task creation is idempotent when a client retries with the same key", async () => {
+  const env = environment();
+  const extraHeaders = { "idempotency-key": "ios-client-retry-001" };
+  const first = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Create one task", details: "Original request" },
+    extraHeaders
+  });
+  const replay = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Create one task", details: "Original request" },
+    extraHeaders
+  });
+  assert.equal(first.response.status, 201);
+  assert.equal(first.data.idempotentReplay, false);
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.data.idempotentReplay, true);
+  assert.equal(replay.data.task.id, first.data.task.id);
+  const conflictingReuse = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Different task", details: "Different payload" },
+    extraHeaders
+  });
+  assert.equal(conflictingReuse.response.status, 409);
+  assert.match(conflictingReuse.data.error, /different task payload/);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 1);
+});
+
+test("task creation rejects malformed idempotency keys", async () => {
+  const env = environment();
+  const invalid = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Invalid key" },
+    extraHeaders: { "idempotency-key": "bad key with spaces" }
+  });
+  assert.equal(invalid.response.status, 400);
+  assert.match(invalid.data.error, /Idempotency-Key/);
+});
+
+
+test("simultaneous retries with one idempotency key create only one task", async () => {
+  const env = environment();
+  const request = () => call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Concurrent create", details: "Same payload" },
+    extraHeaders: { "idempotency-key": "concurrent-retry-1" }
+  });
+  const [first, second] = await Promise.all([request(), request()]);
+  assert.deepEqual(
+    [first.response.status, second.response.status].sort(),
+    [200, 201]
+  );
+  assert.equal(first.data.task.id, second.data.task.id);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 1);
+});
+
+
+test("idempotency keys that resemble object properties remain ordinary keys", async () => {
+  const env = environment();
+  const options = {
+    method: "POST",
+    body: { title: "Prototype-safe key" },
+    extraHeaders: { "idempotency-key": "__proto__" }
+  };
+  const first = await call(env, "/tasks", options);
+  const replay = await call(env, "/tasks", options);
+  assert.equal(first.response.status, 201);
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.data.task.id, first.data.task.id);
+});
+
+
+test("CORS allows only the explicitly configured app origin", async () => {
+  const env = environment();
+  const allowed = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,content-type,idempotency-key"
+    }
+  }), env);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  assert.equal(allowed.headers.get("access-control-allow-credentials"), "true");
+  assert.match(allowed.headers.get("access-control-allow-headers"), /Idempotency-Key/);
+
+  const denied = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.example" }
+  }), env);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+
+  const health = await call(env, "/health", { token: null, origin: env.FREEDOM_APP_ORIGIN });
+  assert.equal(health.response.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  const taskList = await call(env, "/tasks", { origin: env.FREEDOM_APP_ORIGIN });
+  assert.equal(taskList.response.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  assert.equal(taskList.response.headers.get("cache-control"), "no-store");
+  const foreignHealth = await call(env, "/health", { token: null, origin: "https://attacker.example" });
+  assert.equal(foreignHealth.response.headers.get("access-control-allow-origin"), null);
+});
+
+
+test("concurrent approvals are serialized and only one request succeeds", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Approve exactly once" }
+  });
+  const approve = () => call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const [first, second] = await Promise.all([approve(), approve()]);
+  assert.deepEqual(
+    [first.response.status, second.response.status].sort(),
+    [200, 409]
+  );
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
+  assert.ok(listed.data.tasks[0].approvedAt);
+});
+
+
+test("CORS preflight is restricted to route-specific methods and approved headers", async () => {
+  const env = environment();
+  const deniedMethod = await worker.fetch(new Request("https://freedom.test/tasks/task-1/approve", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "GET"
+    }
+  }), env);
+  assert.equal(deniedMethod.status, 405);
+
+  const deniedHeader = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,x-unapproved-header"
+    }
+  }), env);
+  assert.equal(deniedHeader.status, 403);
+
+  const actionCreate = await worker.fetch(new Request("https://freedom.test/actions", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type"
+    }
+  }), env);
+  assert.equal(actionCreate.status, 204);
+  assert.match(actionCreate.headers.get("access-control-allow-methods"), /POST/);
+
+  const actionApprove = await worker.fetch(new Request("https://freedom.test/actions/action-1/approve", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type"
+    }
+  }), env);
+  assert.equal(actionApprove.status, 204);
+
+  const deleteAllowed = await worker.fetch(new Request("https://freedom.test/account/data", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "DELETE"
+    }
+  }), env);
+  assert.equal(deleteAllowed.status, 204);
+  assert.equal(deleteAllowed.headers.get("access-control-allow-credentials"), "true");
+  assert.match(deleteAllowed.headers.get("access-control-allow-methods"), /DELETE/);
+
+  const memohPatch = await worker.fetch(new Request("https://freedom.test/memoh/bots/bot-1/connectors/conn-1", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "PATCH",
+      "access-control-request-headers": "content-type"
+    }
+  }), env);
+  assert.equal(memohPatch.status, 204);
+  assert.match(memohPatch.headers.get("access-control-allow-methods"), /PATCH/);
+
+  const arbitraryMemohPath = await worker.fetch(new Request("https://freedom.test/memoh/proxy/https://attacker.example", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "GET"
+    }
+  }), env);
+  assert.equal(arbitraryMemohPath.status, 404);
+
+  const heartbeatWrite = await worker.fetch(new Request("https://freedom.test/heartbeat", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST"
+    }
+  }), env);
+  assert.equal(heartbeatWrite.status, 405);
 });
