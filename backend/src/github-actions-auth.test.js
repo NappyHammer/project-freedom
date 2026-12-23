@@ -53,6 +53,9 @@ test("GitHub Actions OIDC verifier accepts only the pinned Project Freedom runne
     assert.equal(verified.repository, "NappyHammer/project-freedom");
     assert.equal(verified.runId, "12345");
     assert.equal(verified.eventName, "schedule");
+    const pushToken = await tokenFor(f.keys.privateKey, { ...f.claims, event_name: "push" });
+    const pushVerified = await verifyFreedomRunnerToken(pushToken, { now: f.now * 1000 });
+    assert.equal(pushVerified.eventName, "push");
   } finally { globalThis.fetch = originalFetch; }
 });
 
