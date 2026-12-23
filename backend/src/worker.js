@@ -174,7 +174,7 @@ export default {
         ? ["GET", "POST"]
         : url.pathname === "/heartbeat"
           ? ["GET"]
-          : /^\\/tasks\\/[\\w-]+\\/(?:approve|cancel)$/.test(url.pathname)
+          : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (url.pathname.endsWith("/approve") || url.pathname.endsWith("/cancel"))
             ? ["POST"]
             : [];
       if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
