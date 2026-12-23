@@ -1264,7 +1264,7 @@ freedomExportData?.addEventListener("click", async () => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (freedomTaskStatus) freedomTaskStatus.textContent = "Personal data export prepared. Provider passwords and Memoh bearer tokens are not included.";
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Server data export prepared. It includes retained tasks, actions, audit events, and Memoh connection metadata; it excludes local chat/notes, Memoh chat history, provider credentials, and bearer tokens.";
   } catch (error) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
   } finally {
@@ -1273,7 +1273,7 @@ freedomExportData?.addEventListener("click", async () => {
 });
 freedomDeleteTaskData?.addEventListener("click", async () => {
   if (!freedomUseAccess?.checked) return;
-  if (!window.confirm("Delete all Project Freedom data for this Cloudflare Access account, including tasks, actions, audit history, and the saved encrypted Memoh session? This does not delete your Memoh account or revoke provider credentials.")) return;
+  if (!window.confirm("Delete all Project Freedom server data for this Cloudflare Access account, including tasks, actions, audit history, and the saved encrypted Memoh session? This does not delete local browser chat/notes, your Memoh account, Memoh chat history, or provider credentials.")) return;
   freedomDeleteTaskData.disabled = true;
   if (freedomTaskStatus) freedomTaskStatus.textContent = "Deleting your Freedom account data…";
   try {
@@ -1281,7 +1281,7 @@ freedomDeleteTaskData?.addEventListener("click", async () => {
     renderFreedomTasks([]);
     if (freedomAuditList) freedomAuditList.textContent = "No activity recorded.";
     clearMemohConnection("Project Freedom account data deleted. Reconnect Memoh to continue.");
-    if (freedomTaskStatus) freedomTaskStatus.textContent = "Your Project Freedom account data and saved Memoh session were deleted. Your Memoh account and provider credentials were not deleted or revoked.";
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Your Project Freedom server data and saved Memoh session were deleted. Local browser chat/notes, your Memoh account, Memoh chat history, and provider credentials were not deleted or revoked.";
   } catch (error) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
   } finally {
