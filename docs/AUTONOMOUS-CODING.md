@@ -4,7 +4,7 @@
 
 The next major Project Freedom milestone is to let its own AI help develop Project Freedom: inspect relevant repository files, diagnose a capability gap, propose a code change, generate a bounded patch, run the patch through isolated checks, and open a pull request with evidence.
 
-The model-to-patch stage is implemented, and the development branch now adds an automated queue-to-runner handoff. Candidates are stored privately per user and copied into a separate internal queue. A GitHub Actions workflow runs when its workflow or OIDC verifier changes on main, every five minutes, or on manual dispatch, and authenticates to the Worker using a short-lived GitHub OIDC token pinned to this repository, workflow, and main branch; it leases one candidate, validates it in an isolated runner, runs the full tests and Worker dry-run, and opens a reviewable PR only after success. The model never receives GitHub write credentials.
+The model-to-patch stage and automated queue-to-runner handoff are implemented in Project Freedom. Candidates are stored privately per user and copied into a separate internal queue. A GitHub Actions workflow runs when its workflow or OIDC verifier changes on main, every five minutes, or on manual dispatch, and authenticates to the Worker using a short-lived GitHub OIDC token pinned to this repository, workflow, and main branch; it leases one candidate, validates it in an isolated runner, runs the full tests and Worker dry-run, and opens a reviewable PR only after success. The model never receives GitHub write credentials.
 
 ## Target workflow
 
@@ -37,5 +37,6 @@ The canonical machine-readable criteria are in `capabilities.json` under `autono
 
 - Working: structured capability-upgrade proposals stored per authenticated user.
 - Working: model-driven repository inspection, bounded unified-diff generation, private per-user candidate storage, internal queue, and in-app status/PR link.
-- Working in this branch: OIDC-authenticated queue-to-runner handoff, one-time token IDs, thirty-minute workflow-run-bound leases, independent allowlist validation, disposable runner, full regression suite, Worker dry-run, and PR creation after success.
-- Not yet verified end-to-end: a live candidate submitted from an authenticated app session on the deployed Worker and its resulting PR status appearing back in the app.
+- Working: OIDC-authenticated queue-to-runner handoff, one-time token IDs, thirty-minute workflow-run-bound leases, independent allowlist validation, disposable runner, full regression suite, Worker dry-run, and PR creation after success.
+- Live smoke test passed: the deployed GitHub Actions runner authenticated to the deployed Worker using OIDC and safely received an empty queue; no candidate was processed during that smoke test.
+- Not yet verified end-to-end: a real candidate submitted from an authenticated app session, processed into a pull request, and reflected back in the app's status panel.
