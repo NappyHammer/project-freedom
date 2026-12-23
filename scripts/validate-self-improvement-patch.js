@@ -36,7 +36,8 @@ export function validateSelfImprovementPatch(patch) {
         !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)) || ALLOWED_TEST.test(path))) {
       return { ok: false, error: `Path is outside the self-improvement allowlist: ${path}` };
     }
-    if (/^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker|access-auth|firebase-auth)\.js)/.test(path)) {
+    if (/^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker|access-auth|firebase-auth)\.js)/.test(path) ||
+        /(?:^|\/)[^/]*(?:auth|secret|credential|worker|wrangler|safety|policy)[^/]*(?:\/|$)/i.test(path)) {
       return { ok: false, error: `Protected project configuration cannot be changed: ${path}` };
     }
     paths.push(path);
