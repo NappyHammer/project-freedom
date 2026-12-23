@@ -459,6 +459,55 @@ test("repository inspection refuses protected paths before making a network requ
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("agent completes the inspect-source, inspect-test, submit-candidate sequence", async () => {
+  const originalFetch = globalThis.fetch;
+  const inspectedUrls = [];
+  globalThis.fetch = async url => {
+    inspectedUrls.push(String(url));
+    return new Response("export function safeImprovement() { return true; }\\n", { status: 200 });
+  };
+  const stub = mockStub();
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Autonomous coding\\n+# Autonomous coding workflow\\n";
+  let calls = 0;
+  try {
+    await runAgentTurn({
+      env: { AI: { async run(_model, options) {
+        calls++;
+        if (calls === 1) {
+          assert.ok(options.tools.some(tool => tool.function.name === "inspect_project_file"));
+          return toolCall("inspect_project_file", { path: "app.js", startLine: 1, endLine: 1 }, "inspect-source");
+        }
+        if (calls === 2) {
+          assert.match(options.messages.at(-1).content, /safeImprovement/);
+          return toolCall("inspect_project_file", { path: "tests/self-improvement-ui.test.js", startLine: 1, endLine: 1 }, "inspect-test");
+        }
+        if (calls === 3) {
+          assert.match(options.messages.at(-1).content, /safeImprovement/);
+          return toolCall("submit_code_patch", {
+            title: "Clarify coding workflow",
+            summary: "A small documentation improvement based on inspected source and tests.",
+            patch
+          }, "submit-candidate");
+        }
+        assert.equal(options.tool_choice, "none");
+        assert.equal(stub.codePatches.length, 1);
+        return finalMessage("I inspected the source and test, then submitted the bounded candidate.");
+      } } },
+      stub,
+      message: "Inspect Project Freedom, its tests, and submit a small improvement."
+    });
+    assert.equal(calls, 4);
+    assert.deepEqual(inspectedUrls, [
+      "https://raw.githubusercontent.com/NappyHammer/project-freedom/main/app.js",
+      "https://raw.githubusercontent.com/NappyHammer/project-freedom/main/tests/self-improvement-ui.test.js"
+    ]);
+    assert.equal(stub.codePatches.length, 1);
+    assert.deepEqual(stub.codePatches[0].paths, ["docs/AUTONOMOUS-CODING.md"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("agent stores a bounded code patch candidate for isolated validation", async () => {
   const stub = mockStub();
   const patch = "diff --git a/app.js b/app.js\nindex 1111111..2222222 100644\n--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-const answer = 1;\n+const answer = 2;\n";
