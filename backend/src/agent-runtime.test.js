@@ -85,7 +85,7 @@ test("runs web search tool calls and supplies source URLs to the model", async (
       message: "Search the web for example research."
     });
     assert.equal(modelCalls, 2);
-    assert.equal(calls.length, 1);
+    assert.ok(calls.length >= 3, "search should query multiple independent providers");
     assert.equal(result.sources[0].url, "https://example.com/article");
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -94,8 +94,7 @@ test("runs web search tool calls and supplies source URLs to the model", async (
 test("preserves web results when the model cannot compose a final summary", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
-    assert.equal(String(url), "https://api.tavily.com/search");
-    assert.equal(options.method, "POST");
+    if (String(url) === "https://api.tavily.com/search") assert.equal(options.method, "POST");
     return Response.json({ results: [{
       title: "Heat pump basics",
       url: "https://example.com/heat-pumps",
