@@ -70,6 +70,10 @@ const memohBaseInput = document.querySelector("#memoh-api");
 const memohUserInput = document.querySelector("#memoh-user");
 const memohPasswordInput = document.querySelector("#memoh-password");
 const memohBots = document.querySelector("#memoh-bots");
+const memohConnectors = document.querySelector("#memoh-connectors");
+const memohConnectorStatus = document.querySelector("#memoh-connector-status");
+const memohRefreshConnectors = document.querySelector("#memoh-refresh-connectors");
+let memohConnectorSelection = 0;
 let memohSessionSelection = 0;
 let memohBotSelection = 0;
 let memohConnectionEpoch = 0;
@@ -118,6 +122,106 @@ async function memohRequest(path, options = {}) {
   }
   return response.status === 204 ? null : response.json();
 }
+async function loadMemohConnectors(botId = memohBots.value) {
+  const selection = ++memohConnectorSelection;
+  const epoch = memohConnectionEpoch;
+  const current = () => selection === memohConnectorSelection && epoch === memohConnectionEpoch && memohBots.value === botId;
+  memohConnectors?.replaceChildren();
+  if (!botId || !sessionStorage.getItem(memohTokenKey)) {
+    if (memohConnectorStatus) memohConnectorStatus.textContent = "Choose a connected bot to inspect its services.";
+    if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
+    return;
+  }
+  if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
+  if (memohConnectorStatus) memohConnectorStatus.textContent = "Loading connected services…";
+  try {
+    const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors");
+    if (!current()) return;
+    const items = Array.isArray(data.items) ? data.items.filter(item => item && typeof item.connection_id === "string" && item.connection_id) : [];
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "tiny muted";
+      empty.textContent = "No services are connected to this bot yet. Open Memoh Apps to add one.";
+      memohConnectors?.append(empty);
+    }
+    for (const item of items) {
+      const card = document.createElement("div");
+      card.className = "tile";
+      const title = document.createElement("b");
+      title.textContent = item.alias || item.connector_type || "Connected service";
+      const detail = document.createElement("span");
+      detail.textContent = "Status: " + String(item.status || "unknown") + " · " + (item.enabled ? "enabled" : "disabled");
+      card.append(title, detail);
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "secondary";
+      toggle.textContent = item.enabled ? "Disable service" : "Enable service";
+      toggle.addEventListener("click", async () => {
+        toggle.disabled = true;
+        try {
+          await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors/" + encodeURIComponent(item.connection_id), {
+            method: "PATCH", body: JSON.stringify({ enabled: !item.enabled })
+          });
+          if (current()) await loadMemohConnectors(botId);
+        } catch (error) {
+          if (current()) memohConnectorStatus.textContent = error.message || String(error);
+          toggle.disabled = false;
+        }
+      });
+      card.append(toggle);
+      if (["reauth_required", "authorization_required", "authorization_failed", "waiting_for_authorization"].includes(item.status)) {
+        const reauth = document.createElement("button");
+        reauth.type = "button";
+        reauth.className = "secondary";
+        reauth.textContent = "Prepare reauthorization link";
+        reauth.addEventListener("click", async () => {
+          reauth.disabled = true;
+          try {
+            const result = await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors/" + encodeURIComponent(item.connection_id) + "/reauth", { method: "POST" });
+            if (!current()) return;
+            const url = new URL(result.authorization_url);
+            if (url.protocol !== "https:" || url.username || url.password) throw new Error("Memoh returned an unsafe authorization URL.");
+            const link = document.createElement("a");
+            link.href = url.href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.className = "launch-button";
+            link.textContent = "Continue authorization";
+            card.append(link);
+            reauth.textContent = "Authorization link ready";
+          } catch (error) {
+            if (current()) memohConnectorStatus.textContent = error.message || String(error);
+            reauth.disabled = false;
+          }
+        });
+        card.append(reauth);
+      }
+      const disconnect = document.createElement("button");
+      disconnect.type = "button";
+      disconnect.className = "secondary";
+      disconnect.textContent = "Disconnect and delete saved credentials";
+      disconnect.addEventListener("click", async () => {
+        if (!confirm("Disconnect " + (item.alias || item.connector_type || "this service") + "? This deletes its saved connection and credentials from Connect-It.")) return;
+        disconnect.disabled = true;
+        try {
+          await memohRequest("/bots/" + encodeURIComponent(botId) + "/connectors/" + encodeURIComponent(item.connection_id), { method: "DELETE" });
+          if (current()) await loadMemohConnectors(botId);
+        } catch (error) {
+          if (current()) memohConnectorStatus.textContent = error.message || String(error);
+          disconnect.disabled = false;
+        }
+      });
+      card.append(disconnect);
+      memohConnectors?.append(card);
+    }
+    if (memohConnectorStatus) memohConnectorStatus.textContent = "Loaded " + items.length + " connected service(s). Add new services from Memoh Apps.";
+  } catch (error) {
+    if (current() && memohConnectorStatus) memohConnectorStatus.textContent = error.message || String(error);
+  } finally {
+    if (current() && memohRefreshConnectors) memohRefreshConnectors.disabled = false;
+  }
+}
+memohRefreshConnectors?.addEventListener("click", () => loadMemohConnectors().catch(error => memohConnectorStatus.textContent = error.message || String(error)));
 async function loadMemohBots(epoch = memohConnectionEpoch) {
   let data;
   try { data = await memohRequest("/bots"); }
