@@ -318,6 +318,18 @@ test("Cloudflare Access mode has a user-clicked login path and credentialed requ
   assert.match(app, /freedomTokenInput\.disabled = Boolean\(freedomUseAccess\?\.checked\)/);
 });
 
+test("local planner only drafts Access-scoped action proposals and never executes them", () => {
+  assert.match(html, /id="freedom-plan-request"/);
+  assert.match(html, /id="freedom-draft-plan"/);
+  assert.match(app, /async function draftLocalActionPlan/);
+  assert.match(app, /engine\.chat\.completions\.create/);
+  assert.match(app, /planning-only/);
+  assert.match(app, /if \(!freedomUseAccess\?\.checked\)/);
+  assert.match(app, /freedomWorkerRequest\("\/actions"/);
+  assert.match(app, /Nothing has been executed/);
+  assert.match(app, /localPlanningActive/);
+});
+
 test("typed action proposals are reviewable and cancellation is available before execution", () => {
   assert.match(html, /id="freedom-load-actions"/);
   assert.match(html, /id="freedom-action-list"/);
