@@ -135,6 +135,7 @@ export class FreedomState {
       }
       await this.state.storage.put("memohCredential", {
         connectedAt: body.connectedAt,
+        sessionId: typeof body.sessionId === "string" ? body.sessionId : null,
         expiresAt: typeof body.expiresAt === "string" ? body.expiresAt : null,
         envelope: body.envelope
       });
@@ -663,14 +664,14 @@ async function getMemohCredential(env, stub, namespaceName) {
       await stub.fetch(new Request("https://state/memoh/credential", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ connectedAt: credential.connectedAt, expiresAt: nextExpiry, envelope })
+        body: JSON.stringify({ connectedAt: credential.connectedAt, sessionId: credential.sessionId, expiresAt: nextExpiry, envelope })
       }));
     } catch {
       return { response: json({ error: "The refreshed Memoh session could not be stored safely." }, 502) };
     }
     token = refreshData.access_token;
   }
-  return { token, connectedAt: credential.connectedAt };
+  return { token, connectedAt: credential.connectedAt, sessionId: credential.sessionId };
 }
 
 async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET", body } = {}) {
@@ -828,6 +829,7 @@ async function handleMemohWebSocket(request, env, botId) {
   if (!payload || payload.botId !== botId ||
       typeof payload.namespaceName !== "string" || !/^user-[a-f0-9]{64}$/.test(payload.namespaceName) ||
       typeof payload.credentialVersion !== "string" ||
+      typeof payload.sessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.sessionId) ||
       typeof payload.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.nonce) ||
       !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now || payload.expiresAt > now + 30_000) {
     return json({ error: "WebSocket ticket is invalid or expired." }, 401);
@@ -849,6 +851,9 @@ async function handleMemohWebSocket(request, env, botId) {
   }
   const credential = await getMemohCredential(env, stub, payload.namespaceName);
   if (credential.response) return credential.response;
+  if (credential.sessionId !== payload.sessionId) {
+    return json({ error: "Memoh account changed after this WebSocket ticket was issued." }, 409);
+  }
   const token = credential.token;
   let base;
   try { base = configuredMemohBase(env); }
@@ -1055,6 +1060,7 @@ export default {
         namespaceName,
         botId: body.botId,
         credentialVersion: credential.credential.envelope.iv,
+        sessionId: credential.credential.sessionId,
         expiresAt,
         nonce: crypto.randomUUID()
       };
@@ -1131,7 +1137,7 @@ export default {
         await stub.fetch(new Request("https://state/memoh/credential", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ connectedAt: new Date().toISOString(), expiresAt, envelope })
+          body: JSON.stringify({ connectedAt: new Date().toISOString(), sessionId: crypto.randomUUID(), expiresAt, envelope })
         }));
         await stub.fetch(new Request("https://state/audit", {
           method: "POST",
