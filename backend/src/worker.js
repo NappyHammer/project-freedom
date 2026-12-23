@@ -288,7 +288,8 @@ export default {
         executorConfigured: false,
         deploymentMode: accessConfigured ? "cloudflare-access-per-user" :
           env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
-        multiUserReady: accessConfigured
+        taskApiUserIsolationConfigured: accessConfigured,
+        multiUserReady: false
       }));
     }
 
