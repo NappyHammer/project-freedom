@@ -1159,7 +1159,7 @@ export default {
         ? ["POST"]
         : url.pathname === "/agent/history"
           ? ["GET"]
-          : url.pathname === "/account/export"
+          : url.pathname === "/account/export" || url.pathname === "/improvements"
         ? ["GET"]
         : url.pathname === "/actions"
         ? ["GET", "POST"]
@@ -1277,6 +1277,10 @@ export default {
     if (url.pathname === "/agent/history" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/agent/history")));
+    }
+    if (url.pathname === "/improvements" && request.method === "GET") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Improvement proposals require per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/improvements")));
     }
     if (url.pathname === "/agent/image" && request.method === "POST") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud image generation requires per-user authentication." }, 403));
