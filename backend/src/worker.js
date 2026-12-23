@@ -778,6 +778,7 @@ async function handleMemohWebSocket(request, env, botId) {
 
 function memohRouteMethods(path) {
   if (path === "/memoh/session") return ["GET", "POST", "DELETE"];
+  if (path === "/memoh/ws-ticket") return ["POST"];
   if (path === "/memoh/bots") return ["GET"];
   if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/sessions$/.test(path)) return ["GET", "POST"];
   if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/messages$/.test(path)) return ["GET"];
@@ -860,6 +861,13 @@ export default {
       }));
     }
 
+    const memohWebSocketMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/web\/ws$/);
+    // This route intentionally relies on a short-lived, single-use ticket
+    // issued through the Access-protected endpoint, not a browser Memoh token.
+    if (memohWebSocketMatch && request.method === "GET") {
+      return handleMemohWebSocket(request, env, memohWebSocketMatch[1]);
+    }
+
     let namespaceName;
     if (accessConfigured) {
       if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
@@ -894,6 +902,34 @@ export default {
     if (url.pathname === "/account/data" && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Account data deletion is available only in per-user Cloudflare Access mode." }, 403));
       return respond(await stub.fetch(new Request("https://state/account/data", { method: "DELETE" })));
+    }
+    if (url.pathname === "/memoh/ws-ticket" && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh WebSocket tickets require Cloudflare Access mode." }, 403));
+      if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 2048);
+      if (raw === null) return respond(json({ error: "WebSocket ticket request exceeds the 2 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw); }
+      catch { return respond(json({ error: "WebSocket ticket request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.botId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.botId)) {
+        return respond(json({ error: "Bot ID is invalid." }, 400));
+      }
+      const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+      const credential = await stored.json();
+      if (!credential.credential?.envelope) return respond(json({ error: "Connect a Memoh account first." }, 409));
+      const expiresAt = Date.now() + 30_000;
+      const payload = {
+        namespaceName,
+        botId: body.botId,
+        expiresAt,
+        nonce: crypto.randomUUID()
+      };
+      const envelope = await encryptSecret(JSON.stringify(payload), env.FREEDOM_ENCRYPTION_KEY, "memoh-ws-ticket");
+      return respond(json({ ticket: encodeBase64UrlText(JSON.stringify(envelope)), expiresAt }));
     }
     if (url.pathname === "/memoh/session" && request.method === "GET") {
       if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
