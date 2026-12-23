@@ -95,9 +95,9 @@ export class FreedomState {
       const credential = (await this.state.storage.get("memohCredential")) || null;
       return json({
         exportedAt: new Date().toISOString(),
-        tasks: tasks.slice(0, 100).map(publicTask),
-        actions: actions.slice(0, 100).map(publicAction),
-        auditEvents: auditEvents.slice(0, 100).map(publicAuditEvent),
+        tasks: tasks.slice(0, 200).map(publicTask),
+        actions: actions.slice(0, 200).map(publicAction),
+        auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
         memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
       });
     }
