@@ -302,9 +302,10 @@ test("audit panel loads account-scoped events and renders them as text", () => {
 
 test("task data deletion is Access-only, confirmed, and clearly scoped", () => {
   assert.match(html, /id="freedom-delete-task-data"/);
-  assert.match(app, /window\.confirm\("Delete all task queue data for your Cloudflare Access account\?/);
+  assert.match(app, /window\.confirm\("Delete all Project Freedom data for this Cloudflare Access account/);
   assert.match(app, /freedomWorkerRequest\("\/account\/data", \{ method: "DELETE" \}\)/);
-  assert.match(app, /Memoh, connected services, or provider data/);
+  assert.match(app, /saved Memoh session were deleted/);
+  assert.match(app, /clearMemohConnection\("Project Freedom account data deleted/);
   assert.match(app, /freedomDeleteTaskData\.disabled = !Boolean\(freedomUseAccess\?\.checked\)/);
 });
 
