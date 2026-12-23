@@ -4,6 +4,8 @@
  * a UID, email, or Firebase claim supplied separately by the browser.
  */
 let jwksCache = null;
+let lastUnknownKidRefresh = 0;
+const UNKNOWN_KID_REFRESH_COOLDOWN_MS = 30 * 1000;
 const JWKS_CACHE_MS = 5 * 60 * 1000;
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
@@ -48,7 +50,8 @@ export async function verifyFirebaseIdToken(token, { projectId, fetcher = fetch,
     let jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" &&
       key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
       (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
-    if (!jwk) {
+    if (!jwk && (now < lastUnknownKidRefresh || now - lastUnknownKidRefresh >= UNKNOWN_KID_REFRESH_COOLDOWN_MS)) {
+      lastUnknownKidRefresh = now;
       const refreshed = await getJwks(fetcher, now, true);
       jwk = refreshed.find(key => key && key.kid === header.kid && key.kty === "RSA" &&
         key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
