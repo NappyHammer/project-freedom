@@ -291,7 +291,7 @@ export default {
         body
       })));
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|complete|fail)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
     if (match && request.method === "POST") {
       let body;
       if (["renew", "complete", "fail"].includes(match[2])) {
