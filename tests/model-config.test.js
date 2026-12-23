@@ -41,3 +41,22 @@ test("main thread and model worker use the same WebLLM release", () => {
   assert.ok(mainVersion);
   assert.equal(workerVersion, mainVersion);
 });
+
+
+test("video studio UI is present and clearly describes the first renderer's limits", () => {
+  assert.match(html, /id="video-gen-form"/);
+  assert.match(html, /id="video-gen-prompt"/);
+  assert.match(html, /id="video-gen-scenes"/);
+  assert.match(html, /id="generated-video"/);
+  assert.match(html, /id="download-generated-video"/);
+  assert.match(html, /not native frame-by-frame AI video/);
+});
+
+test("video studio creates bounded scene sequences and renders with browser MediaRecorder", () => {
+  assert.match(app, /Math\.max\(2, Math\.min\(4,/);
+  assert.match(app, /freedomWorkerRequest\("\/agent\/image"/);
+  assert.match(app, /canvas\.captureStream\(24\)/);
+  assert.match(app, /new MediaRecorder\(stream/);
+  assert.match(app, /URL\.createObjectURL\(blob\)/);
+  assert.match(app, /sceneImages\.length/);
+});
