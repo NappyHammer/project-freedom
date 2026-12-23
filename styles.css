@@ -24,3 +24,11 @@
 #generated-image{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:14px 0;border-radius:14px;background:var(--panel)}
 #generated-image[hidden],#download-generated-image[hidden]{display:none}
 #download-generated-image{display:inline-block;margin-top:8px}
+
+
+/* Local scene-based video studio */
+#video-gen-form textarea{display:block;width:100%;min-height:5.5rem;resize:vertical;margin:8px 0 12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit}
+#video-gen-scenes{display:block;width:100%;margin:6px 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit}
+#generated-video{display:block;width:100%;max-height:70vh;margin:14px 0;border-radius:14px;background:#080a10}
+#generated-video[hidden],#download-generated-video[hidden]{display:none}
+#download-generated-video{display:inline-block;margin-top:8px}
