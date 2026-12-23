@@ -212,6 +212,27 @@ test("Access action approvals are exact, server-enforced, and consumed once in a
       sub: "action-user-alice",
       exp: now + 300
     }, "action-key");
+    const bobToken = await createAccessToken(keys.privateKey, {
+      iss: "https://freedom-actions.cloudflareaccess.com",
+      aud: ["freedom-actions-audience"],
+      sub: "action-user-bob",
+      exp: now + 300
+    }, "action-key");
+    const spoofedOwner = await accessRequest(env, "/actions", token, {
+      method: "POST",
+      body: {
+        userId: "action-user-bob",
+        tool: "email.send",
+        target: "message:recipient@example.test",
+        parameters: { to: ["recipient@example.test"], subject: "Spoof", body: "No." },
+        scopes: ["email.send:recipient@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      }
+    });
+    assert.equal(spoofedOwner.response.status, 400);
+    assert.match(spoofedOwner.data.error, /unsupported fields/);
+
     const proposal = await accessRequest(env, "/actions", token, {
       method: "POST",
       body: {
@@ -227,6 +248,12 @@ test("Access action approvals are exact, server-enforced, and consumed once in a
     assert.equal(proposal.data.action.status, "awaiting_approval");
     assert.equal(proposal.data.action.userId, undefined);
     const actionId = proposal.data.action.id;
+    const bobList = await accessRequest(env, "/actions", bobToken);
+    assert.deepEqual(bobList.data.actions, []);
+    const bobApprove = await accessRequest(env, "/actions/" + actionId + "/approve", bobToken, {
+      method: "POST", body: { explicitConfirmation: true }
+    });
+    assert.equal(bobApprove.response.status, 404);
 
     const deniedApproval = await accessRequest(env, "/actions/" + actionId + "/approve", token, {
       method: "POST", body: { explicitConfirmation: false }
@@ -263,6 +290,10 @@ test("Access action approvals are exact, server-enforced, and consumed once in a
     const actions = await accessRequest(env, "/actions", token);
     assert.equal(actions.data.actions[0].status, "completed");
     assert.equal(actions.data.actions[0].output, "Draft prepared; no message sent.");
+    const deleted = await accessRequest(env, "/account/data", token, { method: "DELETE" });
+    assert.equal(deleted.response.status, 200);
+    assert.deepEqual((await accessRequest(env, "/actions", token)).data.actions, []);
+    assert.deepEqual((await accessRequest(env, "/actions", bobToken)).data.actions, []);
   } finally {
     globalThis.fetch = originalFetch;
   }
