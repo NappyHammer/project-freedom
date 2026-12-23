@@ -476,7 +476,7 @@ test("per-user task and action proposal creation limits reject bursts", async ()
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        id: crypto.randomUUID(),
+        id: "action-rate-" + index,
         userId: "user-rate-limit-test",
         tool: "email.send",
         target: "message:rate-limit@example.test",
@@ -492,7 +492,7 @@ test("per-user task and action proposal creation limits reject bursts", async ()
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      id: crypto.randomUUID(),
+      id: "action-rate-overflow",
       userId: "user-rate-limit-test",
       tool: "email.send",
       target: "message:rate-limit@example.test",
@@ -502,7 +502,7 @@ test("per-user task and action proposal creation limits reject bursts", async ()
       expiresAt: new Date(Date.now() + 60_000).toISOString()
     })
   }));
-  assert.equal(actionLimited.status, 429);
+  assert.equal(actionLimited.status, 429, JSON.stringify(await actionLimited.clone().json()));
 });
 
 test("Memoh login attempt limiter caps one Access user at five attempts per fifteen minutes", async () => {
