@@ -62,7 +62,7 @@ test("GitHub Actions OIDC verifier rejects wrong repository, ref, workflow, even
   globalThis.fetch = async () => new Response(JSON.stringify({ keys: [f.jwk] }), { status: 200 });
   try {
     for (const change of [
-      { repository: "attacker/other-repo" },
+      { repository: "attacker/other-repo" },\n      { repository_id: "1" },\n      { repository_owner_id: "2" },\n      { run_id: "not-a-number" },
       { ref: "refs/heads/feature/untrusted" },
       { workflow_ref: "NappyHammer/project-freedom/.github/workflows/other.yml@refs/heads/main" },
       { event_name: "pull_request" },
