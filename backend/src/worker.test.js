@@ -1730,6 +1730,10 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     env.FIREBASE_PROJECT_ID = "freedom-test-12345";
     env.FIREBASE_ALLOWED_EMAILS = "agent-user@example.test";
     env.AI = { async run(model, options) {
+      if (model === "@cf/black-forest-labs/flux-1-schnell") {
+        assert.deepEqual(options, { prompt: "A red fox in a snowy forest", steps: 4 });
+        return { image: "aGVsbG8=" };
+      }
       assert.equal(model, "@cf/zai-org/glm-4.7-flash");
       assert.ok(Array.isArray(options.messages));
       return { choices: [{ message: { role: "assistant", content: "Hello from Project Freedom's cloud agent." } }] };
@@ -1760,6 +1764,20 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     assert.equal(chat.data.reply, "Hello from Project Freedom's cloud agent.");
     assert.equal(chat.data.model, "@cf/zai-org/glm-4.7-flash");
 
+    const image = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+    assert.equal(image.response.status, 200);
+    assert.equal(image.data.model, "@cf/black-forest-labs/flux-1-schnell");
+    assert.equal(image.data.dataUri, "data:image/jpeg;base64,aGVsbG8=");
+    for (let index = 0; index < 4; index++) {
+      const additional = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+      assert.equal(additional.response.status, 200);
+    }
+    const rateLimited = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+    assert.equal(rateLimited.response.status, 429);
+
+    const invalidImage = await call("/agent/image", { method: "POST", body: { prompt: "x" } });
+    assert.equal(invalidImage.response.status, 400);
+
     const history = await call("/agent/history");
     assert.deepEqual(history.data.messages.map(item => item.role), ["user", "assistant"]);
     assert.equal(history.data.messages[0].content, "Hello");
@@ -1767,6 +1785,16 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     const exported = await call("/account/export");
     assert.equal(exported.data.agentMessages.length, 2);
     assert.deepEqual(exported.data.agentNotes, []);
+
+    const imagePreflight = await worker.fetch(new Request("https://freedom.test/agent/image", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization,content-type"
+      }
+    }), env);
+    assert.equal(imagePreflight.status, 204);
 
     const preflight = await worker.fetch(new Request("https://freedom.test/agent/chat", {
       method: "OPTIONS",
