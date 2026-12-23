@@ -123,6 +123,42 @@ test("preserves web results when the model cannot compose a final summary", asyn
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("preserves discovered web sources when final cloud inference throws", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ results: [{
+    title: "Reliable source",
+    url: "https://example.com/reliable",
+    content: "Useful information from the search result.",
+    published_date: "2026-12-23"
+  }] });
+  try {
+    let modelCalls = 0;
+    const result = await runAgentTurn({
+      env: { AI: { async run() {
+        modelCalls++;
+        if (modelCalls === 1) return toolCall("web_search", { query: "reliable source" });
+        throw new Error("Simulated free inference limit");
+      } } },
+      stub: mockStub(),
+      message: "Search for a reliable source."
+    });
+    assert.equal(modelCalls, 2);
+    assert.match(result.reply, /Reliable source/);
+    assert.match(result.reply, /Useful information from the search result/);
+    assert.equal(result.sources[0].url, "https://example.com/reliable");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("returns a clear free-limit message when cloud inference fails before tools run", async () => {
+  const result = await runAgentTurn({
+    env: { AI: { async run() { throw new Error("Simulated inference failure"); } } },
+    stub: mockStub(),
+    message: "Hello"
+  });
+  assert.match(result.reply, /temporarily unavailable or has reached its free usage limit/i);
+  assert.deepEqual(result.sources, []);
+});
+
 test("rejects private or non-HTTPS destinations before fetching", async () => {
   const originalFetch = globalThis.fetch;
   let fetchCount = 0;
