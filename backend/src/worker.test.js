@@ -102,6 +102,65 @@ test("cancellation closes an open task", async () => {
   assert.equal(cancelled.data.task.status, "cancelled");
 });
 
+test("only approved tasks can be claimed and a lease can complete one local run", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Summarize a topic" } });
+  const earlyClaim = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(earlyClaim.response.status, 409);
+
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(claimed.response.status, 200);
+  assert.equal(claimed.data.task.status, "running");
+  assert.equal(claimed.data.task.attempts, 1);
+  assert.equal(typeof claimed.data.leaseToken, "string");
+
+  const invalid = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: "wrong", output: "No." }
+  });
+  assert.equal(invalid.response.status, 409);
+
+  const completed = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Research summary." }
+  });
+  assert.equal(completed.response.status, 200);
+  assert.equal(completed.data.task.status, "completed");
+  assert.equal(completed.data.task.output, "Research summary.");
+  assert.ok(completed.data.task.completedAt);
+  assert.equal("leaseToken" in completed.data.task, false);
+});
+
+test("failed local task execution releases its lease for a retry", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Retry me" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const first = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const failed = await call(env, `/tasks/${created.data.task.id}/fail`, {
+    method: "POST", body: { leaseToken: first.data.leaseToken, error: "Local model unavailable." }
+  });
+  assert.equal(failed.response.status, 200);
+  assert.equal(failed.data.task.status, "approved_waiting_for_executor");
+  assert.equal(failed.data.task.lastError, "Local model unavailable.");
+  const second = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(second.response.status, 200);
+  assert.equal(second.data.task.attempts, 2);
+});
+
+test("task execution endpoints validate result payloads", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Validate result" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const missing = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { output: "Missing lease." }
+  });
+  assert.equal(missing.response.status, 400);
+  const tooLong = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "x".repeat(12001) }
+  });
+  assert.equal(tooLong.response.status, 400);
+});
+
 
 test("task creation rejects non-JSON content types and bodies larger than 16 KB", async () => {
   const env = environment();
