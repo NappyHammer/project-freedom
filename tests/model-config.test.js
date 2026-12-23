@@ -67,7 +67,7 @@ test("long-form video editor accepts multiple uploads and direct HTTPS video sou
   assert.match(html, /id="video-compile-files"/);
   assert.match(html, /id="video-compile-urls"/);
   assert.match(html, /5\+ minutes/);
-  assert.match(app, /sources\.length > 30/);
+  assert.match(app, /files\.length \+ urls\.length > 30/);
   assert.match(app, /totalDuration > 30 \* 60/);
   assert.match(app, /renderLongCompilation\(sources, title/);
   assert.match(app, /audioContext\.createMediaStreamDestination/);
