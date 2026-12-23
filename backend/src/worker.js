@@ -170,12 +170,27 @@ export default {
       if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
         return respond(json({ error: "Origin is not allowed." }, 403));
       }
-      if (!["/tasks", "/heartbeat"].includes(url.pathname) && !/^\/tasks\/[\w-]+\/(?:approve|cancel)$/.test(url.pathname)) {
-        return respond(json({ error: "Not found." }, 404));
+      const routeMethods = url.pathname === "/tasks"
+        ? ["GET", "POST"]
+        : url.pathname === "/heartbeat"
+          ? ["GET"]
+          : /^\\/tasks\\/[\\w-]+\\/(?:approve|cancel)$/.test(url.pathname)
+            ? ["POST"]
+            : [];
+      if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
+      const requestedMethod = (request.headers.get("access-control-request-method") || "").toUpperCase();
+      if (!routeMethods.includes(requestedMethod)) {
+        return respond(json({ error: "Requested method is not allowed for this route." }, 405));
+      }
+      const allowedHeaders = new Set(["authorization", "content-type", "idempotency-key"]);
+      const requestedHeaders = (request.headers.get("access-control-request-headers") || "")
+        .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+      if (requestedHeaders.some(header => !allowedHeaders.has(header))) {
+        return respond(json({ error: "Requested header is not allowed." }, 403));
       }
       return new Response(null, { status: 204, headers: {
         "access-control-allow-origin": env.FREEDOM_APP_ORIGIN,
-        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-methods": routeMethods.join(", ") + ", OPTIONS",
         "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key",
         "access-control-max-age": "600",
         "vary": "Origin"
