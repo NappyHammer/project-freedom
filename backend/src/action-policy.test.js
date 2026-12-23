@@ -42,6 +42,15 @@ test("validates only typed allowlisted action proposals", () => {
   assert.equal(validateActionProposal(null).ok, false);
 });
 
+test("rejects non-JSON parameters and unknown proposal fields", () => {
+  assert.equal(validateActionProposal(action({ parameters: { amount: Number.NaN } })).ok, false);
+  assert.equal(validateActionProposal(action({ parameters: { value: undefined } })).ok, false);
+  assert.equal(validateActionProposal(action({ unexpected: "not part of the signed contract" })).ok, false);
+  const cyclic = {};
+  cyclic.self = cyclic;
+  assert.equal(validateActionProposal(action({ parameters: cyclic })).ok, false);
+});
+
 test("canonical action digest is independent of object key insertion order", async () => {
   const original = action();
   const reordered = {
