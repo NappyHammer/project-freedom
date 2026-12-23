@@ -1,6 +1,7 @@
 name = "project-freedom-agent"
 main = "src/worker.js"
 compatibility_date = "2026-12-22"
+workers_dev = true
 
 [[durable_objects.bindings]]
 name = "FREEDOM_STATE"
@@ -14,6 +15,9 @@ new_sqlite_classes = ["FreedomState"]
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[vars]
+FREEDOM_APP_ORIGIN = "https://nappyhammer.github.io"
 
 # Cloudflare Workers AI: free-tier inference allowance applies; over-limit requests fail closed.
 [ai]
