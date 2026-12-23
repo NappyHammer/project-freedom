@@ -1303,8 +1303,10 @@ function renderCodePatchCandidates(items) {
     codePatchCandidateList.append(card);
   }
 }
+let codePatchRefreshInFlight = false;
 async function refreshCodePatchCandidates() {
-  if (!codePatchLoadButton) return;
+  if (!codePatchLoadButton || codePatchRefreshInFlight) return;
+  codePatchRefreshInFlight = true;
   codePatchLoadButton.disabled = true;
   codePatchLoadButton.textContent = "Loading…";
   try {
@@ -1319,6 +1321,7 @@ async function refreshCodePatchCandidates() {
       codePatchCandidateList.append(message);
     }
   } finally {
+    codePatchRefreshInFlight = false;
     codePatchLoadButton.disabled = false;
     codePatchLoadButton.textContent = "Refresh code candidates";
   }
