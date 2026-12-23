@@ -147,7 +147,7 @@ export class FreedomState {
             actionDigest: digest,
             expiresAt: new Date(Math.min(Date.parse(action.proposal.expiresAt), now + 15 * 60 * 1000)).toISOString(),
             explicitConfirmation: body.explicitConfirmation,
-            grantedScopes: action.scopes,
+            grantedScopes: action.proposal.scopes,
             usedAt: null
           });
           action.status = "approved_waiting_for_executor";
