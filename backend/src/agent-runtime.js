@@ -80,6 +80,26 @@ const TOOL_DEFINITIONS = [
   {
     type: "function",
     function: {
+      name: "propose_capability_upgrade",
+      description: "Create a structured, reviewable proposal for a capability Project Freedom is missing or needs to improve for the user's task. Identify the capability gap, concrete implementation steps, and measurable tests. This only records a proposal; it never edits code, grants access, deploys, or performs external actions.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", minLength: 1, maxLength: 120 },
+          objective: { type: "string", minLength: 1, maxLength: 1200 },
+          capabilityGaps: { type: "array", items: { type: "string", minLength: 1, maxLength: 240 }, maxItems: 6 },
+          implementationSteps: { type: "array", items: { type: "string", minLength: 1, maxLength: 400 }, maxItems: 8 },
+          verification: { type: "array", items: { type: "string", minLength: 1, maxLength: 300 }, maxItems: 8 },
+          riskLevel: { type: "string", enum: ["low", "medium", "high", "critical"] }
+        },
+        required: ["title", "objective", "capabilityGaps", "implementationSteps", "verification", "riskLevel"],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
       name: "create_task",
       description: "Create a task draft in the user's approval queue only when the user explicitly asks to create or plan a task. This does not execute it.",
       parameters: {
@@ -394,6 +414,36 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation) {
     const response = await stub.fetch(new Request("https://state/agent/notes"));
     if (!response.ok) throw new Error("Could not read saved notes.");
     return response.json();
+  }
+  if (name === "propose_capability_upgrade") {
+    const validList = (value, maxItems, maxLength) =>
+      Array.isArray(value) && value.length <= maxItems &&
+      value.every(item => typeof item === "string" && item.trim() && item.length <= maxLength);
+    if (typeof args.title !== "string" || !args.title.trim() || args.title.length > 120 ||
+        typeof args.objective !== "string" || !args.objective.trim() || args.objective.length > 1200 ||
+        !validList(args.capabilityGaps, 6, 240) ||
+        !validList(args.implementationSteps, 8, 400) ||
+        !validList(args.verification, 8, 300) ||
+        !["low", "medium", "high", "critical"].includes(args.riskLevel)) {
+      throw new Error("The capability-upgrade proposal did not match the required structure.");
+    }
+    const sensitive = /auth|credential|secret|permission|privacy|safety|billing|payment|production|external action|account access|approval/i;
+    const textToReview = [args.title, args.objective, ...args.capabilityGaps, ...args.implementationSteps].join(" ");
+    const approvalRequired = args.riskLevel !== "low" || sensitive.test(textToReview);
+    const response = await stub.fetch(new Request("https://state/improvements", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: args.title.trim(), objective: args.objective.trim(),
+        capabilityGaps: args.capabilityGaps.map(item => item.trim()),
+        implementationSteps: args.implementationSteps.map(item => item.trim()),
+        verification: args.verification.map(item => item.trim()),
+        riskLevel: approvalRequired && args.riskLevel === "low" ? "high" : args.riskLevel,
+        approvalRequired
+      })
+    }));
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save the capability-upgrade proposal.");
+    return { ...data, message: "Capability upgrade proposal recorded for review. No code was changed and nothing was deployed." };
   }
   if (name === "create_task") {
     if (!allowTaskCreation) throw new Error("A background task cannot create additional task drafts.");
