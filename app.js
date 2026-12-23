@@ -1314,6 +1314,15 @@ async function refreshCodePatchCandidates() {
   }
 }
 codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
+const codePatchPanel = document.getElementById("code-patch-candidates-panel");
+codePatchPanel?.addEventListener("toggle", () => {
+  if (codePatchPanel.open) refreshCodePatchCandidates();
+});
+window.setInterval(() => {
+  if (codePatchPanel?.open && document.visibilityState === "visible") {
+    refreshCodePatchCandidates();
+  }
+}, 60_000);
 cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
   const message = cloudAgentInput?.value.trim() || "";
