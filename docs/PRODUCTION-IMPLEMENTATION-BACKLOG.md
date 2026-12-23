@@ -160,3 +160,11 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 
 
 - Added a cancellation path for proposals that are still awaiting approval or approved-but-unclaimed. Cancellation and approval revocation are committed in one Durable Object transaction; an internal executor claim after cancellation is rejected. The PWA now shows typed action proposals, their targets/parameters, explicit confirmation for consequential approvals, and a cancel button. It clearly states that approval does not execute the action because the executor is not yet connected.
+
+
+## Per-user data portability and deletion
+
+- Added Access-only `GET /account/export` and an iPhone-friendly **Export my data** control. The JSON export contains the current user's latest 100 tasks, actions, audit events, and Memoh connection metadata.
+- Export responses omit provider passwords, Memoh bearer tokens, encrypted credential envelopes, internal lease tokens, and approval digests.
+- Clarified `DELETE /account/data`: it deletes the user's entire Project Freedom Durable Object state, including the saved encrypted Memoh session, tasks, actions, idempotency records, and audit events. It does not delete the upstream Memoh account or revoke third-party provider credentials.
+- Remaining: a complete export/erasure lifecycle for data held by Memoh, Connect-It, external providers, and any future storage services; live iPhone download behavior also needs validation.
