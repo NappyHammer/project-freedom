@@ -317,6 +317,8 @@ test("saved local chat history is restored safely after an app reload", () => {
   assert.ok(app.includes("saved.filter(message => message && (message.role === \"user\" || message.role === \"assistant\")"));
   assert.ok(app.includes("restoreChat();"));
   assert.ok(app.includes("addBubble(message.role, message.content, false)"));
+  assert.ok(!app.includes('history=read(chatKey);history.forEach'));
+  assert.ok(app.includes('addBubble("assistant","Local notes and chat history cleared.",false)'));
 });
 
 
