@@ -199,3 +199,12 @@ test("on-device inference runs in a module worker rather than blocking the chat 
   assert.match(workerSource, /WebWorkerMLCEngineHandler/);
   assert.match(sw, /\.\/model-worker\.js/);
 });
+
+
+test("local model can be unloaded to release device GPU memory", () => {
+  assert.match(html, /id="unload-model"/);
+  assert.match(app, /await engine\.unload\(\)/);
+  assert.match(app, /modelWorker\.terminate\(\)/);
+  assert.match(app, /GPU memory has been released/);
+  assert.match(app, /AI NOT LOADED/);
+});
