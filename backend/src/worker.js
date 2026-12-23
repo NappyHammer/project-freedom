@@ -1200,7 +1200,7 @@ export default {
       const historyResponse = await stub.fetch(new Request("https://state/agent/history"));
       const historyData = await historyResponse.json();
       try {
-        const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message });
+        const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message, userId: namespaceName });
         const messages = [
           ...(historyData.messages || []),
           { role: "user", content: body.message.trim() },
