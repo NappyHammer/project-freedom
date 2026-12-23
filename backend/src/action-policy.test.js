@@ -49,6 +49,8 @@ test("rejects non-JSON parameters and unknown proposal fields", () => {
   const cyclic = {};
   cyclic.self = cyclic;
   assert.equal(validateActionProposal(action({ parameters: cyclic })).ok, false);
+  const sparse = new Array(2);
+  assert.equal(validateActionProposal(action({ parameters: { values: sparse } })).ok, false);
 });
 
 test("canonical action digest is independent of object key insertion order", async () => {
