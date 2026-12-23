@@ -287,6 +287,26 @@ test("generates an image with the configured free-tier FLUX model", async () => 
   assert.equal(result.dataUri, "data:image/jpeg;base64,aGVsbG8=");
 });
 
+test("image generation uses the configured Cloudflare Workers AI model", async () => {
+  const { generateAgentImage } = await import("./agent-runtime.js");
+  let selected;
+  const result = await generateAgentImage({
+    env: { FREEDOM_IMAGE_MODEL_ID: "@cf/black-forest-labs/flux-1-schnell", AI: { async run(model) { selected = model; return { image: "aGVsbG8=" }; } } },
+    prompt: "A watercolor landscape at dawn"
+  });
+  assert.equal(selected, "@cf/black-forest-labs/flux-1-schnell");
+  assert.equal(result.model, selected);
+});
+
+test("image model configuration rejects malformed or non-Cloudflare identifiers", async () => {
+  const { generateAgentImage } = await import("./agent-runtime.js");
+  for (const invalid of ["https://example.test/model", "provider/model", "@cf/../unsafe", "x".repeat(161)]) {
+    await assert.rejects(() => generateAgentImage({
+      env: { FREEDOM_IMAGE_MODEL_ID: invalid, AI: { async run() { throw new Error("must not run"); } } },
+      prompt: "A peaceful mountain landscape"
+    }), /FREEDOM_IMAGE_MODEL_ID/);
+  }
+});
 test("image generation rejects invalid prompts, unavailable AI, and malformed images", async () => {
   const { generateAgentImage } = await import("./agent-runtime.js");
   await assert.rejects(() => generateAgentImage({ env: {}, prompt: "A cat" }), /not enabled/);

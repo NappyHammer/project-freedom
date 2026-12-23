@@ -3,8 +3,24 @@ export const AGENT_MODEL_ID = "@cf/zai-org/glm-4.7-flash";
 export const IMAGE_MODEL_ID = "@cf/black-forest-labs/flux-1-schnell";
 
 /**
- * Generate a single image using Cloudflare's free-allocation FLUX.1 schnell
- * model. The caller enforces per-user rate limits and authentication.
+ * Resolve a cloud image model from the Worker environment. Only documented
+ * Cloudflare Workers AI model identifiers are accepted. Selection cannot
+ * override a model's own capabilities, license, or provider-side policies.
+ */
+export function resolveImageModelId(env = {}) {
+  const configured = typeof env.FREEDOM_IMAGE_MODEL_ID === "string"
+    ? env.FREEDOM_IMAGE_MODEL_ID.trim()
+    : "";
+  if (!configured) return IMAGE_MODEL_ID;
+  if (configured.length > 160 || !/^@cf\/[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i.test(configured)) {
+    throw new Error("FREEDOM_IMAGE_MODEL_ID must be a valid Cloudflare Workers AI model ID beginning with @cf/.");
+  }
+  return configured;
+}
+
+/**
+ * Generate a single image using the configured Cloudflare Workers AI model.
+ * The caller enforces per-user rate limits and authentication.
  */
 export async function generateAgentImage({ env, prompt }) {
   const description = String(prompt || "").trim();
@@ -14,20 +30,14 @@ export async function generateAgentImage({ env, prompt }) {
   if (!env?.AI || typeof env.AI.run !== "function") {
     throw new Error("Cloud image generation is not enabled on this Worker.");
   }
-  const result = await env.AI.run(IMAGE_MODEL_ID, {
-    prompt: description,
-    steps: 4
-  });
+  const modelId = resolveImageModelId(env);
+  const result = await env.AI.run(modelId, { prompt: description, steps: 4 });
   const image = typeof result?.image === "string" ? result.image.replace(/\s/g, "") : "";
   if (!image || image.length > 10_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
     throw new Error("The image model returned an invalid or oversized image.");
   }
-  return {
-    model: IMAGE_MODEL_ID,
-    dataUri: "data:image/jpeg;base64," + image
-  };
+  return { model: modelId, dataUri: "data:image/jpeg;base64," + image };
 }
-
 
 const TOOL_DEFINITIONS = [
   {
