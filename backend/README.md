@@ -38,7 +38,8 @@ Deployment is deliberately not automatic. No Cloudflare account access or secret
 - `GET /tasks` — authenticated task list.
 - `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates. Reusing a key with a different payload returns HTTP 409.
 - `POST /tasks/:id/approve` — marks a task approved for local-device execution.
-- `POST /tasks/:id/claim` — claims an approved task for five minutes and returns a lease token. An expired lease can be reclaimed.\n- `POST /tasks/:id/renew` — extends a running task lease by five minutes, but only while the current unexpired lease token is presented.
+- `POST /tasks/:id/claim` — claims an approved task for five minutes and returns a lease token. An expired lease can be reclaimed.
+- `POST /tasks/:id/renew` — extends a running task lease by five minutes, but only while the current unexpired lease token is presented.
 - `POST /tasks/:id/complete` — completes a running task using its lease token and stores up to 12,000 characters of text output.
 - `POST /tasks/:id/fail` — releases a failed task back to the approved queue using its lease token.
 - `POST /tasks/:id/cancel` — cancels an open task.
