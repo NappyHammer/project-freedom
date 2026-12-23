@@ -732,7 +732,8 @@ function renderFreedomTasks(tasks) {
       });
       card.append(approve);
     }
-    if (task.status === "approved_waiting_for_executor") {
+    const leaseExpired = task.status === "running" && Number.isFinite(Date.parse(task.leaseExpiresAt || "")) && Date.parse(task.leaseExpiresAt) <= Date.now();
+    if (task.status === "approved_waiting_for_executor" || leaseExpired) {
       const run = document.createElement("button");
       run.type = "button";
       run.textContent = engine ? "Run locally on this iPhone" : "Load local AI to run";
@@ -806,7 +807,7 @@ async function loadFreedomTasks() {
   try {
     const data = await freedomWorkerRequest("/tasks");
     renderFreedomTasks(Array.isArray(data.tasks) ? data.tasks : []);
-    freedomTaskStatus.textContent = "Connected. Tasks are stored by the Worker; approved tasks still require a future executor.";
+    freedomTaskStatus.textContent = "Connected. Approve a task, load the local model, and run it here while this page stays open. No external tools are available to the local runner.";
   } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
 }
 document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
