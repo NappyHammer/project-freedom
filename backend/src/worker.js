@@ -660,6 +660,122 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
+function bridgeWebSockets(left, right) {
+  const relay = (source, target) => {
+    source.addEventListener("message", event => {
+      if (target.readyState === 1) {
+        try { target.send(event.data); }
+        catch { try { target.close(1011, "WebSocket relay failed"); } catch {} }
+      }
+    });
+    source.addEventListener("close", event => {
+      if (target.readyState < 2) {
+        const code = event.code === 1000 || (event.code >= 3000 && event.code <= 4999)
+          ? event.code : 1011;
+        try { target.close(code, ""); } catch {}
+      }
+    });
+    source.addEventListener("error", () => {
+      if (target.readyState < 2) {
+        try { target.close(1011, "WebSocket relay failed"); } catch {}
+      }
+    });
+  };
+  relay(left, right);
+  relay(right, left);
+}
+
+async function handleMemohWebSocket(request, env, botId) {
+  if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+    return json({ error: "WebSocket origin is not allowed." }, 403);
+  }
+  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
+    return json({ error: "WebSocket upgrade is required." }, 426);
+  }
+  if (!env.FREEDOM_ENCRYPTION_KEY) return json({ error: "Server-side credential encryption is not configured." }, 503);
+
+  const protocols = (request.headers.get("sec-websocket-protocol") || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const authProtocol = protocols.find(value => value.startsWith("freedom-auth."));
+  if (protocols.length !== 2 || !protocols.includes("freedom-chat-v1") || !authProtocol) {
+    return json({ error: "A valid one-time Freedom WebSocket ticket is required." }, 401);
+  }
+
+  let payload;
+  try {
+    const envelope = JSON.parse(decodeBase64UrlText(authProtocol.slice("freedom-auth.".length)));
+    payload = JSON.parse(await decryptSecret(envelope, env.FREEDOM_ENCRYPTION_KEY, "memoh-ws-ticket"));
+  } catch {
+    return json({ error: "WebSocket ticket is invalid or expired." }, 401);
+  }
+  const now = Date.now();
+  if (!payload || payload.botId !== botId ||
+      typeof payload.namespaceName !== "string" || !/^[a-f0-9]{64}$/.test(payload.namespaceName) ||
+      typeof payload.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.nonce) ||
+      !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now || payload.expiresAt > now + 30_000) {
+    return json({ error: "WebSocket ticket is invalid or expired." }, 401);
+  }
+
+  const userId = env.FREEDOM_STATE.idFromName(payload.namespaceName);
+  const stub = env.FREEDOM_STATE.get(userId);
+  const consumed = await stub.fetch(new Request("https://state/memoh/ws-ticket/consume", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce: payload.nonce, expiresAt: payload.expiresAt })
+  }));
+  if (!consumed.ok) return json({ error: "WebSocket ticket is expired or already used." }, 401);
+
+  const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+  const data = await stored.json();
+  if (!data.credential?.envelope) return json({ error: "Memoh account is not connected." }, 409);
+
+  let token;
+  let base;
+  try {
+    token = await decryptSecret(data.credential.envelope, env.FREEDOM_ENCRYPTION_KEY, payload.namespaceName + ":memoh");
+    base = configuredMemohBase(env);
+  } catch {
+    return json({ error: "Saved Memoh credentials are unavailable. Reconnect the account." }, 503);
+  }
+
+  try {
+    const upstreamUrl = base + "/bots/" + encodeURIComponent(botId) + "/web/ws";
+    const upstream = await fetch(upstreamUrl, {
+      headers: {
+        upgrade: "websocket",
+        authorization: "Bearer " + token,
+        origin: new URL(base).origin
+      },
+      redirect: "error",
+      cache: "no-store"
+    });
+    if (upstream.status !== 101 || !upstream.webSocket) {
+      if (upstream.status === 401) {
+        await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+        return json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401);
+      }
+      return json({ error: "Memoh WebSocket connection could not be established." }, 502);
+    }
+
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    server.accept({ allowHalfOpen: true });
+    upstream.webSocket.accept({ allowHalfOpen: true });
+    bridgeWebSockets(server, upstream.webSocket);
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: {
+        "sec-websocket-protocol": "freedom-chat-v1",
+        "cache-control": "no-store"
+      }
+    });
+  } catch {
+    return json({ error: "Memoh WebSocket connection could not be established safely." }, 502);
+  }
+}
+
 function memohRouteMethods(path) {
   if (path === "/memoh/session") return ["GET", "POST", "DELETE"];
   if (path === "/memoh/bots") return ["GET"];
