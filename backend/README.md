@@ -40,7 +40,7 @@ The deployment is intentionally not automatic until the account secrets and exac
 
 ## Tests
 
-From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, exact-origin CORS, task validation, idempotent retries, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, exact-origin CORS, task validation, idempotent retries, task persistence, approval-state transitions (including concurrent approval races), and cancellation. GitHub Actions runs this suite on pushes and pull requests.
 
 ## Local validation
 
