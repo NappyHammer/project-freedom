@@ -33,7 +33,8 @@ Project Freedom should continuously research better AI models, open-source softw
 - [x] Establish automated regression checks and deployment smoke tests.
 - [x] Add scheduled dependency-update pull requests for root npm packages, backend npm packages, and GitHub Actions.
 - [ ] Add privacy-minimised runtime diagnostics and a self-audit report.
-- [ ] Add recurring free-source research across AI model releases, open-source repositories, benchmarks, and developer tools, with source tracking and deduplication.
+- [x] Add recurring GitHub ecosystem discovery for active LLM, AI-agent, and machine-learning repositories, recording source links, stars, update dates, and license signals in a deduplicated research issue.
+- [ ] Add deeper model/repository evaluation against Project Freedom's benchmarks, hardware requirements, security, and free-tier constraints.
 - [ ] Add a capability-gap backlog that compares research findings against measured Project Freedom capabilities.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
@@ -45,4 +46,4 @@ Project Freedom should continuously research better AI models, open-source softw
 
 ## Current status
 
-The dependency update configuration, structured capability-upgrade planner, and scheduled background patrol are initial foundations. Once this workflow is merged into `main`, GitHub Actions can run the checks every five minutes while the app is closed, subject to GitHub's scheduling limits, and report failures in GitHub Issues. The patrol currently verifies and reports; it does **not** write source code, autonomously author or merge application-code changes, or perform recurring AI/software research yet. The next stages are recurring free-source research, capability-gap tracking, a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
+The dependency update configuration, structured capability-upgrade planner, and scheduled background patrol are initial foundations. Once this workflow is merged into `main`, GitHub Actions can run the checks every five minutes while the app is closed, subject to GitHub's scheduling limits, and report failures in GitHub Issues. The patrol now verifies the project and refreshes a research backlog of recently active AI/LLM/agent repositories. This discovery is not yet a model-powered evaluation and does **not** write source code, autonomously author or merge application-code changes, or deploy improvements. The next stages are deeper capability evaluation, a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
