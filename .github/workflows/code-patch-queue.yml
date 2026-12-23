@@ -34,14 +34,6 @@ jobs:
         with:
           script: |
             const token = await core.getIDToken('project-freedom-patch-queue');
-            const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-            core.info('OIDC claim metadata: ' + JSON.stringify({
-              iss: claims.iss, aud: claims.aud, repository: claims.repository,
-              repository_id: claims.repository_id, repository_owner_id: claims.repository_owner_id,
-              ref: claims.ref, workflow_ref: claims.workflow_ref, event_name: claims.event_name,
-              run_id_type: typeof claims.run_id, run_id: String(claims.run_id || ''),
-              iat: claims.iat, exp: claims.exp
-            }));
             const response = await fetch('https://project-freedom-agent.reaperexile30.workers.dev/automation/code-patches/claim', {
               method: 'POST',
               headers: { authorization: `Bearer ${token}`, accept: 'application/json' }
