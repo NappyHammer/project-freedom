@@ -4,10 +4,11 @@
 <section class="view" id="tools"><p class="eyebrow">CAPABILITIES</p><h1>Tools</h1><div class="tile"><b>On-device AI chat</b><span class="good">Available after model download</span></div><div class="tile"><b>Local notes / memory</b><span class="good">Available</span></div><div class="model-panel">
 <b>Connect your Memoh account</b>
 <a class="launch-button" href="https://app.memoh.net/" target="_blank" rel="noopener noreferrer">Open Memoh to create or manage your account</a>
-<p class="tiny muted">Development connection only: this browser flow keeps a temporary token in this tab, and Memoh authenticates its WebSocket using a URL token. Use only with a trusted server. A server-side credential bridge is still required before production use.</p>
-<p class="muted">Sign in directly to your Memoh server. Your password is sent only to that server. The short-lived access token stays in this browser tab's session storage.</p>
-<p class="tiny muted">Sign in using the Memoh server configured above. Once connected, a link to that server’s Apps page will appear below.</p>
-<label for="memoh-api">Memoh API base URL</label>
+<p class="tiny muted">Direct browser mode is development-only: it keeps a temporary token in this tab and uses Memoh's URL-token WebSocket protocol. The secure server-side mode below encrypts the Memoh token per Access user and proxies bot, session, history, and connector REST calls. Live chat streaming remains disabled in secure mode until a token-safe WebSocket transport is available.</p>
+<label class="approval-gate"><input id="memoh-secure-bridge" type="checkbox"> Use secure server-side Memoh bridge (requires Cloudflare Access; REST management only)</label>
+<p class="muted">In secure mode, your password is sent over HTTPS to Project Freedom and forwarded only to the operator-configured Memoh server. The Memoh access token is encrypted server-side and is never returned to this browser. Configure the Worker URL and Cloudflare Access sign-in in the Approvals panel first.</p>
+<p class="tiny muted">Direct mode uses the Memoh server configured below and stores its temporary access token in this browser tab. Once connected, a link to that server's Apps page will appear below.</p>
+<label for="memoh-api">Memoh API base URL (direct development mode only)</label>
 <input id="memoh-api" type="url" value="https://app.memoh.net/api" autocomplete="url" spellcheck="false">
 <label for="memoh-user">Username</label>
 <input id="memoh-user" autocomplete="username" placeholder="Memoh username">
