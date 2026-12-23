@@ -316,3 +316,35 @@ test("concurrent approvals are serialized and only one request succeeds", async 
   assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
   assert.ok(listed.data.tasks[0].approvedAt);
 });
+
+
+test("CORS preflight is restricted to route-specific methods and approved headers", async () => {
+  const env = environment();
+  const deniedMethod = await worker.fetch(new Request("https://freedom.test/tasks/task-1/approve", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "GET"
+    }
+  }), env);
+  assert.equal(deniedMethod.status, 405);
+
+  const deniedHeader = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,x-unapproved-header"
+    }
+  }), env);
+  assert.equal(deniedHeader.status, 403);
+
+  const heartbeatWrite = await worker.fetch(new Request("https://freedom.test/heartbeat", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST"
+    }
+  }), env);
+  assert.equal(heartbeatWrite.status, 405);
+});
