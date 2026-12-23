@@ -579,14 +579,6 @@ test("Memoh REST bridge proxies only typed routes with a server-held token", asy
     assert.equal(JSON.stringify(audit.data.events).includes(providerToken), false);
     assert.equal(JSON.stringify(audit.data.events).includes("one-time-password"), false);
 
-    const audit = await accessRequest(env, "/audit", token);
-    const auditNames = audit.data.events.map(event => event.event);
-    assert.ok(auditNames.includes("session.created"));
-    assert.ok(auditNames.includes("connector.updated"));
-    assert.ok(auditNames.includes("connector.reauth_requested"));
-    assert.ok(auditNames.includes("connector.disconnected"));
-    assert.equal(JSON.stringify(audit.data.events).includes(providerToken), false);
-    assert.equal(JSON.stringify(audit.data.events).includes("one-time-password"), false);
     const invalidQuery = await accessRequest(env, "/memoh/bots/bot-1/messages?session_id=session-1&limit=30&path=https://attacker.example", token);
     assert.equal(invalidQuery.response.status, 400);
     assert.equal(calls.some(call => call.url.includes("attacker.example")), false);
