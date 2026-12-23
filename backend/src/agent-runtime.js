@@ -220,8 +220,14 @@ export async function runAgentTurn({ env, stub, history = [], message }) {
   if (!env.AI || typeof env.AI.run !== "function") throw new Error("Cloud AI is not enabled on this Worker.");
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 4000) throw new Error("Message must be 1–4,000 characters.");
-  const recent = history.filter(item => item && ["user", "assistant"].includes(item.role) &&
-    typeof item.content === "string").slice(-20);
+  const recent = [];
+  let contextCharacters = 0;
+  for (const item of history.filter(item => item && ["user", "assistant"].includes(item.role) &&
+    typeof item.content === "string").slice(-20).reverse()) {
+    if (contextCharacters + item.content.length > 12_000) break;
+    recent.unshift(item);
+    contextCharacters += item.content.length;
+  }
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     ...recent,
