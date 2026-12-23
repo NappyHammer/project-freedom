@@ -32,6 +32,18 @@ export class FreedomState {
       await this.state.storage.deleteAll();
       return json({ ok: true, deleted: true });
     }
+    if (url.pathname === "/memoh/login-attempt" && request.method === "POST") {
+      const now = Date.now();
+      const attempts = await this.state.storage.transaction(async storage => {
+        const recent = ((await storage.get("memohLoginAttempts")) || [])
+          .filter(timestamp => Number.isFinite(timestamp) && now - timestamp < 15 * 60 * 1000);
+        if (recent.length >= 5) return { limited: true, count: recent.length };
+        recent.push(now);
+        await storage.put("memohLoginAttempts", recent);
+        return { limited: false, count: recent.length };
+      });
+      return json(attempts, attempts.limited ? 429 : 200);
+    }
     // Internal Durable Object credential slot. The Worker bridge stores only
     // an AES-GCM envelope here; provider passwords and plaintext tokens never
     // enter Durable Object storage.
@@ -399,6 +411,8 @@ export default {
       } catch {
         return respond(json({ error: "Server Memoh API base URL is not configured as a valid HTTPS URL." }, 503));
       }
+      const attempt = await stub.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
+      if (attempt.status === 429) return respond(json({ error: "Too many Memoh sign-in attempts. Try again in 15 minutes." }, 429));
       try {
         const upstream = await fetch(memohBase + "/auth/login", {
           method: "POST",
