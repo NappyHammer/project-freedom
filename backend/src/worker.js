@@ -157,11 +157,11 @@ export default {
     const url = new URL(request.url);
     const respond = response => withCors(response, request, env);
     if (request.method === "OPTIONS") {
-      if (request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN || !env.FREEDOM_APP_ORIGIN) {
-        return json({ error: "Origin is not allowed." }, 403);
+      if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+        return respond(json({ error: "Origin is not allowed." }, 403));
       }
-      if (!["/tasks", "/heartbeat"].includes(url.pathname) && !/^\\/tasks\\/[\\w-]+\\/(?:approve|cancel)$/.test(url.pathname)) {
-        return json({ error: "Not found." }, 404);
+      if (!["/tasks", "/heartbeat"].includes(url.pathname) && !/^\/tasks\/[\w-]+\/(?:approve|cancel)$/.test(url.pathname)) {
+        return respond(json({ error: "Not found." }, 404));
       }
       return new Response(null, { status: 204, headers: {
         "access-control-allow-origin": env.FREEDOM_APP_ORIGIN,
@@ -172,43 +172,47 @@ export default {
       } });
     }
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "project-freedom-agent", executorConfigured: false });
+      return respond(json({ ok: true, service: "project-freedom-agent", executorConfigured: false }));
     }
-    if (!env.FREEDOM_API_TOKEN) return json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503);
-    if (request.headers.get("authorization") !== `Bearer ${env.FREEDOM_API_TOKEN}`) return json({ error: "Unauthorized." }, 401);
+    if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
+    if (request.headers.get("authorization") !== \`Bearer \${env.FREEDOM_API_TOKEN}\`) return respond(json({ error: "Unauthorized." }, 401));
     const id = env.FREEDOM_STATE.idFromName("primary");
     const stub = env.FREEDOM_STATE.get(id);
     if (url.pathname === "/heartbeat" && request.method === "GET") {
-      return stub.fetch(new Request("https://state/heartbeat"));
+      return respond(await stub.fetch(new Request("https://state/heartbeat")));
     }
-    if (url.pathname === "/tasks" && request.method === "GET") return stub.fetch(new Request("https://state/tasks"));
+    if (url.pathname === "/tasks" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/tasks")));
+    }
     if (url.pathname === "/tasks" && request.method === "POST") {
       const contentType = request.headers.get("content-type") || "";
       if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
-        return json({ error: "Content-Type must be application/json." }, 415);
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const idempotencyKey = request.headers.get("idempotency-key");
       if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
-        return json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400);
+        return respond(json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400));
       }
       const declaredLength = Number(request.headers.get("content-length"));
       if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
-        return json({ error: "Request body exceeds the 16 KB limit." }, 413);
+        return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
       }
       const body = await readBodyLimited(request, 16_384);
-      if (body === null) return json({ error: "Request body exceeds the 16 KB limit." }, 413);
-      return stub.fetch(new Request("https://state/tasks", {
+      if (body === null) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+      return respond(await stub.fetch(new Request("https://state/tasks", {
         method: "POST",
         headers: {
           "content-type": "application/json",
           ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {})
         },
         body
-      }));
+      })));
     }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
-    if (match && request.method === "POST") return stub.fetch(new Request(`https://state/tasks/${match[1]}/${match[2]}`, { method: "POST" }));
-    return json({ error: "Not found." }, 404);
+    if (match && request.method === "POST") {
+      return respond(await stub.fetch(new Request(\`https://state/tasks/\${match[1]}/\${match[2]}\`, { method: "POST" })));
+    }
+    return respond(json({ error: "Not found." }, 404));
   },
   async scheduled(controller, env) {
     const id = env.FREEDOM_STATE.idFromName("primary");
