@@ -76,7 +76,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `POST /tasks/:id/complete` — store text output with the current lease token.
 - `POST /tasks/:id/fail` — release a failed run for retry.
 - `POST /tasks/:id/cancel` — cancel an open task.
-- `GET /account/export` — Access-only JSON export of the current user's latest 100 tasks, actions, and audit events plus Memoh connection metadata; internal lease/digest fields and provider credentials are excluded.
+- `GET /account/export` — Access-only JSON export of all retained server-side tasks (up to 200), action proposals (up to 200), audit events (up to 2,000), and Memoh connection metadata. Internal lease/digest fields, provider credentials, bearer tokens, local browser chat/notes, and Memoh chat history are excluded.
 - `DELETE /account/data` — Access-only deletion of the current user's entire Freedom Durable Object storage, including task/action records, idempotency records, audit events, login and WebSocket-ticket throttle state, consumed ticket nonces, and the encrypted Memoh session; disabled in shared-token prototype mode.
 - `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
 - `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope plus a non-secret session generation/expiry. Five login attempts per user per 15 minutes are allowed. The Worker refreshes an expiring token when it is within two minutes of expiry.
