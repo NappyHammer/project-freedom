@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { FreedomState } from "./worker.js";
+import { decryptSecret } from "./secret-vault.js";
 
 class MemoryStorage {
   constructor() { this.values = new Map(); this.lock = Promise.resolve(); }
@@ -467,6 +468,154 @@ test("Memoh login bridge fails closed without encryption configuration or in pro
     assert.match(missingKey.data.error, /encryption/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("Memoh WebSocket ticket consumption is one-time and expires", async () => {
+  const internal = environment().FREEDOM_STATE.instance;
+  const nonce = crypto.randomUUID();
+  const expiresAt = Date.now() + 20_000;
+  const consume = () => internal.fetch(new Request("https://state/memoh/ws-ticket/consume", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce, expiresAt })
+  }));
+  assert.equal((await consume()).status, 200);
+  assert.equal((await consume()).status, 401);
+
+  const expired = await internal.fetch(new Request("https://state/memoh/ws-ticket/consume", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce: crypto.randomUUID(), expiresAt: Date.now() - 1 })
+  }));
+  assert.equal(expired.status, 401);
+});
+
+test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, never a token URL", async () => {
+  const originalFetch = globalThis.fetch;
+  const OriginalResponse = globalThis.Response;
+  const OriginalWebSocketPair = globalThis.WebSocketPair;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "memoh-ws-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const accessToken = await createAccessToken(keys.privateKey, {
+    iss: "https://memoh-ws.cloudflareaccess.com",
+    aud: ["memoh-ws-audience"],
+    sub: "memoh-ws-user",
+    exp: now + 300
+  }, "memoh-ws-key");
+  const providerToken = "memoh-ws-provider-secret";
+  const pairState = { pair: null, upstream: null, upstreamCalls: [] };
+
+  class FakeSocket {
+    constructor() { this.readyState = 1; this.listeners = new Map(); this.sent = []; this.accepted = false; }
+    accept() { this.accepted = true; }
+    addEventListener(type, callback) {
+      const list = this.listeners.get(type) || [];
+      list.push(callback);
+      this.listeners.set(type, list);
+    }
+    send(data) { this.sent.push(data); }
+    close(code, reason) { this.readyState = 3; this.closed = { code, reason }; }
+    emit(type, event = {}) {
+      for (const callback of this.listeners.get(type) || []) callback(event);
+    }
+  }
+
+  class FakeWebSocketPair {
+    constructor() {
+      this[0] = new FakeSocket();
+      this[1] = new FakeSocket();
+      pairState.pair = this;
+    }
+  }
+
+  class ResponseWithWebSocket extends OriginalResponse {
+    constructor(body, init = {}) {
+      if (init.status === 101) {
+        return { status: 101, webSocket: init.webSocket, headers: new Headers(init.headers) };
+      }
+      super(body, init);
+    }
+  }
+
+  globalThis.WebSocketPair = FakeWebSocketPair;
+  globalThis.Response = ResponseWithWebSocket;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/cdn-cgi/access/certs")) {
+      return new OriginalResponse(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/auth/login") {
+      return new OriginalResponse(JSON.stringify({ access_token: providerToken }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/web/ws") {
+      pairState.upstreamCalls.push({ url, init });
+      pairState.upstream = new FakeSocket();
+      return { status: 101, webSocket: pairState.upstream };
+    }
+    throw new Error("Unexpected upstream request: " + url);
+  };
+
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-ws.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-ws-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 3)));
+
+    const connected = await accessRequest(env, "/memoh/session", accessToken, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+
+    const issued = await accessRequest(env, "/memoh/ws-ticket", accessToken, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(issued.response.status, 200);
+    assert.equal(typeof issued.data.ticket, "string");
+    assert.equal(issued.data.ticket.includes(providerToken), false);
+
+    const protocols = "freedom-chat-v1, freedom-auth." + issued.data.ticket;
+    const wsRequest = (origin, botId = "bot-1") => new Request(
+      "https://freedom.test/memoh/bots/" + botId + "/web/ws",
+      { headers: { origin, upgrade: "websocket", "sec-websocket-protocol": protocols } }
+    );
+    const wrongOrigin = await worker.fetch(wsRequest("https://attacker.example"), env);
+    assert.equal(wrongOrigin.status, 403);
+    const wrongBot = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN, "bot-2"), env);
+    assert.equal(wrongBot.status, 401);
+
+    const opened = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
+    assert.equal(opened.status, 101);
+    assert.equal(opened.headers.get("sec-websocket-protocol"), "freedom-chat-v1");
+    assert.equal(opened.webSocket, pairState.pair[0]);
+    assert.equal(pairState.upstreamCalls.length, 1);
+    assert.equal(pairState.upstreamCalls[0].url.includes("?"), false);
+    assert.equal(pairState.upstreamCalls[0].init.headers.authorization, "Bearer " + providerToken);
+    assert.equal(pairState.upstreamCalls[0].init.headers.upgrade, "websocket");
+    assert.equal(pairState.upstreamCalls[0].init.headers["sec-websocket-protocol"], undefined);
+    assert.equal(pairState.pair[1].accepted, true);
+    assert.equal(pairState.upstream.accepted, true);
+
+    pairState.pair[1].emit("message", { data: "client-frame" });
+    pairState.upstream.emit("message", { data: "server-frame" });
+    assert.deepEqual(pairState.upstream.sent, ["client-frame"]);
+    assert.deepEqual(pairState.pair[1].sent, ["server-frame"]);
+
+    const replay = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
+    assert.equal(replay.status, 401);
+    assert.equal(pairState.upstreamCalls.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.Response = OriginalResponse;
+    globalThis.WebSocketPair = OriginalWebSocketPair;
   }
 });
 
