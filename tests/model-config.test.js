@@ -113,3 +113,17 @@ test("optional ComfyUI local image backend is configurable and uses its API", ()
   assert.match(app, /Use HTTPS for a remote ComfyUI server/);
   assert.match(app, /settings\.enabled\s*\?\s*await generateWithComfy/);
 });
+
+test("unified assistant routes plain-language image, video, compilation, and research requests", () => {
+  assert.match(html, /id="unified-form"/);
+  assert.match(html, /id="unified-input"/);
+  assert.match(html, /id="unified-messages"/);
+  assert.match(html, /Advanced controls and connection settings/);
+  assert.match(app, /const imageIntent =/);
+  assert.match(app, /const compileIntent =/);
+  assert.match(app, /const videoIntent =/);
+  assert.match(app, /cloudAgentForm.requestSubmit()/);
+  assert.match(app, /watchResult("generated-image"/);
+  assert.match(app, /watchResult("generated-video"/);
+  assert.match(app, /watchResult("compiled-video"/);
+});
