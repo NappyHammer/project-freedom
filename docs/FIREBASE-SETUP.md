@@ -39,7 +39,7 @@ In GitHub, open the Project Freedom repository's **Settings → Secrets and vari
 - `FIREBASE_PROJECT_ID`: the exact same project ID from Firebase.
 - `FIREBASE_ALLOWED_EMAILS`: the verified email address for the account you created in the app. Add additional allowed addresses as a comma-separated list.
 
-The deployment workflow can now use Firebase identity instead of requiring a Cloudflare Access team or audience. It requires Cloudflare deployment credentials, the exact app origin, and the Firebase project ID/email allowlist. You do not need to configure Memoh or create an encryption key to use the initial cloud agent. Those are optional if you later add the Memoh bridge.
+The deployment workflow can now use Firebase identity instead of requiring a Cloudflare Access team or audience. It requires Cloudflare deployment credentials and the Firebase project ID/email allowlist. The app origin and workers.dev route are already pinned in the Worker configuration. You do not need to configure Memoh or create an encryption key to use the initial cloud agent. Those are optional if you later add the Memoh bridge.
 
 ## Cost and safety
 
