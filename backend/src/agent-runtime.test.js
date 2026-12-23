@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runAgentTurn, AGENT_MODEL_ID } from "./agent-runtime.js";
+import { runAgentTurn, AGENT_MODEL_ID, executeToolBatch } from "./agent-runtime.js";
 
 function toolCall(name, args, id = "call-1") {
   return {
@@ -285,4 +285,47 @@ test("image generation rejects invalid prompts, unavailable AI, and malformed im
     env: { AI: { async run() { return { image: "not base64!" }; } } },
     prompt: "A mountain at sunrise"
   }), /invalid or oversized/);
+});
+
+test("independent tool calls start concurrently and preserve model call order", async () => {
+  let started = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const calls = ["first", "second", "third"].map((name, index) => ({
+    id: name,
+    function: { name: "test", arguments: JSON.stringify({ index }) }
+  }));
+  const pending = executeToolBatch(calls, async (_call, args) => {
+    started++;
+    await gate;
+    return { index: args.index };
+  });
+
+  assert.equal(started, 3, "all independent calls should start before any is released");
+  release();
+  const results = await pending;
+  assert.deepEqual(results.map(item => item.call.id), ["first", "second", "third"]);
+  assert.deepEqual(results.map(item => item.output.index), [0, 1, 2]);
+});
+
+test("a failed tool call does not discard successful parallel results", async () => {
+  const calls = ["ok", "fail", "also-ok"].map(name => ({
+    id: name,
+    function: { name: "test", arguments: "{}" }
+  }));
+  const results = await executeToolBatch(calls, async call => {
+    if (call.id === "fail") throw new Error("provider unavailable");
+    return { completed: call.id };
+  });
+
+  assert.deepEqual(results.map(item => item.call.id), ["ok", "fail", "also-ok"]);
+  assert.deepEqual(results[0].output, { completed: "ok" });
+  assert.deepEqual(results[1].output, { error: "provider unavailable" });
+  assert.deepEqual(results[2].output, { completed: "also-ok" });
+});
+
+test("malformed tool arguments safely become an empty object", async () => {
+  const call = { id: "bad-json", function: { name: "test", arguments: "{invalid" } };
+  const results = await executeToolBatch([call], async (_call, args) => ({ args }));
+  assert.deepEqual(results[0].output, { args: {} });
 });
