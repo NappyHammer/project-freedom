@@ -164,7 +164,7 @@ export class FreedomState {
         path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
       const pathsOk = Array.isArray(body?.paths) && body.paths.length > 0 && body.paths.length <= 12 &&
         body.paths.every(path => typeof path === "string" && path.length <= 180 &&
-          !path.includes("..") && !path.startsWith("/") && allowedCodePath(path));
+          /^[A-Za-z0-9._/-]+$/.test(path) && !path.split("/").some(part => !part || part === "." || part === "..") && allowedCodePath(path));
       const diffPaths = typeof body?.patch === "string"
         ? [...body.patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)].map(match => match[2])
         : [];
