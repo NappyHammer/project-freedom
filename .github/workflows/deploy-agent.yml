@@ -62,7 +62,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_ALLOWED_EMAILS: ${{ vars.FIREBASE_ALLOWED_EMAILS }}
         run: |
-          deploy)_args=(--config backend/wrangler.toml deploy
+          deploy_args=(--config backend/wrangler.toml deploy)
           if [ -n "$MEMOH_API_BASE_URL" ]; then
             deploy_args+=(--var "MEMOH_API_BASE_URL:$MEMOH_API_BASE_URL")
           fi
