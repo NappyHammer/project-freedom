@@ -454,6 +454,57 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
   }
 });
 
+test("per-user task and action proposal creation limits reject bursts", async () => {
+  const state = new FreedomState({ storage: new MemoryStorage() }, {});
+  for (let index = 0; index < 20; index++) {
+    const response = await state.fetch(new Request("https://state/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Task " + index })
+    }));
+    assert.equal(response.status, 201);
+  }
+  const taskLimited = await state.fetch(new Request("https://state/tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Task overflow" })
+  }));
+  assert.equal(taskLimited.status, 429);
+
+  for (let index = 0; index < 20; index++) {
+    const response = await state.fetch(new Request("https://state/actions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        userId: "user-rate-limit-test",
+        tool: "email.send",
+        target: "message:rate-limit@example.test",
+        parameters: { to: ["rate-limit@example.test"], subject: "Rate test", body: "No send." },
+        scopes: ["email.send:rate-limit@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      })
+    }));
+    assert.equal(response.status, 201);
+  }
+  const actionLimited = await state.fetch(new Request("https://state/actions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: crypto.randomUUID(),
+      userId: "user-rate-limit-test",
+      tool: "email.send",
+      target: "message:rate-limit@example.test",
+      parameters: { to: ["rate-limit@example.test"], subject: "Rate test", body: "No send." },
+      scopes: ["email.send:rate-limit@example.test"],
+      risk: "consequential",
+      expiresAt: new Date(Date.now() + 60_000).toISOString()
+    })
+  }));
+  assert.equal(actionLimited.status, 429);
+});
+
 test("Memoh login attempt limiter caps one Access user at five attempts per fifteen minutes", async () => {
   const state = new FreedomState({ storage: new MemoryStorage() }, {});
   for (let index = 0; index < 5; index++) {
