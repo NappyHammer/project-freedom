@@ -111,7 +111,7 @@ export class FreedomState {
       if (result.error) return json({ error: result.error }, 409);
       return json({ action: publicAction(result.action) }, 201);
     }
-    const actionMatch = url.pathname.match(/^\\/actions\\/([\\w-]+)\\/(approve|claim|complete|fail)$/);
+    const actionMatch = url.pathname.match(/^\/actions\/([\w-]+)\/(approve|claim|complete|fail)$/);
     if (actionMatch && request.method === "POST") {
       const actionId = actionMatch[1];
       const operation = actionMatch[2];
@@ -806,7 +806,7 @@ export default {
         body: JSON.stringify(action)
       })));
     }
-    const actionApprovalMatch = url.pathname.match(/^\\/actions\\/([\\w-]+)\\/approve$/);
+    const actionApprovalMatch = url.pathname.match(/^\/actions\/([\w-]+)\/approve$/);
     if (actionApprovalMatch && request.method === "POST") {
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
