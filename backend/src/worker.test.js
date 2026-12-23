@@ -201,8 +201,8 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
   Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
   const now = Math.floor(Date.now() / 1000);
   const token = await createAccessToken(keys.privateKey, {
-    iss: "https://freedom-team.cloudflareaccess.com",
-    aud: ["freedom-app-audience"],
+    iss: "https://memoh-login.cloudflareaccess.com",
+    aud: ["memoh-login-audience"],
     sub: "memoh-user-alice",
     exp: now + 300
   });
@@ -233,8 +233,8 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
   try {
     const env = environment();
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
-    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
-    env.CF_ACCESS_AUD = "freedom-app-audience";
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-login.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-login-audience";
     env.MEMOH_API_BASE_URL = "https://memoh.example/api";
     env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
     const connected = await accessRequest(env, "/memoh/session", token, {
@@ -273,6 +273,7 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
       .map(instance => instance.state.storage.values.get("memohCredential"))
       .find(Boolean);
     assert.ok(stored?.envelope);
+    assert.equal(stored.baseUrl, undefined);
     assert.equal(JSON.stringify(stored).includes(providerToken), false);
     assert.equal(JSON.stringify(stored).includes("one-time-password"), false);
 
@@ -314,13 +315,13 @@ test("Memoh login bridge fails closed without encryption configuration or in pro
   globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
   try {
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
-    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
-    env.CF_ACCESS_AUD = "freedom-app-audience";
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-no-key.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-no-key-audience";
     env.MEMOH_API_BASE_URL = "https://memoh.example/api";
     const now = Math.floor(Date.now() / 1000);
     const token = await createAccessToken(keys.privateKey, {
-      iss: "https://freedom-team.cloudflareaccess.com",
-      aud: ["freedom-app-audience"],
+      iss: "https://memoh-no-key.cloudflareaccess.com",
+      aud: ["memoh-no-key-audience"],
       sub: "memoh-user-no-key",
       exp: now + 300
     });
@@ -346,8 +347,8 @@ test("Memoh REST bridge proxies only typed routes with a server-held token", asy
   Object.assign(jwk, { kid: "memoh-rest-key", use: "sig", alg: "RS256" });
   const now = Math.floor(Date.now() / 1000);
   const token = await createAccessToken(keys.privateKey, {
-    iss: "https://freedom-team.cloudflareaccess.com",
-    aud: ["freedom-app-audience"],
+    iss: "https://memoh-rest.cloudflareaccess.com",
+    aud: ["memoh-rest-audience"],
     sub: "memoh-rest-user",
     exp: now + 300
   }, "memoh-rest-key");
@@ -393,8 +394,8 @@ test("Memoh REST bridge proxies only typed routes with a server-held token", asy
   try {
     const env = environment();
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
-    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
-    env.CF_ACCESS_AUD = "freedom-app-audience";
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-rest.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-rest-audience";
     env.MEMOH_API_BASE_URL = "https://memoh.example/api";
     env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
 
