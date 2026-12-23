@@ -1141,8 +1141,8 @@ export default {
             !data.access_token || data.access_token.length > 32_768) {
           return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
         }
-        const expiresAt = typeof data.expires_at === "string" ? data.expires_at : null;
-        if (expiresAt !== null && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now())) {
+        const expiresAt = typeof data.expires_at === "string" ? data.expires_at : "";
+        if (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {
           return respond(json({ error: "Memoh returned an invalid session expiry." }, 502));
         }
         const envelope = await encryptSecret(data.access_token, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
