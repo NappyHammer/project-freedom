@@ -30,6 +30,20 @@ function isPlainObject(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
+function isJsonValue(value, seen = new Set(), depth = 0) {
+  if (depth > 20) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || seen.has(value)) return false;
+  if (!Array.isArray(value) && !isPlainObject(value)) return false;
+  seen.add(value);
+  const valid = Array.isArray(value)
+    ? value.every(item => isJsonValue(item, seen, depth + 1))
+    : Object.keys(value).every(key => value[key] !== undefined && isJsonValue(value[key], seen, depth + 1));
+  seen.delete(value);
+  return valid;
+}
+
 function canonicalize(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
@@ -39,6 +53,10 @@ function canonicalize(value) {
 
 export function validateActionProposal(action) {
   if (!isPlainObject(action)) return { ok: false, error: "Action must be an object." };
+  const allowedFields = new Set(["id", "userId", "tool", "target", "parameters", "scopes", "risk", "expiresAt"]);
+  if (Object.keys(action).some(key => !allowedFields.has(key))) {
+    return { ok: false, error: "Action contains unsupported fields." };
+  }
   if (typeof action.id !== "string" || !action.id || action.id.length > 128) {
     return { ok: false, error: "Action ID is invalid." };
   }
@@ -51,12 +69,12 @@ export function validateActionProposal(action) {
   if (typeof action.target !== "string" || !action.target || action.target.length > 2048) {
     return { ok: false, error: "Action target is invalid." };
   }
-  if (!isPlainObject(action.parameters)) return { ok: false, error: "Action parameters must be a JSON object." };
+  if (!isPlainObject(action.parameters) || !isJsonValue(action.parameters)) return { ok: false, error: "Action parameters must be a JSON object containing only finite JSON values." };
   if (!Array.isArray(action.scopes) || action.scopes.length > 32 ||
       action.scopes.some(scope => typeof scope !== "string" || !scope || scope.length > 128)) {
     return { ok: false, error: "Action scopes are invalid." };
   }
-  if (!Number.isFinite(Date.parse(action.expiresAt))) return { ok: false, error: "Action expiry is invalid." };
+  if (typeof action.expiresAt !== "string" || !Number.isFinite(Date.parse(action.expiresAt))) return { ok: false, error: "Action expiry is invalid." };
   if (action.risk !== "read_only" && action.risk !== "consequential") {
     return { ok: false, error: "Action risk classification is invalid." };
   }
