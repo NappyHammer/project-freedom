@@ -69,8 +69,8 @@ Record the iOS version, browser, the exact status/error text, which step failed,
 This test requires a staging API hostname protected by a Cloudflare Access self-hosted application, an allow policy for the test user, the correct Access audience tag, and a same-site PWA/API origin where possible. Do not use the shared-token prototype mode for this test.
 
 1. Enable **Use Cloudflare Access sign-in** in the Approvals task panel. Confirm the prototype token field becomes disabled.
-2. Connect to the staging API hostname. Complete the Cloudflare Access login if prompted.
-3. Confirm the task list loads without entering or sending a Worker bearer token.
+2. Tap **Sign in to Access**. Complete the Cloudflare Access login in the opened Safari tab, then return to Project Freedom.
+3. Tap **Connect / refresh**. Confirm the task list loads without entering or sending a Worker bearer token.
 4. Create a harmless test task and confirm it appears after refresh.
 5. Open the same PWA/API using a second authorized test identity. Confirm the first user's task is not listed.
 6. Attempt to approve the first user's task using the second identity's task ID. Confirm the API returns not found and does not change the task.
