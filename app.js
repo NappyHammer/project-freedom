@@ -1541,7 +1541,7 @@ async function renderLongCompilation(sources, title, onProgress) {
 videoCompileForm?.addEventListener("submit", async event => {
   event.preventDefault();
   const files = Array.from(videoCompileFiles?.files || []);
-  const urls = (videoCompileUrls?.value || "").split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+  const urls = (videoCompileUrls?.value || "").split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   if (files.length + urls.length < 2) {
     if (videoCompileStatus) videoCompileStatus.textContent = "Add at least two video clips to compile.";
     return;
