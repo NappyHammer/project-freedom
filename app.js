@@ -984,6 +984,18 @@ function syncFreedomAuthMode() {
 }
 freedomUseAccess?.addEventListener("change", syncFreedomAuthMode);
 syncFreedomAuthMode();
+document.querySelector("#freedom-access-login")?.addEventListener("click", () => {
+  if (!freedomUseAccess?.checked) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Enable Cloudflare Access sign-in first.";
+    return;
+  }
+  try {
+    const base = freedomWorkerBase();
+    window.open(base + "/cdn-cgi/access/login", "_blank", "noopener,noreferrer");
+  } catch (error) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  }
+});
 document.querySelector("#freedom-clear-token")?.addEventListener("click", () => {
   freedomApiToken = "";
   if (freedomTokenInput) freedomTokenInput.value = "";
