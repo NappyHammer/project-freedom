@@ -45,19 +45,44 @@ export class FreedomState {
         return json({ error: "Task details must be 5,000 characters or fewer." }, 400);
       }
       const title = body.title.trim();
-      const tasks = (await this.state.storage.get("tasks")) || [];
-      const task = {
-        id: crypto.randomUUID(),
-        title,
-        details: body.details || "",
-        status: "awaiting_approval",
-        createdAt: new Date().toISOString(),
-        approvedAt: null,
-        completedAt: null
+      const idempotencyKey = request.headers.get("idempotency-key");
+      const create = async storage => {
+        const now = Date.now();
+        const tasks = (await storage.get("tasks")) || [];
+        const records = (await storage.get("idempotency")) || {};
+        // Retain replay records for 24 hours, with a hard cap against unbounded storage.
+        for (const [key, record] of Object.entries(records)) {
+          if (!record || now - record.createdAt > 86_400_000) delete records[key];
+        }
+        if (idempotencyKey && records[idempotencyKey]) {
+          return { task: records[idempotencyKey].task, replay: true };
+        }
+        const task = {
+          id: crypto.randomUUID(),
+          title,
+          details: body.details || "",
+          status: "awaiting_approval",
+          createdAt: new Date(now).toISOString(),
+          approvedAt: null,
+          completedAt: null
+        };
+        tasks.unshift(task);
+        await storage.put("tasks", tasks.slice(0, 200));
+        if (idempotencyKey) {
+          records[idempotencyKey] = { task, createdAt: now };
+          const keys = Object.keys(records);
+          if (keys.length > 500) {
+            keys.sort((a, b) => records[a].createdAt - records[b].createdAt);
+            for (const key of keys.slice(0, keys.length - 500)) delete records[key];
+          }
+          await storage.put("idempotency", records);
+        }
+        return { task, replay: false };
       };
-      tasks.unshift(task);
-      await this.state.storage.put("tasks", tasks.slice(0, 200));
-      return json({ task }, 201);
+      // A Durable Object transaction prevents two simultaneous retries from
+      // creating duplicate tasks with the same key.
+      const result = await this.state.storage.transaction(create);
+      return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
     if (match && request.method === "POST") {
@@ -127,6 +152,10 @@ export default {
       if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
         return json({ error: "Content-Type must be application/json." }, 415);
       }
+      const idempotencyKey = request.headers.get("idempotency-key");
+      if (idempotencyKey !== null && !/^[\\x21-\\x7E]{1,128}$/.test(idempotencyKey)) {
+        return json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400);
+      }
       const declaredLength = Number(request.headers.get("content-length"));
       if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
         return json({ error: "Request body exceeds the 16 KB limit." }, 413);
@@ -135,7 +164,10 @@ export default {
       if (body === null) return json({ error: "Request body exceeds the 16 KB limit." }, 413);
       return stub.fetch(new Request("https://state/tasks", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {})
+        },
         body
       }));
     }
