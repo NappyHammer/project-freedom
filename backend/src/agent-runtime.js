@@ -285,7 +285,9 @@ async function webSearch(query) {
       let key;
       try {
         const parsed = new URL(item.url);
-        key = parsed.hostname.toLowerCase().replace(/^www\\./, "") + parsed.pathname.replace(/\\/$/, "");
+        const hostname = parsed.hostname.toLowerCase();
+        const pathname = parsed.pathname.endsWith("/") ? parsed.pathname.slice(0, -1) : parsed.pathname;
+        key = (hostname.startsWith("www.") ? hostname.slice(4) : hostname) + pathname;
       } catch { continue; }
       if (seen.has(key)) continue;
       seen.add(key);
