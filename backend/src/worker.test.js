@@ -292,6 +292,9 @@ test("CORS allows only the explicitly configured app origin", async () => {
 
   const health = await call(env, "/health", { token: null, origin: env.FREEDOM_APP_ORIGIN });
   assert.equal(health.response.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  const taskList = await call(env, "/tasks", { origin: env.FREEDOM_APP_ORIGIN });
+  assert.equal(taskList.response.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  assert.equal(taskList.response.headers.get("cache-control"), "no-store");
   const foreignHealth = await call(env, "/health", { token: null, origin: "https://attacker.example" });
   assert.equal(foreignHealth.response.headers.get("access-control-allow-origin"), null);
 });
