@@ -80,3 +80,10 @@ jobs:
             deploy_args+=(--var "CF_ACCESS_AUD:$CF_ACCESS_AUD")
           fi
           npx --yes wrangler@4 "${deploy_args[@]}"
+
+      - name: Smoke-test deployed Worker health endpoint
+        run: |
+          response="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 https://project-freedom-agent.reaperexile30.workers.dev/health)"
+          echo "$response" | jq -e '.ok == true and .service == "project-freedom-agent" and .taskApiUserIsolationConfigured == true' >/dev/null
+          echo "Worker health check passed with per-user authentication configured."
+
