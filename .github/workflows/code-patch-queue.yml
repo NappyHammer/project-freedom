@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/code-patch-queue.yml"
+      - "backend/src/github-actions-auth.js"
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
