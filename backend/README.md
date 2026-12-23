@@ -6,7 +6,7 @@ This service is the first cloud foundation for Project Freedom. It is designed t
 
 - Cloudflare Worker entry point.
 - Durable Object-backed persistent task records.
-- Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input.
+- Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input. Optional `Idempotency-Key` values make client retries safe for 24 hours (bounded to 500 retained keys).
 - A scheduled five-minute heartbeat, independent of the phone being open.
 - A clear safety boundary: approval changes a task to `approved_waiting_for_executor`; it does not execute external actions.
 
@@ -33,13 +33,13 @@ The deployment is intentionally not automatic until the account secrets are conf
 - `GET /health` — public service health and executor-configured flag.
 - `GET /heartbeat` — authenticated last scheduled heartbeat.
 - `GET /tasks` — authenticated task list.
-- `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task.
+- `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates.
 - `POST /tasks/:id/approve` — marks a task approved but waiting for a future executor.
 - `POST /tasks/:id/cancel` — cancels an open task.
 
 ## Tests
 
-From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, task validation, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, task validation, idempotent retries, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
 
 ## Local validation
 
