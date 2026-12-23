@@ -259,3 +259,30 @@ test("background runs cannot recursively create task drafts", async () => {
   assert.deepEqual(stub.tasks, []);
   assert.match(result.reply, /cannot create nested tasks/);
 });
+
+
+test("generates an image with the configured free-tier FLUX model", async () => {
+  const { generateAgentImage, IMAGE_MODEL_ID } = await import("./agent-runtime.js");
+  let calledWith;
+  const result = await generateAgentImage({
+    env: { AI: { async run(model, input) {
+      calledWith = { model, input };
+      return { image: "aGVsbG8=" };
+    } } },
+    prompt: "A red fox standing in a snowy forest"
+  });
+  assert.equal(calledWith.model, IMAGE_MODEL_ID);
+  assert.deepEqual(calledWith.input, { prompt: "A red fox standing in a snowy forest", steps: 4 });
+  assert.equal(result.model, IMAGE_MODEL_ID);
+  assert.equal(result.dataUri, "data:image/jpeg;base64,aGVsbG8=");
+});
+
+test("image generation rejects invalid prompts, unavailable AI, and malformed images", async () => {
+  const { generateAgentImage } = await import("./agent-runtime.js");
+  await assert.rejects(() => generateAgentImage({ env: {}, prompt: "A cat" }), /not enabled/);
+  await assert.rejects(() => generateAgentImage({ env: { AI: { run() {} } }, prompt: "x" }), /3–1,500/);
+  await assert.rejects(() => generateAgentImage({
+    env: { AI: { async run() { return { image: "not base64!" }; } } },
+    prompt: "A mountain at sunrise"
+  }), /invalid or oversized/);
+});
