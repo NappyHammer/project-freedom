@@ -510,9 +510,9 @@ test("agent completes the inspect-source, inspect-test, submit-candidate sequenc
 
 test("one-click candidate workflow forces inspection and submission tools", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("export const safe = true;\\n", { status: 200 });
+  globalThis.fetch = async () => new Response("export const safe = true;\n", { status: 200 });
   const stub = mockStub();
-  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Autonomous coding\\n+# Autonomous coding workflow\\n";
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-# Autonomous coding\n+# Autonomous coding workflow\n";
   const expectedTools = ["inspect_project_file", "inspect_project_file", "submit_code_patch"];
   let calls = 0;
   try {
