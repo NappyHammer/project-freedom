@@ -12,7 +12,7 @@ This is the engineering contract for the six production workstreams. It distingu
 - Store Memoh credentials encrypted server-side, keyed by immutable Freedom user ID. Encryption keys and service credentials belong in platform secret storage, not source, committed Worker variables, browser storage, or logs.
 - Expose explicit, typed routes for required bot/session/chat/connector operations. Do not expose a generic URL fetch, arbitrary path proxy, or Connect-It administration API.
 - Enforce session expiry/revocation, CSRF protection for cookie-authenticated mutations, strict configured origins, rate limits, response-size limits, and redaction of Authorization, cookies, OAuth codes, and query strings from logs.
-- Prefer a supported Memoh server-side WebSocket/session mechanism. If the upstream query-token protocol cannot be safely mediated without logging/leaking tokens, block production chat streaming until an upstream-safe transport exists.
+- [x] Confirm the pinned Memoh WebSocket handler accepts a bearer token in the Authorization header, in addition to its legacy query-token option. The secure Worker adapter uses the header.
 - Connector authorization must remain in the Memoh Apps/Connect-It OAuth lifecycle. Provider credentials and the Connect-It service token must never transit the PWA.
 
 **Acceptance tests:** cross-user session isolation; expired/revoked session; CSRF rejection; origin rejection; redirect rejection; credential redaction; no token in browser-visible responses, URLs, or logs; connector operations scoped to the owning user and bot.
@@ -118,14 +118,14 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - The returned access token is encrypted using AES-256-GCM with a random nonce and per-Access-user associated data before it is stored in that user's Durable Object. Only the encrypted envelope is persisted. Login attempts are capped at five per user per 15 minutes.
 - `GET /memoh/session` returns connection status only; `DELETE /memoh/session` deletes the encrypted session. The existing Access-only `DELETE /account/data` clears the entire user's Durable Object, including the Memoh envelope.
 - Deployment workflow now requires `MEMOH_API_BASE_URL` and a canonical base64 `FREEDOM_ENCRYPTION_KEY` secret and provisions the encryption key to the Worker. No secret has been added to GitHub and no deployment has occurred.
-- Remaining: implement server-side bot/session/chat REST proxy and WebSocket bridge, migrate the PWA to the bridge, address upstream WebSocket query-token semantics, add live Memoh contract tests, session refresh/revocation behavior, and full user data export/deletion beyond the current task/Memoh session DO.
+- The PWA now obtains a 30-second, single-use encrypted ticket from the Access-authenticated Worker and passes it only as a WebSocket subprotocol. The Worker consumes the ticket nonce transactionally, decrypts the user's Memoh credential, and opens the upstream WebSocket with an Authorization header. Remaining: live Memoh contract tests, session refresh/revocation behavior, and full user data export/deletion beyond the current task/Memoh session DO.
 
 
 ## Memoh server-side REST bridge progress
 
 - The Access-only login bridge now validates the operator-configured HTTPS Memoh API base URL, rate-limits login attempts per Access user, forwards the password only for the login request, encrypts the returned bearer token with AES-256-GCM using the user's hashed namespace as associated data, and stores only the envelope in that user's Durable Object.
 - Typed REST proxy routes now cover bot discovery, chat-session listing/creation, conversation history, connected-service listing, enable/disable, disconnect, and reauthorization. Upstream calls use the server-held bearer token in the Authorization header, omit cookies, reject redirects, disable caching, and bound response sizes. The PWA secure mode routes these operations through the Worker and never stores the Memoh token.
-- Live chat streaming is intentionally disabled in secure mode. The pinned Memoh WebSocket protocol currently puts the bearer token in the URL query string; no safe server-side transport or upstream log-redaction guarantee has been validated. Direct browser mode remains development-only.
+- Secure live chat is now routed through the Worker with a short-lived single-use encrypted ticket and upstream Authorization header. Direct browser mode remains development-only. The upstream Memoh server and the user's reverse-proxy log redaction still need live validation.
 - Disconnect deletes Freedom's encrypted token but does not revoke it at Memoh; account deletion also clears the stored token and task state. Upstream token revocation and a complete account deletion lifecycle remain required.
 - This bridge is not yet live-tested against the user's Memoh server, and the Cloudflare Access application, secrets, and production origin have not been provisioned.
 
