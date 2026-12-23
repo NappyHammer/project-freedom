@@ -399,7 +399,7 @@ if (memohBaseInput) {
   if (savedBase) memohBaseInput.value = savedBase;
   memohBaseInput.disabled = Boolean(memohSecureBridge?.checked);
   if (memohSecureBridge?.checked) {
-    if (freedomUseAccess?.checked) {
+    if (document.querySelector("#freedom-use-access")?.checked) {
       freedomWorkerRequest("/memoh/session").then(status => {
         if (!status.connected || typeof status.baseUrl !== "string") return;
         memohSecureConnected = true;
