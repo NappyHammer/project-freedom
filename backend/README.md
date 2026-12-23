@@ -60,13 +60,14 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 
 ## Manual deployment workflow
 
-The GitHub Actions workflow is manual only. It now requires:
+The GitHub Actions workflow is manual only. For the initial no-card Firebase + cloud-agent setup it requires:
 
-- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the Cloudflare account on the Workers Free plan; deployment is not authorized by this documentation update.
-- Repository variables: `FREEDOM_APP_ORIGIN` and `MEMOH_API_BASE_URL`, plus either `FIREBASE_PROJECT_ID` (recommended no-card path) or both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (Cloudflare Access path).
-- Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
+- Secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the account on the Workers Free plan.
+- Repository variables: `FREEDOM_APP_ORIGIN` (exactly `https://nappyhammer.github.io`), `FIREBASE_PROJECT_ID`, and `FIREBASE_ALLOWED_EMAILS` (the verified email address allowed to use the Worker).
+- Optional Memoh bridge only: `MEMOH_API_BASE_URL` plus secret `FREEDOM_ENCRYPTION_KEY` (canonical base64 for 32 random bytes). The deployment workflow skips both when Memoh is not configured.
+- Alternative identity option: instead of Firebase variables, set both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` and configure a Cloudflare Access application/policy.
 
-It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately when Access is selected. For Firebase mode, verify the Firebase project ID and email/password provider instead. Do not run the workflow until the selected identity provider, account, app origin, Memoh endpoint, encryption key, and deployment authorization are ready.
+The workflow validates the origin and selected identity configuration, then deploys the Worker with the Workers AI binding. It does not provision a shared API bearer token, create Firebase/Access projects, or change the Cloudflare billing plan. Do not run the workflow until the account settings and secrets are configured and deployment is separately authorized.
 
 ## API
 
