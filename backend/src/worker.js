@@ -835,7 +835,9 @@ export default {
       const limit = url.searchParams.has("limit") ? parseMemohLimit(url.searchParams.get("limit")) : 30;
       if (types !== "chat" || !limit) return respond(json({ error: "Memoh session query is invalid." }, 400));
       const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions?types=chat&limit=" + limit;
-      return respond(await proxyMemohRequest(env, stub, namespaceName, path));
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path);
+      if (proxied.ok) await auditMemohOperation(stub, "GET", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
     }
     if (sessionsMatch && request.method === "POST") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
@@ -852,9 +854,11 @@ export default {
           body.channel_type !== "local" || body.type !== "chat") {
         return respond(json({ error: "Session request is invalid." }, 400));
       }
-      return respond(await proxyMemohRequest(env, stub, namespaceName,
-        "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions",
-        { method: "POST", body: { title: body.title.trim(), channel_type: "local", type: "chat" } }));
+      const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions";
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path,
+        { method: "POST", body: { title: body.title.trim(), channel_type: "local", type: "chat" } });
+      if (proxied.ok) await auditMemohOperation(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
     }
     const messagesMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/messages$/);
     if (messagesMatch && request.method === "GET") {
@@ -880,9 +884,10 @@ export default {
     const reauthMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)\/reauth$/);
     if (reauthMatch && request.method === "POST") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
-      return respond(await proxyMemohRequest(env, stub, namespaceName,
-        "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth",
-        { method: "POST" }));
+      const path = "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth";
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "POST" });
+      if (proxied.ok) await auditMemohOperation(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
     }
     const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
     if (connectorMatch && request.method === "PATCH") {
@@ -899,15 +904,18 @@ export default {
           typeof body.enabled !== "boolean" || Object.keys(body).some(key => key !== "enabled")) {
         return respond(json({ error: "Connector update must contain only a boolean enabled field." }, 400));
       }
-      return respond(await proxyMemohRequest(env, stub, namespaceName,
-        "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]),
-        { method: "PATCH", body: { enabled: body.enabled } }));
+      const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path,
+        { method: "PATCH", body: { enabled: body.enabled } });
+      if (proxied.ok) await auditMemohOperation(stub, "PATCH", path, await proxied.clone().json().catch(() => ({})));
+      return respond(proxied);
     }
     if (connectorMatch && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
-      return respond(await proxyMemohRequest(env, stub, namespaceName,
-        "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]),
-        { method: "DELETE" }));
+      const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
+      const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "DELETE" });
+      if (proxied.ok) await auditMemohOperation(stub, "DELETE", path, {});
+      return respond(proxied);
     }
     if (url.pathname === "/audit" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/audit")));
