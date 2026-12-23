@@ -92,3 +92,17 @@ test("GitHub Actions OIDC verifier rejects malformed and forged signatures", asy
     assert.equal(await verifyFreedomRunnerToken(forged, { now: f.now * 1000 }), null);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("GitHub Actions OIDC verifier accepts trusted push, schedule, and manual dispatch events", async () => {
+  const originalFetch = globalThis.fetch;
+  const f = await fixture();
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [f.jwk] }), { status: 200 });
+  try {
+    for (const eventName of ["push", "schedule", "workflow_dispatch"]) {
+      const token = await tokenFor(f.keys.privateKey, { ...f.claims, event_name: eventName, jti: crypto.randomUUID() });
+      const verified = await verifyFreedomRunnerToken(token, { now: f.now * 1000 });
+      assert.equal(verified.eventName, eventName);
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
