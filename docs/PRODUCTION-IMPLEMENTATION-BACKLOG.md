@@ -23,12 +23,15 @@ This is the engineering contract for the six production workstreams. It distingu
 
 **Current state:** the Worker verifies Cloudflare Access RS256 JWTs and derives a per-user Durable Object namespace from the verified immutable subject. Tasks, idempotency records, action proposals/approvals, audit events, and encrypted Memoh sessions are partitioned by user. Cross-user list/ID access and idempotency collisions are covered by regression tests. The legacy shared-token mode is disabled by default and explicitly single-user only. Still outstanding: per-user quotas, complete cross-product data export/deletion, and live Access/iPhone validation.
 
-- Establish a real identity provider or supported account system before exposing the Worker to multiple users. A shared static API token is not a user identity.
-- Derive userId only from a verified server-side session, never from request JSON, query parameters, or a client-supplied header.
-- Partition Durable Object state by immutable user ID (or use a database with enforced row-level ownership). Every task, approval, idempotency record, connector binding, memory item, and audit event must carry the same owner ID.
-- Check ownership on every read and mutation, including claim/renew/complete/fail/cancel. A user must not enumerate another user's IDs or infer their existence.
-- Scope idempotency keys to authenticated user and operation; keep transaction semantics under concurrency.
-- Add per-user quotas, request rate limits, retention/deletion controls, and audit events.
+- [x] Use Cloudflare Access as the task/API identity provider; verify RS256 signature, issuer, audience, expiry, not-before, and subject. Shared-token prototype mode is disabled by default.
+- [x] Derive user namespace only from the verified Access subject; never trust request JSON, query parameters, or client identity headers.
+- [x] Partition task, action, idempotency, audit, and encrypted Memoh session data by the verified user's Durable Object namespace.
+- [x] Enforce per-user ownership for task/action reads and mutations, including internal claim/complete/fail and public approve/cancel; cross-user guessed IDs return not found.
+- [x] Scope task idempotency records to the per-user namespace and keep creation transactional under concurrent retries.
+- [x] Add Access-only account data deletion and server-data export. Deletion clears the user's Worker Durable Object, including task/action/audit state and encrypted Memoh session; export includes all retained server records and excludes provider tokens.
+- [ ] Add account-wide quotas and rate limits beyond the per-user Memoh-login and WebSocket-ticket limits.
+- [ ] Extend export/deletion to local browser chat/notes, Memoh chat history, and any future external integration data. Those stores are not currently exported/deleted by the Worker endpoint.
+- [ ] Run live two-user Cloudflare Access and iPhone tests; CI uses signed test JWTs and in-memory Durable Object mocks.
 
 **Acceptance tests:** two users cannot list, read, approve, cancel, claim, renew, or complete each other's tasks; cross-user idempotency keys do not collide; guessed IDs return indistinguishable not-found responses; account deletion removes or cryptographically renders inaccessible all user-owned data.
 
