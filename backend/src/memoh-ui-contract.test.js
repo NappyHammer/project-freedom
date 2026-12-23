@@ -182,14 +182,15 @@ test("local model prompt bounds saved notes and recent conversation to its small
 });
 
 test("Memoh browser bootstrap displays its development-only credential warning", () => {
-  assert.match(html, /Development connection only/);
-  assert.match(html, /server-side credential bridge/);
+  assert.match(html, /Direct browser mode is development-only/);
+  assert.match(html, /secure server-side mode below encrypts the Memoh token per Access user/);
+  assert.match(html, /Live chat streaming remains disabled in secure mode/);
 });
 
 
 test("Memoh Apps link uses the configured server origin", () => {
   assert.ok(html.includes('id="memoh-apps-link"'));
-  assert.ok(app.includes('new URL("/", memohBaseUrl()).href'));
+  assert.ok(app.includes('new URL("/", base).href'));
   assert.ok(app.includes('memohAppsLink.removeAttribute("href")'));
   assert.ok(app.includes('item.tool_discovery_error'));
   assert.ok(app.includes('url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)'));
@@ -360,6 +361,24 @@ test("task creation reuses its idempotency key when retrying the same payload", 
   assert.ok(app.includes("freedomPendingCreate = null;"));
 });
 
+
+test("secure Memoh mode uses the Access-authenticated Worker and never stores a browser token", () => {
+  assert.match(html, /id="memoh-secure-bridge"/);
+  assert.match(app, /freedomWorkerRequest\("\/memoh" \+ path/);
+  assert.match(app, /freedomWorkerRequest\("\/memoh\/session"/);
+  assert.match(app, /memohSecureConnected = true/);
+  assert.match(app, /sessionStorage\.removeItem\(memohTokenKey\)/);
+  assert.match(app, /Live chat sending is disabled in secure bridge mode/);
+  assert.match(app, /Disconnect the server-side Memoh session before switching/);
+});
+
+test("secure Memoh REST bridge keeps chat input disabled until token-safe streaming exists", () => {
+  assert.match(app, /memohSecureBridge\?\.checked/);
+  assert.match(app, /memohMessage\.disabled = true/);
+  assert.match(app, /memohSend\.disabled = true/);
+  assert.match(app, /memohReconnect\.disabled = true/);
+  assert.match(app, /restoreMemohSecureBridge\(\)/);
+});
 
 test("Memoh connected services use bot-scoped APIs and safe DOM rendering", () => {
   assert.match(html, /id="memoh-refresh-connectors"/);
