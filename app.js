@@ -968,10 +968,18 @@ async function initializeFreedomFirebase() {
       throw error;
     }
     const version = "13.5.1";
-    const [appSdk, authSdk] = await Promise.all([
+    showFirebaseAuthStatus("Connecting to Firebase…");
+    const sdkLoad = Promise.all([
       import("https://www.gstatic.com/firebasejs/" + version + "/firebase-app.js"),
       import("https://www.gstatic.com/firebasejs/" + version + "/firebase-auth.js")
     ]);
+    let sdkTimeout;
+    const [appSdk, authSdk] = await Promise.race([
+      sdkLoad,
+      new Promise((_, reject) => {
+        sdkTimeout = setTimeout(() => reject(new Error("Firebase SDK did not load. Check your internet connection or try opening the site in Safari.")), 15000);
+      })
+    ]).finally(() => clearTimeout(sdkTimeout));
     const app = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(config);
     const auth = authSdk.getAuth(app);
     await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
@@ -1013,11 +1021,12 @@ function restoreFirebaseConfig() {
 document.querySelector("#firebase-configure")?.addEventListener("click", async () => {
   const button = document.querySelector("#firebase-configure");
   button.disabled = true;
+  showFirebaseAuthStatus("Checking Firebase settings and connecting…");
   try {
     await initializeFreedomFirebase();
     showFirebaseAuthStatus("Firebase settings saved. Create an account or sign in.");
   } catch (error) {
-    showFirebaseAuthStatus(error.message || String(error));
+    showFirebaseAuthStatus("Firebase setup failed: " + (error.message || String(error)));
   } finally { button.disabled = false; }
 });
 document.querySelector("#firebase-signin")?.addEventListener("click", async () => {
@@ -1036,16 +1045,22 @@ document.querySelector("#firebase-signin")?.addEventListener("click", async () =
   } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
 });
 document.querySelector("#firebase-signup")?.addEventListener("click", async () => {
+  const button = document.querySelector("#firebase-signup");
+  button.disabled = true;
+  showFirebaseAuthStatus("Preparing account creation…");
   try {
     const auth = await initializeFreedomFirebase();
     const email = firebaseEmailInput.value.trim();
     const password = firebasePasswordInput.value;
     if (!email || password.length < 6) throw new Error("Enter an email and a password with at least 6 characters.");
+    showFirebaseAuthStatus("Creating your account…");
     const credential = await freedomFirebaseSdk.createUserWithEmailAndPassword(auth, email, password);
+    showFirebaseAuthStatus("Account created. Sending verification email…");
     await freedomFirebaseSdk.sendEmailVerification(credential.user);
     await freedomFirebaseSdk.signOut(auth);
     showFirebaseAuthStatus("Account created. Verify the email link before signing in.");
-  } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
+  } catch (error) { showFirebaseAuthStatus("Account creation failed: " + (error.message || String(error))); }
+  finally { button.disabled = false; }
 });
 document.querySelector("#firebase-reset")?.addEventListener("click", async () => {
   try {
