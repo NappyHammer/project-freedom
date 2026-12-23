@@ -1707,3 +1707,73 @@ test("Firebase identities partition tasks per verified email user", async () => 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Firebase-authenticated cloud agent chat stores private history per user", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "firebase-agent-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    delete env.FREEDOM_API_TOKEN;
+    env.FIREBASE_PROJECT_ID = "freedom-test-12345";
+    env.FIREBASE_ALLOWED_EMAILS = "agent-user@example.test";
+    env.AI = { async run(model, options) {
+      assert.equal(model, "@cf/zai-org/glm-4.7-flash");
+      assert.ok(Array.isArray(options.messages));
+      return { choices: [{ message: { role: "assistant", content: "Hello from Project Freedom's cloud agent." } }] };
+    } };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "agent-user",
+      user_id: "agent-user",
+      email: "agent-user@example.test",
+      email_verified: true,
+      iat: now - 10,
+      auth_time: now - 20,
+      exp: now + 3500,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-agent-key");
+    const call = async (path, { method = "GET", body } = {}) => {
+      const headers = { authorization: "Bearer " + token, origin: env.FREEDOM_APP_ORIGIN };
+      if (body !== undefined) headers["content-type"] = "application/json";
+      const response = await worker.fetch(new Request("https://freedom.test" + path, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+      }), env);
+      return { response, data: response.status === 204 ? null : await response.json() };
+    };
+    const chat = await call("/agent/chat", { method: "POST", body: { message: "Hello" } });
+    assert.equal(chat.response.status, 200);
+    assert.equal(chat.data.reply, "Hello from Project Freedom's cloud agent.");
+    assert.equal(chat.data.model, "@cf/zai-org/glm-4.7-flash");
+
+    const history = await call("/agent/history");
+    assert.deepEqual(history.data.messages.map(item => item.role), ["user", "assistant"]);
+    assert.equal(history.data.messages[0].content, "Hello");
+
+    const exported = await call("/account/export");
+    assert.equal(exported.data.agentMessages.length, 2);
+    assert.deepEqual(exported.data.agentNotes, []);
+
+    const preflight = await worker.fetch(new Request("https://freedom.test/agent/chat", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization,content-type"
+      }
+    }), env);
+    assert.equal(preflight.status, 204);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
