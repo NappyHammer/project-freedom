@@ -1387,8 +1387,11 @@ export default {
         }));
         return claimed;
       }
+      const raw = await readBodyLimited(request, 4096);
+      if (raw === null) return json({ error: "Completion payload exceeds the 4 KB limit." }, 413);
       let body;
-      try { body = await request.json(); } catch { return json({ error: "Invalid completion payload." }, 400); }
+      try { body = JSON.parse(raw || ""); } catch { return json({ error: "Invalid completion payload." }, 400); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Invalid completion payload." }, 400);
       body.runnerRunId = runner.runId;
       const completed = await queueStub.fetch(new Request("https://state/automation/code-patches/complete", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
