@@ -1333,7 +1333,7 @@ startCodeCandidateButton?.addEventListener("click", () => {
     "Create a bounded unified diff and submit it with submit_code_patch for isolated validation.",
     "Do not modify authentication, credentials, safety enforcement, Worker routing, CI, deployment, or other protected files.",
     "Explain the exact files changed, why the change helps, and what validation remains."
-  ].join("\\n");
+  ].join("\n");
   cloudAgentForm.requestSubmit();
 });
 codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
