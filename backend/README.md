@@ -1,53 +1,79 @@
 # Background agent service
 
-This service is the first cloud foundation for Project Freedom. It is designed to run independently of the iPhone PWA.
+This service is the first cloud foundation for Project Freedom. It is a task-record service with a foreground local-model runner; it is not yet a cloud autonomous agent.
 
-## What this first version provides
+## Current capabilities
 
-- Cloudflare Worker entry point and an explicit Wrangler deployment configuration.
-- Durable Object-backed persistent task records.
-- Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input. Optional `Idempotency-Key` values make client retries safe for 24 hours (bounded to 500 retained keys).
-- A scheduled five-minute heartbeat, independent of the phone being open.
-- A local-device execution path: after explicit approval, the PWA can claim a five-minute execution lease, run a text-only task with the loaded on-device model while the page remains open, and submit the result. Lease tokens are not returned in task listings; failed runs release the task for retry. The runner renews its lease while generation is active, and cancelling an active task interrupts local generation and prevents its output from being submitted. This is foreground local inference, not a cloud/background executor, and has no external tools.
-- An Approvals-view prototype client in the PWA for connecting to this API, creating/listing tasks, and approving/cancelling queue records. Its bearer token is memory-only in the page; the UI warns about the single-user prototype boundary and lack of an executor.
+- Cloudflare Worker entry point and Durable Object-backed task records.
+- Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage.
+- Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
+- Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
+- A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
+- A separate action-policy module defines a strict typed proposal allowlist, canonical action digests, expiry/owner/scope checks, and explicit confirmation for consequential actions. It is not yet connected to Memoh or a live executor.
 
-## Security scope — prototype only
+## Authentication modes
 
-This API is a **single-user prototype**, not a multi-user service. It currently uses one shared bearer token and one global Durable Object namespace; every client holding that token can read and transition the same task records. Do not distribute the token or expose this service to multiple users. Per-user authentication, authorization, task partitioning, audit identity, and rate limiting are required before any multi-user or public deployment. Approval is required before the local-device runner can claim a task. The local runner can only generate text with the on-device model; it cannot browse, access email/files, or perform external actions. The Cloudflare Worker still has no cloud planner/executor.
+### Cloudflare Access mode (per-user task isolation)
 
-Do not place the API token in the PWA, source code, chat, or GitHub commits. Do not deploy this prototype as a public multi-user service.
+The Worker verifies the Cloudflare Access JWT in the `Cf-Access-Jwt-Assertion` request header using the configured Access team's JWKS. It checks RS256 signature, issuer, audience, subject, expiry, and not-before. The verified subject is hashed into a per-user Durable Object namespace, isolating task lists and idempotency records between Access identities.
 
-## Configure and deploy
+Configure these non-secret Worker variables:
 
-The repository now includes `backend/wrangler.toml`, including the Worker entry point, Durable Object binding/migration, and five-minute cron trigger. No account identifiers, secrets, or app origin are hard-coded.
+- `FREEDOM_APP_ORIGIN`: exact HTTPS origin of the PWA, no path or trailing slash.
+- `CF_ACCESS_TEAM_DOMAIN`: hostname only, for example `your-team.cloudflareaccess.com`.
+- `CF_ACCESS_AUD`: the audience tag for the Cloudflare Access application protecting the API hostname.
 
-1. Install Node.js 22 or newer and run `npm install` if you want a local lockfile-managed toolchain.
-2. Authenticate Wrangler from a trusted machine: `npx wrangler login`.
-3. In the Cloudflare dashboard, create the Worker variable `FREEDOM_APP_ORIGIN` and set it to the exact deployed PWA origin. Do not use `*`. Until the actual Pages origin is known and configured, browser cross-origin requests will not be allowed.
-4. Set the API secret interactively: `npx wrangler secret put FREEDOM_API_TOKEN --config backend/wrangler.toml`. Never paste it into a source file or command-line argument.
-5. Run a local development instance with `npm run worker:dev`.
-6. For GitHub Actions deployment, configure repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `FREEDOM_API_TOKEN`, plus repository variable `FREEDOM_APP_ORIGIN` (the exact HTTPS origin, with no path or trailing slash). Review the values, then manually run **Deploy background agent** from Actions. This workflow deploys the Worker and sets its API secret; it does not publish the PWA.
-7. Do not deploy the current single-user prototype for public or multi-user use.
+In Cloudflare Zero Trust, create a self-hosted Access application for the API hostname and require identity for every protected route. Apply an allow policy only to the intended users. The API must receive Cloudflare's verified `Cf-Access-Jwt-Assertion` header. Use a same-site custom domain for the PWA and API where possible; Safari cross-site cookie restrictions and Access preflight behavior must be validated on the actual iPhone.
 
-Deployment is deliberately not automatic. No Cloudflare account access or secrets are present in this repository, and no deployment has been performed by these changes.
+In the PWA task panel, enable **Use Cloudflare Access sign-in**. It sends browser credentials and does not send a shared bearer token. CORS credentials are allowed only for the exact `FREEDOM_APP_ORIGIN`.
+
+This is a per-user isolation option for the task API only. It does not authenticate the separate Memoh browser connection, provide Freedom-wide identity, implement user quotas/deletion/audit retention, or create a durable cloud executor. Do not describe the whole app as multi-user production-ready.
+
+### Shared-token prototype mode (isolated testing only)
+
+The legacy shared bearer token and single global Durable Object are disabled by default. To use this mode for isolated development only, explicitly set Worker variable `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true` and secret `FREEDOM_API_TOKEN`. Every client using that token shares the same task data. Never expose this mode to multiple users or the public internet.
+
+If either Cloudflare Access setting is supplied without the other, protected routes fail with HTTP 503. If both are configured, Access mode takes precedence and the prototype token is ignored.
+
+## Local development and tests
+
+Use Node.js 22 or newer.
+
+- `npm test` — browser syntax checks and Node regression suite.
+- `npm run worker:dev` — local Wrangler development server.
+- `npm run worker:deploy` — direct Wrangler deploy command; do not use until the deployment prerequisites and authorization are satisfied.
+
+The tests cover task validation, digest binding/redaction, approval and lease transitions, CORS, Access JWT signature/claim validation, and cross-user task/idempotency isolation using signed test tokens.
+
+## Manual deployment workflow
+
+The GitHub Actions workflow is manual only. It now requires:
+
+- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`.
+
+It validates the exact HTTPS PWA origin and Access team hostname, then deploys with Access authentication configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately. Do not run the workflow until the account, app hostname, Access application, audience tag, and intended-user policy are ready and deployment is explicitly authorized.
 
 ## API
 
-- `GET /health` — public service health and executor-configured flag.
-- `GET /heartbeat` — authenticated last scheduled heartbeat.
-- `GET /tasks` — authenticated task list.
-- `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates. Reusing a key with a different payload returns HTTP 409.
-- `POST /tasks/:id/approve` — marks a task approved for local-device execution.
-- `POST /tasks/:id/claim` — claims an approved task for five minutes and returns a lease token. An expired lease can be reclaimed.
-- `POST /tasks/:id/renew` — extends a running task lease by five minutes, but only while the current unexpired lease token is presented.
-- `POST /tasks/:id/complete` — completes a running task using its lease token and stores up to 12,000 characters of text output.
-- `POST /tasks/:id/fail` — releases a failed task back to the approved queue using its lease token.
-- `POST /tasks/:id/cancel` — cancels an open task.
+- `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
+- `GET /heartbeat` — authenticated scheduled heartbeat.
+- `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
+- `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
+- `POST /tasks/:id/approve` — approve the task record for local-device execution.
+- `POST /tasks/:id/claim` — claim an approved task and receive a short-lived lease token.
+- `POST /tasks/:id/renew` — renew a currently valid lease.
+- `POST /tasks/:id/complete` — store text output with the current lease token.
+- `POST /tasks/:id/fail` — release a failed run for retry.
+- `POST /tasks/:id/cancel` — cancel an open task.
 
-## Tests
+## Remaining production blockers
 
-From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, exact-origin CORS, task validation, idempotent retries, task persistence, approval-state transitions (including concurrent approval races), lease claim/renewal/expiry/recovery, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+- Secure server-side Memoh authentication and WebSocket bridge; the current browser token/query-token flow is development-only.
+- Per-user Memoh bots, sessions, connector ownership, memory, quotas, deletion, and audit retention.
+- Durable server-side planner/executor that consumes action approvals atomically before side effects.
+- Real integrations and sandboxed browser execution with restricted egress.
+- Physical iPhone PWA/WebGPU tests and live Memoh/Cloudflare Access end-to-end tests.
+- Operational monitoring, backup/recovery, key rotation, incident response, dependency/license review, and a private staging rollout.
 
-## Important gaps
-
-There is no cloud model provider, autonomous planner, browser executor, email/file connector, push notification service, or native iOS integration yet. The on-device runner is foreground-only and requires the app to remain open and the local model to stay loaded. The heartbeat proves scheduled code can run; it does not provide background task execution. These components require a separate secure design and real integration tests before enabling execution.
+No live account credentials are stored in this repository, and no deployment has been performed by these changes.
