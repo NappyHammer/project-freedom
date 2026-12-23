@@ -1,5 +1,6 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
 import { verifyFirebaseIdToken } from "./firebase-auth.js";
+import { runAgentTurn } from "./agent-runtime.js";
 import { decryptSecret, encryptSecret } from "./secret-vault.js";
 import { actionApprovalDigest, checkActionExecution, validateActionProposal } from "./action-policy.js";
 
@@ -84,7 +85,7 @@ export class FreedomState {
       const allowed = new Set([
         "memoh.connected", "memoh.disconnected", "memoh.chat_connected",
         "memoh.tool_approval_requested", "memoh.tool_approved", "memoh.tool_rejected",
-        "session.created",
+        "session.created", "agent.turn", "agent.note_saved",
         "connector.updated", "connector.disconnected", "connector.reauth_requested"
       ]);
       if (!body || typeof body !== "object" || Array.isArray(body) ||
@@ -101,16 +102,111 @@ export class FreedomState {
       });
       return json({ ok: true });
     }
+    if (url.pathname === "/agent/history" && request.method === "GET") {
+      return json({ messages: ((await this.state.storage.get("agentMessages")) || []).slice(-40) });
+    }
+    if (url.pathname === "/agent/history" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Agent history must be valid JSON." }, 400); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          !Array.isArray(body.messages) || body.messages.length > 40 ||
+          Object.keys(body).some(key => key !== "messages") ||
+          body.messages.some(item => !item || typeof item !== "object" ||
+            !["user", "assistant"].includes(item.role) ||
+            typeof item.content !== "string" || item.content.length > 8000)) {
+        return json({ error: "Agent history is invalid." }, 400);
+      }
+      await this.state.storage.put("agentMessages", body.messages);
+      return json({ ok: true, count: body.messages.length });
+    }
+    if (url.pathname === "/agent/rate-limit" && request.method === "POST") {
+      const allowed = await this.state.storage.transaction(async storage =>
+        consumeRateLimit(storage, "agentChatTimes", 12, 60_000));
+      return allowed ? json({ allowed: true }) : json({ error: "Cloud agent rate limit reached. Wait one minute and try again." }, 429);
+    }
+    if (url.pathname === "/agent/notes" && request.method === "GET") {
+      return json({ notes: ((await this.state.storage.get("agentNotes")) || []).slice(0, 100) });
+    }
+    if (url.pathname === "/agent/notes" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Memory note must be valid JSON." }, 400); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.note !== "string" || !body.note.trim() || body.note.length > 500 ||
+          Object.keys(body).some(key => key !== "note")) {
+        return json({ error: "Memory note must contain one non-empty note up to 500 characters." }, 400);
+      }
+      const notes = await this.state.storage.transaction(async storage => {
+        const current = (await storage.get("agentNotes")) || [];
+        const entry = { id: crypto.randomUUID(), note: body.note.trim(), createdAt: new Date().toISOString() };
+        current.unshift(entry);
+        await storage.put("agentNotes", current.slice(0, 100));
+        await appendAuditEvent(storage, { entityType: "agent", entityId: entry.id, event: "note_saved", status: "saved" });
+        return entry;
+      });
+      return json({ ok: true, note: notes }, 201);
+    }
+    if (url.pathname === "/agent/history" && request.method === "GET") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/agent/history")));
+    }
+    if (url.pathname === "/agent/chat" && request.method === "POST") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent chat requires per-user authentication." }, 403));
+      if (!env.AI || typeof env.AI.run !== "function") return respond(json({ error: "Cloud AI is not enabled on this Worker yet." }, 503));
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 8192);
+      if (raw === null) return respond(json({ error: "Cloud agent message exceeds the 8 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Cloud agent message must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.message !== "string" || !body.message.trim() || body.message.length > 4000 ||
+          Object.keys(body).some(key => key !== "message")) {
+        return respond(json({ error: "Cloud agent message must contain only a message of 1–4,000 characters." }, 400));
+      }
+      const limited = await stub.fetch(new Request("https://state/agent/rate-limit", { method: "POST" }));
+      if (limited.status === 429) return respond(json(await limited.json(), 429));
+      const historyResponse = await stub.fetch(new Request("https://state/agent/history"));
+      const historyData = await historyResponse.json();
+      try {
+        const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message });
+        const messages = [
+          ...(historyData.messages || []),
+          { role: "user", content: body.message.trim() },
+          { role: "assistant", content: result.reply }
+        ].slice(-40);
+        await stub.fetch(new Request("https://state/agent/history", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ messages })
+        }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "agent.turn", entityId: crypto.randomUUID(), status: "completed" })
+        }));
+        return respond(json(result));
+      } catch (error) {
+        return respond(json({ error: error.message || "Cloud agent request failed." }, 502));
+      }
+    }
     if (url.pathname === "/account/export" && request.method === "GET") {
       const tasks = (await this.state.storage.get("tasks")) || [];
       const actions = (await this.state.storage.get("actions")) || [];
       const auditEvents = (await this.state.storage.get("auditEvents")) || [];
+      const agentMessages = (await this.state.storage.get("agentMessages")) || [];
+      const agentNotes = (await this.state.storage.get("agentNotes")) || [];
       const credential = (await this.state.storage.get("memohCredential")) || null;
       return json({
         exportedAt: new Date().toISOString(),
         tasks: tasks.slice(0, 200).map(publicTask),
         actions: actions.slice(0, 200).map(publicAction),
         auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
+        agentMessages: agentMessages.slice(-40),
+        agentNotes: agentNotes.slice(0, 100),
         memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
       });
     }
@@ -1006,7 +1102,11 @@ export default {
       }
       const memohMethods = memohRouteMethods(url.pathname);
       const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
-      const routeMethods = url.pathname === "/account/export"
+      const routeMethods = url.pathname === "/agent/chat"
+        ? ["POST"]
+        : url.pathname === "/agent/history"
+          ? ["GET"]
+          : url.pathname === "/account/export"
         ? ["GET"]
         : url.pathname === "/actions"
         ? ["GET", "POST"]
