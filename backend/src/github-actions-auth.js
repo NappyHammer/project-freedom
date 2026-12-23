@@ -36,7 +36,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
     const audiences = Array.isArray(claims?.aud) ? claims.aud : [claims?.aud];
     if (header?.alg !== "RS256" || typeof header.kid !== "string" ||
         claims?.iss !== "https://token.actions.githubusercontent.com" ||
-        claims.repository !== "NappyHammer/project-freedom" ||
+        claims.repository !== "NappyHammer/project-freedom" ||\n        String(claims.repository_id) !== "1507473486" ||\n        String(claims.repository_owner_id) !== "372244906" ||
         claims.ref !== "refs/heads/main" ||
         claims.workflow_ref !== "NappyHammer/project-freedom/.github/workflows/code-patch-queue.yml@refs/heads/main" ||
         !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
