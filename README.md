@@ -60,3 +60,8 @@ Keep external messages, public posts, purchases, destructive file changes, produ
 - [ ] Validate the live iPhone workflow and connected tools.
 
 The legacy Cloudflare task scaffold remains separate and is not the Memoh runtime. Do not represent it as deployed or executing tasks.
+
+
+## Optional free local image generation
+
+The image studio can optionally send image jobs to a ComfyUI server controlled by the user. Install ComfyUI on a compatible Windows, Linux, or Apple Silicon computer, download an image checkpoint whose license and capabilities fit the intended use, then enter the reachable ComfyUI URL and exact checkpoint filename in the image studio. The browser integration uses ComfyUI's `/prompt`, `/history/{prompt_id}`, and `/view` API routes. Configure ComfyUI CORS for the Project Freedom origin. For a remote computer, use a secure authenticated HTTPS tunnel; do not expose the unauthenticated ComfyUI port publicly. The local model and computer determine whether adult imagery is supported; Cloudflare FLUX remains the default fallback and retains its own provider filters. No paid API is added. This requires user-owned hardware, electricity, disk space, and model downloads; it is not a hosted GPU service.
