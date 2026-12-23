@@ -374,6 +374,14 @@ test("saved local chat history is restored safely after an app reload", () => {
 });
 
 
+test("Access users can export their own data without exporting provider credentials", () => {
+  assert.match(html, /id="freedom-export-data"/);
+  assert.match(app, /freedomWorkerRequest\("\/account\/export"/);
+  assert.match(app, /project-freedom-export-/);
+  assert.match(app, /Provider passwords and Memoh bearer tokens are not included/);
+  assert.match(app, /freedomExportData\.disabled = !Boolean\(freedomUseAccess\?\.checked\)/);
+});
+
 test("task creation reuses its idempotency key when retrying the same payload", () => {
   assert.ok(app.includes("let freedomPendingCreate = null;"));
   assert.ok(app.includes("JSON.stringify(freedomPendingCreate.payload) !== JSON.stringify(payload)"));
