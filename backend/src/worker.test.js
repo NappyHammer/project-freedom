@@ -710,6 +710,18 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
     assert.deepEqual(pairState.pair[1].sent, ["server-frame"]);
     const wsAudit = await accessRequest(env, "/audit", accessToken);
     assert.ok(wsAudit.data.events.some(event => event.entityType === "memoh" && event.event === "chat_connected"));
+    pairState.upstream.emit("message", { data: JSON.stringify({
+      type: "tool", name: "email.send", approval: { approval_id: "approval-audit-1", status: "pending" }
+    }) });
+    pairState.pair[1].emit("message", { data: JSON.stringify({
+      type: "tool_approval_response", decision_id: "approval-audit-1", decision: "approve"
+    }) });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const decisionAudit = await accessRequest(env, "/audit", accessToken);
+    assert.ok(decisionAudit.data.events.some(event => event.event === "tool_approval_requested"));
+    assert.ok(decisionAudit.data.events.some(event => event.event === "tool_approved"));
+    assert.equal(decisionAudit.data.events.some(event => JSON.stringify(event).includes("email.send")), false);
+
     pairState.pair[1].emit("message", { data: "x".repeat(512 * 1024 + 1) });
     assert.equal(pairState.pair[1].closed.code, 1009);
     assert.equal(pairState.upstream.closed.code, 1009);
