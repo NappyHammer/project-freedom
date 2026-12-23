@@ -906,7 +906,7 @@ export default {
     if (url.pathname === "/memoh/ws-ticket" && request.method === "POST") {
       if (!accessConfigured) return respond(json({ error: "Memoh WebSocket tickets require Cloudflare Access mode." }, 403));
       if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 2048);
