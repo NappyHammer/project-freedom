@@ -59,6 +59,7 @@ test("rejects prototype-sensitive keys, control characters, duplicate scopes, an
   assert.equal(validateActionProposal(action({ target: "message:\nrecipient@example.test" })).ok, false);
   assert.equal(validateActionProposal(action({ scopes: ["email.send:recipient@example.test", "email.send:recipient@example.test"] })).ok, false);
   assert.equal(validateActionProposal(action({ scopes: ["web.search"] })).ok, false);
+  assert.equal(validateActionProposal(action({ scopes: [] })).ok, false);
 });
 
 test("canonical action digest is independent of object key insertion order", async () => {
