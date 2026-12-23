@@ -1785,6 +1785,13 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     const exported = await call("/account/export");
     assert.equal(exported.data.agentMessages.length, 2);
     assert.deepEqual(exported.data.agentNotes, []);
+    const longMessage = "A".repeat(10_000);
+    const longChat = await call("/agent/chat", { method: "POST", body: { message: longMessage } });
+    assert.equal(longChat.response.status, 200);
+    const longHistory = await call("/agent/history");
+    assert.equal(longHistory.data.messages.at(-2).content.length, 10_000);
+    const tooLong = await call("/agent/chat", { method: "POST", body: { message: "A".repeat(12_001) } });
+    assert.equal(tooLong.response.status, 400);
 
     const imagePreflight = await worker.fetch(new Request("https://freedom.test/agent/image", {
       method: "OPTIONS",
