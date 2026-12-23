@@ -29,7 +29,8 @@ This is the engineering contract for the six production workstreams. It distingu
 - [x] Enforce per-user ownership for task/action reads and mutations, including internal claim/complete/fail and public approve/cancel; cross-user guessed IDs return not found.
 - [x] Scope task idempotency records to the per-user namespace and keep creation transactional under concurrent retries.
 - [x] Add Access-only account data deletion and server-data export. Deletion clears the user's Worker Durable Object, including task/action/audit state and encrypted Memoh session; export includes all retained server records and excludes provider tokens.
-- [ ] Add account-wide quotas and rate limits beyond the per-user Memoh-login and WebSocket-ticket limits.
+- [x] Add per-user creation limits: 20 task creations/minute, 20 action proposals/minute, five Memoh login attempts/15 minutes, and 30 WebSocket tickets/minute.
+- [ ] Add broader API read/request quotas, provider-specific quotas, and abuse monitoring.
 - [ ] Extend export/deletion to local browser chat/notes, Memoh chat history, and any future external integration data. Those stores are not currently exported/deleted by the Worker endpoint.
 - [ ] Run live two-user Cloudflare Access and iPhone tests; CI uses signed test JWTs and in-memory Durable Object mocks.
 
