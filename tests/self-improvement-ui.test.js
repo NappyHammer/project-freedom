@@ -18,4 +18,7 @@ test("one-click request keeps the candidate inside the documented safety boundar
   assert.match(handler, /allowlisted source files/);
   assert.match(handler, /bounded unified diff/);
   assert.match(handler, /authentication, credentials, safety enforcement, Worker routing, CI, deployment/);
+  assert.match(handler, /cloud coding assistant is unavailable in this build/);
+  assert.match(handler, /still processing another request/);
+  assert.match(handler, /setCloudAgentStatus/);
 });
