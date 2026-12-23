@@ -4,20 +4,25 @@
 
 The Durable Object namespace is configured with the SQLite storage backend (`new_sqlite_classes`), which is supported on Cloudflare Workers Free. The Free plan has daily request/compute and SQLite row/storage limits; when a free limit is exceeded, requests can fail until the limit resets rather than automatically upgrading the account. Do not switch this account to Workers Paid for this project. The initial `v1` SQLite migration must be deployed before this namespace is first created. If a legacy KV-backed `FreedomState` namespace has already been provisioned, stop and plan a safe migration instead of changing its storage backend in place; Cloudflare does not support changing an existing namespace's storage backend.
 
-This service is the first cloud foundation for Project Freedom. It is a task-record service with a foreground local-model runner; it is not yet a cloud autonomous agent.
+This service now includes an initial authenticated Workers AI cloud-chat runtime as well as Durable Object-backed task records. It is not yet a full background autonomous agent or an external-action executor.
 
 ## Current capabilities
 
-- Cloudflare Worker entry point and Durable Object-backed task records.
+- Cloudflare Worker entry point, Durable Object-backed task records, and Cloudflare Workers AI binding for the cloud chat runtime.
 - Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage. Task and action proposal creation are each capped at 20 per user per minute; Memoh login is capped at five per 15 minutes and WebSocket tickets at 30 per minute.
 - Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
+- Cloud chat uses `@cf/zai-org/glm-4.7-flash`, with bounded read-only web search and public HTTPS page reading, per-user conversation history, and private notes. The Workers AI free allowance is quota-limited.
 - A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
 - Typed action proposals now pass through the Access-scoped API and Durable Object. The server stores an immutable proposal separately from mutable state, binds approval to a canonical SHA-256 digest, requires explicit confirmation for consequential actions, and consumes approval atomically when an internal executor claims a five-minute lease. The claim/complete/fail routes are Durable Object-internal only; no public client can claim work. No external tool executor is connected yet.
-- An Access-only Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, refreshes expiring access JWTs server-side, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
+- An optional Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, refreshes expiring access JWTs server-side, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
 - The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. Live chat uses a 30-second, single-use encrypted ticket in the WebSocket subprotocol; the Worker decrypts it, consumes its nonce transactionally, and connects upstream using the Memoh bearer token in an Authorization header. The provider token never enters the browser URL or WebSocket subprotocol. The relay rejects frames larger than 512 KB and closes overloaded peers when buffered output exceeds 1 MB. Direct browser mode remains development-only.
 
 ## Authentication modes
+
+### Firebase Authentication mode (no-card path)
+
+The Worker verifies Firebase Secure Token JWTs, requires verified email/password sign-in, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). The Firebase Spark plan is intended for this email/password path; do not attach billing or upgrade to Blaze.
 
 ### Cloudflare Access mode (per-user task isolation)
 
@@ -112,8 +117,27 @@ No live account credentials are stored in this repository, and no deployment has
 
 Firebase Authentication can provide per-user identity without Cloudflare Access. Use the Firebase Spark plan and enable the Email/Password provider; do not enable phone sign-in, link a Cloud Billing account, or upgrade to Blaze. The PWA stores Firebase's client configuration locally in the browser. The web API key and app ID are public client configuration, not server secrets. Require users to verify their email before using the Freedom API.
 
-Configure the Worker variables `FIREBASE_PROJECT_ID` with the exact Firebase project ID and `FIREBASE_ALLOWED_EMAILS` with a comma-separated allowlist of verified email addresses. The Worker denies every other Firebase account, even if it can create an account in Firebase. Set `FREEDOM_APP_ORIGIN`, `MEMOH_API_BASE_URL`, and `FREEDOM_ENCRYPTION_KEY` as described above. Leave `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` unset when using Firebase. The Worker verifies RS256 Firebase ID tokens against Google's published Secure Token JWKS, checks issuer, audience, UID, expiry, issue/auth times, email verification, and allowed sign-in provider, then hashes the verified UID into an isolated Durable Object namespace. The browser sends the short-lived Firebase ID token in the Authorization header; the Memoh provider token remains encrypted server-side.
+Configure the Worker variables `FIREBASE_PROJECT_ID` with the exact Firebase project ID and `FIREBASE_ALLOWED_EMAILS` with a comma-separated allowlist of verified email addresses. The Worker denies every other Firebase account, even if it can create an account in Firebase. Set `FREEDOM_APP_ORIGIN`; `MEMOH_API_BASE_URL` and `FREEDOM_ENCRYPTION_KEY` are optional and are needed only if you enable the Memoh bridge. Leave `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` unset when using Firebase. The Worker verifies RS256 Firebase ID tokens against Google's published Secure Token JWKS, checks issuer, audience, UID, expiry, issue/auth times, email verification, and allowed sign-in provider, then hashes the verified UID into an isolated Durable Object namespace. The browser sends the short-lived Firebase ID token in the Authorization header; the Memoh provider token remains encrypted server-side.
 
 In the PWA, enter the Firebase project's web-app settings in the sign-in panel, create an account, verify the email, and sign in. Set the GitHub Actions repository variables `FIREBASE_PROJECT_ID` to the same project ID and `FIREBASE_ALLOWED_EMAILS` to the verified email address allowed to use the app (additional users can be comma-separated) before the manually authorized Worker deployment. The deployment workflow accepts either this Firebase setting or the existing Cloudflare Access team/audience pair. Never paste Firebase private service-account keys into the PWA or GitHub repository. Firebase web API keys are intended to be public, but restrict the key to the required APIs and authorized website origins in Google Cloud Console.
 
-Firebase ID tokens are short-lived and automatically refreshed by the Firebase client SDK. Server-side revocation checks are not yet implemented; deleting/disabling a Firebase user may take until the current ID token expires to stop access. The current Worker still requires the operator's Cloudflare deployment credentials and a configured Memoh HTTPS API endpoint for secure Memoh bridge functionality.
+Firebase ID tokens are short-lived and automatically refreshed by the Firebase client SDK. Server-side revocation checks are not yet implemented; deleting/disabling a Firebase user may take until the current ID token expires to stop access. The current Worker still requires the operator's Cloudflare deployment credentials. A Memoh HTTPS API endpoint and encryption key are needed only for the optional Memoh bridge.
+
+
+## Cloud agent runtime
+
+The authenticated Worker exposes a first cloud-agent chat endpoint when the Workers AI binding is enabled:
+
+- `POST /agent/chat` — one assistant turn (JSON body `{"message":"..."}`); requires verified Firebase identity on the explicit `FIREBASE_ALLOWED_EMAILS` allowlist, or a configured Cloudflare Access identity. Enforces a per-user request limit and saves the last 40 user/assistant messages inside that user's Durable Object.
+- `GET /agent/history` — retrieve the current user's private cloud-agent chat history.
+- Internal Durable Object routes retain up to 100 private notes and rate-limit state. Notes are saved only when the assistant invokes the explicit save-note tool; the model is instructed not to save without a user request.
+- Workers AI uses `@cf/zai-org/glm-4.7-flash` via the `AI` binding. Cloudflare's free daily inference allowance is subject to account limits; when quota is exhausted, requests may fail until the allowance resets. No paid upgrade is required by this configuration.
+- Read-only tools: public web search and HTTPS page reading. The runtime rejects non-HTTPS, localhost, and obvious private-network destinations; external writes, purchases, email sending, and arbitrary device actions are not enabled.
+- Approval-gated tool: create a task draft in the user's approval queue. Creating a draft does not execute it; execution still requires the existing approval flow.
+
+This is an initial cloud chat runtime, not yet a full autonomous background agent. Browser automation, external app integrations, email, file operations, long-running jobs, and background execution remain unimplemented. Review Cloudflare's current Workers AI model availability and account quota before production use.
+
+
+## Cloud AI agent
+
+The Worker uses Cloudflare Workers AI through the `AI` binding and the free-tier `@cf/zai-org/glm-4.7-flash` model. The authenticated `POST /agent/chat` and `GET /agent/history` routes keep a bounded chat history in the user's isolated Durable Object. The runtime exposes only public web search/page reading, explicitly requested private-note storage, and approval-gated task draft creation. It does not send email or write to third-party services. See [`docs/CLOUD-AGENT.md`](../docs/CLOUD-AGENT.md) for free limits and capabilities.

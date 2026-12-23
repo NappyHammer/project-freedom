@@ -32,7 +32,7 @@ test("service worker cache references the current app script version", () => {
   const cachedVersion = serviceWorker.match(/app\.js\?v=(\d+)/)?.[1];
   assert.ok(appVersion, "index.html must version app.js");
   assert.equal(cachedVersion, appVersion);
-  assert.match(serviceWorker, /project-freedom-shell-v62/);
+  assert.match(serviceWorker, /project-freedom-shell-v64/);
 });
 
 test("main thread and model worker use the same WebLLM release", () => {

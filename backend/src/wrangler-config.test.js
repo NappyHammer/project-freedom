@@ -10,3 +10,14 @@ test("Cloudflare Durable Object uses SQLite storage for Workers Free compatibili
   assert.doesNotMatch(config, /new_classes\s*=/);
   assert.doesNotMatch(config, /storage\s*=\s*"legacy-kv"/);
 });
+
+test("Workers AI binding is configured for the free cloud agent", async () => {
+  const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(config, /\[ai\]\s*\n\s*binding\s*=\s*"AI"/);
+});
+
+
+test("Cloudflare Workers AI binding is configured for the cloud agent", async () => {
+  const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(config, /\[ai\]\s*binding\s*=\s*"AI"/);
+});
