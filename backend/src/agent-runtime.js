@@ -175,6 +175,27 @@ async function webSearch(query) {
         }
         return results;
       }
+    },
+    {
+      name: "Google News RSS",
+      url: "https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=en-US&gl=US&ceid=US:en",
+      parse(xml) {
+        const results = [];
+        for (const match of xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)) {
+          const item = match[1];
+          const titleMatch = item.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i);
+          const linkMatch = item.match(/<link\\b[^>]*>([\\s\\S]*?)<\\/link>/i);
+          if (!titleMatch || !linkMatch) continue;
+          const title = htmlToText(titleMatch[1]).slice(0, 240);
+          const rawLink = decodeEntities(linkMatch[1].trim());
+          const parsed = safePublicHttpsUrl(rawLink);
+          if (title && parsed && !results.some(result => result.url === parsed.href)) {
+            results.push({ title, url: parsed.href });
+          }
+          if (results.length >= 5) break;
+        }
+        return results;
+      }
     }
   ];
 
