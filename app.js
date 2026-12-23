@@ -986,7 +986,9 @@ async function initializeFreedomFirebase() {
         showFirebaseAuthStatus((verified ? "Signed in and email verified: " : "Signed in, but email verification is still required: ") + (user.email || "account"));
       } else {
         showFirebaseAuthStatus("Firebase configured. Sign in or create an account.");
+        clearCloudAgentHistory();
       }
+      if (user?.emailVerified) loadCloudAgentHistory().catch(error => setCloudAgentStatus(error.message || String(error)));
     });
     return auth;
   })();
@@ -1099,6 +1101,83 @@ async function freedomWorkerRequest(path, options = {}) {
   if (!response.ok) throw new Error(data.error || "Worker request failed (" + response.status + ").");
   return data;
 }
+const cloudAgentForm = document.querySelector("#cloud-agent-form");
+const cloudAgentInput = document.querySelector("#cloud-agent-input");
+const cloudAgentSend = document.querySelector("#cloud-agent-send");
+const cloudAgentMessages = document.querySelector("#cloud-agent-messages");
+const cloudAgentStatus = document.querySelector("#cloud-agent-status");
+
+function setCloudAgentStatus(message) {
+  if (cloudAgentStatus) cloudAgentStatus.textContent = message;
+}
+function addCloudAgentBubble(role, content) {
+  const bubble = document.createElement("div");
+  bubble.className = "bubble " + (role === "user" ? "user" : "assistant");
+  bubble.textContent = content;
+  cloudAgentMessages?.append(bubble);
+  if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
+  return bubble;
+}
+function clearCloudAgentHistory() {
+  if (!cloudAgentMessages) return;
+  cloudAgentMessages.replaceChildren();
+  addCloudAgentBubble("assistant", "Sign in with your verified account to load your private cloud-agent history.");
+}
+function renderCloudAgentHistory(messages) {
+  if (!cloudAgentMessages) return;
+  cloudAgentMessages.replaceChildren();
+  if (!messages.length) {
+    addCloudAgentBubble("assistant", "I'm ready. Ask me a question, request web research, or ask me to save a note.");
+    return;
+  }
+  for (const item of messages) addCloudAgentBubble(item.role, item.content);
+}
+function addCloudAgentSources(sources) {
+  if (!cloudAgentMessages || !Array.isArray(sources) || !sources.length) return;
+  const container = document.createElement("div");
+  container.className = "bubble assistant tiny";
+  const heading = document.createElement("b");
+  heading.textContent = "Sources";
+  container.append(heading);
+  for (const source of sources.slice(0, 8)) {
+    const link = document.createElement("a");
+    link.href = source.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = source.title || source.url;
+    const item = document.createElement("div");
+    item.append(link);
+    container.append(item);
+  }
+  cloudAgentMessages.append(container);
+}
+async function loadCloudAgentHistory() {
+  const data = await freedomWorkerRequest("/agent/history");
+  renderCloudAgentHistory(Array.isArray(data.messages) ? data.messages : []);
+  setCloudAgentStatus("Connected · Cloudflare Workers AI · free daily allowance.");
+}
+cloudAgentForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const message = cloudAgentInput?.value.trim() || "";
+  if (!message) return;
+  if (cloudAgentSend) cloudAgentSend.disabled = true;
+  if (cloudAgentInput) cloudAgentInput.value = "";
+  addCloudAgentBubble("user", message);
+  const pending = addCloudAgentBubble("assistant", "Thinking…");
+  setCloudAgentStatus("Working on your request.");
+  try {
+    const data = await freedomWorkerRequest("/agent/chat", { method: "POST", body: { message } });
+    pending.textContent = data.reply || "The cloud agent returned an empty response.";
+    addCloudAgentSources(data.sources);
+    setCloudAgentStatus("Answered by " + (data.model || "Cloudflare Workers AI") + ". Daily free usage limits apply.");
+  } catch (error) {
+    pending.textContent = "I couldn't complete that request: " + (error.message || String(error));
+    setCloudAgentStatus("Check sign-in and the Worker connection, then try again.");
+  } finally {
+    if (cloudAgentSend) cloudAgentSend.disabled = false;
+    if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
+  }
+});
 function renderFreedomTasks(tasks) {
   freedomTaskList.replaceChildren();
   if (!tasks.length) {
