@@ -309,3 +309,12 @@ test("local task runner renews leases, stops on cancellation, and invalidates it
   assert.ok(app.includes('if (localTaskCancelled) throw new Error("Task was cancelled.")'));
   assert.ok(app.includes("clearInterval(freedomLeaseRenewalTimer)"));
 });
+
+
+test("saved local chat history is restored safely after an app reload", () => {
+  assert.ok(app.includes("function restoreChat()"));
+  assert.ok(app.includes("history = Array.isArray(saved)"));
+  assert.ok(app.includes("saved.filter(message => message && (message.role === \"user\" || message.role === \"assistant\")"));
+  assert.ok(app.includes("restoreChat();"));
+  assert.ok(app.includes("addBubble(message.role, message.content, false)"));
+});
