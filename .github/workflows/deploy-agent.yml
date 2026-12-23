@@ -52,7 +52,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FREEDOM_ENCRYPTION_KEY: ${{ secrets.FREEDOM_ENCRYPTION_KEY }}
         run: |
-          printf '%s' "$FREEDOM_ENCRYPTION_KEY" | npx --yes wrangler@4 --config backend/wrangler.toml secret put FREEDOM_ENCRYPTION_KEY
+          if [ -n "$FREEDOM_ENCRYPTION_KEY" ]; then
+            printf '%s' "$FREEDOM_ENCRYPTION_KEY" | npx --yes wrangler@4 --config backend/wrangler.toml secret put FREEDOM_ENCRYPTION_KEY
+          else
+            echo "Skipping Memoh encryption secret; Memoh is not configured."
+          fi
       - name: Deploy Worker with per-user Firebase or Access authentication
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
