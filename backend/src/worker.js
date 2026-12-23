@@ -140,9 +140,37 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
+function withCors(response, request, env) {
+  const origin = request.headers.get("origin");
+  if (!origin || !env.FREEDOM_APP_ORIGIN || origin !== env.FREEDOM_APP_ORIGIN) return response;
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", env.FREEDOM_APP_ORIGIN);
+  headers.set("access-control-allow-methods", "GET, POST, OPTIONS");
+  headers.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key");
+  headers.set("access-control-max-age", "600");
+  headers.append("vary", "Origin");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const respond = response => withCors(response, request, env);
+    if (request.method === "OPTIONS") {
+      if (request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN || !env.FREEDOM_APP_ORIGIN) {
+        return json({ error: "Origin is not allowed." }, 403);
+      }
+      if (!["/tasks", "/heartbeat"].includes(url.pathname) && !/^\\/tasks\\/[\\w-]+\\/(?:approve|cancel)$/.test(url.pathname)) {
+        return json({ error: "Not found." }, 404);
+      }
+      return new Response(null, { status: 204, headers: {
+        "access-control-allow-origin": env.FREEDOM_APP_ORIGIN,
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key",
+        "access-control-max-age": "600",
+        "vary": "Origin"
+      } });
+    }
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "project-freedom-agent", executorConfigured: false });
     }
