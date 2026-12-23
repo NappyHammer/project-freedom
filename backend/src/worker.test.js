@@ -57,7 +57,7 @@ async function createAccessToken(privateKey, claims, kid = "test-key") {
     const bytes = new TextEncoder().encode(JSON.stringify(value));
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   };
   const header = encode({ alg: "RS256", typ: "JWT", kid });
   const payload = encode(claims);
@@ -69,7 +69,7 @@ async function createAccessToken(privateKey, claims, kid = "test-key") {
   );
   let binary = "";
   for (const byte of new Uint8Array(signature)) binary += String.fromCharCode(byte);
-  const encodedSignature = btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const encodedSignature = btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   return signingInput + "." + encodedSignature;
 }
 
