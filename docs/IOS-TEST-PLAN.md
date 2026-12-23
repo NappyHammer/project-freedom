@@ -25,7 +25,7 @@ This is a manual test checklist for the current draft branch. It is not evidence
 
 ## Memoh connection (development bootstrap only)
 
-Use only a Memoh server you trust. The current direct browser sign-in is not production-grade; the upstream WebSocket authentication token is placed in the URL and may appear in infrastructure logs.
+Use only a Memoh server you trust. Direct browser sign-in is development-only and places the upstream token in the URL. Secure mode keeps the token server-side and uses Memoh's supported Authorization-header authentication for the upstream WebSocket.
 
 1. Create a Memoh bot and paste in \`docs/PROJECT-FREEDOM-MEMOH-INSTRUCTIONS.md\`.
 2. Ensure the bot requires approval for every external tool; do not enable auto-allowed external actions.
@@ -92,7 +92,7 @@ This test requires a staging API hostname protected by a Cloudflare Access self-
 4. Enter the Memoh username/password and connect. Confirm the password field clears after the request.
 5. Confirm bot discovery, chat-session listing/creation, conversation history, connector listing, enable/disable, disconnect, and reauthorization work through the Worker.
 6. Inspect browser session storage and network responses. Confirm no Memoh bearer token appears in browser storage, response bodies, or request URLs.
-7. Confirm the secure mode clearly disables message sending and WebSocket reconnect. This is intentional until a token-safe upstream WebSocket transport is available.
+7. Confirm secure mode requests a short-lived ticket from the Access-protected Worker and opens the Worker WebSocket with the `freedom-chat-v1` and encrypted one-time ticket subprotocols. Confirm the browser URL contains no Memoh bearer token and that live messages stream normally.
 8. Disconnect. Confirm the Freedom-stored encrypted credential is deleted. Note that this does not revoke the upstream Memoh token; revoke it separately at the Memoh server if needed.
 9. Repeat with a second Access user and verify they cannot see or use the first user's bots or stored session.
 10. Record iPhone Safari/PWA behavior, Access cookie/preflight results, and redacted Worker logs. Do not mark the bridge production-ready based only on mocked upstream tests.
