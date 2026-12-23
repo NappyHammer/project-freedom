@@ -138,3 +138,12 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - The Durable Object has internal-only claim/complete/fail operations. Claim checks owner, digest, scopes, action/approval expiry, explicit confirmation, and replay state, then consumes approval and creates a short execution lease in one storage transaction. Claim/complete/fail are not exposed through the public Worker API.
 - Regression coverage verifies approval confirmation, exact proposal binding, one-time claim/replay rejection, lease-bound completion, and public redaction of internal owner/lease fields.
 - This is the approval boundary foundation only. There is still no planner, executor, sandbox, or external side-effect implementation; the Worker reports `executorConfigured: false`. No action can currently send email, write files, browse, or perform other external actions.
+
+
+## Per-user audit trail
+
+- Durable Object transactions now record task creation/approval/claim/completion/failure and action proposal/approval/claim/completion/failure events.
+- The server-side Memoh bridge records account connect/disconnect and successful session/connector REST mutations. These external-provider events are best-effort post-success records; they are not transactionally atomic with the upstream provider.
+- `GET /audit` exposes only the current user's last 100 events. Retention is capped at 90 days and 2,000 events per user. Event records contain event type, entity ID, status, and timestamp only; no message bodies, task details, passwords, or bearer tokens.
+- The Approvals panel now has a safe text-only recent activity view. Access-only account data deletion clears the audit history along with the user's task/action/Memoh session storage.
+- This is an application audit trail, not tamper-proof external logging. Production still needs external immutable log retention, alerting, and incident-response integration.
