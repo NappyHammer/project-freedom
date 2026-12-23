@@ -252,3 +252,15 @@ test("main chat button reflects whether a Memoh agent is connected in this tab",
   assert.match(app, /Open connected Memoh agent/);
   assert.match(app, /syncMemohLaunchButton\(\)/);
 });
+
+
+test("the background Worker has a reproducible Wrangler configuration", async () => {
+  const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(config, /main\s*=\s*"src\/worker\.js"/);
+  assert.match(config, /name\s*=\s*"FREEDOM_STATE"/);
+  assert.match(config, /class_name\s*=\s*"FreedomState"/);
+  assert.match(config, /new_classes\s*=\s*\["FreedomState"\]/);
+  assert.match(config, /\*\/5 \* \* \* \*/);
+  assert.match(packageJson.scripts["worker:dev"], /backend\/wrangler\.toml/);
+  assert.match(packageJson.scripts["worker:deploy"], /backend\/wrangler\.toml/);
+});
