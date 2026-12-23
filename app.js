@@ -2197,3 +2197,112 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
   finally { button.disabled = false; }
 });
+
+
+// Universal assistant composer: route plain-language requests to existing tools.
+(() => {
+  const form = document.querySelector("#unified-form");
+  const input = document.querySelector("#unified-input");
+  const send = document.querySelector("#unified-send");
+  const thread = document.querySelector("#unified-messages");
+  const status = document.querySelector("#unified-status");
+  const results = document.querySelector("#unified-results");
+  if (!form || !input || !thread || !results) return;
+
+  // Keep specialist controls available without making them the primary workflow.
+  const chatView = document.querySelector("#chat");
+  const advanced = document.createElement("details");
+  advanced.className = "advanced-tools";
+  const summary = document.createElement("summary");
+  summary.textContent = "Advanced controls and connection settings";
+  advanced.append(summary);
+  const oldPanels = Array.from(chatView.querySelectorAll(":scope > .model-panel"));
+  const oldMessages = chatView.querySelector("#messages");
+  const oldChatForm = chatView.querySelector("#chat-form");
+  for (const panel of oldPanels) advanced.append(panel);
+  if (oldMessages) advanced.append(oldMessages);
+  if (oldChatForm) advanced.append(oldChatForm);
+  chatView.append(advanced);
+
+  // Cloud-agent replies use the same visible conversation as the universal composer.
+  if (cloudAgentMessages && !thread.contains(cloudAgentMessages)) {
+    thread.append(cloudAgentMessages);
+    cloudAgentMessages.style.maxHeight = "none";
+    cloudAgentMessages.style.minHeight = "0";
+    cloudAgentMessages.style.margin = "0";
+  }
+
+  function say(role, message) {
+    const bubble = document.createElement("div");
+    bubble.className = "bubble " + role;
+    bubble.textContent = message;
+    thread.append(bubble);
+    thread.scrollTop = thread.scrollHeight;
+    return bubble;
+  }
+  function showResult(node) {
+    if (!node || results.contains(node)) return;
+    results.append(node);
+    node.hidden = false;
+  }
+  function watchResult(mediaId, linkId, statusId, label) {
+    const media = document.getElementById(mediaId);
+    const link = document.getElementById(linkId);
+    const sourceStatus = document.getElementById(statusId);
+    if (sourceStatus && typeof MutationObserver !== "undefined") {
+      new MutationObserver(() => {
+        if (sourceStatus.textContent.trim()) status.textContent = label + ": " + sourceStatus.textContent.trim();
+      }).observe(sourceStatus, { childList: true, characterData: true, subtree: true });
+    }
+    if (media && typeof MutationObserver !== "undefined") {
+      new MutationObserver(() => {
+        if (!media.hidden && (media.src || media.getAttribute("src"))) showResult(media);
+      }).observe(media, { attributes: true, attributeFilter: ["src", "hidden"] });
+    }
+    if (link && typeof MutationObserver !== "undefined") {
+      new MutationObserver(() => {
+        if (!link.hidden && link.href) showResult(link);
+      }).observe(link, { attributes: true, attributeFilter: ["href", "hidden"] });
+    }
+  }
+  watchResult("generated-image", "download-generated-image", "image-gen-status", "Image");
+  watchResult("generated-video", "download-generated-video", "video-gen-status", "Video");
+  watchResult("compiled-video", "download-compiled-video", "video-compile-status", "Compilation");
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const request = input.value.trim();
+    if (!request) return;
+    input.value = "";
+    say("user", request);
+    if (send) send.disabled = true;
+    status.textContent = "Choosing the best available tool…";
+    const lower = request.toLowerCase();
+    const imageIntent = /\b(generate|create|make|draw|design)\b/.test(lower) && /\b(image|picture|photo|artwork|illustration|logo|portrait)\b/.test(lower);
+    const compileIntent = /\b(stitch|compile|combine|merge|join)\b/.test(lower) && /\b(video|clip|footage|mp4|webm)\b/.test(lower);
+    const videoIntent = !compileIntent && /\b(generate|create|make|produce)\b/.test(lower) && /\b(video|movie|film|animation)\b/.test(lower);
+    if (imageIntent) {
+      if (imageGenerationPrompt) imageGenerationPrompt.value = request;
+      status.textContent = "Sending this to image generation…";
+      imageGenerationForm?.requestSubmit();
+    } else if (compileIntent) {
+      const urls = request.match(/https:\/\/[^\s]+/g) || [];
+      if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\n");
+      if (videoCompileTitle) videoCompileTitle.value = "Project Freedom video compilation";
+      status.textContent = urls.length >= 2
+        ? "Preparing your video compilation…"
+        : "To compile videos, include at least two direct HTTPS MP4/WebM file links, or add video files under Advanced controls.";
+      if (urls.length >= 2 || videoCompileFiles?.files?.length) videoCompileForm?.requestSubmit();
+    } else if (videoIntent) {
+      if (videoGenerationPrompt) videoGenerationPrompt.value = request;
+      status.textContent = "Sending this to video creation…";
+      videoGenerationForm?.requestSubmit();
+    } else {
+      if (cloudAgentInput) cloudAgentInput.value = request;
+      status.textContent = "Sending your request to the cloud AI agent…";
+      if (cloudAgentForm) cloudAgentForm.requestSubmit();
+      else say("assistant", "The cloud agent is not available in this build.");
+    }
+    if (send) send.disabled = false;
+  });
+})();
