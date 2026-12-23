@@ -35,7 +35,7 @@ Project Freedom should continuously research better AI models, open-source softw
 - [ ] Add privacy-minimised runtime diagnostics and a self-audit report.
 - [x] Add recurring GitHub ecosystem discovery for active LLM, AI-agent, and machine-learning repositories, recording source links, stars, update dates, and license signals in a deduplicated research issue.
 - [ ] Add deeper model/repository evaluation against Project Freedom's benchmarks, hardware requirements, security, and free-tier constraints.
-- [ ] Add a capability-gap backlog that compares research findings against measured Project Freedom capabilities.
+- [x] Add a recurring source-level capability audit that refreshes an actionable gap issue; the report explicitly distinguishes source evidence from end-to-end verification.\n- [ ] Add measured runtime benchmarks and deeper model/repository evaluation against hardware, security, and free-tier constraints.
 - [x] Reduce cloud-agent latency and free inference consumption by bounding retained conversation context, tool-result payloads, and response-token budgets; independent tool calls continue to run concurrently.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
@@ -53,7 +53,7 @@ Project Freedom should continuously research better AI models, open-source softw
 
 The manual `Isolated Project Freedom self-improvement` workflow accepts a proposed unified diff and a short summary. It rejects edits outside the allowlist (application UI/runtime files, documentation, and tests), path traversal, binary patches, renames, and deletions. It never accepts changes to authentication, Worker routing, deployment configuration, dependency manifests, or GitHub workflows. Accepted patches run in a disposable GitHub Actions environment with no repository write token exposed to the patch or test process. Only after the allowlist check, full tests, and Worker dry-run succeed does a separate action use the built-in GitHub token to open a pull request. It does not merge or deploy.
 
-This is a working isolated validation and PR-creation stage, not yet an autonomous model-to-code loop. The model-generated patch handoff, independent code review, protected-change approval, staged deployment, and rollback remain future work.
+This is a working isolated validation and PR-creation stage, not yet an autonomous model-to-code loop. The recurring capability audit now inventories implemented foundations and known gaps without reading user conversations or credentials. The model-generated patch handoff, independent code review, protected-change approval, staged deployment, and rollback remain future work.
 
 ## Current status
 
