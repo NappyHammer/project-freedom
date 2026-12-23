@@ -799,6 +799,7 @@ async function runFreedomTask(taskId, button) {
     }
     freedomTaskStatus.textContent = "Local task failed: " + (error.message || error);
   } finally {
+    if (freedomLeaseRenewalTimer) { clearInterval(freedomLeaseRenewalTimer); freedomLeaseRenewalTimer = null; }
     localTaskActive = false;
     $("#send-button").disabled = !engine;
     $("#unload-model").disabled = !engine;
