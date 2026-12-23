@@ -148,7 +148,7 @@ async function loadMemohConnectors(botId = memohBots.value) {
   const epoch = memohConnectionEpoch;
   const current = () => selection === memohConnectorSelection && epoch === memohConnectionEpoch && memohBots.value === botId;
   memohConnectors?.replaceChildren();
-  if (!botId || !sessionStorage.getItem(memohTokenKey)) {
+  if (!botId || (!sessionStorage.getItem(memohTokenKey) && !(memohSecureBridge?.checked && memohSecureConnected))) {
     if (memohConnectorStatus) memohConnectorStatus.textContent = "Choose a connected bot to inspect its services.";
     if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
     return;
@@ -268,7 +268,11 @@ async function loadMemohBots(epoch = memohConnectionEpoch) {
     memohBots.append(option);
   }
   memohStatus.textContent = "Connected. Found " + validBots.length + " accessible bot(s).";
-  if (memohAppsLink) { memohAppsLink.href = new URL("/", memohBaseUrl()).href; memohAppsLink.removeAttribute("aria-disabled"); }
+  if (memohAppsLink) {
+    const base = memohSecureBridge?.checked ? memohSecureBase : memohBaseUrl();
+    memohAppsLink.href = new URL("/", base).href;
+    memohAppsLink.removeAttribute("aria-disabled");
+  }
   if (validBots.length) {
     try { await loadMemohSessions(validBots[0].id); }
     catch (error) { if (epoch === memohConnectionEpoch) memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
@@ -297,6 +301,8 @@ function clearMemohConnection(message = "Disconnected.") {
   if (memohSend) memohSend.disabled = true;
   sessionStorage.removeItem(memohTokenKey);
   sessionStorage.removeItem(memohBaseKey);
+  memohSecureConnected = false;
+  memohSecureBase = "";
   syncMemohLaunchButton();
   memohPasswordInput.value = "";
   if (memohSafeMode) memohSafeMode.checked = false;
@@ -525,6 +531,15 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     memohBubble("assistant", "Could not load conversation history: " + (error.message || error));
   }
   if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+  if (memohSecureBridge?.checked) {
+    memohStatus.textContent = "Secure server-side bridge connected. Bots, sessions, conversation history, and connected-service management are available. Live chat is disabled until a token-safe WebSocket transport is supported.";
+    setMemohChatEnabled(true);
+    memohMessage.disabled = true;
+    memohSend.disabled = true;
+    memohAbort.disabled = true;
+    memohReconnect.disabled = true;
+    return;
+  }
   const base = memohBaseUrl();
   const wsBase = new URL(base);
   wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
@@ -822,6 +837,10 @@ memohChatForm?.addEventListener("submit", event => {
   event.preventDefault();
   const text = memohMessage.value.trim();
   if (!text) return;
+  if (memohSecureBridge?.checked) {
+    memohStatus.textContent = "Live chat sending is disabled in secure bridge mode until Memoh supports token-safe server-side WebSocket authentication.";
+    return;
+  }
   if (!memohSafeMode?.checked) {
     memohStatus.textContent = "Confirm that this bot requires approval for every external tool before sending messages.";
     return;
