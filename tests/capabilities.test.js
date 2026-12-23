@@ -40,7 +40,15 @@ test("every capability has a unique id, status, evidence, and honest runtime des
   }
 });
 
-test("autonomous coding capability remains limited until the full model-to-PR loop is verified", () => {\n  const capability = registry.capabilities.find(item => item.id === "autonomous-code-generation");\n  assert.equal(capability.status, "limited");\n  assert.ok(Array.isArray(capability.acceptanceCriteria) && capability.acceptanceCriteria.length >= 7);\n  assert.ok(capability.acceptanceCriteria.every(item => typeof item === "string" && item.length > 20));\n  assert.match(capability.limits.join(" "), /no authenticated model-to-runner handoff/i);\n});\n\ntest("known incomplete capabilities are not labelled fully local or hosted", () => {
+test("autonomous coding capability remains limited until the full model-to-PR loop is verified", () => {
+  const capability = registry.capabilities.find(item => item.id === "autonomous-code-generation");
+  assert.equal(capability.status, "limited");
+  assert.ok(Array.isArray(capability.acceptanceCriteria) && capability.acceptanceCriteria.length >= 7);
+  assert.ok(capability.acceptanceCriteria.every(item => typeof item === "string" && item.length > 20));
+  assert.match(capability.limits.join(" "), /no authenticated model-to-runner handoff/i);
+});
+
+test("known incomplete capabilities are not labelled fully local or hosted", () => {
   const byId = Object.fromEntries(registry.capabilities.map(item => [item.id, item]));
   assert.equal(byId["scene-video"].status, "limited");
   assert.equal(byId["autonomous-code-generation"].status, "limited");
