@@ -310,11 +310,11 @@ async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET
     });
     if (upstream.status === 204) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
     if (!upstream.ok) {
-      return json({
-        error: upstream.status === 401
-          ? "The saved Memoh session has expired. Reconnect the account."
-          : "Memoh API request failed."
-      }, upstream.status === 401 ? 401 : 502);
+      if (upstream.status === 401) {
+        await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+        return json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401);
+      }
+      return json({ error: "Memoh API request failed." }, 502);
     }
     const raw = await readResponseLimited(upstream, 128_000);
     let data;
