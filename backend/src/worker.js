@@ -606,6 +606,7 @@ export class FreedomState {
   }
 
   async alarm() {
+    await this.state.storage.deleteAlarm();
     const tasks = (await this.state.storage.get("tasks")) || [];
     const nextTask = tasks.find(task => task.status === "approved_waiting_for_executor" && !task.lastError);
     if (!nextTask) return;
