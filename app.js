@@ -2274,7 +2274,6 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     const request = input.value.trim();
     if (!request) return;
     input.value = "";
-    say("user", request);
     if (send) send.disabled = true;
     status.textContent = "Choosing the best available tool…";
     const lower = request.toLowerCase();
@@ -2282,10 +2281,12 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     const compileIntent = /\b(stitch|compile|combine|merge|join)\b/.test(lower) && /\b(video|clip|footage|mp4|webm)\b/.test(lower);
     const videoIntent = !compileIntent && /\b(generate|create|make|produce)\b/.test(lower) && /\b(video|movie|film|animation)\b/.test(lower);
     if (imageIntent) {
+      say("user", request);
       if (imageGenerationPrompt) imageGenerationPrompt.value = request;
       status.textContent = "Sending this to image generation…";
       imageGenerationForm?.requestSubmit();
     } else if (compileIntent) {
+      say("user", request);
       const urls = request.match(/https:\/\/[^\s]+/g) || [];
       if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\n");
       if (videoCompileTitle) videoCompileTitle.value = "Project Freedom video compilation";
@@ -2294,6 +2295,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
         : "To compile videos, include at least two direct HTTPS MP4/WebM file links, or add video files under Advanced controls.";
       if (urls.length >= 2 || videoCompileFiles?.files?.length) videoCompileForm?.requestSubmit();
     } else if (videoIntent) {
+      say("user", request);
       if (videoGenerationPrompt) videoGenerationPrompt.value = request;
       status.textContent = "Sending this to video creation…";
       videoGenerationForm?.requestSubmit();
@@ -2301,7 +2303,10 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       if (cloudAgentInput) cloudAgentInput.value = request;
       status.textContent = "Sending your request to the cloud AI agent…";
       if (cloudAgentForm) cloudAgentForm.requestSubmit();
-      else say("assistant", "The cloud agent is not available in this build.");
+      else {
+        say("user", request);
+        say("assistant", "The cloud agent is not available in this build.");
+      }
     }
     if (send) send.disabled = false;
   });
