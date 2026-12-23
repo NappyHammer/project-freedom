@@ -190,6 +190,84 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
   }
 });
 
+test("Access action approvals are exact, server-enforced, and consumed once in a transaction", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "action-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-actions.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-actions-audience";
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://freedom-actions.cloudflareaccess.com",
+      aud: ["freedom-actions-audience"],
+      sub: "action-user-alice",
+      exp: now + 300
+    }, "action-key");
+    const proposal = await accessRequest(env, "/actions", token, {
+      method: "POST",
+      body: {
+        tool: "email.send",
+        target: "message:recipient@example.test",
+        parameters: { to: ["recipient@example.test"], subject: "Approved only", body: "Hello." },
+        scopes: ["email.send:recipient@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      }
+    });
+    assert.equal(proposal.response.status, 201);
+    assert.equal(proposal.data.action.status, "awaiting_approval");
+    assert.equal(proposal.data.action.userId, undefined);
+    const actionId = proposal.data.action.id;
+
+    const deniedApproval = await accessRequest(env, "/actions/" + actionId + "/approve", token, {
+      method: "POST", body: { explicitConfirmation: false }
+    });
+    assert.equal(deniedApproval.response.status, 409);
+    assert.match(deniedApproval.data.error, /Explicit confirmation/);
+
+    const approved = await accessRequest(env, "/actions/" + actionId + "/approve", token, {
+      method: "POST", body: { explicitConfirmation: true }
+    });
+    assert.equal(approved.response.status, 200);
+    assert.equal(approved.data.action.status, "approved_waiting_for_executor");
+
+    const ownerNamespace = [...env.FREEDOM_STATE.instances.values()]
+      .find(instance => (instance.state.storage.values.get("actions") || []).some(item => item.id === actionId));
+    assert.ok(ownerNamespace);
+    const claim = await ownerNamespace.fetch(new Request("https://state/actions/" + actionId + "/claim", { method: "POST" }));
+    assert.equal(claim.status, 200);
+    const claimData = await claim.json();
+    assert.equal(claimData.action.status, "executing");
+    assert.equal(typeof claimData.leaseToken, "string");
+
+    const replay = await ownerNamespace.fetch(new Request("https://state/actions/" + actionId + "/claim", { method: "POST" }));
+    assert.equal(replay.status, 409);
+    assert.match((await replay.json()).error, /not approved/);
+
+    const completed = await ownerNamespace.fetch(new Request("https://state/actions/" + actionId + "/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ leaseToken: claimData.leaseToken, output: "Draft prepared; no message sent." })
+    }));
+    assert.equal(completed.status, 200);
+    assert.equal((await completed.json()).action.status, "completed");
+    const actions = await accessRequest(env, "/actions", token);
+    assert.equal(actions.data.actions[0].status, "completed");
+    assert.equal(actions.data.actions[0].output, "Draft prepared; no message sent.");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Memoh login bridge encrypts per-user sessions and never returns bearer tokens", async () => {
   const originalFetch = globalThis.fetch;
   const keys = await crypto.subtle.generateKey(
