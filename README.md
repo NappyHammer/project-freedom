@@ -33,6 +33,8 @@ Project Freedom is being prepared to use [Memoh](https://memoh.ai/) as its hoste
 
 ### Activate the agent
 
+Copy the operating instructions from [`docs/PROJECT-FREEDOM-MEMOH-INSTRUCTIONS.md`](docs/PROJECT-FREEDOM-MEMOH-INSTRUCTIONS.md) into the Memoh bot's system instructions. They define the intended autonomy and approval policy but do not grant capabilities that are not connected.
+
 1. Open https://app.memoh.net/ and create/sign in to your Memoh account.
 2. Create a bot named **Project Freedom**.
 3. Give it the Project Freedom instructions and configure tool approvals before connecting email, GitHub, or other services.
