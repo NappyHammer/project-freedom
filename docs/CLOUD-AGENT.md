@@ -29,7 +29,7 @@ Check current official limits before relying on the service for heavy workloads:
 1. Keep the Cloudflare account on Workers Free.
 2. The Worker config includes the `[ai]` binding named `AI`; the manual deployment workflow bundles it.
 3. Configure the Firebase project ID and verified-email allowlist, or the existing Cloudflare Access identity configuration.
-4. Set the exact app origin, Memoh HTTPS base URL (only if using the optional Memoh bridge), Cloudflare API credentials, and the server-side encryption key before manually deploying.
+4. The exact PWA origin and workers.dev route are pinned in `backend/wrangler.toml`. Set the Cloudflare API credentials and Firebase identity variables before manually deploying. The Memoh HTTPS base URL and server-side encryption key are optional and are needed only if you enable the Memoh bridge.
 5. Do not run the Worker deployment workflow until the account variables/secrets are configured and the user has separately authorized deployment.
 
 ## Data and safety
