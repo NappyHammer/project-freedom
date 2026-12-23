@@ -28,3 +28,8 @@ test("rejects empty and oversized patches", () => {
   assert.equal(validateSelfImprovementPatch("").ok, false);
   assert.equal(validateSelfImprovementPatch("x".repeat(100_001)).ok, false);
 });
+
+test("rejects unified diff markers that redirect an allowlisted header to a protected path", () => {
+  const redirected = diff("app.js").replace("--- a/app.js", "--- a/.github/workflows/test.yml").replace("+++ b/app.js", "+++ b/.github/workflows/test.yml");
+  assert.equal(validateSelfImprovementPatch(redirected).ok, false);
+});
