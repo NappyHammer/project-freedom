@@ -743,7 +743,7 @@ function renderFreedomTasks(tasks) {
     card.append(title, status, details);
     if (task.output) { const output = document.createElement("p"); output.className = "tiny muted"; output.textContent = "Result: " + task.output; card.append(output); }
     if (task.status === "awaiting_approval") {
-      const approve = document.createElement("button"); approve.type = "button"; approve.textContent = "Approve (queue only)";
+      const approve = document.createElement("button"); approve.type = "button"; approve.textContent = "Approve task";
       approve.addEventListener("click", async () => {
         approve.disabled = true;
         try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/approve", { method: "POST" }); await loadFreedomTasks(); }
