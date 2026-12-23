@@ -38,7 +38,6 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         claims?.iss !== "https://token.actions.githubusercontent.com" ||
         claims.repository !== "NappyHammer/project-freedom" ||
         typeof claims.run_id !== "string" || !/^\d+$/.test(claims.run_id) ||
-        typeof claims.run_id !== "string" || !/^\d+$/.test(claims.run_id) ||
         String(claims.repository_id) !== "1507473486" ||
         String(claims.repository_owner_id) !== "372244906" ||
         claims.ref !== "refs/heads/main" ||
