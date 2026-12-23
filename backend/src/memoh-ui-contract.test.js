@@ -1,172 +1,60 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+# Project Freedom
 
-const root = new URL("../../", import.meta.url);
-const app = await readFile(new URL("app.js", root), "utf8");
-const html = await readFile(new URL("index.html", root), "utf8");
-const css = await readFile(new URL("styles.css", root), "utf8");
-const sw = await readFile(new URL("sw.js", root), "utf8");
+An iPhone-first personal AI assistant prototype.
 
-test("Memoh connection pins authenticated requests to the original HTTPS origin", () => {
-  assert.match(app, /url\.protocol !== "https:"/);
-  assert.match(app, /The server address changed while connected/);
-  assert.match(app, /The saved Memoh connection is incomplete/);
-  assert.match(app, /cache: "no-store"/);
-});
+## Current build
+- On-device chat using WebLLM 0.2.89 and the catalogued Qwen2.5 0.5B Instruct model.
+- Browser downloads model weights and runs inference locally with WebGPU where supported.
+- Local notes are included as chat context; recent chat history is stored in browser storage.
+- No hosted AI account or API key is required.
+- Initial download is large and requires Wi-Fi, storage, and compatible browser/device.
 
-test("Memoh tool decisions only expose one-time approval choices", () => {
-  assert.match(app, /choice\.kind === "allow_once" \|\| choice\.kind === "reject_once"/);
-  assert.doesNotMatch(app, /choice\.kind === "allow_always"/);
-  assert.match(app, /type: "tool_approval_response"/);
-  assert.match(app, /decision: reject \? "reject" : "approve"/);
-  assert.match(app, /reason: reject \? reasonInput\.value\.trim\(\) : undefined/);
-});
+## Try it
+Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device.
 
-test("Memoh user-input requests support text, single-select, and multi-select answers", () => {
-  assert.match(app, /type: "user_input_response"/);
-  assert.match(app, /question\.kind === "single_select" \|\| question\.kind === "multi_select"/);
-  assert.match(app, /answer\.option_ids/);
-  assert.match(app, /answer\.custom_text/);
-  assert.match(app, /answer\.text = control\.textInput\.value\.trim\(\)/);
-  assert.match(app, /canceled: true/);
-});
+## Automated tests
 
-test("Memoh active runs expose an explicit abort control and reconcile control acknowledgements", () => {
-  assert.match(html, /id="memoh-abort"/);
-  assert.match(app, /type: "abort"/);
-  assert.match(app, /item\.type === "control_ack"/);
-  assert.match(app, /pending\.buttons\?\.forEach/);
-});
+Run `npm test` with Node.js 22 or newer to execute the background-agent API and browser UI contract regression tests. GitHub Actions also runs `node --check` against the browser app and service worker on pushes and pull requests.
 
-test("Memoh decision UI uses mobile-friendly touch layout", () => {
-  assert.match(css, /\.memoh-choice/);
-  assert.match(css, /#memoh-tool-approvals \.tile/);
-});
+## Background agent foundation
 
-test("service worker pre-cache follows the app script cache-busting version", () => {
-  const script = html.match(/src="(app\.js\?v=\d+)"/)?.[1];
-  assert.ok(script, "index.html must declare a versioned app.js URL");
-  assert.ok(sw.includes("./" + script), "service worker must pre-cache the same app.js URL");
-});
+A separate Cloudflare Worker and Durable Object service has been scaffolded under `backend/`. It includes persistent approval-required task records and a scheduled five-minute heartbeat. It is **not deployed yet**: a Cloudflare account and three GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `FREEDOM_API_TOKEN`) must be configured first. See [`backend/README.md`](backend/README.md) for setup. The current service does not yet include an AI planner or task executor, so it cannot autonomously complete queued tasks yet.
 
-test("Memoh connection and bot changes invalidate stale asynchronous responses", () => {
-  assert.match(app, /let memohConnectionEpoch = 0/);
-  assert.match(app, /memohConnectionEpoch\+\+/);
-  assert.match(app, /memohBotSelection\+\+/);
-  assert.match(app, /selection !== memohBotSelection \|\| memohBots\.value !== botId/);
-  assert.match(app, /memohSocket !== socket/);
-});
+## Not connected yet
+Web search, image generation, email, file access, and iPhone actions are not implemented. The assistant is instructed not to claim it can perform them. Future consequential actions require a separate approval and permission system.
 
-test("Memoh decision prompts expose accessible regions and labeled questions", () => {
-  assert.match(html, /aria-label="Pending agent decisions"/);
-  assert.match(html, /aria-live="polite"/);
-  assert.match(app, /group\.setAttribute\("aria-label", question\.text/);
-  assert.match(app, /label\.htmlFor = input\.id/);
-});
-
-test("Memoh disconnect clears the password field as well as the session token", () => {
-  assert.match(app, /memohPasswordInput\.value = ""/);
-  assert.match(app, /sessionStorage\.removeItem\(memohTokenKey\)/);
-});
-
-test("Memoh request guards initialize before restoring a saved connection", () => {
-  const declaration = app.indexOf("let memohConnectionEpoch = 0");
-  const restore = app.indexOf("loadMemohBots().catch");
-  assert.ok(declaration >= 0 && restore >= 0 && declaration < restore);
-});
-
-test("Memoh background task updates are rendered in the conversation", () => {
-  assert.match(app, /const background = message\.background_task/);
-  assert.match(app, /memohBackgroundNodes\.get\(key\)/);
-  assert.match(app, /background\.output_tail \|\| background\.tail \|\| background\.chunk/);
-});
-
-test("local AI loads a pinned WebLLM release and a catalogued Qwen model ID", () => {
-  assert.match(app, /@mlc-ai\/web-llm@0\.2\.89/);
-  assert.match(app, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
-});
-
-test("the current Memoh conversation can be reconnected after a socket closes", () => {
-  assert.match(html, /id="memoh-reconnect"/);
-  assert.match(app, /memohReconnect\?\.addEventListener\("click"/);
-  assert.match(app, /memohReconnect\.disabled = !memohCurrentSession/);
-});
-
-test("Memoh chat prevents overlapping runs and re-enables input after terminal run events", () => {
-  assert.match(app, /let memohRunActive = false/);
-  assert.match(app, /memohSend\.disabled = !enabled \|\| !memohCurrentSession \|\| !safe \|\| memohRunActive/);
-  assert.match(app, /memohRunActive = true;/);
-  assert.match(app, /setMemohChatEnabled\(true\)/);
-  assert.match(app, /memohRunActive = false; memohRunBubble = null; memohAbort\.disabled = true; setMemohChatEnabled\(true\)/);
-  assert.match(app, /Message could not be sent:/);
-});
+## iOS limits
+A PWA cannot freely control other iPhone apps or access private app data. Native integrations must use supported Apple APIs, Shortcuts, App Intents, and explicit permissions.
 
 
-test("hosted Memoh API base paths such as /api are preserved for REST and WebSocket URLs", () => {
-  assert.ok(html.includes('value="https://app.memoh.net/api"'));
-  assert.ok(app.includes("const normalized = url.origin + url.pathname.replace("));
-  assert.ok(app.includes("const apiPath = wsBase.pathname.replace("));
-  assert.ok(!app.includes('url.pathname && url.pathname !== "/"'));
-});
+## Memoh integration (bootstrap stage)
 
-test("the per-bot external-tool approval attestation resets on bot switch and disconnect", () => {
-  assert.ok(app.includes('if (memohSafeMode) memohSafeMode.checked = false;'));
-  assert.ok(app.includes('// A safety attestation applies only to the bot the user reviewed.'));
-  assert.ok(app.includes('function clearMemohConnection(message = "Disconnected.")'));
-});
+Project Freedom is being prepared to use [Memoh](https://memoh.ai/) as its hosted agent runtime. The iPhone app now includes a direct Memoh sign-in and accessible-bot discovery bootstrap. It sends credentials only to the configured Memoh API over HTTPS and stores the returned access token in tab-scoped session storage. The PWA can create/list chat sessions, load recent message history, and send user messages over Memoh's authenticated WebSocket stream, with a reconnect control for interrupted sessions. It displays pending tool-approval requests and sends one-time approve/reject responses; persistent allow-always decisions are intentionally excluded. Before sending chat messages, the UI requires the user to attest that the selected Memoh bot is configured to require approval for every external tool. This is a user attestation, not a server-enforced policy check: do not use a bot with auto-allowed tools. The UI can send a run-abort request, answer Memoh user-input decisions (text, single-select, and multi-select), and surface background-task status/output in the conversation; server control acknowledgements are reflected in the interface. These controls have not been verified against a live server. Full streaming-state reconciliation and end-to-end live-server verification remain outstanding. Static UI contract regression checks are included in the Node test suite. The configured server origin is pinned for the lifetime of the tab-scoped token; changing the server requires disconnecting and signing in again. This browser-side token flow is a development bootstrap, not a production-grade credential boundary. The upstream WebSocket protocol authenticates with a token in the WebSocket URL query string. Treat proxy/access logs and browser diagnostics as sensitive; use only a trusted Memoh server. This direct browser flow is for development only and must be replaced by a server-side bridge before production. Because this direct browser-side API flow is only a development bootstrap, production must replace it with a supported secure authentication and bridge design rather than embedding account credentials or relying on a browser-visible access token.
 
+### Activate the agent
 
-test("an expired Memoh session clears the tab token and disconnects the UI", () => {
-  assert.ok(app.includes('response.status === 401 &&'));
-  assert.ok(app.includes('sessionStorage.getItem(memohTokenKey) === token'));
-  assert.ok(app.includes('sessionStorage.getItem(memohBaseKey) === base'));
-  assert.ok(app.includes('clearMemohConnection("Memoh session expired. Sign in again.")'));
-});
+1. Open https://app.memoh.net/ and create/sign in to your Memoh account.
+2. Create a bot named **Project Freedom**.
+3. Give it the Project Freedom instructions and configure tool approvals before connecting email, GitHub, or other services.
+4. Use Memoh's official web app on your iPhone as the working chat interface while we build a supported secure bridge.
 
+### Safety defaults
 
-test("a stale unauthorized response cannot clear a newer Memoh login", () => {
-  assert.ok(app.includes('sessionStorage.getItem(memohTokenKey) === token'));
-  assert.ok(app.includes('sessionStorage.getItem(memohBaseKey) === base'));
-  assert.ok(app.includes('// A delayed 401 from an old request must not disconnect a newer login.'));
-});
+Keep external messages, public posts, purchases, destructive file changes, production changes, and account/security changes behind explicit human approval. Start integrations read-only where possible. Never place Memoh passwords, session cookies, API keys, or OAuth tokens in this public repository or the iPhone PWA source.
+
+### Integration status
+
+- [x] Add an iPhone-friendly launch point to Memoh.
+- [x] Document account and bot setup and safe permission defaults.
+- [ ] Establish an official supported authentication/API bridge for in-app chat.
+- [ ] Sync task status and approvals between Project Freedom and Memoh.
+- [ ] Validate the live iPhone workflow and connected tools.
+
+The legacy Cloudflare task scaffold remains separate and is not the Memoh runtime. Do not represent it as deployed or executing tasks.
 
 
-test("Memoh message submission enforces the safety attestation and single active run", () => {
-  assert.match(app, /if \(!memohSafeMode\?\.checked\) \{/);
-  assert.match(app, /if \(memohRunActive\) \{/);
-  assert.match(app, /A run is already active/);
-  assert.match(app, /memohSocket\.send\(JSON\.stringify\(\{ type: "message"/);
-  assert.ok(app.indexOf('memohSocket.send(JSON.stringify({ type: "message"') < app.indexOf('memohBubble("user", text);'));
-});
-
-
-test("Memoh HTTP requests omit ambient cookies and reject redirects", () => {
-  assert.match(app, /credentials: "omit"/);
-  assert.match(app, /redirect: "error"/);
-});
-
-
-test("the approvals center reflects pending Memoh decisions and links to their controls", () => {
-  assert.match(html, /id="approval-count"/);
-  assert.match(html, /id="approval-summary"/);
-  assert.match(html, /id="review-agent-approvals"/);
-  assert.match(app, /function refreshApprovalCenter\(\)/);
-  assert.match(app, /const count = memohApprovalNodes\.size/);
-  assert.match(app, /new MutationObserver\(refreshApprovalCenter\)/);
-  assert.match(app, /data-view="tools"/);
-});
-
-
-test("local model checks for a usable WebGPU adapter before downloading", () => {
-  assert.match(app, /await navigator\.gpu\.requestAdapter\(\)/);
-  assert.match(app, /could not create a WebGPU adapter/i);
-});
-
-test("local chat streams tokens and exposes a stop-generation control", () => {
-  assert.match(html, /id="stop-local-generation"/);
-  assert.match(app, /stream:true/);
-  assert.match(app, /for await\(const chunk of stream\)/);
-  assert.match(app, /engine\.interruptGenerate\(\)/);
-  assert.match(app, /localGenerationActive/);
+test("local model prompt bounds saved notes and recent conversation to its small context window", () => {
+  assert.match(app, /noteContext=notes\.map\(n=>"- "\+n\)\.join\("\\n"\)\.slice\(0,1600\)/);
+  assert.match(app, /recentHistory=history\.slice\(-8\)/);
+  assert.match(app, /String\(m\.content\)\.slice\(0,1000\)/);
 });
