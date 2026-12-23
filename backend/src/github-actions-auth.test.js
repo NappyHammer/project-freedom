@@ -81,6 +81,19 @@ test("GitHub Actions OIDC verifier rejects wrong repository, ref, workflow, even
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("GitHub Actions OIDC verifier accepts numeric run IDs and small clock skew", async () => {
+  const originalFetch = globalThis.fetch;
+  const f = await fixture();
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [f.jwk] }), { status: 200 });
+  try {
+    const token = await tokenFor(f.keys.privateKey, {
+      ...f.claims, run_id: 12345, nbf: f.now + 30
+    });
+    const verified = await verifyFreedomRunnerToken(token, { now: f.now * 1000 });
+    assert.equal(verified.runId, "12345");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("GitHub Actions OIDC verifier rejects malformed and forged signatures", async () => {
   const f = await fixture();
   const originalFetch = globalThis.fetch;
