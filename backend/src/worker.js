@@ -237,6 +237,8 @@ export class FreedomState {
       return result.error ? json({ error: result.error }, result.status) : json({ ok: true, candidate: result.candidate }, 201);
     }
     if (url.pathname === "/automation/code-patches/claim" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid claim payload." }, 400); }
       const claim = await this.state.storage.transaction(async storage => {
         const now = Date.now();
         const runnerRunId = typeof body?.runnerRunId === "string" ? body.runnerRunId : "";
