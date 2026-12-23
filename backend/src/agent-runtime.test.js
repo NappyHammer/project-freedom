@@ -94,7 +94,7 @@ test("uses the free Workers AI model and returns a normal assistant response", a
     env: { AI: { async run(model, options) {
       calls++;
       assert.equal(model, AGENT_MODEL_ID);
-      assert.equal(options.tools.length, 6);
+      assert.equal(options.tools.length, 8);
       assert.equal(options.max_completion_tokens, 900, "keep cloud responses bounded to reduce latency and free inference use");
       assert.match(options.messages[0].content, /break the objective into independent subquestions/);
       assert.match(options.messages[0].content, /up to three focused web_search calls/);
