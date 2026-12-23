@@ -88,6 +88,8 @@ test("runs web search tool calls and supplies source URLs to the model", async (
     });
     assert.equal(modelCalls, 2);
     assert.equal(calls.length, 6, "search should query all six configured providers");
+    assert.ok(calls.some(call => call.url.includes("duckduckgo") && call.url.includes("kp=-2")), "DuckDuckGo safe search should be explicitly off");
+    assert.ok(calls.some(call => call.url.includes("bing.com") && call.url.includes("adlt=off")), "Bing adult filtering should be requested off");
     assert.equal(result.sources.length, 6, "results from each responding provider should be retained");
     assert.deepEqual(new Set(result.sources.map(source => new URL(source.url).hostname)), new Set(["tavily.example", "hn.example", "ddg.example", "bing.example", "google.example", "gdelt.example"]));
   } finally { globalThis.fetch = originalFetch; }
