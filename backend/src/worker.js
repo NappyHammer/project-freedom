@@ -234,6 +234,7 @@ function withCors(response, request, env) {
   if (!origin || !env.FREEDOM_APP_ORIGIN || origin !== env.FREEDOM_APP_ORIGIN) return response;
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", env.FREEDOM_APP_ORIGIN);
+  headers.set("access-control-allow-credentials", "true");
   headers.set("access-control-allow-methods", "GET, POST, OPTIONS");
   headers.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key");
   headers.set("access-control-max-age", "600");
@@ -269,6 +270,7 @@ export default {
       }
       return new Response(null, { status: 204, headers: {
         "access-control-allow-origin": env.FREEDOM_APP_ORIGIN,
+        "access-control-allow-credentials": "true",
         "access-control-allow-methods": routeMethods.join(", ") + ", OPTIONS",
         "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key",
         "access-control-max-age": "600",
