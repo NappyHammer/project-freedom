@@ -160,13 +160,22 @@ export class FreedomState {
       let body;
       try { body = await request.json(); }
       catch { return json({ error: "Code candidate must be valid JSON." }, 400); }
+      const allowedCodePath = path => ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
+        path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
       const pathsOk = Array.isArray(body?.paths) && body.paths.length > 0 && body.paths.length <= 12 &&
-        body.paths.every(path => typeof path === "string" && path.length <= 180);
+        body.paths.every(path => typeof path === "string" && path.length <= 180 &&
+          !path.includes("..") && !path.startsWith("/") && allowedCodePath(path));
+      const diffPaths = typeof body?.patch === "string"
+        ? [...body.patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)].map(match => match[2])
+        : [];
+      const diffMatchesPaths = diffPaths.length > 0 &&
+        diffPaths.length === new Set(body?.paths || []).size &&
+        diffPaths.every(path => body.paths.includes(path));
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           typeof body.title !== "string" || !body.title.trim() || body.title.length > 100 ||
           typeof body.summary !== "string" || !body.summary.trim() || body.summary.length > 500 ||
           typeof body.patch !== "string" || !body.patch.trim() || new TextEncoder().encode(body.patch).length > 50000 ||
-          !pathsOk || Object.keys(body).some(key => !["title", "summary", "patch", "paths"].includes(key))) {
+          !pathsOk || !diffMatchesPaths || Object.keys(body).some(key => !["title", "summary", "patch", "paths"].includes(key))) {
         return json({ error: "Code candidate is invalid or exceeds its limits." }, 400);
       }
       const candidate = {
