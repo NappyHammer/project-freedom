@@ -135,6 +135,10 @@ export class FreedomState {
         };
         actions.unshift(stored);
         await storage.put("actions", actions);
+        await appendAuditEvent(storage, {
+          entityType: "action", entityId: action.id, event: "proposed",
+          status: stored.status, now
+        });
         return { action: stored };
       });
       if (result.error) return json({ error: result.error }, 409);
@@ -203,6 +207,10 @@ export class FreedomState {
           action.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
           await storage.put("actionApprovals", approvals);
           await storage.put("actions", actions);
+          await appendAuditEvent(storage, {
+            entityType: "action", entityId: action.id, event: "claimed",
+            status: action.status, now
+          });
           return { status: 200, action, leaseToken: action.leaseToken };
         } else {
           if (typeof body.leaseToken !== "string" || action.status !== "executing" ||
@@ -230,6 +238,13 @@ export class FreedomState {
           delete action.leaseExpiresAt;
         }
         await storage.put("actions", actions);
+        await appendAuditEvent(storage, {
+          entityType: "action",
+          entityId: action.id,
+          event: operation === "approve" ? "approved" : operation,
+          status: action.status,
+          now
+        });
         return { status: 200, action };
       });
       if (result.error) return json({ error: result.error }, result.status);
@@ -301,6 +316,10 @@ export class FreedomState {
         };
         tasks.unshift(task);
         await storage.put("tasks", tasks.slice(0, 200));
+        await appendAuditEvent(storage, {
+          entityType: "task", entityId: task.id, event: "created",
+          status: task.status, now
+        });
         if (idempotencyKey) {
           records.set(idempotencyKey, { task, createdAt: now, fingerprint });
           if (records.size > 500) {
@@ -373,6 +392,10 @@ export class FreedomState {
           task.attempts = (task.attempts || 0) + 1;
           task.startedAt = new Date(now).toISOString();
           await storage.put("tasks", tasks);
+          await appendAuditEvent(storage, {
+            entityType: "task", entityId: task.id, event: "claimed",
+            status: task.status, now
+          });
           return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
         } else if (action === "renew") {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
@@ -404,6 +427,15 @@ export class FreedomState {
           delete task.leaseExpiresAt;
         }
         await storage.put("tasks", tasks);
+        if (["approve", "cancel", "complete", "fail"].includes(action)) {
+          await appendAuditEvent(storage, {
+            entityType: "task",
+            entityId: task.id,
+            event: action === "approve" ? "approved" : action === "fail" ? "failed" : action,
+            status: task.status,
+            now
+          });
+        }
         return { status: 200, task };
       });
       if (result.error) return json({ error: result.error }, result.status);
