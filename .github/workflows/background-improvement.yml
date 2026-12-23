@@ -32,6 +32,45 @@ jobs:
       - name: Validate the Cloudflare Worker without deploying
         id: worker
         run: npx --yes wrangler@4 deploy --dry-run --config backend/wrangler.toml
+  capability-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the latest main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate the registry-driven capability report
+        run: node scripts/capability-audit.js capabilities.json /tmp/project-freedom-capability-audit.md
+      - name: Open or refresh the capability-gap issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const title = '[Capability gaps] Project Freedom engineering backlog';
+            const report = fs.readFileSync('/tmp/project-freedom-capability-audit.md', 'utf8');
+            const body = [
+              'Automatically generated from the canonical capabilities.json registry.',
+              '',
+              report,
+              '',
+              'This is a source-level inventory, not end-to-end certification. Research candidates are not approved dependencies; no code is automatically installed, merged, or deployed by this audit.'
+            ].join('\\n');
+            const issues = await github.rest.issues.listForRepo({ owner, repo, state: 'open', per_page: 100 });
+            const prior = issues.data.find(issue => issue.title === title);
+            if (prior) {
+              if (prior.body !== body) await github.rest.issues.update({ owner, repo, issue_number: prior.number, body });
+            } else {
+              await github.rest.issues.create({ owner, repo, title, body });
+            }
   research:
     runs-on: ubuntu-latest
     timeout-minutes: 10
