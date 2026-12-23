@@ -432,7 +432,8 @@ test("Memoh REST bridge proxies only typed routes with a server-held token", asy
     assert.equal(reauth.data.authorization_url, "https://provider.example/oauth");
 
     const disconnected = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, { method: "DELETE" });
-    assert.equal(disconnected.response.status, 204);
+    assert.equal(disconnected.response.status, 200);
+    assert.equal(disconnected.data.ok, true);
 
     const invalidQuery = await accessRequest(env, "/memoh/bots/bot-1/messages?session_id=session-1&limit=30&path=https://attacker.example", token);
     assert.equal(invalidQuery.response.status, 400);
