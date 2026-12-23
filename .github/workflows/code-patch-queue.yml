@@ -1,6 +1,10 @@
 name: Project Freedom queued code candidate runner
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/code-patch-queue.yml"
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
