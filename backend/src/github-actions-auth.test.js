@@ -32,7 +32,8 @@ async function fixture() {
     ref: "refs/heads/main",
     workflow_ref: "NappyHammer/project-freedom/.github/workflows/code-patch-queue.yml@refs/heads/main",
     event_name: "schedule",
-    run_id: "12345",\n    jti: crypto.randomUUID(),
+    run_id: "12345",
+    jti: crypto.randomUUID(),
     iat: now,
     nbf: now - 5,
     exp: now + 300
