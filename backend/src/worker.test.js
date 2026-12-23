@@ -1104,7 +1104,7 @@ test("task audit events are written atomically without storing task details", as
 test("account data deletion is unavailable in shared-token prototype mode", async () => {
   const { response, data } = await call(environment(), "/account/data", { method: "DELETE" });
   assert.equal(response.status, 403);
-  assert.match(data.error, /per-user Cloudflare Access mode/);
+  assert.match(data.error, /per-user authentication/);
 });
 
 test("protected routes reject missing server configuration", async () => {
