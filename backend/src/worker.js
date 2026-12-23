@@ -31,6 +31,34 @@ export class FreedomState {
       await this.state.storage.deleteAll();
       return json({ ok: true, deleted: true });
     }
+    // Internal Durable Object credential slot. The Worker bridge stores only
+    // an AES-GCM envelope here; provider passwords and plaintext tokens never
+    // enter Durable Object storage.
+    if (url.pathname === "/memoh/credential" && request.method === "GET") {
+      return json({ credential: (await this.state.storage.get("memohCredential")) || null });
+    }
+    if (url.pathname === "/memoh/credential" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Credential envelope must be valid JSON." }, 400); }
+      if (!body || typeof body !== "object" || typeof body.baseUrl !== "string" ||
+          body.baseUrl.length > 2048 || !body.baseUrl.startsWith("https://") ||
+          typeof body.connectedAt !== "string" || !body.envelope ||
+          body.envelope.version !== 1 || body.envelope.algorithm !== "A256GCM" ||
+          typeof body.envelope.iv !== "string" || typeof body.envelope.ciphertext !== "string") {
+        return json({ error: "Credential envelope is invalid." }, 400);
+      }
+      await this.state.storage.put("memohCredential", {
+        baseUrl: body.baseUrl,
+        connectedAt: body.connectedAt,
+        envelope: body.envelope
+      });
+      return json({ ok: true, stored: true });
+    }
+    if (url.pathname === "/memoh/credential" && request.method === "DELETE") {
+      await this.state.storage.delete("memohCredential");
+      return json({ ok: true, deleted: true });
+    }
     if (url.pathname === "/heartbeat" && request.method === "POST") {
       const heartbeat = { lastHeartbeat: new Date().toISOString(), runtime: "cloudflare-workers" };
       await this.state.storage.put("heartbeat", heartbeat);
