@@ -37,8 +37,9 @@ Copy the operating instructions from [`docs/PROJECT-FREEDOM-MEMOH-INSTRUCTIONS.m
 
 1. Open https://app.memoh.net/ and create/sign in to your Memoh account.
 2. Create a bot named **Project Freedom**.
-3. Give it the Project Freedom instructions and configure tool approvals before connecting email, GitHub, or other services.
-4. Use Memoh's official web app on your iPhone as the working chat interface while we build a supported secure bridge.
+3. Paste in the instructions linked above and configure the bot's tool-approval policy.
+4. In the bot's **Apps** tab, install and authorize only the connectors you need. Availability depends on the Memoh server; the agent cannot use a connector until it is configured and enabled.
+5. Use Memoh's official web app for sensitive work. The in-app Freedom connection is a development bootstrap only until a server-side credential bridge is implemented and verified.
 
 ### Safety defaults
 
