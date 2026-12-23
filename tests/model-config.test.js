@@ -60,3 +60,23 @@ test("video studio creates bounded scene sequences and renders with browser Medi
   assert.match(app, /URL\.createObjectURL\(blob\)/);
   assert.match(app, /sceneImages\.length/);
 });
+
+
+test("long-form video editor accepts multiple uploads and direct HTTPS video sources", () => {
+  assert.match(html, /id="video-compile-form"/);
+  assert.match(html, /id="video-compile-files"/);
+  assert.match(html, /id="video-compile-urls"/);
+  assert.match(html, /5\+ minutes/);
+  assert.match(app, /sources\.length > 30/);
+  assert.match(app, /totalDuration > 30 \* 60/);
+  assert.match(app, /renderLongCompilation\(sources, title/);
+  assert.match(app, /audioContext\.createMediaStreamDestination/);
+  assert.match(app, /canvas\.captureStream\(30\)/);
+  assert.match(app, /Only valid HTTPS direct video file URLs are accepted/);
+});
+
+test("long-form video compilation keeps source access rights and DRM boundaries explicit", () => {
+  assert.match(html, /footage you own or have permission to reuse/);
+  assert.match(html, /will not bypass DRM, paywalls, or access controls/);
+  assert.match(app, /parsed\.protocol !== "https:"/);
+});
