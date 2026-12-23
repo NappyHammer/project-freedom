@@ -195,6 +195,7 @@ export class FreedomState {
       const auditEvents = (await this.state.storage.get("auditEvents")) || [];
       const agentMessages = (await this.state.storage.get("agentMessages")) || [];
       const agentNotes = (await this.state.storage.get("agentNotes")) || [];
+      const improvementProposals = (await this.state.storage.get("improvementProposals")) || [];
       const credential = (await this.state.storage.get("memohCredential")) || null;
       return json({
         exportedAt: new Date().toISOString(),
@@ -203,6 +204,7 @@ export class FreedomState {
         auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
         agentMessages: agentMessages.slice(-40),
         agentNotes: agentNotes.slice(0, 100),
+        improvementProposals: improvementProposals.slice(0, 50),
         memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
       });
     }
