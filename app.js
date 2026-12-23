@@ -65,6 +65,13 @@ const memohSecureBridge = document.querySelector("#memoh-secure-bridge");
 let memohSecureConnected = false;
 let memohSecureBase = "";
 if (memohSecureBridge) memohSecureBridge.checked = sessionStorage.getItem(memohSecureBridgeKey) === "1";
+memohSecureBridge?.addEventListener("change", () => {
+  sessionStorage.setItem(memohSecureBridgeKey, memohSecureBridge.checked ? "1" : "0");
+  if (memohBaseInput) memohBaseInput.disabled = memohSecureBridge.checked;
+  clearMemohConnection(memohSecureBridge.checked
+    ? "Secure server-side bridge selected. Enable Cloudflare Access and connect your account."
+    : "Direct browser mode selected. This is development-only.");
+});
 function syncMemohLaunchButton(){const button=$("#open-memoh-setup");if(button)button.textContent=(sessionStorage.getItem(memohTokenKey)||memohSecureConnected)?"Open connected Memoh agent":"Connect Memoh agent"}
 syncMemohLaunchButton();
 const memohBaseKey = "freedom-memoh-api-v1";
@@ -390,7 +397,22 @@ memohDisconnect?.addEventListener("click", async () => {
 if (memohBaseInput) {
   const savedBase = sessionStorage.getItem(memohBaseKey);
   if (savedBase) memohBaseInput.value = savedBase;
-  if (sessionStorage.getItem(memohTokenKey)) {
+  memohBaseInput.disabled = Boolean(memohSecureBridge?.checked);
+  if (memohSecureBridge?.checked) {
+    if (freedomUseAccess?.checked) {
+      freedomWorkerRequest("/memoh/session").then(status => {
+        if (!status.connected || typeof status.baseUrl !== "string") return;
+        memohSecureConnected = true;
+        memohSecureBase = status.baseUrl;
+        syncMemohLaunchButton();
+        return loadMemohBots();
+      }).catch(error => {
+        memohStatus.textContent = "Secure Memoh session unavailable: " + (error.message || error);
+      });
+    } else {
+      memohStatus.textContent = "Enable Cloudflare Access sign-in in the Approvals panel to restore your secure Memoh session.";
+    }
+  } else if (sessionStorage.getItem(memohTokenKey)) {
     syncMemohLaunchButton();
     loadMemohBots().catch(error => clearMemohConnection("Session unavailable: " + (error.message || error)));
   }
@@ -537,6 +559,12 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     memohMessage.disabled = true;
     memohSend.disabled = true;
     memohAbort.disabled = true;
+    memohReconnect.disabled = true;
+    return;
+  }
+  if (memohSecureBridge?.checked) {
+    memohStatus.textContent = "Secure Memoh REST connection is active. Chat streaming is not available until the server-side WebSocket bridge is completed.";
+    setMemohChatEnabled(false);
     memohReconnect.disabled = true;
     return;
   }
