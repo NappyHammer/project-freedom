@@ -27,6 +27,10 @@ export class FreedomState {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/account/data" && request.method === "DELETE") {
+      await this.state.storage.deleteAll();
+      return json({ ok: true, deleted: true });
+    }
     if (url.pathname === "/heartbeat" && request.method === "POST") {
       const heartbeat = { lastHeartbeat: new Date().toISOString(), runtime: "cloudflare-workers" };
       await this.state.storage.put("heartbeat", heartbeat);
@@ -235,7 +239,7 @@ function withCors(response, request, env) {
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", env.FREEDOM_APP_ORIGIN);
   headers.set("access-control-allow-credentials", "true");
-  headers.set("access-control-allow-methods", "GET, POST, OPTIONS");
+  headers.set("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
   headers.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key");
   headers.set("access-control-max-age", "600");
   headers.append("vary", "Origin");
@@ -254,9 +258,11 @@ export default {
         ? ["GET", "POST"]
         : url.pathname === "/heartbeat"
           ? ["GET"]
-          : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname))
-            ? ["POST"]
-            : [];
+          : url.pathname === "/account/data"
+            ? ["DELETE"]
+            : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname))
+              ? ["POST"]
+              : [];
       if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
       const requestedMethod = (request.headers.get("access-control-request-method") || "").toUpperCase();
       if (!routeMethods.includes(requestedMethod)) {
@@ -320,6 +326,10 @@ export default {
     }
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
+    if (url.pathname === "/account/data" && request.method === "DELETE") {
+      if (!accessConfigured) return respond(json({ error: "Account data deletion is available only in per-user Cloudflare Access mode." }, 403));
+      return respond(await stub.fetch(new Request("https://state/account/data", { method: "DELETE" })));
+    }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/heartbeat")));
     }
