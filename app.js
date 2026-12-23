@@ -1382,6 +1382,235 @@ videoGenerationForm?.addEventListener("submit", async event => {
   }
 });
 
+
+const videoCompileForm = document.querySelector("#video-compile-form");
+const videoCompileFiles = document.querySelector("#video-compile-files");
+const videoCompileUrls = document.querySelector("#video-compile-urls");
+const videoCompileTitle = document.querySelector("#video-compile-title");
+const videoCompileButton = document.querySelector("#video-compile-button");
+const videoCompileStatus = document.querySelector("#video-compile-status");
+const compiledVideo = document.querySelector("#compiled-video");
+const downloadCompiledVideo = document.querySelector("#download-compiled-video");
+let compiledVideoUrl = "";
+
+function waitForVideoMetadata(video, sourceUrl) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      video.removeEventListener("loadedmetadata", loaded);
+      video.removeEventListener("error", failed);
+    };
+    const loaded = () => {
+      cleanup();
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        reject(new Error("A source has no finite, readable duration."));
+      } else resolve(video.duration);
+    };
+    const failed = () => {
+      cleanup();
+      reject(new Error("A video source could not be opened. Check the link, format, and CORS permissions."));
+    };
+    video.addEventListener("loadedmetadata", loaded, { once: true });
+    video.addEventListener("error", failed, { once: true });
+    video.src = sourceUrl;
+    video.load();
+  });
+}
+
+function drawCompilationFrame(context, canvas, video, title, clipIndex, clipCount) {
+  context.fillStyle = "#080a10";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+  const width = video.videoWidth * scale;
+  const height = video.videoHeight * scale;
+  context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+  const gradient = context.createLinearGradient(0, canvas.height * 0.72, 0, canvas.height);
+  gradient.addColorStop(0, "rgba(0,0,0,0)");
+  gradient.addColorStop(1, "rgba(0,0,0,0.72)");
+  context.fillStyle = gradient;
+  context.fillRect(0, canvas.height * 0.72, canvas.width, canvas.height * 0.28);
+  context.fillStyle = "#fff";
+  context.font = "600 24px system-ui, sans-serif";
+  context.textAlign = "left";
+  context.fillText(title.slice(0, 90), 48, canvas.height - 42, canvas.width - 96);
+  context.font = "18px system-ui, sans-serif";
+  context.textAlign = "right";
+  context.fillText("CLIP " + (clipIndex + 1) + " / " + clipCount, canvas.width - 48, 48);
+}
+
+async function renderLongCompilation(sources, title, onProgress) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context || typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
+    throw new Error("This browser cannot render video locally. Try a recent Safari or desktop Chrome.");
+  }
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("This browser cannot preserve source audio during video export.");
+  const audioContext = new AudioContextClass();
+  const audioDestination = audioContext.createMediaStreamDestination();
+  await audioContext.resume();
+  const canvasStream = canvas.captureStream(30);
+  const stream = new MediaStream([
+    ...canvasStream.getVideoTracks(),
+    ...audioDestination.stream.getAudioTracks()
+  ]);
+  const mimeType = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+    .find(type => MediaRecorder.isTypeSupported(type));
+  if (!mimeType) {
+    stream.getTracks().forEach(track => track.stop());
+    await audioContext.close();
+    throw new Error("This browser does not support an export format with audio.");
+  }
+  let recorder;
+  const chunks = [];
+  try {
+    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 160_000 });
+  } catch {
+    stream.getTracks().forEach(track => track.stop());
+    await audioContext.close();
+    throw new Error("The browser could not start its video encoder.");
+  }
+  const recording = new Promise((resolve, reject) => {
+    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+    recorder.onerror = () => reject(new Error("The browser's video encoder stopped unexpectedly."));
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+      if (blob.size) resolve(blob);
+      else reject(new Error("The video encoder produced an empty file."));
+    };
+  });
+  let completedDuration = 0;
+  const totalDuration = sources.reduce((sum, source) => sum + source.duration, 0);
+  recorder.start(1000);
+  try {
+    for (let index = 0; index < sources.length; index++) {
+      const source = sources[index];
+      const video = document.createElement("video");
+      video.preload = "auto";
+      video.playsInline = true;
+      video.crossOrigin = "anonymous";
+      video.controls = false;
+      const audioSource = audioContext.createMediaElementSource(video);
+      audioSource.connect(audioDestination);
+      const duration = await waitForVideoMetadata(video, source.url);
+      const startAt = Math.min(source.startAt || 0, Math.max(0, duration - 0.1));
+      const endAt = Math.min(source.endAt || duration, duration);
+      if (endAt <= startAt) throw new Error("A clip has an invalid trim range.");
+      video.currentTime = startAt;
+      await new Promise((resolve, reject) => {
+        const ready = () => { video.removeEventListener("seeked", ready); resolve(); };
+        if (Math.abs(video.currentTime - startAt) < 0.05) resolve();
+        else {
+          video.addEventListener("seeked", ready, { once: true });
+          video.addEventListener("error", () => reject(new Error("A clip could not seek to its start.")), { once: true });
+        }
+      });
+      await video.play();
+      onProgress("Stitching clip " + (index + 1) + " of " + sources.length + " · " +
+        Math.floor(completedDuration / 60) + ":" + String(Math.floor(completedDuration % 60)).padStart(2, "0") +
+        " of " + Math.floor(totalDuration / 60) + ":" + String(Math.floor(totalDuration % 60)).padStart(2, "0") + " rendered…");
+      while (!video.ended && video.currentTime < endAt) {
+        drawCompilationFrame(context, canvas, video, title, index, sources.length);
+        const clipProgress = Math.max(0, Math.min(endAt - startAt, video.currentTime - startAt));
+        onProgress("Rendering clip " + (index + 1) + "/" + sources.length + " · " +
+          Math.floor((completedDuration + clipProgress) / 60) + ":" +
+          String(Math.floor((completedDuration + clipProgress) % 60)).padStart(2, "0") + " / " +
+          Math.floor(totalDuration / 60) + ":" + String(Math.floor(totalDuration % 60)).padStart(2, "0"));
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      video.pause();
+      drawCompilationFrame(context, canvas, video, title, index, sources.length);
+      completedDuration += endAt - startAt;
+      audioSource.disconnect();
+      video.removeAttribute("src");
+      video.load();
+    }
+    recorder.stop();
+    return await recording;
+  } catch (error) {
+    if (recorder.state !== "inactive") recorder.stop();
+    try { await recording; } catch {}
+    throw error;
+  } finally {
+    stream.getTracks().forEach(track => track.stop());
+    await audioContext.close();
+  }
+}
+
+videoCompileForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const files = Array.from(videoCompileFiles?.files || []);
+  const urls = (videoCompileUrls?.value || "").split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+  if (files.length + urls.length < 2) {
+    if (videoCompileStatus) videoCompileStatus.textContent = "Add at least two video clips to compile.";
+    return;
+  }
+  if (files.length + urls.length > 30) {
+    if (videoCompileStatus) videoCompileStatus.textContent = "The first version supports up to 30 clips per compilation.";
+    return;
+  }
+  const sources = [];
+  const temporaryUrls = [];
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    temporaryUrls.push(url);
+    sources.push({ url, label: file.name });
+  }
+  for (const value of urls) {
+    let parsed;
+    try { parsed = new URL(value); } catch { parsed = null; }
+    if (!parsed || parsed.protocol !== "https:") {
+      if (videoCompileStatus) videoCompileStatus.textContent = "Only valid HTTPS direct video file URLs are accepted.";
+      temporaryUrls.forEach(url => URL.revokeObjectURL(url));
+      return;
+    }
+    sources.push({ url: parsed.href, label: parsed.pathname.split("/").pop() || "Internet video" });
+  }
+  if (videoCompileButton) videoCompileButton.disabled = true;
+  if (compiledVideo) compiledVideo.hidden = true;
+  if (downloadCompiledVideo) downloadCompiledVideo.hidden = true;
+  const title = (videoCompileTitle?.value || "Project Freedom compilation").trim().slice(0, 100) || "Project Freedom compilation";
+  try {
+    if (videoCompileStatus) videoCompileStatus.textContent = "Checking " + sources.length + " video sources and their durations…";
+    let totalDuration = 0;
+    for (const source of sources) {
+      const probe = document.createElement("video");
+      probe.preload = "metadata";
+      probe.crossOrigin = "anonymous";
+      source.duration = await waitForVideoMetadata(probe, source.url);
+      totalDuration += source.duration;
+      probe.removeAttribute("src");
+      probe.load();
+    }
+    if (totalDuration > 30 * 60) throw new Error("This first version supports up to 30 minutes of source footage per export. Split longer projects into parts.");
+    if (totalDuration < 1) throw new Error("The selected clips do not contain enough playable footage.");
+    if (videoCompileStatus) videoCompileStatus.textContent = "Sources ready. Rendering " + Math.floor(totalDuration / 60) + " minute(s) locally in real time. Keep the page open and connected to power.";
+    const blob = await renderLongCompilation(sources, title, message => {
+      if (videoCompileStatus) videoCompileStatus.textContent = message;
+    });
+    if (compiledVideoUrl) URL.revokeObjectURL(compiledVideoUrl);
+    compiledVideoUrl = URL.createObjectURL(blob);
+    if (compiledVideo) {
+      compiledVideo.src = compiledVideoUrl;
+      compiledVideo.hidden = false;
+    }
+    if (downloadCompiledVideo) {
+      const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+      downloadCompiledVideo.href = compiledVideoUrl;
+      downloadCompiledVideo.download = "project-freedom-compilation." + extension;
+      downloadCompiledVideo.textContent = "Save compiled video (" + extension.toUpperCase() + ")";
+      downloadCompiledVideo.hidden = false;
+    }
+    if (videoCompileStatus) videoCompileStatus.textContent = "Your " + Math.floor(totalDuration / 60) + " minute compilation is ready. Source clips were stitched in the order provided, with their audio preserved where supported.";
+  } catch (error) {
+    if (videoCompileStatus) videoCompileStatus.textContent = "Compilation stopped: " + (error.message || String(error));
+  } finally {
+    temporaryUrls.forEach(url => URL.revokeObjectURL(url));
+    if (videoCompileButton) videoCompileButton.disabled = false;
+  }
+});
+
 function renderFreedomTasks(tasks) {
   freedomTaskList.replaceChildren();
   if (!tasks.length) {
