@@ -20,7 +20,7 @@ Run `npm test` with Node.js 22 or newer to execute the background-agent API and 
 
 ## Background agent foundation
 
-A separate Cloudflare Worker and Durable Object service has been scaffolded under `backend/`. It includes persistent approval-required task records and a scheduled five-minute heartbeat. It is **not deployed yet**: a Cloudflare account and three GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `FREEDOM_API_TOKEN`) must be configured first. See [`backend/README.md`](backend/README.md) for setup. The current service does not yet include an AI planner or task executor, so it cannot autonomously complete queued tasks yet.
+A separate Cloudflare Worker and Durable Object service has been scaffolded under `backend/`, with an explicit Wrangler config, persistent approval-required task records, and a scheduled five-minute heartbeat. CI now runs a non-deploying Wrangler build validation. It is **not deployed yet**: configure the Cloudflare secrets and exact `FREEDOM_APP_ORIGIN` repository variable, then manually run the deployment workflow. See [`backend/README.md`](backend/README.md). The current service still has no AI planner or task executor and is single-user prototype infrastructure; it cannot autonomously complete queued tasks and must not be exposed as a public multi-user service.
 
 ## Not connected yet
 Web search, image generation, email, file access, and iPhone actions are not implemented. The assistant is instructed not to claim it can perform them. Future consequential actions require a separate approval and permission system.
