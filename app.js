@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s);
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));}));
+$("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[data-view=tools]")?.click();$("#memoh-api")?.focus()});
 const notesKey="freedom-notes-v1",chatKey="freedom-chat-v1";let engine=null,modelWorker=null,history=[];
 function read(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}}
 function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save){history.push({role:role==="user"?"user":"assistant",content:text});localStorage.setItem(chatKey,JSON.stringify(history.slice(-30)))}return el}
