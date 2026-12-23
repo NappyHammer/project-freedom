@@ -91,22 +91,32 @@ export class FreedomState {
       if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
+    const match = url.pathname.match(/^\\/tasks\\/([\\w-]+)\\/(approve|cancel)$/);
     if (match && request.method === "POST") {
-      const tasks = (await this.state.storage.get("tasks")) || [];
-      const task = tasks.find(item => item.id === match[1]);
-      if (!task) return json({ error: "Task not found." }, 404);
-      const action = match[2];
-      if (action === "approve") {
-        if (task.status !== "awaiting_approval") return json({ error: "Task is not awaiting approval." }, 409);
-        task.status = "approved_waiting_for_executor";
-        task.approvedAt = new Date().toISOString();
-      } else {
-        if (["completed", "cancelled"].includes(task.status)) return json({ error: "Task is already closed." }, 409);
-        task.status = "cancelled";
-      }
-      await this.state.storage.put("tasks", tasks);
-      return json({ task });
+      // Serialize state transitions so concurrent approve/cancel requests cannot
+      // both succeed based on the same stale task snapshot.
+      const result = await this.state.storage.transaction(async storage => {
+        const tasks = (await storage.get("tasks")) || [];
+        const task = tasks.find(item => item.id === match[1]);
+        if (!task) return { status: 404, error: "Task not found." };
+        const action = match[2];
+        if (action === "approve") {
+          if (task.status !== "awaiting_approval") {
+            return { status: 409, error: "Task is not awaiting approval." };
+          }
+          task.status = "approved_waiting_for_executor";
+          task.approvedAt = new Date().toISOString();
+        } else {
+          if (["completed", "cancelled"].includes(task.status)) {
+            return { status: 409, error: "Task is already closed." };
+          }
+          task.status = "cancelled";
+        }
+        await storage.put("tasks", tasks);
+        return { status: 200, task };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json({ task: result.task });
     }
     return json({ error: "Not found." }, 404);
   }
