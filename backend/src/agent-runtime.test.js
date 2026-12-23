@@ -114,7 +114,7 @@ test("runs web search tool calls and supplies source URLs to the model", async (
         return finalMessage("I found [Example Article](https://example.com/article).");
       } } },
       stub: mockStub(),
-      message: "Search the web for example research."
+      message: "I need information about example research."
     });
     assert.equal(modelCalls, 2);
     assert.equal(calls.length, 6, "search should query all six configured providers");
@@ -146,7 +146,7 @@ test("preserves web results when the model cannot compose a final summary", asyn
         return finalMessage("");
       } } },
       stub: mockStub(),
-      message: "Search for how heat pumps work."
+      message: "Explain how heat pumps work."
     });
     assert.equal(modelCalls, 4);
     assert.match(result.reply, /Heat pump basics/);
@@ -174,7 +174,7 @@ test("preserves discovered web sources when final cloud inference throws", async
         throw new Error("Simulated free inference limit");
       } } },
       stub: mockStub(),
-      message: "Search for a reliable source."
+      message: "Tell me about a reliable source."
     });
     assert.equal(modelCalls, 2);
     assert.match(result.reply, /Reliable source/);
