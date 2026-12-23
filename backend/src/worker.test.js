@@ -250,3 +250,18 @@ test("simultaneous retries with one idempotency key create only one task", async
   const listed = await call(env, "/tasks");
   assert.equal(listed.data.tasks.length, 1);
 });
+
+
+test("idempotency keys that resemble object properties remain ordinary keys", async () => {
+  const env = environment();
+  const options = {
+    method: "POST",
+    body: { title: "Prototype-safe key" },
+    extraHeaders: { "idempotency-key": "__proto__" }
+  };
+  const first = await call(env, "/tasks", options);
+  const replay = await call(env, "/tasks", options);
+  assert.equal(first.response.status, 201);
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.data.task.id, first.data.task.id);
+});
