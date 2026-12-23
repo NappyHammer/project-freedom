@@ -114,7 +114,7 @@ test("optional ComfyUI local image backend is configurable and uses its API", ()
   assert.match(app, /settings\.enabled\s*\?\s*await generateWithComfy/);
 });
 
-test("unified assistant routes plain-language image, video, compilation, and research requests", () => {
+test("unified assistant routes plain-language image, video, compilation, and research requests", async () => {
   assert.match(html, /id="unified-form"/);
   assert.match(html, /id="unified-input"/);
   assert.match(html, /id="unified-messages"/);
