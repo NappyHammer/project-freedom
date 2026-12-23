@@ -227,8 +227,11 @@ export class FreedomState {
           createdAt: new Date(now).toISOString(), leaseToken: null, leaseExpiresAt: 0 };
         const retained = queue.filter(item => item.status === "queued_for_validation" ||
           item.status === "validating" || now - Date.parse(item.createdAt) < 30 * 24 * 60 * 60 * 1000);
+        if (retained.filter(item => ["queued_for_validation", "validating"].includes(item.status)).length >= 50) {
+          return { error: "The isolated validation queue is full; try again later.", status: 429 };
+        }
         retained.unshift(candidate);
-        await storage.put("automationCodePatches", retained.slice(0, 50));
+        await storage.put("automationCodePatches", retained.slice(0, 100));
         return { candidate: { id: candidate.id, status: candidate.status } };
       });
       return result.error ? json({ error: result.error }, result.status) : json({ ok: true, candidate: result.candidate }, 201);
