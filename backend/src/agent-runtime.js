@@ -125,7 +125,7 @@ function safePublicHttpsUrl(raw) {
       (url.port && url.port !== "443") || !host || host === "localhost" ||
       host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") ||
-      host === "0.0.0.0" || host === "::1" ||
+      host === "0.0.0.0" || host === "::1" || host.includes(":") || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) ||
       /^(10\.|127\.|192\.168\.|169\.254\.)/.test(host) ||
       /^172\.(1[6-9]|2\d|3[01])\./.test(host)) return null;
   return url;
