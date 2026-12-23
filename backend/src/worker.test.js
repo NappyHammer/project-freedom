@@ -190,6 +190,110 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
   }
 });
 
+test("Memoh login bridge encrypts per-user sessions and never returns bearer tokens", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const token = await createAccessToken(keys.privateKey, {
+    iss: "https://freedom-team.cloudflareaccess.com",
+    aud: ["freedom-app-audience"],
+    sub: "memoh-user-alice",
+    exp: now + 300
+  });
+  const providerToken = "memoh-secret-token-must-never-reach-the-browser";
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("/cdn-cgi/access/certs")) {
+      return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/auth/login") {
+      return new Response(JSON.stringify({ access_token: providerToken }), { status: 200 });
+    }
+    throw new Error("Unexpected outbound request");
+  };
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-app-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
+    const connected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST",
+      body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+    assert.deepEqual(connected.data, { ok: true, connected: true });
+    assert.equal(JSON.stringify(connected.data).includes(providerToken), false);
+    assert.equal(calls.some(call => call.url === "https://memoh.example/api/auth/login"), true);
+    assert.equal(calls.find(call => call.url === "https://memoh.example/api/auth/login").init.redirect, "error");
+
+    const status = await accessRequest(env, "/memoh/session", token);
+    assert.equal(status.data.connected, true);
+    assert.equal(typeof status.data.connectedAt, "string");
+    const stored = [...env.FREEDOM_STATE.instances.values()]
+      .map(instance => instance.state.storage.values.get("memohCredential"))
+      .find(Boolean);
+    assert.ok(stored?.envelope);
+    assert.equal(JSON.stringify(stored).includes(providerToken), false);
+    assert.equal(JSON.stringify(stored).includes("one-time-password"), false);
+
+    const disconnected = await accessRequest(env, "/memoh/session", token, { method: "DELETE" });
+    assert.equal(disconnected.data.disconnected, true);
+    assert.equal((await accessRequest(env, "/memoh/session", token)).data.connected, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Memoh login bridge fails closed without encryption configuration or in prototype mode", async () => {
+  const env = environment();
+  const prototype = await call(env, "/memoh/session", {
+    method: "POST",
+    body: { username: "alice", password: "secret" }
+  });
+  assert.equal(prototype.response.status, 403);
+
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-app-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://freedom-team.cloudflareaccess.com",
+      aud: ["freedom-app-audience"],
+      sub: "memoh-user-no-key",
+      exp: now + 300
+    });
+    const missingKey = await accessRequest(env, "/memoh/session", token, {
+      method: "POST",
+      body: { username: "alice", password: "secret" }
+    });
+    assert.equal(missingKey.response.status, 503);
+    assert.match(missingKey.data.error, /encryption/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Cloudflare Access mode rejects missing assertions and incomplete configuration", async () => {
   const env = environment();
   delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
