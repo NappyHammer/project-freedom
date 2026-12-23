@@ -65,6 +65,28 @@ export class FreedomState {
     if (url.pathname === "/audit" && request.method === "GET") {
       return json({ events: ((await this.state.storage.get("auditEvents")) || []).slice(0, 100).map(publicAuditEvent) });
     }
+    // Internal-only audit append route; the public Worker exposes GET only.
+    if (url.pathname === "/audit" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Audit event must be valid JSON." }, 400); }
+      const allowed = new Set([
+        "memoh.connected", "memoh.disconnected",
+        "session.created",
+        "connector.updated", "connector.disconnected", "connector.reauth_requested"
+      ]);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          !allowed.has(body.event) ||
+          typeof body.entityId !== "string" || !body.entityId || body.entityId.length > 256) {
+        return json({ error: "Audit event is invalid." }, 400);
+      }
+      const [entityType, eventName] = body.event.split(".");
+      await appendAuditEvent(this.state.storage, {
+        entityType, entityId: body.entityId, event: eventName,
+        status: typeof body.status === "string" ? body.status.slice(0, 64) : "recorded"
+      });
+      return json({ ok: true });
+    }
     if (url.pathname === "/account/data" && request.method === "DELETE") {
       await this.state.storage.deleteAll();
       return json({ ok: true, deleted: true });
