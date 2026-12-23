@@ -60,7 +60,12 @@ renderNotes();if("serviceWorker"in navigator&&location.protocol!=="file:")naviga
 // Memoh account connection bootstrap. Credentials are never persisted; the
 // short-lived access token is scoped to this browser tab via sessionStorage.
 const memohTokenKey = "freedom-memoh-token-v1";
-function syncMemohLaunchButton(){const button=$("#open-memoh-setup");if(button)button.textContent=sessionStorage.getItem(memohTokenKey)?"Open connected Memoh agent":"Connect Memoh agent"}
+const memohSecureBridgeKey = "freedom-memoh-secure-bridge";
+const memohSecureBridge = document.querySelector("#memoh-secure-bridge");
+let memohSecureConnected = false;
+let memohSecureBase = "";
+if (memohSecureBridge) memohSecureBridge.checked = sessionStorage.getItem(memohSecureBridgeKey) === "1";
+function syncMemohLaunchButton(){const button=$("#open-memoh-setup");if(button)button.textContent=(sessionStorage.getItem(memohTokenKey)||memohSecureConnected)?"Open connected Memoh agent":"Connect Memoh agent"}
 syncMemohLaunchButton();
 const memohBaseKey = "freedom-memoh-api-v1";
 const memohStatus = document.querySelector("#memoh-status");
@@ -80,6 +85,10 @@ let memohBotSelection = 0;
 let memohConnectionEpoch = 0;
 
 function memohBaseUrl() {
+  if (memohSecureBridge?.checked) {
+    if (!memohSecureBase) throw new Error("The server-side Memoh connection has not been loaded yet.");
+    return memohSecureBase;
+  }
   const raw = memohBaseInput.value.trim().replace(/\/+$/, "");
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
@@ -103,6 +112,17 @@ function memohBaseUrl() {
   return normalized;
 }
 async function memohRequest(path, options = {}) {
+  if (memohSecureBridge?.checked) {
+    let body;
+    if (options.body !== undefined) {
+      try { body = typeof options.body === "string" ? JSON.parse(options.body) : options.body; }
+      catch { throw new Error("Secure Memoh requests require valid JSON bodies."); }
+    }
+    return freedomWorkerRequest("/memoh" + path, {
+      method: options.method || "GET",
+      ...(body !== undefined ? { body } : {})
+    });
+  }
   const token = sessionStorage.getItem(memohTokenKey);
   const base = memohBaseUrl();
   const headers = new Headers(options.headers || {});
