@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import worker, { FreedomState } from "./worker.js";
 
 class MemoryStorage {
-  constructor() { this.values = new Map(); }
+  constructor() { this.values = new Map(); this.lock = Promise.resolve(); }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
-  async transaction(callback) { return callback(this); }
+  transaction(callback) {
+    const run = this.lock.then(() => callback(this));
+    this.lock = run.then(() => undefined, () => undefined);
+    return run;
+  }
 }
 
 class MemoryNamespace {
@@ -227,4 +231,22 @@ test("task creation rejects malformed idempotency keys", async () => {
   });
   assert.equal(invalid.response.status, 400);
   assert.match(invalid.data.error, /Idempotency-Key/);
+});
+
+
+test("simultaneous retries with one idempotency key create only one task", async () => {
+  const env = environment();
+  const request = () => call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Concurrent create", details: "Same payload" },
+    extraHeaders: { "idempotency-key": "concurrent-retry-1" }
+  });
+  const [first, second] = await Promise.all([request(), request()]);
+  assert.deepEqual(
+    [first.response.status, second.response.status].sort(),
+    [200, 201]
+  );
+  assert.equal(first.data.task.id, second.data.task.id);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 1);
 });
