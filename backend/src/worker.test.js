@@ -491,6 +491,16 @@ test("Memoh WebSocket ticket consumption is one-time and expires", async () => {
   assert.equal(expired.status, 401);
 });
 
+test("Memoh WebSocket ticket issuance is rate-limited per Access user", async () => {
+  const internal = environment().FREEDOM_STATE.instance;
+  for (let index = 0; index < 30; index++) {
+    const response = await internal.fetch(new Request("https://state/memoh/ws-ticket/issue", { method: "POST" }));
+    assert.equal(response.status, 200);
+  }
+  const limited = await internal.fetch(new Request("https://state/memoh/ws-ticket/issue", { method: "POST" }));
+  assert.equal(limited.status, 429);
+});
+
 test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, never a token URL", async () => {
   const originalFetch = globalThis.fetch;
   const OriginalResponse = globalThis.Response;
