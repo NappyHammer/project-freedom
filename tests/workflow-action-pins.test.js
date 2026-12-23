@@ -10,7 +10,7 @@ test("all GitHub Actions workflow dependencies are pinned to full commit SHAs", 
   const unpinned = [];
   for (const name of names) {
     const content = await readFile(new URL(name, directory), "utf8");
-    for (const match of content.matchAll(/^\s+uses:\s+([^\s]+)$/gm)) {
+    for (const match of content.matchAll(/^\s*(?:-\s*)?uses:\s+([^\s]+)$/gm)) {
       if (!/@[a-f0-9]{40}$/.test(match[1])) unpinned.push(name + ": " + match[1]);
     }
   }
