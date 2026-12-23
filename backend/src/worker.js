@@ -1058,7 +1058,7 @@ export default {
         ok: true,
         service: "project-freedom-agent",
         executorConfigured: false,
-        deploymentMode: firebaseConfigured ? "firebase-per-user" : firebasePartiallyConfigured ? "firebase-auth-incomplete" : accessConfigured ? "cloudflare-access-per-user" :
+        deploymentMode: firebaseConfigured ? "firebase-per-user" : accessConfigured ? "cloudflare-access-per-user" : firebasePartiallyConfigured ? "firebase-auth-incomplete" :
           env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
         taskApiUserIsolationConfigured: perUserAuthConfigured,
         multiUserReady: false
