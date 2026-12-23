@@ -599,7 +599,12 @@ export async function executeToolBatch(toolCalls, execute) {
 export async function runAgentTurn({ env, stub, history = [], message, userId = "", allowTaskCreation = true }) {
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 12_000) throw new Error("Message must be 1–12,000 characters.");
-  const candidateWorkflow = /Improve Project Freedom by completing one small, safe self-improvement task/i.test(userMessage);
+  const normalizedCandidateRequest = userMessage.toLowerCase();
+  const candidateWorkflow =
+    /improve project freedom by completing one small, safe self-improvement task/i.test(userMessage) ||
+    (/(?:project freedom|the repository|the repo|the codebase)/i.test(userMessage) &&
+      /(?:inspect|review|analy[sz]e|improve|build|write|submit)/i.test(userMessage) &&
+      /(?:code patch|patch|self-improvement|isolated testing|code candidate)/i.test(userMessage));
   // Explicit searches run independently of the language model, so model refusals
   // or exhausted free inference quotas cannot prevent a requested web search.
   const directSearchQuery = extractExplicitSearchQuery(userMessage);
@@ -632,6 +637,8 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   ];
   const sources = [];
   let toolCallsUsed = 0;
+  const candidateToolTrace = [];
+  let candidateSubmitted = false;
   let finalText = "";
   let inferenceFailed = false;
   let inferenceError = "";
@@ -665,6 +672,13 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
     const toolCalls = Array.isArray(assistant.tool_calls) ? assistant.tool_calls : [];
     if (!toolCalls.length) {
       finalText = typeof assistant.content === "string" ? assistant.content : "";
+      if (candidateWorkflow && toolCallsUsed < 3) {
+        candidateToolTrace.push({
+          step: toolCallsUsed < 2 ? "inspection" : "submission",
+          status: "not_executed",
+          message: "The model returned a text response instead of the required repository tool call."
+        });
+      }
       break;
     }
     messages.push({
@@ -681,6 +695,20 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
     );
     for (let index = 0; index < batchResults.length; index++) {
       const { call, output } = batchResults[index];
+      if (candidateWorkflow) {
+        const toolName = call.function?.name || "unknown";
+        const succeeded = !output?.error;
+        candidateToolTrace.push({
+          step: toolName === "inspect_project_file" ? "inspection" :
+            toolName === "submit_code_patch" ? "submission" : "unexpected_tool",
+          tool: toolName,
+          status: succeeded ? "succeeded" : "failed",
+          ...(output?.error ? { message: String(output.error).slice(0, 300) } : {})
+        });
+        if (toolName === "submit_code_patch" && succeeded && output?.candidate?.id) {
+          candidateSubmitted = true;
+        }
+      }
       if (call.function?.name === "open_url" && output?.url) {
         sources.push({ title: output.title || output.url, url: output.url });
       }
@@ -719,5 +747,25 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
         ? "The cloud AI is temporarily unavailable or has reached its free usage limit. Please try again later."
         : "I couldn't complete that response. Please try again.";
   }
-  return { reply: finalText.slice(0, 8000), model: AGENT_MODEL_ID, sources: uniqueSources, inferenceFailed, ...(inferenceError ? { inferenceError: inferenceError.slice(0, 500) } : {}) };
+  if (candidateWorkflow && !candidateSubmitted) {
+    const failedStep = candidateToolTrace.find(step => step.status === "failed" || step.status === "not_executed");
+    finalText = failedStep?.message
+      ? "The self-improvement run did not submit a code candidate. " + failedStep.message
+      : inferenceFailed
+        ? "The self-improvement run could not finish because Cloudflare Workers AI failed or reached its usage limit. No code candidate was submitted."
+        : "The model did not complete the required inspect, inspect, submit sequence. No code candidate was submitted.";
+  } else if (candidateWorkflow && candidateSubmitted) {
+    finalText = "A code candidate was successfully submitted" +
+      (candidateToolTrace.some(step => step.tool === "submit_code_patch" && step.status === "succeeded" && step.message)
+        ? " for isolated validation." : " for review.") +
+      " The repository inspection and submission steps are recorded below. It has not been merged or deployed.";
+  }
+  return {
+    reply: finalText.slice(0, 8000),
+    model: AGENT_MODEL_ID,
+    sources: uniqueSources,
+    inferenceFailed,
+    ...(candidateWorkflow ? { workflow: { type: "code_candidate", submitted: candidateSubmitted, steps: candidateToolTrace } } : {}),
+    ...(inferenceError ? { inferenceError: inferenceError.slice(0, 500) } : {})
+  };
 }
