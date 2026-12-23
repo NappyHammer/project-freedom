@@ -86,7 +86,7 @@ This test requires a staging API hostname protected by a Cloudflare Access self-
 
 ## Secure Memoh bridge mode (staging only)
 
-1. Configure Cloudflare Access for the API host and ensure the PWA's exact origin is allowed.
+1. Configure Cloudflare Access for the API host and ensure the PWA's exact origin is allowed. Require Access on all normal API routes; add a narrow path-based bypass for `/memoh/bots/*/web/ws` only, because that route authenticates with a 30-second single-use encrypted ticket and validates the exact PWA Origin.
 2. In the Memoh panel, enable **Use secure server-side Memoh bridge**. Confirm it automatically enables Cloudflare Access mode in the Approvals panel and disables the direct Memoh API URL field.
 3. Sign in to Cloudflare Access using the Access login link in the Approvals panel.
 4. Enter the Memoh username/password and connect. Confirm the password field clears after the request.
