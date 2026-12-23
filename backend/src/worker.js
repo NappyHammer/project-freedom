@@ -134,6 +134,9 @@ export class FreedomState {
             return { status: 400, error: "Approval must include only an explicitConfirmation boolean." };
           }
           if (action.status !== "awaiting_approval") return { status: 409, error: "Action is not awaiting approval." };
+          if (action.proposal.risk === "consequential" && body.explicitConfirmation !== true) {
+            return { status: 409, error: "Explicit confirmation is required for consequential actions." };
+          }
           if (Date.parse(action.proposal.expiresAt) <= now) return { status: 409, error: "Action has expired." };
           const digest = await actionApprovalDigest(action.proposal);
           const approvalsValue = await storage.get("actionApprovals");
