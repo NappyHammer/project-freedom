@@ -170,7 +170,7 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
     assert.equal(aliceAudit.data.events.length, 2);
     assert.equal(bobAudit.data.events.length, 2);
     assert.ok(aliceAudit.data.events.every(event => event.entityId !== bobCreated.data.task.id));
-    assert.ok(bobAudit.data.events.every(event => event.entityId !== created.data.task.id));
+    assert.ok(bobAudit.data.events.every(event => event.entityId !== aliceCreated.data.task.id));
 
     const aliceTasks = await accessRequest(env, "/tasks", alice);
     const bobTasks = await accessRequest(env, "/tasks", bob);
