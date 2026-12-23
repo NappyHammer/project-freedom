@@ -88,6 +88,19 @@ export class FreedomState {
       });
       return json({ ok: true });
     }
+    if (url.pathname === "/account/export" && request.method === "GET") {
+      const tasks = (await this.state.storage.get("tasks")) || [];
+      const actions = (await this.state.storage.get("actions")) || [];
+      const auditEvents = (await this.state.storage.get("auditEvents")) || [];
+      const credential = (await this.state.storage.get("memohCredential")) || null;
+      return json({
+        exportedAt: new Date().toISOString(),
+        tasks: tasks.slice(0, 100).map(publicTask),
+        actions: actions.slice(0, 100).map(publicAction),
+        auditEvents: auditEvents.slice(0, 100).map(publicAuditEvent),
+        memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
+      });
+    }
     if (url.pathname === "/account/data" && request.method === "DELETE") {
       await this.state.storage.deleteAll();
       return json({ ok: true, deleted: true });
@@ -1008,6 +1021,10 @@ export default {
     }
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
+    if (url.pathname === "/account/export" && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Account data export is available only in per-user Cloudflare Access mode." }, 403));
+      return respond(await stub.fetch(new Request("https://state/account/export")));
+    }
     if (url.pathname === "/account/data" && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Account data deletion is available only in per-user Cloudflare Access mode." }, 403));
       return respond(await stub.fetch(new Request("https://state/account/data", { method: "DELETE" })));
