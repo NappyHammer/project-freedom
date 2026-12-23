@@ -375,7 +375,7 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
       return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
     }
     if (url === "https://memoh.example/api/auth/login") {
-      return new Response(JSON.stringify({ access_token: providerToken }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: providerToken, expires_at: new Date(Date.now() + 60 * 60_000).toISOString() }), { status: 200 });
     }
     if (url === "https://memoh.example/api/bots") {
       if (rejectNextProxy) {
@@ -596,7 +596,7 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
       return new OriginalResponse(JSON.stringify({ keys: [jwk] }), { status: 200 });
     }
     if (url === "https://memoh.example/api/auth/login") {
-      return new OriginalResponse(JSON.stringify({ access_token: providerToken }), { status: 200 });
+      return new OriginalResponse(JSON.stringify({ access_token: providerToken, expires_at: new Date(Date.now() + 60 * 60_000).toISOString() }), { status: 200 });
     }
     if (url === "https://memoh.example/api/bots/bot-1/web/ws") {
       pairState.upstreamCalls.push({ url, init });
@@ -837,7 +837,7 @@ test("Memoh REST bridge proxies only typed routes with a server-held token", asy
     calls.push({ url, init });
     if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
     if (url === "https://memoh.example/api/auth/login") {
-      return new Response(JSON.stringify({ access_token: providerToken }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: providerToken, expires_at: new Date(Date.now() + 60 * 60_000).toISOString() }), { status: 200 });
     }
     if (url === "https://memoh.example/api/bots") {
       assert.equal(init.headers.authorization, "Bearer " + providerToken);
