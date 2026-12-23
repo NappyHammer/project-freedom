@@ -45,6 +45,8 @@ history=read(chatKey);history.forEach(m=>addBubble(m.role==="user"?"user":"assis
 // Memoh account connection bootstrap. Credentials are never persisted; the
 // short-lived access token is scoped to this browser tab via sessionStorage.
 const memohTokenKey = "freedom-memoh-token-v1";
+function syncMemohLaunchButton(){const button=$("#open-memoh-setup");if(button)button.textContent=sessionStorage.getItem(memohTokenKey)?"Open connected Memoh agent":"Connect Memoh agent"}
+syncMemohLaunchButton();
 const memohBaseKey = "freedom-memoh-api-v1";
 const memohStatus = document.querySelector("#memoh-status");
 const memohConnect = document.querySelector("#memoh-connect");
@@ -145,6 +147,7 @@ function clearMemohConnection(message = "Disconnected.") {
   if (memohSend) memohSend.disabled = true;
   sessionStorage.removeItem(memohTokenKey);
   sessionStorage.removeItem(memohBaseKey);
+  syncMemohLaunchButton();
   memohPasswordInput.value = "";
   if (memohSafeMode) memohSafeMode.checked = false;
   memohBots.replaceChildren();
@@ -176,6 +179,7 @@ memohConnect?.addEventListener("click", async () => {
     }
     sessionStorage.setItem(memohTokenKey, data.access_token);
     sessionStorage.setItem(memohBaseKey, base);
+    syncMemohLaunchButton();
     memohPasswordInput.value = "";
     await loadMemohBots(epoch);
   } catch (error) {
@@ -191,6 +195,7 @@ if (memohBaseInput) {
   const savedBase = sessionStorage.getItem(memohBaseKey);
   if (savedBase) memohBaseInput.value = savedBase;
   if (sessionStorage.getItem(memohTokenKey)) {
+    syncMemohLaunchButton();
     loadMemohBots().catch(error => clearMemohConnection("Session unavailable: " + (error.message || error)));
   }
 }
