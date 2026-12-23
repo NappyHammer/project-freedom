@@ -174,3 +174,30 @@ test("read-only actions can pass without consequential confirmation but still re
   });
   assert.equal(denied.allowed, false);
 });
+
+test("requires canonical UTC timestamps for action and approval expiry", async () => {
+  for (const expiresAt of ["2026-12-23", "2026-12-23T20:00:00", "December 23, 2026", "2026-02-30T00:00:00.000Z"]) {
+    assert.equal(validateActionProposal(action({ expiresAt })).ok, false, expiresAt);
+  }
+  const value = action();
+  const approval = await approvalFor(value);
+  for (const expiresAt of ["2026-12-23T20:00:00", "2026-12-23", "2026-02-30T00:00:00.000Z"]) {
+    const result = await checkActionExecution({
+      action: value,
+      approval: { ...approval, expiresAt },
+      grantedScopes: value.scopes
+    });
+    assert.equal(result.allowed, false, expiresAt);
+    assert.match(result.reason, /expiry is invalid/);
+  }
+});
+
+test("fails closed when the execution clock is not a finite timestamp", async () => {
+  const value = action();
+  const approval = await approvalFor(value);
+  for (const now of [Number.NaN, Number.POSITIVE_INFINITY, "not-a-clock", null]) {
+    const result = await checkActionExecution({ action: value, approval, now, grantedScopes: value.scopes });
+    assert.equal(result.allowed, false);
+    assert.match(result.reason, /clock is invalid/);
+  }
+});
