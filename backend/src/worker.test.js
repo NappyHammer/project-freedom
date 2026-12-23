@@ -208,6 +208,7 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
   });
   const providerToken = "memoh-secret-token-must-never-reach-the-browser";
   const calls = [];
+  let rejectNextProxy = false;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     calls.push({ url, init });
@@ -217,7 +218,17 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
     if (url === "https://memoh.example/api/auth/login") {
       return new Response(JSON.stringify({ access_token: providerToken }), { status: 200 });
     }
-    throw new Error("Unexpected outbound request");
+    if (url === "https://memoh.example/api/bots") {
+      if (rejectNextProxy) {
+        rejectNextProxy = false;
+        return new Response("{}", { status: 401 });
+      }
+      return new Response(JSON.stringify({ items: [{ id: "bot-1", name: "Test bot" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/sessions?types=chat&limit=30") {
+      return new Response(JSON.stringify({ items: [{ id: "session-1" }] }), { status: 200 });
+    }
+    throw new Error("Unexpected outbound request: " + url);
   };
   try {
     const env = environment();
@@ -239,6 +250,25 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
     const status = await accessRequest(env, "/memoh/session", token);
     assert.equal(status.data.connected, true);
     assert.equal(typeof status.data.connectedAt, "string");
+    const bots = await accessRequest(env, "/memoh/bots", token);
+    assert.equal(bots.response.status, 200);
+    assert.equal(bots.data.items[0].id, "bot-1");
+    const sessions = await accessRequest(env, "/memoh/bots/bot-1/sessions?types=chat&limit=30", token);
+    assert.equal(sessions.data.items[0].id, "session-1");
+    const proxiedCall = calls.find(call => call.url === "https://memoh.example/api/bots");
+    assert.equal(proxiedCall.init.headers.authorization, "Bearer " + providerToken);
+    assert.equal(JSON.stringify(bots.data).includes(providerToken), false);
+    const blockedQuery = await accessRequest(env, "/memoh/bots?arbitrary=1", token);
+    assert.equal(blockedQuery.response.status, 400);
+    rejectNextProxy = true;
+    const expired = await accessRequest(env, "/memoh/bots", token);
+    assert.equal(expired.response.status, 401);
+    assert.equal((await accessRequest(env, "/memoh/session", token)).data.connected, false);
+    const reconnected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST",
+      body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(reconnected.response.status, 200);
     const stored = [...env.FREEDOM_STATE.instances.values()]
       .map(instance => instance.state.storage.values.get("memohCredential"))
       .find(Boolean);
