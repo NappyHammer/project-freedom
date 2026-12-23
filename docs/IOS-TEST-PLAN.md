@@ -40,7 +40,7 @@ Use only a Memoh server you trust. The current direct browser sign-in is not pro
 11. Disconnect only a test connector and confirm the explicit warning appears before its saved credentials are deleted.
 12. Switch bots and confirm connector lists do not leak across bots; disconnect and confirm the connector panel and Apps link are cleared.
 
-8. Disconnect and confirm the password field and session token are cleared.
+13. Disconnect and confirm the password field and session token are cleared.
 
 The approval checkbox is only a user attestation. It does not enforce Memoh's server-side tool policy. Do not use the bootstrap for sensitive accounts or production work.
 
