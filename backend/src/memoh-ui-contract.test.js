@@ -276,3 +276,12 @@ test("manual deployment workflow uses the explicit backend config and requires t
   assert.match(workflow, /secret put FREEDOM_API_TOKEN/);
   assert.doesNotMatch(workflow, /wrangler deploy\s*$/m);
 });
+
+\ntest("background task queue UI is explicit about its prototype-only approval semantics", () => {
+  assert.match(html, /freedom-task-list/);
+  assert.match(app, /Approved tasks still require a future executor/);
+  assert.match(app, /credentials: "omit"/);
+  assert.match(app, /cache: "no-store"/);
+  assert.match(app, /freedomApiToken = ""/);
+  assert.match(html, /one shared single-user token/);
+});
