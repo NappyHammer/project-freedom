@@ -31,7 +31,7 @@ In Cloudflare Zero Trust, create a self-hosted Access application for the API ho
 
 In the PWA task panel, enable **Use Cloudflare Access sign-in**. It sends browser credentials and does not send a shared bearer token. CORS credentials are allowed only for the exact `FREEDOM_APP_ORIGIN`.
 
-This is a per-user isolation option for the task API only. It does not authenticate the separate Memoh browser connection, provide Freedom-wide identity, implement user quotas/deletion/audit retention, or create a durable cloud executor. Do not describe the whole app as multi-user production-ready.
+Cloudflare Access now protects the task API and the server-side Memoh REST/session bridge, with task and encrypted Memoh session state partitioned by verified Access subject. It does not yet provide Freedom-wide identity for every app feature, per-user quotas or full audit retention, upstream Memoh token revocation, or a durable cloud executor. The browser-direct Memoh/WebSocket mode remains development-only. Do not describe the whole app as multi-user production-ready.
 
 ### Shared-token prototype mode (isolated testing only)
 
@@ -86,8 +86,8 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 
 ## Remaining production blockers
 
-- Complete the server-side Memoh REST/WebSocket bridge and migrate the PWA off its current browser-held Memoh token/query-token flow. The new encrypted login endpoint is only the first step; it does not yet issue proxied bot/session/chat operations.
-- Per-user Memoh bots, sessions, connector ownership, memory, quotas, deletion, and audit retention.
+- Complete a token-safe Memoh WebSocket bridge and migrate all live chat off the browser-held token/query-token flow. The secure mode already proxies bot/session/history/connector REST operations, but intentionally disables live chat.
+- Upstream Memoh token revocation, per-user memory/connector lifecycle, quotas, complete cross-product deletion, and audit retention.
 - Durable server-side planner/executor that consumes action approvals atomically before side effects.
 - Real integrations and sandboxed browser execution with restricted egress.
 - Physical iPhone PWA/WebGPU tests and live Memoh/Cloudflare Access end-to-end tests.
