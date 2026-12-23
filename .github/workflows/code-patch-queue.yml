@@ -6,18 +6,27 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
+  actions: read
 
 concurrency:
   group: freedom-code-patch-queue
   cancel-in-progress: false
 
 jobs:
-  validate-candidate:
+  claim-candidate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      has_candidate: ${{ steps.claim.outputs.has_candidate }}
+      candidate_id: ${{ steps.claim.outputs.candidate_id }}
+      lease_token: ${{ steps.claim.outputs.lease_token }}
+      title: ${{ steps.claim.outputs.title }}
+      summary: ${{ steps.claim.outputs.summary }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Claim one private code candidate through GitHub OIDC
         id: claim
@@ -42,87 +51,133 @@ jobs:
             core.setOutput('lease_token', candidate.leaseToken);
             core.setOutput('title', candidate.title);
             core.setOutput('summary', candidate.summary);
-            core.setOutput('patch', candidate.patch);
-            core.info(`Claimed candidate ${candidate.id} for isolated validation.`);
+            const fs = require('fs');
+            fs.mkdirSync('/tmp/freedom-candidate', { recursive: true });
+            fs.writeFileSync('/tmp/freedom-candidate/candidate.patch', candidate.patch, { encoding: 'utf8', mode: 0o600 });
+            core.info(`Claimed candidate ${candidate.id}; source code will be tested in a separate job without OIDC or repository write permissions.`);
 
-      - name: Check out main without persisting credentials
+      - name: Upload immutable candidate artifact
+        id: upload
         if: steps.claim.outputs.has_candidate == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: freedom-code-candidate-${{ steps.claim.outputs.candidate_id }}
+          path: /tmp/freedom-candidate/candidate.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  validate-candidate:
+    needs: claim-candidate
+    if: needs.claim-candidate.outputs.has_candidate == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out main without persisting credentials
         uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
 
       - name: Set up Node.js
-        if: steps.claim.outputs.has_candidate == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Write candidate patch in the disposable runner
-        if: steps.claim.outputs.has_candidate == 'true'
-        env:
-          PATCH_CONTENT: ${{ steps.claim.outputs.patch }}
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          patch = os.environ.get("PATCH_CONTENT", "")
-          if not patch or len(patch.encode("utf-8")) > 50000:
-              raise SystemExit("Candidate patch is empty or exceeds 50 KB.")
-          Path("/tmp/freedom-candidate.patch").write_text(patch, encoding="utf-8")
-          PY
+      - name: Download exact candidate artifact
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.claim-candidate.outputs.artifact_id }}
+          path: /tmp/freedom-candidate
 
       - name: Enforce strict patch allowlist
-        if: steps.claim.outputs.has_candidate == 'true'
-        run: node scripts/validate-self-improvement-patch.js /tmp/freedom-candidate.patch
+        run: node scripts/validate-self-improvement-patch.js /tmp/freedom-candidate/candidate.patch
 
       - name: Verify patch applies cleanly
-        if: steps.claim.outputs.has_candidate == 'true'
-        run: git apply --check /tmp/freedom-candidate.patch
+        run: git apply --check /tmp/freedom-candidate/candidate.patch
 
-      - name: Apply patch in isolated runner
-        if: steps.claim.outputs.has_candidate == 'true'
-        run: git apply /tmp/freedom-candidate.patch
+      - name: Apply patch in disposable validation runner
+        run: git apply /tmp/freedom-candidate/candidate.patch
 
-      - name: Run complete regression suite
-        if: steps.claim.outputs.has_candidate == 'true'
+      - name: Run complete regression suite without repository write or OIDC permissions
         run: npm test
 
       - name: Validate Cloudflare Worker bundle without deploying
-        if: steps.claim.outputs.has_candidate == 'true'
         run: npx --yes wrangler@4 deploy --dry-run --config backend/wrangler.toml
 
-      - name: Open a pull request only after all checks pass
+  create-pull-request:
+    needs: [claim-candidate, validate-candidate]
+    if: always() && needs.claim-candidate.outputs.has_candidate == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Check out main without persisting credentials
+        if: needs.validate-candidate.result == 'success'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js
+        if: needs.validate-candidate.result == 'success'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download exact validated candidate artifact
+        if: needs.validate-candidate.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.claim-candidate.outputs.artifact_id }}
+          path: /tmp/freedom-candidate
+
+      - name: Revalidate patch and apply without executing candidate code
+        if: needs.validate-candidate.result == 'success'
+        run: |
+          node scripts/validate-self-improvement-patch.js /tmp/freedom-candidate/candidate.patch
+          git apply --check /tmp/freedom-candidate/candidate.patch
+          git apply /tmp/freedom-candidate/candidate.patch
+
+      - name: Open pull request only after isolated tests pass
         id: pull_request
-        if: steps.claim.outputs.has_candidate == 'true' && success()
+        if: needs.validate-candidate.result == 'success' && success()
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ github.token }}
-          branch: automation/code-patch-${{ steps.claim.outputs.candidate_id }}
+          branch: automation/code-patch-${{ needs.claim-candidate.outputs.candidate_id }}
           delete-branch: true
-          title: "Project Freedom code candidate: ${{ steps.claim.outputs.title }}"
-          commit-message: "Propose code candidate: ${{ steps.claim.outputs.title }}"
+          title: "Project Freedom code candidate: ${{ needs.claim-candidate.outputs.title }}"
+          commit-message: "Propose code candidate: ${{ needs.claim-candidate.outputs.title }}"
           body: |
             ## AI-generated code candidate
 
-            ${{ steps.claim.outputs.summary }}
+            ${{ needs.claim-candidate.outputs.summary }}
 
-            This candidate was submitted by the authenticated Project Freedom app, independently validated by the isolated runner, checked against the repository patch allowlist, and passed the complete regression suite plus a Cloudflare Worker dry-run.
+            This candidate was submitted by the authenticated Project Freedom app, independently validated in a disposable runner without repository write credentials or OIDC access, and passed the complete regression suite plus a Cloudflare Worker dry-run before this pull request was created.
 
             This pull request is not automatically merged or deployed. Review the complete diff before merging. Authentication, credentials, permissions, privacy, safety enforcement, billing, production routing, CI, and deployment controls are excluded from model-authored patches.
 
       - name: Report validation result to the private candidate queue
-        if: always() && steps.claim.outputs.has_candidate == 'true'
+        if: always()
         uses: actions/github-script@v7
         env:
-          CANDIDATE_ID: ${{ steps.claim.outputs.candidate_id }}
-          LEASE_TOKEN: ${{ steps.claim.outputs.lease_token }}
+          CANDIDATE_ID: ${{ needs.claim-candidate.outputs.candidate_id }}
+          LEASE_TOKEN: ${{ needs.claim-candidate.outputs.lease_token }}
           PR_URL: ${{ steps.pull_request.outputs.pull-request-url }}
-          JOB_STATUS: ${{ job.status }}
+          VALIDATION_RESULT: ${{ needs.validate-candidate.result }}
+          PR_JOB_STATUS: ${{ job.status }}
         with:
           script: |
             const token = await core.getIDToken('project-freedom-patch-queue');
-            const opened = process.env.JOB_STATUS === 'success' && Boolean(process.env.PR_URL);
+            const opened = process.env.VALIDATION_RESULT === 'success' &&
+              process.env.PR_JOB_STATUS === 'success' && Boolean(process.env.PR_URL);
             const response = await fetch('https://project-freedom-agent.reaperexile30.workers.dev/automation/code-patches/complete', {
               method: 'POST',
               headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
@@ -130,7 +185,7 @@ jobs:
                 id: process.env.CANDIDATE_ID,
                 leaseToken: process.env.LEASE_TOKEN,
                 status: opened ? 'pull_request_opened' : 'validation_failed',
-                message: opened ? 'All isolated checks passed and a reviewable pull request was opened.' : 'Isolated validation did not complete successfully. Review the linked GitHub Actions run.',
+                message: opened ? 'All isolated checks passed and a reviewable pull request was opened.' : 'Isolated validation did not complete successfully. Review the GitHub Actions run.',
                 ...(opened ? { pullRequestUrl: process.env.PR_URL } : {})
               })
             });
