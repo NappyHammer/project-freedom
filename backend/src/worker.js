@@ -86,7 +86,8 @@ export class FreedomState {
         "memoh.connected", "memoh.disconnected", "memoh.chat_connected",
         "memoh.tool_approval_requested", "memoh.tool_approved", "memoh.tool_rejected",
         "session.created", "agent.turn", "agent.note_saved",
-        "connector.updated", "connector.disconnected", "connector.reauth_requested"
+        "connector.updated", "connector.disconnected", "connector.reauth_requested",
+        "code_patch.created"
       ]);
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           !allowed.has(body.event) ||
@@ -152,6 +153,35 @@ export class FreedomState {
       });
       return json({ ok: true, note: notes }, 201);
     }
+    if (url.pathname === "/code-patches" && request.method === "GET") {
+      return json({ codePatches: ((await this.state.storage.get("codePatches")) || []).slice(0, 20) });
+    }
+    if (url.pathname === "/code-patches" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Code candidate must be valid JSON." }, 400); }
+      const pathsOk = Array.isArray(body?.paths) && body.paths.length > 0 && body.paths.length <= 12 &&
+        body.paths.every(path => typeof path === "string" && path.length <= 180);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 100 ||
+          typeof body.summary !== "string" || !body.summary.trim() || body.summary.length > 500 ||
+          typeof body.patch !== "string" || !body.patch.trim() || new TextEncoder().encode(body.patch).length > 50000 ||
+          !pathsOk || Object.keys(body).some(key => !["title", "summary", "patch", "paths"].includes(key))) {
+        return json({ error: "Code candidate is invalid or exceeds its limits." }, 400);
+      }
+      const candidate = {
+        id: crypto.randomUUID(), title: body.title.trim(), summary: body.summary.trim(),
+        patch: body.patch, paths: [...new Set(body.paths)], status: "awaiting_validation",
+        createdAt: new Date().toISOString(), baseRef: "main"
+      };
+      await this.state.storage.transaction(async storage => {
+        const current = (await storage.get("codePatches")) || [];
+        current.unshift(candidate);
+        await storage.put("codePatches", current.slice(0, 20));
+        await appendAuditEvent(storage, { entityType: "code_patch", entityId: candidate.id, event: "created", status: "awaiting_validation" });
+      });
+      return json({ ok: true, candidate: { ...candidate, patch: undefined } }, 201);
+    }
     if (url.pathname === "/improvements" && request.method === "GET") {
       return json({ improvements: ((await this.state.storage.get("improvementProposals")) || []).slice(0, 50) });
     }
@@ -196,6 +226,7 @@ export class FreedomState {
       const agentMessages = (await this.state.storage.get("agentMessages")) || [];
       const agentNotes = (await this.state.storage.get("agentNotes")) || [];
       const improvementProposals = (await this.state.storage.get("improvementProposals")) || [];
+      const codePatches = (await this.state.storage.get("codePatches")) || [];
       const credential = (await this.state.storage.get("memohCredential")) || null;
       return json({
         exportedAt: new Date().toISOString(),
@@ -205,6 +236,7 @@ export class FreedomState {
         agentMessages: agentMessages.slice(-40),
         agentNotes: agentNotes.slice(0, 100),
         improvementProposals: improvementProposals.slice(0, 50),
+        codePatches: codePatches.slice(0, 20).map(({ patch, ...candidate }) => candidate),
         memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
       });
     }
@@ -1159,7 +1191,7 @@ export default {
         ? ["POST"]
         : url.pathname === "/agent/history"
           ? ["GET"]
-          : url.pathname === "/account/export" || url.pathname === "/improvements"
+          : url.pathname === "/account/export" || url.pathname === "/improvements" || url.pathname === "/code-patches"
         ? ["GET"]
         : url.pathname === "/actions"
         ? ["GET", "POST"]
@@ -1277,6 +1309,10 @@ export default {
     if (url.pathname === "/agent/history" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/agent/history")));
+    }
+    if (url.pathname === "/code-patches" && request.method === "GET") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Code candidates require per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/code-patches")));
     }
     if (url.pathname === "/improvements" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Improvement proposals require per-user authentication." }, 403));
