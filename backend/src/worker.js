@@ -175,7 +175,7 @@ export default {
       return respond(json({ ok: true, service: "project-freedom-agent", executorConfigured: false }));
     }
     if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
-    if (request.headers.get("authorization") !== \`Bearer \${env.FREEDOM_API_TOKEN}\`) return respond(json({ error: "Unauthorized." }, 401));
+    if (request.headers.get("authorization") !== "Bearer " + env.FREEDOM_API_TOKEN) return respond(json({ error: "Unauthorized." }, 401));
     const id = env.FREEDOM_STATE.idFromName("primary");
     const stub = env.FREEDOM_STATE.get(id);
     if (url.pathname === "/heartbeat" && request.method === "GET") {
@@ -210,7 +210,7 @@ export default {
     }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
     if (match && request.method === "POST") {
-      return respond(await stub.fetch(new Request(\`https://state/tasks/\${match[1]}/\${match[2]}\`, { method: "POST" })));
+      return respond(await stub.fetch(new Request("https://state/tasks/" + match[1] + "/" + match[2], { method: "POST" })));
     }
     return respond(json({ error: "Not found." }, 404));
   },
