@@ -280,6 +280,8 @@ test("manual deployment workflow uses the explicit backend config and requires t
 
 test("background task queue UI is explicit about its prototype-only approval semantics", () => {
   assert.match(html, /freedom-task-list/);
+  assert.match(app, /Run locally on this iPhone/);
+  assert.match(app, /runFreedomTask\(task\.id, run\)/);
   assert.match(app, /approved tasks still require a future executor/i);
   assert.match(app, /credentials: "omit"/);
   assert.match(app, /cache: "no-store"/);
