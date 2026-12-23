@@ -327,6 +327,9 @@ test("local planner only drafts Access-scoped action proposals and never execute
   assert.match(app, /if \(!freedomUseAccess\?\.checked\)/);
   assert.match(app, /freedomWorkerRequest\("\/actions"/);
   assert.match(app, /Nothing has been executed/);
+  assert.match(app, /const toolRisks =/);
+  assert.match(app, /proposal\.scopes\[0\] !== proposal\.tool/);
+  assert.match(app, /failures\.length/);
   assert.match(app, /localPlanningActive/);
 });
 
