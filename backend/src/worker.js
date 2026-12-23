@@ -224,7 +224,7 @@ export class FreedomState {
         });
         return { action: stored };
       });
-      if (result.error) return json({ error: result.error }, 409);
+      if (result.error) return json({ error: result.error }, result.status || 409);
       return json({ action: publicAction(result.action) }, 201);
     }
     const actionMatch = url.pathname.match(/^\/actions\/([\w-]+)\/(approve|claim|complete|fail|cancel)$/);
