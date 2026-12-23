@@ -776,6 +776,11 @@ async function handleMemohWebSocket(request, env, botId) {
     if (upstream.status !== 101 || !upstream.webSocket) {
       if (upstream.status === 401) {
         await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "expired" })
+        }));
         return json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401);
       }
       return json({ error: "Memoh WebSocket connection could not be established." }, 502);
