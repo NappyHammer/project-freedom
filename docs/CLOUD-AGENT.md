@@ -28,8 +28,8 @@ Check current official limits before relying on the service for heavy workloads:
 
 1. Keep the Cloudflare account on Workers Free.
 2. The Worker config includes the `[ai]` binding named `AI`; the manual deployment workflow bundles it.
-3. Configure the Firebase project ID and verified-email allowlist, or the existing Cloudflare Access identity configuration.
-4. Set the exact app origin, Memoh HTTPS base URL (only if using the optional Memoh bridge), Cloudflare API credentials, and the server-side encryption key before manually deploying.
+3. Configure Firebase on the no-cost Spark plan, enable verified Email/Password sign-in, and set the Firebase project ID plus the verified email allowlist. See [the Firebase setup guide](FIREBASE-SETUP.md). Cloudflare Access is an alternative identity provider.
+4. Set the exact app origin and Cloudflare API credentials before manually deploying. The Memoh HTTPS base URL and server-side encryption key are optional and only needed if you later enable the Memoh bridge.
 5. Do not run the Worker deployment workflow until the account variables/secrets are configured and the user has separately authorized deployment.
 
 ## Data and safety
