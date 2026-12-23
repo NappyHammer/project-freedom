@@ -599,7 +599,6 @@ export async function executeToolBatch(toolCalls, execute) {
 export async function runAgentTurn({ env, stub, history = [], message, userId = "", allowTaskCreation = true }) {
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 12_000) throw new Error("Message must be 1–12,000 characters.");
-  const normalizedCandidateRequest = userMessage.toLowerCase();
   const candidateWorkflow =
     /improve project freedom by completing one small, safe self-improvement task/i.test(userMessage) ||
     (/(?:project freedom|the repository|the repo|the codebase)/i.test(userMessage) &&
@@ -639,6 +638,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   let toolCallsUsed = 0;
   const candidateToolTrace = [];
   let candidateSubmitted = false;
+  let candidateQueued = false;
   let finalText = "";
   let inferenceFailed = false;
   let inferenceError = "";
@@ -707,6 +707,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
         });
         if (toolName === "submit_code_patch" && succeeded && output?.candidate?.id) {
           candidateSubmitted = true;
+          candidateQueued = output.queuedForValidation === true;
         }
       }
       if (call.function?.name === "open_url" && output?.url) {
@@ -755,17 +756,16 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
         ? "The self-improvement run could not finish because Cloudflare Workers AI failed or reached its usage limit. No code candidate was submitted."
         : "The model did not complete the required inspect, inspect, submit sequence. No code candidate was submitted.";
   } else if (candidateWorkflow && candidateSubmitted) {
-    finalText = "A code candidate was successfully submitted" +
-      (candidateToolTrace.some(step => step.tool === "submit_code_patch" && step.status === "succeeded" && step.message)
-        ? " for isolated validation." : " for review.") +
-      " The repository inspection and submission steps are recorded below. It has not been merged or deployed.";
+    finalText = candidateQueued
+      ? "A code candidate was successfully submitted and queued for isolated validation. The repository inspection and submission steps are recorded below. It has not been merged or deployed."
+      : "A code candidate was successfully submitted for review. It has not been executed, merged, or deployed.";
   }
   return {
     reply: finalText.slice(0, 8000),
     model: AGENT_MODEL_ID,
     sources: uniqueSources,
     inferenceFailed,
-    ...(candidateWorkflow ? { workflow: { type: "code_candidate", submitted: candidateSubmitted, steps: candidateToolTrace } } : {}),
+    ...(candidateWorkflow ? { workflow: { type: "code_candidate", submitted: candidateSubmitted, queuedForValidation: candidateQueued, steps: candidateToolTrace } } : {}),
     ...(inferenceError ? { inferenceError: inferenceError.slice(0, 500) } : {})
   };
 }
