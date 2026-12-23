@@ -21,14 +21,13 @@ This is infrastructure, not a completed autonomous agent. There is no model prov
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
    - `FREEDOM_API_TOKEN` (generate a long random secret; never commit it)
-4. Set the non-secret `FREEDOM_APP_ORIGIN` Worker variable to the exact deployed PWA origin (for example, your GitHub Pages origin). Do not use `*`; the Worker only grants browser CORS access to this exact origin.
-5. Deploy from a trusted environment with Wrangler:
-3. Deploy from a trusted environment with Wrangler:
+3. Set the non-secret Worker variable `FREEDOM_APP_ORIGIN` to the exact deployed PWA origin (for example, the GitHub Pages origin for this repository). Do not use `*`; browser CORS is restricted to this exact origin.
+4. Deploy from a trusted environment with Wrangler:
    `npx wrangler secret put FREEDOM_API_TOKEN`
    `npx wrangler deploy`
-4. Keep `FREEDOM_API_TOKEN` private. All API calls require `Authorization: Bearer <token>`.
+5. Keep `FREEDOM_API_TOKEN` private. All API calls require `Authorization: Bearer <token>`.
 
-The deployment is intentionally not automatic until the account secrets are configured. Do not put tokens in the PWA, source code, chat, or GitHub commits.
+The deployment is intentionally not automatic until the account secrets and exact app origin are configured. Do not put tokens in the PWA, source code, chat, or GitHub commits.
 
 ## API
 
