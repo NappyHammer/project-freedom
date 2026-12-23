@@ -1114,6 +1114,8 @@ memohSecureBridge?.addEventListener("change", () => {
 
 async function restoreMemohSecureBridge() {
   if (!memohSecureBridge?.checked) return;
+  sessionStorage.removeItem(memohTokenKey);
+  sessionStorage.removeItem(memohBaseKey);
   if (freedomUseAccess) freedomUseAccess.checked = true;
   syncFreedomAuthMode();
   if (memohBaseInput) memohBaseInput.disabled = true;
