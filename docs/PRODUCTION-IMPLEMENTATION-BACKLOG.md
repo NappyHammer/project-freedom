@@ -87,3 +87,12 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - The Worker remains single-user and the local executor remains foreground-only. Neither limitation is changed by this backlog.
 - Protected Worker routes now require `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true`; the default is HTTP 503. This opt-in is for isolated testing only and does not make the service multi-user or production-safe.
 - No deployment, live account authorization, paid service, or production credential has been configured by this change.
+
+## New action-policy code (foundation, not yet wired to tools)
+
+- `backend/src/action-policy.js` now defines a strict JSON action-proposal contract, a fixed initial tool allowlist, canonical SHA-256 digests over owner/action/tool/target/parameters/scopes/risk/expiry, and a fail-closed pre-execution approval check.
+- Consequential tools (for example, sending email, writing/deleting files, purchases, payments, publishing, and account changes) require an explicit confirmation bit in addition to a matching approval digest.
+- The policy rejects unknown tools, unknown proposal fields, non-JSON parameter values, expired approvals/actions, owner/action mismatches, missing scopes, replayed approvals marked used, and any change to signed parameters.
+- This is a tested policy primitive only. It is **not** connected to Memoh or a production executor. The future executor must persist approvals and atomically consume `usedAt` in the same transaction as the action claim; this helper alone cannot prevent replay.
+- The current task-queue digest is now bound to the task ID as well as its title/details. Approval digests are kept server-side and omitted from public task API responses.
+
