@@ -552,6 +552,7 @@ test("CORS allows only the explicitly configured app origin", async () => {
   }), env);
   assert.equal(allowed.status, 204);
   assert.equal(allowed.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  assert.equal(allowed.headers.get("access-control-allow-credentials"), "true");
   assert.match(allowed.headers.get("access-control-allow-headers"), /Idempotency-Key/);
 
   const denied = await worker.fetch(new Request("https://freedom.test/tasks", {
