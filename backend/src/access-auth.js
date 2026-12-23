@@ -5,6 +5,7 @@
  */
 let jwksCache = null;
 let lastUnknownKidRefresh = 0;
+let lastSignatureRefresh = 0;
 const JWKS_CACHE_MS = 5 * 60 * 1000;
 const UNKNOWN_KID_REFRESH_COOLDOWN_MS = 30 * 1000;
 
@@ -71,21 +72,30 @@ export async function verifyCloudflareAccessJwt(
       jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") && (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
     }
     if (!jwk) return null;
-    const publicKey = await crypto.subtle.importKey(
-      "jwk",
-      jwk,
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["verify"]
-    );
     const signature = decodeBase64Url(parts[2]);
     const signedBytes = new TextEncoder().encode(parts[0] + "." + parts[1]);
-    const verified = await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      publicKey,
-      signature,
-      signedBytes
-    );
+    async function verifyWithKey(candidate) {
+      const publicKey = await crypto.subtle.importKey(
+        "jwk",
+        candidate,
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["verify"]
+      );
+      return crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signedBytes);
+    }
+    let verified = await verifyWithKey(jwk);
+    // A provider may rotate key material while retaining a kid. Refresh once
+    // on signature failure, with a separate cooldown to limit forced fetches.
+    if (!verified && now - lastSignatureRefresh >= UNKNOWN_KID_REFRESH_COOLDOWN_MS) {
+      lastSignatureRefresh = now;
+      const refreshedKeys = await getJwks(teamDomain, fetcher, now, true);
+      const refreshedJwk = refreshedKeys.find(key => key && key.kid === header.kid &&
+        key.kty === "RSA" && key.use !== "enc" &&
+        (key.alg === undefined || key.alg === "RS256") &&
+        (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
+      if (refreshedJwk) verified = await verifyWithKey(refreshedJwk);
+    }
     if (!verified) return null;
     return {
       userId: claims.sub,
