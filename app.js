@@ -2277,14 +2277,15 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     if (send) send.disabled = true;
     status.textContent = "Choosing the best available tool…";
     const lower = request.toLowerCase();
-    const imageIntent = /\b(generate|create|make|draw|design)\b/.test(lower) && /\b(image|picture|photo|artwork|illustration|logo|portrait)\b/.test(lower);
-    const compileIntent = /\b(stitch|compile|combine|merge|join)\b/.test(lower) && /\b(video|clip|footage|mp4|webm)\b/.test(lower);
-    const videoIntent = !compileIntent && /\b(generate|create|make|produce)\b/.test(lower) && /\b(video|movie|film|animation)\b/.test(lower);
+    const imageIntent = /\b(generate|create|make|draw|design|render|paint|illustrate|show me|give me)\b/.test(lower) && /\b(image|picture|photo|art|artwork|illustration|logo|portrait|wallpaper|sticker|thumbnail|cover)\b/.test(lower);
+    const compileIntent = /\b(stitch|compile|combine|merge|join|edit|trim)\b/.test(lower) && /\b(video|clip|footage|mp4|webm|reel)\b/.test(lower);
+    const videoIntent = !compileIntent && /\b(generate|create|make|produce|render|animate|turn)\b/.test(lower) && /\b(video|movie|film|animation|reel|short)\b/.test(lower);
     if (imageIntent) {
       say("user", request);
       if (imageGenerationPrompt) imageGenerationPrompt.value = request;
       status.textContent = "Sending this to image generation…";
-      imageGenerationForm?.requestSubmit();
+      if (imageGenerationForm) imageGenerationForm.requestSubmit();
+      else say("assistant", "Image generation is not available in this version.");
     } else if (compileIntent) {
       say("user", request);
       const urls = request.match(/https:\/\/[^\s]+/g) || [];
@@ -2298,7 +2299,8 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       say("user", request);
       if (videoGenerationPrompt) videoGenerationPrompt.value = request;
       status.textContent = "Sending this to video creation…";
-      videoGenerationForm?.requestSubmit();
+      if (videoGenerationForm) videoGenerationForm.requestSubmit();
+      else say("assistant", "Video creation is not available in this version.");
     } else {
       if (cloudAgentInput) cloudAgentInput.value = request;
       status.textContent = "Sending your request to the cloud AI agent…";
