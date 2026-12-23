@@ -31,7 +31,7 @@ In Cloudflare Zero Trust, create a self-hosted Access application for the API ho
 
 In the PWA task panel, enable **Use Cloudflare Access sign-in**. It sends browser credentials and does not send a shared bearer token. CORS credentials are allowed only for the exact `FREEDOM_APP_ORIGIN`.
 
-Cloudflare Access now protects the task API and the server-side Memoh REST/session bridge, with task and encrypted Memoh session state partitioned by verified Access subject. It does not yet provide Freedom-wide identity for every app feature, per-user quotas or full audit retention, upstream Memoh token revocation, or a durable cloud executor. The browser-direct Memoh/WebSocket mode remains development-only. Do not describe the whole app as multi-user production-ready.
+Cloudflare Access now protects the task/action API, audit reads, and server-side Memoh REST/session bridge, with task, action, audit, and encrypted Memoh session state partitioned by verified Access subject. Audit records retain event type, entity ID, status, and timestamp only (no task details, passwords, or provider tokens), with a 90-day/2,000-event per-user cap. Task/action transitions are recorded in their Durable Object transaction; Memoh connector events are best-effort after upstream success. This is not a compliance-grade immutable audit log and does not yet provide Freedom-wide identity for every app feature, per-user quotas, upstream Memoh token revocation, or a durable cloud executor. The browser-direct Memoh/WebSocket mode remains development-only. Do not describe the whole app as multi-user production-ready.
 
 ### Shared-token prototype mode (isolated testing only)
 
@@ -64,6 +64,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
 - `GET /heartbeat` — authenticated scheduled heartbeat.
 - `GET /audit` — the current user's last 100 lifecycle events. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
+- `GET /audit` — Access-authenticated latest 100 metadata-only audit events for the current user.
 - `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
 - `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
@@ -91,7 +92,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 ## Remaining production blockers
 
 - Complete a token-safe Memoh WebSocket bridge and migrate all live chat off the browser-held token/query-token flow. The secure mode already proxies bot/session/history/connector REST operations, but intentionally disables live chat.
-- Upstream Memoh token revocation, per-user memory/connector lifecycle, quotas, complete cross-product deletion, and audit retention.
+- Upstream Memoh token revocation, per-user memory/connector lifecycle, quotas, complete cross-product deletion, audit export/retention policy, and tamper-evident audit storage.
 - Durable server-side planner/executor that consumes action approvals atomically before side effects.
 - Real integrations and sandboxed browser execution with restricted egress.
 - Physical iPhone PWA/WebGPU tests and live Memoh/Cloudflare Access end-to-end tests.
