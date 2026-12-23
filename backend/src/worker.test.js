@@ -208,6 +208,12 @@ test("protected routes fail closed unless single-user prototype mode is explicit
   assert.match(data.error, /single-user prototype/);
 });
 
+test("account data deletion is unavailable in shared-token prototype mode", async () => {
+  const { response, data } = await call(environment(), "/account/data", { method: "DELETE" });
+  assert.equal(response.status, 403);
+  assert.match(data.error, /per-user Cloudflare Access mode/);
+});
+
 test("protected routes reject missing server configuration", async () => {
   const { response, data } = await call(environment(null), "/tasks", { token: null });
   assert.equal(response.status, 503);
