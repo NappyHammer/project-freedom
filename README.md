@@ -4,7 +4,7 @@ An iPhone-first personal AI assistant prototype.
 
 ## Current build
 - On-device chat using WebLLM 0.2.89 and the catalogued Qwen2.5 0.5B Instruct model.
-- Browser downloads model weights and runs inference locally with WebGPU where supported.
+- Browser downloads model weights and runs inference locally with WebGPU where supported; compute runs in a dedicated module worker so the chat UI remains responsive.
 - Local notes are included as chat context; recent chat history is stored in browser storage.
 - No hosted AI account or API key is required.
 - The model's catalogued VRAM requirement is approximately 945 MB; the initial weight download is separate and large. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses and supports stopping generation.
