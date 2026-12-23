@@ -122,6 +122,7 @@ export class FreedomState {
       }
       await this.state.storage.put("memohCredential", {
         connectedAt: body.connectedAt,
+        expiresAt: typeof body.expiresAt === "string" ? body.expiresAt : null,
         envelope: body.envelope
       });
       return json({ ok: true, stored: true });
@@ -600,24 +601,72 @@ async function recordMemohRestAudit(stub, method, path, data) {
   }
 }
 
+async function getMemohCredential(env, stub, namespaceName) {
+  if (!env.FREEDOM_ENCRYPTION_KEY) return { response: json({ error: "Server-side credential encryption is not configured." }, 503) };
+  const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+  const storedData = await stored.json();
+  const credential = storedData.credential;
+  if (!credential?.envelope) return { response: json({ error: "Connect a Memoh account first." }, 409) };
+  let token;
+  try {
+    token = await decryptSecret(credential.envelope, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
+  } catch {
+    return { response: json({ error: "The saved Memoh credential could not be decrypted. Reconnect the account." }, 503) };
+  }
+
+  const expiresAt = Date.parse(credential.expiresAt || "");
+  if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 120_000) {
+    let base;
+    try { base = configuredMemohBase(env); }
+    catch { return { response: json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503) }; }
+    let refreshed;
+    try {
+      refreshed = await fetch(base + "/auth/refresh", {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, accept: "application/json" },
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store"
+      });
+    } catch {
+      return { response: json({ error: "Memoh session refresh could not be reached safely." }, 502) };
+    }
+    if (refreshed.status === 401) {
+      await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+      return { response: json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401) };
+    }
+    if (!refreshed.ok) return { response: json({ error: "Memoh session refresh failed." }, 502) };
+    let refreshData;
+    try { refreshData = JSON.parse(await readResponseLimited(refreshed, 32_768)); }
+    catch { return { response: json({ error: "Memoh returned an invalid session refresh response." }, 502) }; }
+    const nextExpiry = typeof refreshData?.expires_at === "string" ? refreshData.expires_at : "";
+    if (typeof refreshData?.access_token !== "string" || !refreshData.access_token ||
+        refreshData.access_token.length > 32_768 || !Number.isFinite(Date.parse(nextExpiry)) ||
+        Date.parse(nextExpiry) <= Date.now()) {
+      return { response: json({ error: "Memoh returned an invalid refreshed session." }, 502) };
+    }
+    try {
+      const envelope = await encryptSecret(refreshData.access_token, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
+      await stub.fetch(new Request("https://state/memoh/credential", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ connectedAt: credential.connectedAt, expiresAt: nextExpiry, envelope })
+      }));
+    } catch {
+      return { response: json({ error: "The refreshed Memoh session could not be stored safely." }, 502) };
+    }
+    token = refreshData.access_token;
+  }
+  return { token, connectedAt: credential.connectedAt };
+}
+
 async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET", body } = {}) {
-  if (!env.FREEDOM_ENCRYPTION_KEY) return json({ error: "Server-side credential encryption is not configured." }, 503);
   let base;
   try { base = configuredMemohBase(env); }
   catch { return json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503); }
-  const stored = await stub.fetch(new Request("https://state/memoh/credential"));
-  const storedData = await stored.json();
-  if (!storedData.credential?.envelope) return json({ error: "Connect a Memoh account first." }, 409);
-  let token;
-  try {
-    token = await decryptSecret(
-      storedData.credential.envelope,
-      env.FREEDOM_ENCRYPTION_KEY,
-      namespaceName + ":memoh"
-    );
-  } catch {
-    return json({ error: "The saved Memoh credential could not be decrypted. Reconnect the account." }, 503);
-  }
+  const credential = await getMemohCredential(env, stub, namespaceName);
+  if (credential.response) return credential.response;
+  const token = credential.token;
   try {
     const upstream = await fetch(base + path, {
       method,
@@ -785,15 +834,12 @@ async function handleMemohWebSocket(request, env, botId) {
   if (!data.credential?.envelope || data.credential.envelope.iv !== payload.credentialVersion) {
     return json({ error: "Memoh account changed after this WebSocket ticket was issued." }, 409);
   }
-
-  let token;
+  const credential = await getMemohCredential(env, stub, payload.namespaceName);
+  if (credential.response) return credential.response;
+  const token = credential.token;
   let base;
-  try {
-    token = await decryptSecret(data.credential.envelope, env.FREEDOM_ENCRYPTION_KEY, payload.namespaceName + ":memoh");
-    base = configuredMemohBase(env);
-  } catch {
-    return json({ error: "Saved Memoh credentials are unavailable. Reconnect the account." }, 503);
-  }
+  try { base = configuredMemohBase(env); }
+  catch { return json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503); }
 
   try {
     const upstreamUrl = base + "/bots/" + encodeURIComponent(botId) + "/web/ws";
@@ -1060,11 +1106,15 @@ export default {
             !data.access_token || data.access_token.length > 32_768) {
           return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
         }
+        const expiresAt = typeof data.expires_at === "string" ? data.expires_at : null;
+        if (expiresAt !== null && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now())) {
+          return respond(json({ error: "Memoh returned an invalid session expiry." }, 502));
+        }
         const envelope = await encryptSecret(data.access_token, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
         await stub.fetch(new Request("https://state/memoh/credential", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ connectedAt: new Date().toISOString(), envelope })
+          body: JSON.stringify({ connectedAt: new Date().toISOString(), expiresAt, envelope })
         }));
         await stub.fetch(new Request("https://state/audit", {
           method: "POST",
