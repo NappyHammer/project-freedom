@@ -18,6 +18,11 @@
 <label for="memoh-bots">Available bots</label>
 <select id="memoh-bots" disabled><option value="">Connect to load bots</option></select>
 <div class="divider"></div>
+<div class="row"><b>Connected services</b><button id="memoh-refresh-connectors" class="secondary" type="button" disabled>Refresh</button></div>
+<p id="memoh-connector-status" class="tiny muted" role="status">Choose a bot to inspect its connected services.</p>
+<div id="memoh-connectors" aria-live="polite"></div>
+<a class="launch-button" href="https://app.memoh.net/" target="_blank" rel="noopener noreferrer">Open Memoh Apps to add or authorize services</a>
+<div class="divider"></div>
 <label for="memoh-session">Conversation</label>
 <select id="memoh-session" disabled><option value="">Choose a bot first</option></select>
 <button id="memoh-new-session" class="secondary" type="button" disabled>New conversation</button>
