@@ -8,6 +8,7 @@ const html = await readFile(new URL("index.html", root), "utf8");
 const css = await readFile(new URL("styles.css", root), "utf8");
 const sw = await readFile(new URL("sw.js", root), "utf8");
 const workerSource = await readFile(new URL("model-worker.js", root), "utf8");
+const packageJson = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
 
 test("Memoh connection pins authenticated requests to the original HTTPS origin", () => {
   assert.match(app, /url\.protocol !== "https:"/);
@@ -213,4 +214,10 @@ test("local model can be unloaded to release device GPU memory", () => {
 test("the model load control is disabled once the model is ready", () => {
   assert.match(app, /\$\("#load-model"\)\.disabled=true/);
   assert.match(app, /\$\("#load-model"\)\.disabled=false/);
+});
+
+
+test("CI checks the dedicated module worker and declares JavaScript modules explicitly", () => {
+  assert.equal(packageJson.type, "module");
+  assert.match(packageJson.scripts.test, /node --check model-worker\.js/);
 });
