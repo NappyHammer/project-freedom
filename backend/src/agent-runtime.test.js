@@ -24,7 +24,7 @@ function mockStub() {
   const notes = [];
   const tasks = [];
   return {
-    notes, tasks, improvements: [],
+    notes, tasks, improvements: [], codePatches: [],
     async fetch(request) {
       const url = new URL(request.url);
       if (url.pathname === "/agent/notes" && request.method === "POST") {
@@ -33,6 +33,15 @@ function mockStub() {
         return Response.json({ ok: true, note: body.note }, { status: 201 });
       }
       if (url.pathname === "/agent/notes") return Response.json({ notes });
+      if (url.pathname === "/code-patches" && request.method === "POST") {
+        const body = await request.json();
+        const candidate = { id: "patch-1", ...body, status: "awaiting_validation" };
+        this.codePatches.unshift(candidate);
+        return Response.json({ ok: true, candidate: { ...candidate, patch: undefined } }, { status: 201 });
+      }
+      if (url.pathname === "/code-patches" && request.method === "GET") {
+        return Response.json({ codePatches: this.codePatches });
+      }
       if (url.pathname === "/improvements" && request.method === "POST") {
         const body = await request.json();
         const proposal = { id: "upgrade-1", ...body, status: "proposed" };
@@ -85,7 +94,7 @@ test("uses the free Workers AI model and returns a normal assistant response", a
     env: { AI: { async run(model, options) {
       calls++;
       assert.equal(model, AGENT_MODEL_ID);
-      assert.equal(options.tools.length, 6);
+      assert.equal(options.tools.length, 8);
       assert.equal(options.max_completion_tokens, 900, "keep cloud responses bounded to reduce latency and free inference use");
       assert.match(options.messages[0].content, /break the objective into independent subquestions/);
       assert.match(options.messages[0].content, /up to three focused web_search calls/);
@@ -406,4 +415,104 @@ test("capability upgrade proposals cannot downgrade sensitive changes to low ris
   });
   assert.equal(stub.improvements[0].approvalRequired, true);
   assert.equal(stub.improvements[0].riskLevel, "high");
+});
+
+
+test("agent can inspect an allowlisted public repository file without credentials", async () => {
+  const originalFetch = globalThis.fetch;
+  let requested = "";
+  globalThis.fetch = async url => {
+    requested = String(url);
+    return new Response("export const answer = 42;", { status: 200 });
+  };
+  try {
+    let calls = 0;
+    const result = await runAgentTurn({
+      env: { AI: { async run() {
+        calls++;
+        return calls === 1 ? toolCall("inspect_project_file", { path: "app.js" }) : finalMessage("I inspected app.js.");
+      } } },
+      stub: mockStub(),
+      message: "Inspect app.js and explain how to improve it."
+    });
+    assert.equal(requested, "https://raw.githubusercontent.com/NappyHammer/project-freedom/main/app.js");
+    assert.match(result.reply, /inspected/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repository inspection refuses protected paths before making a network request", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async () => { fetchCount++; throw new Error("Protected path should not be fetched."); };
+  try {
+    let calls = 0;
+    const result = await runAgentTurn({
+      env: { AI: { async run() {
+        calls++;
+        return calls === 1 ? toolCall("inspect_project_file", { path: "backend/src/worker.js" }) : finalMessage("Protected files are not exposed to code inspection.");
+      } } },
+      stub: mockStub(),
+      message: "Inspect the protected worker file."
+    });
+    assert.equal(fetchCount, 0);
+    assert.match(result.reply, /protected files/i);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("agent stores a bounded code patch candidate for isolated validation", async () => {
+  const stub = mockStub();
+  const patch = "diff --git a/app.js b/app.js\nindex 1111111..2222222 100644\n--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-const answer = 1;\n+const answer = 2;\n";
+  let calls = 0;
+  await runAgentTurn({
+    env: { AI: { async run() {
+      calls++;
+      return calls === 1
+        ? toolCall("submit_code_patch", { title: "Improve answer", summary: "Small UI improvement.", patch })
+        : finalMessage("I saved the code candidate for validation.");
+    } } },
+    stub,
+    message: "Build a small code improvement for Project Freedom."
+  });
+  assert.equal(stub.codePatches.length, 1);
+  assert.equal(stub.codePatches[0].paths[0], "app.js");
+  assert.equal(stub.codePatches[0].patch, patch);
+});
+
+test("agent refuses code candidates that target protected security or infrastructure paths", async () => {
+  const stub = mockStub();
+  const patch = "diff --git a/backend/src/worker.js b/backend/src/worker.js\n--- a/backend/src/worker.js\n+++ b/backend/src/worker.js\n@@ -1 +1 @@\n-a\n+b\n";
+  let calls = 0;
+  await runAgentTurn({
+    env: { AI: { async run() {
+      calls++;
+      return calls === 1
+        ? toolCall("submit_code_patch", { title: "Edit worker", summary: "Change security.", patch })
+        : finalMessage("Protected paths are blocked.");
+    } } },
+    stub,
+    message: "Change the protected worker."
+  });
+  assert.equal(stub.codePatches.length, 0);
+});
+
+
+
+test("repository inspection rejects encoded traversal and URL metacharacters", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async () => { fetchCount++; throw new Error("Unsafe path should not be fetched."); };
+  try {
+    for (const path of ["docs/%2e%2e/backend/src/worker.js", "docs/notes.md?raw=1", "docs\\\\private.md"]) {
+      let calls = 0;
+      await runAgentTurn({
+        env: { AI: { async run() {
+          calls++;
+          return calls === 1 ? toolCall("inspect_project_file", { path }) : finalMessage("That path was blocked.");
+        } } },
+        stub: mockStub(),
+        message: "Inspect this source path."
+      });
+    }
+    assert.equal(fetchCount, 0);
+  } finally { globalThis.fetch = originalFetch; }
 });

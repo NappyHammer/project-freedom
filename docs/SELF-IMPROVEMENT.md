@@ -39,7 +39,7 @@ Project Freedom should continuously research better AI models, open-source softw
 - [x] Reduce cloud-agent latency and free inference consumption by bounding retained conversation context, tool-result payloads, and response-token budgets; independent tool calls continue to run concurrently.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
-- [ ] Extend the planner into a patch generator with a strict repository file allowlist and isolated runner.
+- [x] Add model-driven inspection of allowlisted repository source/test files and bounded unified-diff candidate generation.\n- [x] Store generated candidates in a private per-user queue, audit candidate creation, and display/copy candidates in the app.\n- [ ] Connect queued candidates to the isolated runner with a short-lived, single-use authenticated handoff.
 - [ ] Add an isolated patch runner with strict file allowlists, resource limits, and no production secrets.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
 - [ ] Add a pull-request workflow with explicit approval gates for protected changes.
@@ -47,13 +47,13 @@ Project Freedom should continuously research better AI models, open-source softw
 
 
 - [x] Add an isolated self-improvement patch intake workflow: a candidate unified diff is checked against a strict file allowlist, applied only in a disposable GitHub Actions runner, tested with the full regression suite and Worker dry-run, and opened as a pull request only when every check passes.
-- [ ] Connect model-generated patch proposals to the isolated runner without exposing GitHub credentials to the model; this requires a narrowly scoped authenticated handoff and is not yet automatic.
+- [x] Connect the cloud agent to a private candidate queue without exposing GitHub credentials to the model; candidates can be reviewed and copied in the app.\n- [ ] Automate delivery from that queue to the isolated runner using a short-lived, single-use handoff; this is not yet automatic.
 
 ## Isolated patch runner
 
 The manual `Isolated Project Freedom self-improvement` workflow accepts a proposed unified diff and a short summary. It rejects edits outside the allowlist (application UI/runtime files, documentation, and tests), path traversal, binary patches, renames, and deletions. It never accepts changes to authentication, Worker routing, deployment configuration, dependency manifests, or GitHub workflows. Accepted patches run in a disposable GitHub Actions environment with no repository write token exposed to the patch or test process. Only after the allowlist check, full tests, and Worker dry-run succeed does a separate action use the built-in GitHub token to open a pull request. It does not merge or deploy.
 
-This is a working isolated validation and PR-creation stage, not yet an autonomous model-to-code loop. The model-generated patch handoff, independent code review, protected-change approval, staged deployment, and rollback remain future work.
+The model can now inspect a narrow set of repository files, generate bounded diffs, and store them in a per-user queue. The user can view and copy candidates in the app. The runner still requires manual workflow dispatch and patch input; automatic queue-to-runner handoff, independent code review, protected-change approval, staged deployment, and rollback remain future work.
 
 ## Current status
 
