@@ -31,7 +31,7 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 - [x] Add scheduled dependency-update pull requests for root npm packages, backend npm packages, and GitHub Actions.
 - [ ] Add privacy-minimised runtime diagnostics and a self-audit report.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
-- [x] Add a scheduled background patrol every six hours that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
+- [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
 - [ ] Extend the planner into a patch generator with a strict repository file allowlist and isolated runner.
 - [ ] Add an isolated patch runner with strict file allowlists, resource limits, and no production secrets.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
