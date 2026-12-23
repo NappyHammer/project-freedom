@@ -4,7 +4,9 @@
  * accept a user ID or email supplied in an ordinary request field/header.
  */
 let jwksCache = null;
+let lastUnknownKidRefresh = 0;
 const JWKS_CACHE_MS = 5 * 60 * 1000;
+const UNKNOWN_KID_REFRESH_COOLDOWN_MS = 30 * 1000;
 
 function decodeBase64Url(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
@@ -63,7 +65,8 @@ export async function verifyCloudflareAccessJwt(
     let jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
     // A new kid can indicate a legitimate Access key rotation. Refresh once,
     // then fail closed if the signing key is still unknown.
-    if (!jwk) {
+    if (!jwk && now - lastUnknownKidRefresh >= UNKNOWN_KID_REFRESH_COOLDOWN_MS) {
+      lastUnknownKidRefresh = now;
       keys = await getJwks(teamDomain, fetcher, now, true);
       jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
     }
