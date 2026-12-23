@@ -1,0 +1,74 @@
+name: Isolated Project Freedom self-improvement
+
+on:
+  workflow_dispatch:
+    inputs:
+      summary:
+        description: Short description of the proposed improvement
+        required: true
+        type: string
+      patch:
+        description: Unified Git diff generated for this repository (maximum 100 KB; allowlisted files only)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: freedom-self-improvement-patch
+  cancel-in-progress: false
+
+jobs:
+  validate-and-propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Write candidate patch without evaluating it
+        env:
+          PATCH_CONTENT: ${{ inputs.patch }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          patch = os.environ["PATCH_CONTENT"]
+          Path("/tmp/freedom-candidate.patch").write_text(patch, encoding="utf-8")
+          PY
+      - name: Enforce strict patch allowlist
+        run: node scripts/validate-self-improvement-patch.js /tmp/freedom-candidate.patch
+      - name: Verify patch applies cleanly
+        run: git apply --check /tmp/freedom-candidate.patch
+      - name: Apply patch in isolated runner
+        run: git apply /tmp/freedom-candidate.patch
+      - name: Run complete regression suite
+        run: npm test
+      - name: Validate Cloudflare Worker bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config backend/wrangler.toml
+      - name: Open a pull request only after all checks pass
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/self-improvement-candidate
+          delete-branch: true
+          title: "Self-improvement: ${{ inputs.summary }}"
+          commit-message: "Propose self-improvement: ${{ inputs.summary }}"
+          body: |
+            ## Automated self-improvement candidate
+
+            ${{ inputs.summary }}
+
+            This patch was applied in a disposable GitHub Actions runner, checked against the strict repository path allowlist, and passed the full test suite plus a Cloudflare Worker dry-run before this pull request was created.
+
+            This workflow does not deploy changes. Changes to authentication, credentials, permissions, privacy, safety policy, billing, production infrastructure, and external-action authorization are excluded from the patch allowlist and require separate review.
+          labels: |
+            automated
+            self-improvement
