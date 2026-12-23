@@ -32,7 +32,7 @@ test("secret envelopes cannot be decrypted with the wrong key or after tampering
   const envelope = await encryptSecret("private-token", key, "user:alice:memoh");
   const wrongKey = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 1)));
   await assert.rejects(decryptSecret(envelope, wrongKey, "user:alice:memoh"));
-  const tampered = { ...envelope, ciphertext: envelope.ciphertext.slice(0, -1) + (envelope.ciphertext.endsWith("A") ? "B" : "A") };
+  const tampered = { ...envelope, ciphertext: (envelope.ciphertext.startsWith("A") ? "B" : "A") + envelope.ciphertext.slice(1) };
   await assert.rejects(decryptSecret(tampered, key, "user:alice:memoh"));
 });
 
