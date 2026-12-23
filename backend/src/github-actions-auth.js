@@ -14,8 +14,8 @@ function decodePart(value) {
 function decodeJson(value) {
   return JSON.parse(new TextDecoder().decode(decodePart(value)));
 }
-async function signingKeys(fetcher, now) {
-  if (cachedKeys && keysExpiresAt > now) return cachedKeys;
+async function signingKeys(fetcher, now, forceRefresh = false) {
+  if (!forceRefresh && cachedKeys && keysExpiresAt > now) return cachedKeys;
   const response = await fetcher("https://token.actions.githubusercontent.com/.well-known/jwks", {
     headers: { accept: "application/json" }, redirect: "error", cache: "no-store"
   });
@@ -37,7 +37,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
     if (header?.alg !== "RS256" || typeof header.kid !== "string" ||
         claims?.iss !== "https://token.actions.githubusercontent.com" ||
         claims.repository !== "NappyHammer/project-freedom" ||
-        typeof claims.run_id !== "string" || !/^\d+$/.test(claims.run_id) ||
+        !(/^(?:\d+)$/.test(typeof claims.run_id === "string" ? claims.run_id : Number.isSafeInteger(claims.run_id) ? String(claims.run_id) : "")) ||
         String(claims.repository_id) !== "1507473486" ||
         String(claims.repository_owner_id) !== "372244906" ||
         claims.ref !== "refs/heads/main" ||
@@ -46,12 +46,18 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         !audiences.includes("project-freedom-patch-queue") ||
         typeof claims.jti !== "string" || !claims.jti || claims.jti.length > 256 ||
         !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
-        (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) ||
+        (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now + 60_000)) ||
         (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 || now - claims.iat * 1000 > 10 * 60_000))) return null;
-    const keys = await signingKeys(fetcher, now);
-    const jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
+    let keys = await signingKeys(fetcher, now);
+    let jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
       key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
       (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
+    if (!jwk) {
+      keys = await signingKeys(fetcher, now, true);
+      jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
+        key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
+        (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
+    }
     if (!jwk) return null;
     const publicKey = await crypto.subtle.importKey("jwk", jwk,
       { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
