@@ -1323,6 +1323,19 @@ async function refreshCodePatchCandidates() {
     codePatchLoadButton.textContent = "Refresh code candidates";
   }
 }
+const startCodeCandidateButton = document.querySelector("#start-code-candidate");
+startCodeCandidateButton?.addEventListener("click", () => {
+  if (!cloudAgentForm || !cloudAgentInput || !cloudAgentSend || cloudAgentSend.disabled) return;
+  cloudAgentInput.value = [
+    "Improve Project Freedom by completing one small, safe self-improvement task.",
+    "Inspect the relevant allowlisted source files and existing tests before changing anything.",
+    "Choose a concrete improvement that can be implemented only in allowlisted application, documentation, or test files.",
+    "Create a bounded unified diff and submit it with submit_code_patch for isolated validation.",
+    "Do not modify authentication, credentials, safety enforcement, Worker routing, CI, deployment, or other protected files.",
+    "Explain the exact files changed, why the change helps, and what validation remains."
+  ].join("\\n");
+  cloudAgentForm.requestSubmit();
+});
 codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
 const codePatchPanel = document.getElementById("code-patch-candidates-panel");
 codePatchPanel?.addEventListener("toggle", () => {
