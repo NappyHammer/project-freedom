@@ -189,3 +189,12 @@ test("Memoh setup provides a safe external link to the official account site", (
   assert.match(html, /href="https:\/\/app\.memoh\.net\//);
   assert.match(html, /rel="noopener noreferrer"/);
 });
+
+
+test("on-device inference runs in a module worker rather than blocking the chat UI", () => {
+  assert.match(app, /CreateWebWorkerMLCEngine/);
+  assert.match(app, /new Worker\("\.\/model-worker\.js",\{type:"module"/);
+  assert.match(app, /modelWorker\.terminate\(\)/);
+  assert.match(workerSource, /WebWorkerMLCEngineHandler/);
+  assert.match(sw, /\.\/model-worker\.js/);
+});
