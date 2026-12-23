@@ -244,6 +244,93 @@ export class FreedomState {
   }
 }
 
+async function readResponseLimited(response, maxBytes) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Memoh response exceeded the configured size limit.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+function configuredMemohBase(env) {
+  let url;
+  try { url = new URL(env.MEMOH_API_BASE_URL || ""); }
+  catch { throw new Error("Memoh server is not configured."); }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+      (url.port && url.port !== "443")) throw new Error("Memoh server configuration is invalid.");
+  return url.origin + url.pathname.replace(/\/+$/, "");
+}
+
+async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET", body } = {}) {
+  if (!env.FREEDOM_ENCRYPTION_KEY) return json({ error: "Server-side credential encryption is not configured." }, 503);
+  let base;
+  try { base = configuredMemohBase(env); }
+  catch { return json({ error: "Memoh server is not configured as a valid HTTPS URL." }, 503); }
+  const stored = await stub.fetch(new Request("https://state/memoh/credential"));
+  const storedData = await stored.json();
+  if (!storedData.credential?.envelope) return json({ error: "Connect a Memoh account first." }, 409);
+  let token;
+  try {
+    token = await decryptSecret(
+      storedData.credential.envelope,
+      env.FREEDOM_ENCRYPTION_KEY,
+      namespaceName + ":memoh"
+    );
+  } catch {
+    return json({ error: "The saved Memoh credential could not be decrypted. Reconnect the account." }, 503);
+  }
+  try {
+    const upstream = await fetch(base + path, {
+      method,
+      headers: {
+        authorization: "Bearer " + token,
+        accept: "application/json",
+        ...(body !== undefined ? { "content-type": "application/json" } : {})
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store"
+    });
+    if (upstream.status === 204) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+    if (!upstream.ok) {
+      return json({
+        error: upstream.status === 401
+          ? "The saved Memoh session has expired. Reconnect the account."
+          : "Memoh API request failed."
+      }, upstream.status === 401 ? 401 : 502);
+    }
+    const raw = await readResponseLimited(upstream, 128_000);
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { return json({ error: "Memoh returned an invalid response." }, 502); }
+    return json(data, upstream.status);
+  } catch {
+    return json({ error: "Memoh could not be reached safely." }, 502);
+  }
+}
+
+function parseMemohLimit(value) {
+  if (value === null || !/^(?:[1-9]|[12][0-9]|30)$/.test(value)) return null;
+  return Number(value);
+}
+
 async function readBodyLimited(request, maxBytes) {
   if (!request.body) return "";
   const reader = request.body.getReader();
