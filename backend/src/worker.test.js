@@ -306,6 +306,14 @@ test("Access action approvals are exact, server-enforced, and consumed once in a
     assert.deepEqual(actionEvents.map(event => event.event).sort(), ["approved", "claimed", "completed", "proposed"]);
     assert.ok(actionEvents.every(event => typeof event.timestamp === "string" && event.timestamp.length > 0));
     assert.ok(actionEvents.every(event => !JSON.stringify(event).includes("recipient@example.test")));
+    const exported = await accessRequest(env, "/account/export", token);
+    assert.equal(exported.response.status, 200);
+    assert.equal(exported.data.actions[0].id, actionId);
+    assert.equal(exported.data.memoh.connected, false);
+    const exportedJson = JSON.stringify(exported.data);
+    assert.equal(exportedJson.includes("actionDigest"), false);
+    assert.equal(exportedJson.includes("leaseToken"), false);
+    assert.equal(exportedJson.includes("userId"), false);
     const secondProposal = await accessRequest(env, "/actions", token, {
       method: "POST",
       body: {
