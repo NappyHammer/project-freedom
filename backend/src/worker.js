@@ -256,7 +256,8 @@ export class FreedomState {
         const queue = (await storage.get("automationCodePatches")) || [];
         const candidate = queue.find(item => item.id === body?.id);
         if (!candidate || candidate.status !== "validating" || !candidate.leaseToken ||
-            candidate.leaseToken !== body.leaseToken || candidate.leaseExpiresAt < Date.now() ||\n            candidate.leaseRunId !== body.runnerRunId) {
+            candidate.leaseToken !== body.leaseToken || candidate.leaseExpiresAt < Date.now() ||
+            candidate.leaseRunId !== body.runnerRunId) {
           return { error: "Candidate lease is invalid or expired.", status: 409 };
         }
         if (!["pull_request_opened", "validation_failed"].includes(body.status) ||
