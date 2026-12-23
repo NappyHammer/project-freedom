@@ -37,7 +37,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
     if (header?.alg !== "RS256" || typeof header.kid !== "string" ||
         claims?.iss !== "https://token.actions.githubusercontent.com" ||
         claims.repository !== "NappyHammer/project-freedom" ||
-        typeof claims.run_id !== "string" || !/^\d+$/.test(claims.run_id) ||
+        !(/^(?:\d+)$/.test(typeof claims.run_id === "string" ? claims.run_id : Number.isSafeInteger(claims.run_id) ? String(claims.run_id) : "")) ||
         String(claims.repository_id) !== "1507473486" ||
         String(claims.repository_owner_id) !== "372244906" ||
         claims.ref !== "refs/heads/main" ||
@@ -46,7 +46,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         !audiences.includes("project-freedom-patch-queue") ||
         typeof claims.jti !== "string" || !claims.jti || claims.jti.length > 256 ||
         !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
-        (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) ||
+        (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now + 60_000)) ||
         (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 || now - claims.iat * 1000 > 10 * 60_000))) return null;
     const keys = await signingKeys(fetcher, now);
     const jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
