@@ -31,6 +31,7 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 - [x] Add scheduled dependency-update pull requests for root npm packages, backend npm packages, and GitHub Actions.
 - [ ] Add privacy-minimised runtime diagnostics and a self-audit report.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
+- [x] Add a scheduled background patrol every six hours that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
 - [ ] Extend the planner into a patch generator with a strict repository file allowlist and isolated runner.
 - [ ] Add an isolated patch runner with strict file allowlists, resource limits, and no production secrets.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
@@ -39,4 +40,4 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 
 ## Current status
 
-The dependency update configuration and structured capability-upgrade planner are initial foundations. The agent can now identify a missing capability and record an implementation/test proposal in the user's isolated state. It still does **not** write source code, have autonomous repository write access, or run a verified self-modification loop. Those require a separately scoped repository integration and isolated runner. Do not describe the feature as complete until the full loop is implemented and tested.
+The dependency update configuration, structured capability-upgrade planner, and scheduled background patrol are initial foundations. Once this workflow is merged into `main`, GitHub Actions can run the checks every six hours while the app is closed, and report failures in GitHub Issues. The patrol currently verifies and reports; it does **not** autonomously author or merge application-code changes. The next stages are a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
