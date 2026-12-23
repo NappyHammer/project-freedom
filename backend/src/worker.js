@@ -147,52 +147,6 @@ export class FreedomState {
       });
       return json({ ok: true, note: notes }, 201);
     }
-    if (url.pathname === "/agent/history" && request.method === "GET") {
-      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
-      return respond(await stub.fetch(new Request("https://state/agent/history")));
-    }
-    if (url.pathname === "/agent/chat" && request.method === "POST") {
-      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent chat requires per-user authentication." }, 403));
-      if (!env.AI || typeof env.AI.run !== "function") return respond(json({ error: "Cloud AI is not enabled on this Worker yet." }, 503));
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
-        return respond(json({ error: "Content-Type must be application/json." }, 415));
-      }
-      const raw = await readBodyLimited(request, 8192);
-      if (raw === null) return respond(json({ error: "Cloud agent message exceeds the 8 KB limit." }, 413));
-      let body;
-      try { body = JSON.parse(raw || ""); }
-      catch { return respond(json({ error: "Cloud agent message must be valid JSON." }, 400)); }
-      if (!body || typeof body !== "object" || Array.isArray(body) ||
-          typeof body.message !== "string" || !body.message.trim() || body.message.length > 4000 ||
-          Object.keys(body).some(key => key !== "message")) {
-        return respond(json({ error: "Cloud agent message must contain only a message of 1–4,000 characters." }, 400));
-      }
-      const limited = await stub.fetch(new Request("https://state/agent/rate-limit", { method: "POST" }));
-      if (limited.status === 429) return respond(json(await limited.json(), 429));
-      const historyResponse = await stub.fetch(new Request("https://state/agent/history"));
-      const historyData = await historyResponse.json();
-      try {
-        const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message });
-        const messages = [
-          ...(historyData.messages || []),
-          { role: "user", content: body.message.trim() },
-          { role: "assistant", content: result.reply }
-        ].slice(-40);
-        await stub.fetch(new Request("https://state/agent/history", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ messages })
-        }));
-        await stub.fetch(new Request("https://state/audit", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ event: "agent.turn", entityId: crypto.randomUUID(), status: "completed" })
-        }));
-        return respond(json(result));
-      } catch (error) {
-        return respond(json({ error: error.message || "Cloud agent request failed." }, 502));
-      }
-    }
     if (url.pathname === "/account/export" && request.method === "GET") {
       const tasks = (await this.state.storage.get("tasks")) || [];
       const actions = (await this.state.storage.get("actions")) || [];
@@ -1221,6 +1175,52 @@ export default {
     }
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
+    if (url.pathname === "/agent/history" && request.method === "GET") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/agent/history")));
+    }
+    if (url.pathname === "/agent/chat" && request.method === "POST") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent chat requires per-user authentication." }, 403));
+      if (!env.AI || typeof env.AI.run !== "function") return respond(json({ error: "Cloud AI is not enabled on this Worker yet." }, 503));
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 8192);
+      if (raw === null) return respond(json({ error: "Cloud agent message exceeds the 8 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Cloud agent message must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.message !== "string" || !body.message.trim() || body.message.length > 4000 ||
+          Object.keys(body).some(key => key !== "message")) {
+        return respond(json({ error: "Cloud agent message must contain only a message of 1–4,000 characters." }, 400));
+      }
+      const limited = await stub.fetch(new Request("https://state/agent/rate-limit", { method: "POST" }));
+      if (limited.status === 429) return respond(json(await limited.json(), 429));
+      const historyResponse = await stub.fetch(new Request("https://state/agent/history"));
+      const historyData = await historyResponse.json();
+      try {
+        const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message });
+        const messages = [
+          ...(historyData.messages || []),
+          { role: "user", content: body.message.trim() },
+          { role: "assistant", content: result.reply }
+        ].slice(-40);
+        await stub.fetch(new Request("https://state/agent/history", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ messages })
+        }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "agent.turn", entityId: crypto.randomUUID(), status: "completed" })
+        }));
+        return respond(json(result));
+      } catch (error) {
+        return respond(json({ error: error.message || "Cloud agent request failed." }, 502));
+      }
+    }
     if (url.pathname === "/account/export" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Account data export requires per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/account/export")));
