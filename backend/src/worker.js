@@ -1182,7 +1182,7 @@ export default {
     if (url.pathname === "/agent/chat" && request.method === "POST") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent chat requires per-user authentication." }, 403));
       if (!env.AI || typeof env.AI.run !== "function") return respond(json({ error: "Cloud AI is not enabled on this Worker yet." }, 503));
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 8192);
