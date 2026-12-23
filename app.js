@@ -1238,6 +1238,7 @@ imageGenerationForm?.addEventListener("submit", async event => {
 const videoGenerationForm = document.querySelector("#video-gen-form");
 const videoGenerationPrompt = document.querySelector("#video-gen-prompt");
 const videoGenerationScenes = document.querySelector("#video-gen-scenes");
+const videoGenerationMature = document.querySelector("#video-gen-mature");
 const videoGenerationButton = document.querySelector("#video-gen-button");
 const videoGenerationStatus = document.querySelector("#video-gen-status");
 const generatedVideo = document.querySelector("#generated-video");
@@ -1325,6 +1326,8 @@ videoGenerationForm?.addEventListener("submit", async event => {
   event.preventDefault();
   const prompt = videoGenerationPrompt?.value.trim() || "";
   const sceneCount = Math.max(2, Math.min(4, Number(videoGenerationScenes?.value) || 3));
+  const matureMode = videoGenerationMature?.value === "mature";
+  if (matureMode && !window.confirm("Confirm you are 18 or older. Mature mode is limited to non-explicit fictional content involving adults.")) return;
   if (prompt.length < 8) {
     if (videoGenerationStatus) videoGenerationStatus.textContent = "Describe the video in at least eight characters.";
     return;
@@ -1348,7 +1351,8 @@ videoGenerationForm?.addEventListener("submit", async event => {
   try {
     for (let index = 0; index < sceneCount; index++) {
       if (videoGenerationStatus) videoGenerationStatus.textContent = "Creating scene " + (index + 1) + " of " + sceneCount + "… Keep Project Freedom open.";
-      const scenePrompt = prompt + ". Create scene " + (index + 1) + " of " + sceneCount + ": " +
+      const contentDirection = matureMode ? " Mature non-explicit adult themes only: all characters are clearly adults, consensual romantic or sensual atmosphere, fully clothed or non-graphic presentation; no nudity or explicit sexual activity." : "";
+      const scenePrompt = prompt + contentDirection + ". Create scene " + (index + 1) + " of " + sceneCount + ": " +
         sceneDirections[index] + ". Cinematic storyboard frame, coherent subject and visual style, no text, widescreen 16:9 composition.";
       const result = await freedomWorkerRequest("/agent/image", {
         method: "POST",
