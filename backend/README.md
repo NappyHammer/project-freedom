@@ -58,10 +58,10 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 The GitHub Actions workflow is manual only. It now requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the Cloudflare account on the Workers Free plan; deployment is not authorized by this documentation update.
-- Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `MEMOH_API_BASE_URL`.
+- Repository variables: `FREEDOM_APP_ORIGIN` and `MEMOH_API_BASE_URL`, plus either `FIREBASE_PROJECT_ID` (recommended no-card path) or both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (Cloudflare Access path).
 - Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
 
-It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately. Do not run the workflow until the account, app hostname, Access application, audience tag, and intended-user policy are ready and deployment is explicitly authorized.
+It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately when Access is selected. For Firebase mode, verify the Firebase project ID and email/password provider instead. Do not run the workflow until the selected identity provider, account, app origin, Memoh endpoint, encryption key, and deployment authorization are ready.
 
 ## API
 
@@ -106,3 +106,14 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - Operational monitoring, backup/recovery, key rotation, incident response, dependency/license review, and a private staging rollout.
 
 No live account credentials are stored in this repository, and no deployment has been performed by these changes.
+
+
+### Firebase Authentication mode (no-card option)
+
+Firebase Authentication can provide per-user identity without Cloudflare Access. Use the Firebase Spark plan and enable the Email/Password provider; do not enable phone sign-in, link a Cloud Billing account, or upgrade to Blaze. The PWA stores Firebase's client configuration locally in the browser. The web API key and app ID are public client configuration, not server secrets. Require users to verify their email before using the Freedom API.
+
+Configure the Worker variables `FIREBASE_PROJECT_ID` with the exact Firebase project ID and `FIREBASE_ALLOWED_EMAILS` with a comma-separated allowlist of verified email addresses. The Worker denies every other Firebase account, even if it can create an account in Firebase. Set `FREEDOM_APP_ORIGIN`, `MEMOH_API_BASE_URL`, and `FREEDOM_ENCRYPTION_KEY` as described above. Leave `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` unset when using Firebase. The Worker verifies RS256 Firebase ID tokens against Google's published Secure Token JWKS, checks issuer, audience, UID, expiry, issue/auth times, email verification, and allowed sign-in provider, then hashes the verified UID into an isolated Durable Object namespace. The browser sends the short-lived Firebase ID token in the Authorization header; the Memoh provider token remains encrypted server-side.
+
+In the PWA, enter the Firebase project's web-app settings in the sign-in panel, create an account, verify the email, and sign in. Set the GitHub Actions repository variables `FIREBASE_PROJECT_ID` to the same project ID and `FIREBASE_ALLOWED_EMAILS` to the verified email address allowed to use the app (additional users can be comma-separated) before the manually authorized Worker deployment. The deployment workflow accepts either this Firebase setting or the existing Cloudflare Access team/audience pair. Never paste Firebase private service-account keys into the PWA or GitHub repository. Firebase web API keys are intended to be public, but restrict the key to the required APIs and authorized website origins in Google Cloud Console.
+
+Firebase ID tokens are short-lived and automatically refreshed by the Firebase client SDK. Server-side revocation checks are not yet implemented; deleting/disabling a Firebase user may take until the current ID token expires to stop access. The current Worker still requires the operator's Cloudflare deployment credentials and a configured Memoh HTTPS API endpoint for secure Memoh bridge functionality.

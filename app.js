@@ -924,6 +924,141 @@ const freedomActionList = document.querySelector("#freedom-action-list");
 const freedomAuditList = document.querySelector("#freedom-audit-list");
 const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
 const freedomExportData = document.querySelector("#freedom-export-data");
+
+const firebaseProjectIdInput = document.querySelector("#firebase-project-id");
+const firebaseApiKeyInput = document.querySelector("#firebase-api-key");
+const firebaseAppIdInput = document.querySelector("#firebase-app-id");
+const firebaseAuthDomainInput = document.querySelector("#firebase-auth-domain");
+const firebaseEmailInput = document.querySelector("#firebase-email");
+const firebasePasswordInput = document.querySelector("#firebase-password");
+const firebaseAuthStatus = document.querySelector("#firebase-auth-status");
+const firebaseSignOutButton = document.querySelector("#firebase-signout");
+let freedomFirebaseAuth = null;
+let freedomFirebaseSdk = null;
+let freedomFirebaseReady = false;
+let freedomFirebaseInitPromise = null;
+
+function firebaseConfigFromInputs() {
+  const config = {
+    projectId: firebaseProjectIdInput?.value.trim() || "",
+    apiKey: firebaseApiKeyInput?.value.trim() || "",
+    appId: firebaseAppIdInput?.value.trim() || "",
+    authDomain: firebaseAuthDomainInput?.value.trim() || ""
+  };
+  if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId) ||
+      !/^AIza[\w-]{20,}$/.test(config.apiKey) ||
+      !/^\d+:\w+:web:[\w-]+$/i.test(config.appId) ||
+      !/^[a-z0-9.-]+$/.test(config.authDomain)) {
+    throw new Error("Enter the Firebase project ID, public web API key, web app ID, and auth domain from Project settings.");
+  }
+  return config;
+}
+function showFirebaseAuthStatus(message) {
+  if (firebaseAuthStatus) firebaseAuthStatus.textContent = message;
+}
+async function initializeFreedomFirebase() {
+  if (freedomFirebaseInitPromise) return freedomFirebaseInitPromise;
+  freedomFirebaseInitPromise = (async () => {
+    let config;
+    try {
+      config = firebaseConfigFromInputs();
+      localStorage.setItem("freedom-firebase-config", JSON.stringify(config));
+    } catch (error) {
+      freedomFirebaseInitPromise = null;
+      throw error;
+    }
+    const version = "13.5.1";
+    const [appSdk, authSdk] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/" + version + "/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/" + version + "/firebase-auth.js")
+    ]);
+    const app = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(config);
+    const auth = authSdk.getAuth(app);
+    await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
+    freedomFirebaseSdk = authSdk;
+    freedomFirebaseAuth = auth;
+    freedomFirebaseReady = true;
+    authSdk.onAuthStateChanged(auth, user => {
+      const signedIn = Boolean(user);
+      if (firebaseSignOutButton) firebaseSignOutButton.disabled = !signedIn;
+      if (user) {
+        const verified = user.emailVerified;
+        showFirebaseAuthStatus((verified ? "Signed in and email verified: " : "Signed in, but email verification is still required: ") + (user.email || "account"));
+      } else {
+        showFirebaseAuthStatus("Firebase configured. Sign in or create an account.");
+      }
+    });
+    return auth;
+  })();
+  try { return await freedomFirebaseInitPromise; }
+  catch (error) { freedomFirebaseInitPromise = null; freedomFirebaseReady = false; throw error; }
+}
+function restoreFirebaseConfig() {
+  try {
+    const config = JSON.parse(localStorage.getItem("freedom-firebase-config") || "null");
+    if (!config || typeof config !== "object") return;
+    firebaseProjectIdInput.value = config.projectId || "";
+    firebaseApiKeyInput.value = config.apiKey || "";
+    firebaseAppIdInput.value = config.appId || "";
+    firebaseAuthDomainInput.value = config.authDomain || "";
+    initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
+  } catch (error) {
+    showFirebaseAuthStatus("Saved Firebase settings could not be loaded. Re-enter them.");
+  }
+}
+document.querySelector("#firebase-configure")?.addEventListener("click", async () => {
+  const button = document.querySelector("#firebase-configure");
+  button.disabled = true;
+  try {
+    await initializeFreedomFirebase();
+    showFirebaseAuthStatus("Firebase settings saved. Create an account or sign in.");
+  } catch (error) {
+    showFirebaseAuthStatus(error.message || String(error));
+  } finally { button.disabled = false; }
+});
+document.querySelector("#firebase-signin")?.addEventListener("click", async () => {
+  try {
+    const auth = await initializeFreedomFirebase();
+    const email = firebaseEmailInput.value.trim();
+    const password = firebasePasswordInput.value;
+    if (!email || !password) throw new Error("Enter your email and password.");
+    const credential = await freedomFirebaseSdk.signInWithEmailAndPassword(auth, email, password);
+    if (!credential.user.emailVerified) {
+      await freedomFirebaseSdk.sendEmailVerification(credential.user);
+      await freedomFirebaseSdk.signOut(auth);
+      throw new Error("Verify your email using the link just sent, then sign in again.");
+    }
+    showFirebaseAuthStatus("Signed in as " + credential.user.email + ".");
+  } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
+});
+document.querySelector("#firebase-signup")?.addEventListener("click", async () => {
+  try {
+    const auth = await initializeFreedomFirebase();
+    const email = firebaseEmailInput.value.trim();
+    const password = firebasePasswordInput.value;
+    if (!email || password.length < 6) throw new Error("Enter an email and a password with at least 6 characters.");
+    const credential = await freedomFirebaseSdk.createUserWithEmailAndPassword(auth, email, password);
+    await freedomFirebaseSdk.sendEmailVerification(credential.user);
+    await freedomFirebaseSdk.signOut(auth);
+    showFirebaseAuthStatus("Account created. Verify the email link before signing in.");
+  } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
+});
+document.querySelector("#firebase-reset")?.addEventListener("click", async () => {
+  try {
+    const auth = await initializeFreedomFirebase();
+    const email = firebaseEmailInput.value.trim();
+    if (!email) throw new Error("Enter your email address first.");
+    await freedomFirebaseSdk.sendPasswordResetEmail(auth, email);
+    showFirebaseAuthStatus("If that account exists, a password-reset email has been sent.");
+  } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
+});
+document.querySelector("#firebase-signout")?.addEventListener("click", async () => {
+  try {
+    if (freedomFirebaseAuth && freedomFirebaseSdk) await freedomFirebaseSdk.signOut(freedomFirebaseAuth);
+    showFirebaseAuthStatus("Signed out.");
+  } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
+});
+restoreFirebaseConfig();
 function freedomWorkerBase() {
   const raw = freedomApiUrl?.value.trim();
   if (!raw) throw new Error("Enter the Worker API URL.");
@@ -942,9 +1077,13 @@ async function freedomWorkerRequest(path, options = {}) {
   };
   if (useAccess) {
     freedomApiToken = "";
+  } else if (freedomFirebaseAuth?.currentUser) {
+    freedomApiToken = "";
+    headers.Authorization = "Bearer " + await freedomFirebaseAuth.currentUser.getIdToken();
   } else {
+    if (freedomFirebaseReady) throw new Error("Sign in to your verified Firebase account first.");
     if (!freedomApiToken) freedomApiToken = freedomTokenInput?.value.trim() || "";
-    if (!freedomApiToken) throw new Error("Enter the Worker API token or enable Cloudflare Access sign-in.");
+    if (!freedomApiToken) throw new Error("Configure Firebase sign-in or use an isolated prototype token.");
     headers.Authorization = "Bearer " + freedomApiToken;
   }
   const response = await fetch(base + path, {

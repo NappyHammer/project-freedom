@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { verifyFirebaseIdToken } from "./firebase-auth.js";
+
+const projectId = "freedom-test-12345";
+const now = 1_800_000_000_000;
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwk = { ...publicKey.export({ format: "jwk" }), kid: "firebase-test-key", alg: "RS256", use: "sig", key_ops: ["verify"] };
+function token(overrides = {}) {
+  const header = { alg: "RS256", typ: "JWT", kid: "firebase-test-key" };
+  const claims = {
+    iss: "https://securetoken.google.com/" + projectId, aud: projectId,
+    sub: "firebase-user-123", user_id: "firebase-user-123",
+    iat: Math.floor(now / 1000) - 10, exp: Math.floor(now / 1000) + 3500,
+    auth_time: Math.floor(now / 1000) - 20, email: "user@example.test", email_verified: true,
+    firebase: { sign_in_provider: "password" }, ...overrides
+  };
+  const enc = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input = enc(header) + "." + enc(claims);
+  return input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
+}
+const fetcher = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { "content-type": "application/json" } });
+
+test("accepts a correctly signed Firebase ID token and returns its verified UID", async () => {
+  const principal = await verifyFirebaseIdToken(token(), { projectId, fetcher, now });
+  assert.equal(principal.userId, "firebase-user-123");
+  assert.equal(principal.email, "user@example.test");
+});
+
+test("rejects a token for a different Firebase project", async () => {
+  assert.equal(await verifyFirebaseIdToken(token(), { projectId: "another-project-123", fetcher, now }), null);
+});
+
+test("rejects expired, unverified, malformed, and unsupported-provider tokens", async () => {
+  assert.equal(await verifyFirebaseIdToken(token({ email_verified: false }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({ exp: Math.floor(now / 1000) - 1 }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken("not.a.jwt", { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({ firebase: { sign_in_provider: "anonymous" } }), { projectId, fetcher, now }), null);
+});
+
+test("rejects a forged signature", async () => {
+  const parts = token().split(".");
+  parts[2] = Buffer.alloc(256).toString("base64url");
+  assert.equal(await verifyFirebaseIdToken(parts.join("."), { projectId, fetcher, now }), null);
+});

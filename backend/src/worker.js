@@ -1,4 +1,5 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
+import { verifyFirebaseIdToken } from "./firebase-auth.js";
 import { decryptSecret, encryptSecret } from "./secret-vault.js";
 import { actionApprovalDigest, checkActionExecution, validateActionProposal } from "./action-policy.js";
 
@@ -1005,7 +1006,9 @@ export default {
       }
       const memohMethods = memohRouteMethods(url.pathname);
       const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
-      const routeMethods = url.pathname === "/actions"
+      const routeMethods = url.pathname === "/account/export"
+        ? ["GET"]
+        : url.pathname === "/actions"
         ? ["GET", "POST"]
         : url.pathname === "/audit"
           ? ["GET"]
@@ -1039,18 +1042,25 @@ export default {
         "vary": "Origin"
       } });
     }
+    const firebaseProjectConfigured = typeof env.FIREBASE_PROJECT_ID === "string" && /^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(env.FIREBASE_PROJECT_ID);
+    const firebaseAllowedEmails = typeof env.FIREBASE_ALLOWED_EMAILS === "string"
+      ? env.FIREBASE_ALLOWED_EMAILS.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const firebaseConfigured = firebaseProjectConfigured && firebaseAllowedEmails.length > 0;
+    const firebasePartiallyConfigured = firebaseProjectConfigured && !firebaseAllowedEmails.length;
     const accessDomainConfigured = typeof env.CF_ACCESS_TEAM_DOMAIN === "string" && env.CF_ACCESS_TEAM_DOMAIN.length > 0;
     const accessAudienceConfigured = typeof env.CF_ACCESS_AUD === "string" && env.CF_ACCESS_AUD.length > 0;
     const accessConfigured = accessDomainConfigured && accessAudienceConfigured;
     const accessPartiallyConfigured = accessDomainConfigured !== accessAudienceConfigured;
+    const perUserAuthConfigured = firebaseConfigured || accessConfigured;
     if (url.pathname === "/health" && request.method === "GET") {
       return respond(json({
         ok: true,
         service: "project-freedom-agent",
         executorConfigured: false,
-        deploymentMode: accessConfigured ? "cloudflare-access-per-user" :
+        deploymentMode: firebaseConfigured ? "firebase-per-user" : accessConfigured ? "cloudflare-access-per-user" : firebasePartiallyConfigured ? "firebase-auth-incomplete" :
           env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
-        taskApiUserIsolationConfigured: accessConfigured,
+        taskApiUserIsolationConfigured: perUserAuthConfigured,
         multiUserReady: false
       }));
     }
@@ -1063,7 +1073,22 @@ export default {
     }
 
     let namespaceName;
-    if (accessConfigured) {
+    if (firebaseConfigured) {
+      if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+        return respond(json({ error: "Request origin is not allowed." }, 403));
+      }
+      const authorization = request.headers.get("authorization") || "";
+      const match = authorization.match(/^Bearer (.+)$/);
+      const principal = await verifyFirebaseIdToken(match?.[1], { projectId: env.FIREBASE_PROJECT_ID });
+      if (!principal) return respond(json({ error: "A valid Firebase sign-in is required." }, 401));
+      if (!principal.email || !firebaseAllowedEmails.includes(principal.email.toLowerCase())) {
+        return respond(json({ error: "This verified Firebase account is not on the Project Freedom access list." }, 403));
+      }
+      const userBytes = new TextEncoder().encode(principal.userId);
+      const userDigest = await crypto.subtle.digest("SHA-256", userBytes);
+      const userKey = [...new Uint8Array(userDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      namespaceName = "user-" + userKey;
+    } else if (accessConfigured) {
       if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
           request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
         return respond(json({ error: "Mutation origin is not allowed." }, 403));
@@ -1079,6 +1104,9 @@ export default {
       const userKey = [...new Uint8Array(userDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
       namespaceName = "user-" + userKey;
     } else {
+      if (firebasePartiallyConfigured) {
+        return respond(json({ error: "Firebase authentication is incomplete. Configure FIREBASE_ALLOWED_EMAILS with the verified email address(es) allowed to use this Worker." }, 503));
+      }
       if (accessPartiallyConfigured) {
         return respond(json({ error: "Cloudflare Access configuration is incomplete; both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required." }, 503));
       }
@@ -1094,15 +1122,15 @@ export default {
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
     if (url.pathname === "/account/export" && request.method === "GET") {
-      if (!accessConfigured) return respond(json({ error: "Account data export is available only in per-user Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Account data export requires per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/account/export")));
     }
     if (url.pathname === "/account/data" && request.method === "DELETE") {
-      if (!accessConfigured) return respond(json({ error: "Account data deletion is available only in per-user Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Account data deletion requires per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/account/data", { method: "DELETE" })));
     }
     if (url.pathname === "/memoh/ws-ticket" && request.method === "POST") {
-      if (!accessConfigured) return respond(json({ error: "Memoh WebSocket tickets require Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh WebSocket tickets require per-user authentication." }, 403));
       if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
@@ -1135,7 +1163,7 @@ export default {
       return respond(json({ ticket: encodeBase64UrlText(JSON.stringify(envelope)), expiresAt }));
     }
     if (url.pathname === "/memoh/session" && request.method === "GET") {
-      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh server-side sessions require per-user authentication." }, 403));
       const stored = await (await stub.fetch(new Request("https://state/memoh/credential"))).json();
       return respond(json({
         connected: Boolean(stored.credential),
@@ -1144,7 +1172,7 @@ export default {
       }));
     }
     if (url.pathname === "/memoh/session" && request.method === "DELETE") {
-      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh server-side sessions require per-user authentication." }, 403));
       await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
       await stub.fetch(new Request("https://state/audit", {
         method: "POST",
@@ -1154,7 +1182,7 @@ export default {
       return respond(json({ ok: true, disconnected: true }));
     }
     if (url.pathname === "/memoh/session" && request.method === "POST") {
-      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh server-side sessions require per-user authentication." }, 403));
       const contentType = request.headers.get("content-type") || "";
       if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
       if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
@@ -1217,13 +1245,13 @@ export default {
       }
     }
     if (url.pathname === "/memoh/bots" && request.method === "GET") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       if (url.search) return respond(json({ error: "Memoh bot query parameters are not supported." }, 400));
       return respond(await proxyMemohRequest(env, stub, namespaceName, "/bots"));
     }
     const sessionsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/sessions$/);
     if (sessionsMatch && request.method === "GET") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       const allowedQuery = new Set(["types", "limit"]);
       if ([...url.searchParams.keys()].some(key => !allowedQuery.has(key)) ||
           url.searchParams.getAll("types").length > 1 || url.searchParams.getAll("limit").length > 1) {
@@ -1238,7 +1266,7 @@ export default {
       return respond(proxied);
     }
     if (sessionsMatch && request.method === "POST") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
@@ -1260,7 +1288,7 @@ export default {
     }
     const messagesMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/messages$/);
     if (messagesMatch && request.method === "GET") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       const allowedQuery = new Set(["session_id", "limit"]);
       const sessionId = url.searchParams.get("session_id");
       const limit = url.searchParams.has("limit") ? parseMemohLimit(url.searchParams.get("limit")) : 30;
@@ -1275,13 +1303,13 @@ export default {
     }
     const connectorsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors$/);
     if (connectorsMatch && request.method === "GET") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       return respond(await proxyMemohRequest(env, stub, namespaceName,
         "/bots/" + encodeURIComponent(connectorsMatch[1]) + "/connectors"));
     }
     const reauthMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)\/reauth$/);
     if (reauthMatch && request.method === "POST") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       const path = "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth";
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "POST" });
       if (proxied.ok) await recordMemohRestAudit(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
@@ -1289,7 +1317,7 @@ export default {
     }
     const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
     if (connectorMatch && request.method === "PATCH") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
@@ -1309,7 +1337,7 @@ export default {
       return respond(proxied);
     }
     if (connectorMatch && request.method === "DELETE") {
-      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!perUserAuthConfigured) return respond(json({ error: "Memoh REST access requires per-user authentication." }, 403));
       const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "DELETE" });
       if (proxied.ok) await recordMemohRestAudit(stub, "DELETE", path, {});
