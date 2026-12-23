@@ -182,3 +182,9 @@ test("Memoh browser bootstrap displays its development-only credential warning",
   assert.match(html, /Development connection only/);
   assert.match(html, /server-side credential bridge/);
 });
+
+
+test("Memoh setup provides a safe external link to the official account site", () => {
+  assert.match(html, /href="https:\/\/app\.memoh\.net\//);
+  assert.match(html, /rel="noopener noreferrer"/);
+});
