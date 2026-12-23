@@ -122,6 +122,32 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
     assert.equal(aliceCreated.response.status, 201);
     assert.equal(bobCreated.response.status, 201);
 
+    const sharedKeyAlice = await worker.fetch(new Request("https://freedom.test/tasks", {
+      method: "POST",
+      headers: { "cf-access-jwt-assertion": alice, "content-type": "application/json", "idempotency-key": "same-key" },
+      body: JSON.stringify({ title: "Alice idempotent task" })
+    }), env);
+    const sharedKeyBob = await worker.fetch(new Request("https://freedom.test/tasks", {
+      method: "POST",
+      headers: { "cf-access-jwt-assertion": bob, "content-type": "application/json", "idempotency-key": "same-key" },
+      body: JSON.stringify({ title: "Bob idempotent task" })
+    }), env);
+    assert.equal(sharedKeyAlice.status, 201);
+    assert.equal(sharedKeyBob.status, 201);
+
+    const badAudience = await createAccessToken(keys.privateKey, {
+      ...claims("access-user-alice"), aud: ["wrong-audience"]
+    });
+    assert.equal((await accessRequest(env, "/tasks", badAudience)).response.status, 401);
+    const expiredToken = await createAccessToken(keys.privateKey, {
+      ...claims("access-user-alice"), exp: now - 10
+    });
+    assert.equal((await accessRequest(env, "/tasks", expiredToken)).response.status, 401);
+    const [tokenHeader, tokenPayload, tokenSignature] = alice.split(".");
+    const tamperedToken = tokenHeader + "." + tokenPayload +
+      "." + (tokenSignature[0] === "A" ? "B" : "A") + tokenSignature.slice(1);
+    assert.equal((await accessRequest(env, "/tasks", tamperedToken)).response.status, 401);
+
     const aliceTasks = await accessRequest(env, "/tasks", alice);
     const bobTasks = await accessRequest(env, "/tasks", bob);
     assert.deepEqual(aliceTasks.data.tasks.map(task => task.title), ["Alice private task"]);
