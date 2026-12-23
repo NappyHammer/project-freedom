@@ -527,6 +527,53 @@ test("agent stores a bounded code patch candidate for isolated validation", asyn
   assert.equal(stub.codePatches[0].patch, patch);
 });
 
+test("submitted code candidates enter the isolated OIDC validation queue", async () => {
+  const stub = mockStub();
+  const queued = [];
+  const queueStub = {
+    async fetch(request) {
+      const url = new URL(request.url);
+      const body = await request.json();
+      queued.push({ path: url.pathname, body });
+      return Response.json({ ok: true }, { status: 201 });
+    }
+  };
+  const env = {
+    FREEDOM_STATE: {
+      idFromName(name) {
+        assert.equal(name, "automation-code-patch-queue");
+        return "queue-id";
+      },
+      get(id) {
+        assert.equal(id, "queue-id");
+        return queueStub;
+      }
+    },
+    AI: { async run(_model, options) {
+      if (options.messages.at(-1).role === "user") {
+        return toolCall("submit_code_patch", {
+          title: "Queue test candidate",
+          summary: "Verify private candidate handoff to isolated validation.",
+          patch: "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Old title\\n+# New title\\n"
+        });
+      }
+      return finalMessage("Candidate queued for isolated validation.");
+    } }
+  };
+  const result = await runAgentTurn({
+    env,
+    stub,
+    userId: "user-" + "a".repeat(64),
+    message: "Submit this code candidate for isolated validation."
+  });
+  assert.match(result.reply, /queued for isolated validation/i);
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].path, "/automation/code-patches/enqueue");
+  assert.equal(queued[0].body.ownerNamespace, "user-" + "a".repeat(64));
+  assert.equal(queued[0].body.title, "Queue test candidate");
+  assert.deepEqual(queued[0].body.paths, ["docs/AUTONOMOUS-CODING.md"]);
+});
+
 test("agent refuses code candidates that target protected security or infrastructure paths", async () => {
   const stub = mockStub();
   const patch = "diff --git a/backend/src/worker.js b/backend/src/worker.js\n--- a/backend/src/worker.js\n+++ b/backend/src/worker.js\n@@ -1 +1 @@\n-a\n+b\n";
