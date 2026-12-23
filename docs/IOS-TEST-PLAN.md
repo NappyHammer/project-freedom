@@ -7,12 +7,13 @@ This is a manual test checklist for the current draft branch. It is not evidence
 - Use iOS 26 or later and the latest Safari.
 - Open the published Project Freedom page in Safari, not an embedded in-app browser. The updated draft branch is not live until the PR is merged and a Pages deployment is authorized.
 - Use Wi-Fi and keep the page in the foreground during the first model download.
-- Confirm that Safari has enough free device storage. The model requires approximately 945 MB of GPU memory; actual headroom depends on iOS and other running apps.
+- Confirm that Safari has enough free device storage. The default SmolLM2 360M model has a catalogued GPU-memory requirement of about 376 MB; Qwen2.5 0.5B is about 945 MB. These are model estimates, not guarantees of iPhone compatibility.
 
 ## Local model
 
-1. Open the Chat view and tap **Load local AI**.
-2. Confirm that WebGPU adapter checking starts, then model initialization/download progress appears.
+1. Open the Chat view and leave the default **SmolLM2 360M · iPhone-friendly** selected for the first test. It is smaller and less capable than Qwen2.5 0.5B.
+2. Tap **Load local AI**.
+11. Confirm that WebGPU adapter checking starts, then model initialization/download progress appears.
 3. Wait for the status to say the model is ready.
 4. Send: \`Reply with exactly: FREEDOM LOCAL TEST PASSED\`.
 5. Confirm that text appears progressively rather than only after the whole answer is finished.
