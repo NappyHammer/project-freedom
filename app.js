@@ -1173,6 +1173,65 @@ async function loadCloudAgentHistory() {
   renderCloudAgentHistory(Array.isArray(data.messages) ? data.messages : []);
   setCloudAgentStatus("Connected · Cloudflare Workers AI · free daily allowance.");
 }
+
+const improvementProposalButton = document.querySelector("#load-improvement-proposals");
+const improvementProposalList = document.querySelector("#improvement-proposals");
+function renderImprovementProposals(items) {
+  if (!improvementProposalList) return;
+  improvementProposalList.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No improvement proposals yet.";
+    improvementProposalList.append(empty);
+    return;
+  }
+  for (const proposal of items.slice(0, 50)) {
+    const card = document.createElement("section");
+    card.className = "bubble assistant";
+    const heading = document.createElement("b");
+    heading.textContent = proposal.title || "Untitled improvement";
+    const status = document.createElement("p");
+    status.className = "tiny muted";
+    status.textContent = "Status: " + (proposal.status || "proposed") + " · Risk: " + (proposal.riskLevel || "unspecified") +
+      (proposal.approvalRequired ? " · Approval required" : " · Review proposal");
+    const objective = document.createElement("p");
+    objective.textContent = proposal.objective || "";
+    card.append(heading, status, objective);
+    for (const [label, values] of [["Capability gaps", proposal.capabilityGaps], ["Implementation steps", proposal.implementationSteps], ["Verification", proposal.verification]]) {
+      if (!Array.isArray(values) || !values.length) continue;
+      const subheading = document.createElement("b");
+      subheading.textContent = label;
+      const list = document.createElement("ul");
+      for (const value of values) {
+        const item = document.createElement("li");
+        item.textContent = String(value);
+        list.append(item);
+      }
+      card.append(subheading, list);
+    }
+    improvementProposalList.append(card);
+  }
+}
+improvementProposalButton?.addEventListener("click", async () => {
+  improvementProposalButton.disabled = true;
+  improvementProposalButton.textContent = "Loading…";
+  try {
+    const data = await freedomWorkerRequest("/improvements");
+    renderImprovementProposals(Array.isArray(data.improvements) ? data.improvements : []);
+  } catch (error) {
+    if (improvementProposalList) {
+      improvementProposalList.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = "Could not load proposals: " + (error.message || String(error));
+      improvementProposalList.append(message);
+    }
+  } finally {
+    improvementProposalButton.disabled = false;
+    improvementProposalButton.textContent = "Refresh proposals";
+  }
+});
 cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
   const message = cloudAgentInput?.value.trim() || "";
