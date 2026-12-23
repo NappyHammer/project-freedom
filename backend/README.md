@@ -10,7 +10,8 @@ This service is the first cloud foundation for Project Freedom. It is a task-rec
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
 - A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
 - A separate action-policy module defines a strict typed proposal allowlist, canonical action digests, expiry/owner/scope checks, and explicit confirmation for consequential actions. It is not yet connected to Memoh or a live executor.
-- An Access-only Memoh login bridge sends credentials to one server-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser. This is a backend session-storage foundation, not yet the complete REST/WebSocket proxy.
+- An Access-only Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
+- The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. It does not proxy the Memoh WebSocket; live chat is deliberately disabled in secure mode because the upstream protocol puts the bearer token in the WebSocket URL. Direct browser mode remains development-only.
 
 ## Authentication modes
 
@@ -53,9 +54,10 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 The GitHub Actions workflow is manual only. It now requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-- Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`.
+- Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `MEMOH_API_BASE_URL`.
+- Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
 
-It validates the exact HTTPS PWA origin and Access team hostname, then deploys with Access authentication configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately. Do not run the workflow until the account, app hostname, Access application, audience tag, and intended-user policy are ready and deployment is explicitly authorized.
+It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately. Do not run the workflow until the account, app hostname, Access application, audience tag, and intended-user policy are ready and deployment is explicitly authorized.
 
 ## API
 
@@ -72,7 +74,15 @@ It validates the exact HTTPS PWA origin and Access team hostname, then deploys w
 - `DELETE /account/data` — Access-only deletion of the current user's entire Freedom Durable Object storage, including task records, idempotency records, login throttle state, and the encrypted Memoh session; disabled in shared-token prototype mode.
 - `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
 - `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope. Five login attempts per user per 15 minutes are allowed.
-- `DELETE /memoh/session` — delete the current user's encrypted Memoh session.
+- `DELETE /memoh/session` — delete the current user's encrypted Memoh session from Freedom storage; it does not revoke the upstream Memoh token.
+- `GET /memoh/bots` — list bots through the server-held Memoh token.
+- `GET /memoh/bots/:botId/sessions?types=chat&limit=30` — list chat sessions for a bot.
+- `POST /memoh/bots/:botId/sessions` — create a chat session with a validated title and local chat type.
+- `GET /memoh/bots/:botId/messages?session_id=...&limit=30` — read conversation history.
+- `GET /memoh/bots/:botId/connectors` — list connected services.
+- `PATCH /memoh/bots/:botId/connectors/:connectionId` — change only the enabled flag.
+- `DELETE /memoh/bots/:botId/connectors/:connectionId` — disconnect a service.
+- `POST /memoh/bots/:botId/connectors/:connectionId/reauth` — request a provider reauthorization URL.
 
 ## Remaining production blockers
 
