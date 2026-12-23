@@ -522,7 +522,7 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
   memohToolApprovals.replaceChildren();
   memohApprovalNodes.clear();
   memohBackgroundNodes.clear();
-  setMemohChatEnabled(true);
+  setMemohChatEnabled(false);
   try {
     const data = await memohRequest("/bots/" + encodeURIComponent(botId) + "/messages?session_id=" + encodeURIComponent(sessionId) + "&limit=30");
     if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
@@ -539,22 +539,31 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
   }
   if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
   let socket;
-  if (memohSecureBridge?.checked) {
-    const ticket = await freedomWorkerRequest("/memoh/ws-ticket", {
-      method: "POST",
-      body: { botId }
-    });
-    const workerBase = freedomWorkerBase().replace(/^https:/, "wss:").replace(/^http:/, "ws:");
-    const socketUrl = workerBase + "/memoh/bots/" + encodeURIComponent(botId) + "/web/ws";
-    socket = new WebSocket(socketUrl, ["freedom-chat-v1", "freedom-auth." + ticket.ticket]);
-  } else {
-    const base = memohBaseUrl();
-    const wsBase = new URL(base);
-    wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
-    const token = sessionStorage.getItem(memohTokenKey);
-    const apiPath = wsBase.pathname.replace(/\/+$/, "");
-    const socketUrl = wsBase.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + apiPath + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
-    socket = new WebSocket(socketUrl);
+  try {
+    if (memohSecureBridge?.checked) {
+      const ticket = await freedomWorkerRequest("/memoh/ws-ticket", {
+        method: "POST",
+        body: { botId }
+      });
+      if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+      const workerBase = freedomWorkerBase().replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+      const socketUrl = workerBase + "/memoh/bots/" + encodeURIComponent(botId) + "/web/ws";
+      socket = new WebSocket(socketUrl, ["freedom-chat-v1", "freedom-auth." + ticket.ticket]);
+    } else {
+      const base = memohBaseUrl();
+      const wsBase = new URL(base);
+      wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
+      const token = sessionStorage.getItem(memohTokenKey);
+      const apiPath = wsBase.pathname.replace(/\/+$/, "");
+      const socketUrl = wsBase.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + apiPath + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
+      socket = new WebSocket(socketUrl);
+    }
+  } catch (error) {
+    if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+    memohStatus.textContent = "Could not open secure chat connection: " + (error.message || error);
+    setMemohChatEnabled(false);
+    memohReconnect.disabled = !memohCurrentSession;
+    return;
   }
   memohSocket = socket;
   socket.onopen = () => {
