@@ -256,7 +256,7 @@
       "limits": [
         "Source inspection is limited to allowlisted application, documentation, and test files on the public main branch; protected authentication, secrets, Worker routing, CI, deployment, and safety-policy files are excluded.",
         "Candidate queue is private per user in the app, with a separate internal runner queue, a three-candidate-per-hour per-account limit, and a thirty-minute renewable claim lease.",
-        "The runner is scheduled every five minutes and can also be manually dispatched; queue processing requires the exact GitHub Actions OIDC identity for this repository workflow on main.",
+        "The runner checks after its workflow or OIDC verifier changes on main, every five minutes, and on manual dispatch; queue processing requires the exact GitHub Actions OIDC identity for this repository workflow on main.",
         "Candidate patches are applied only in a disposable GitHub Actions workspace; malformed, oversized, stale/non-applying, or protected-path patches fail before pull-request creation.",
         "The runner runs the complete regression suite and a Cloudflare Worker dry-run, then opens a reviewable pull request; it does not merge or deploy.",
         "Authentication, permissions, privacy, safety policy, secrets, billing, Worker routing, deployment configuration, and workflow files remain protected from model-authored patches."
