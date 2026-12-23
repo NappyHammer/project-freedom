@@ -29,6 +29,15 @@ function publicAction(record) {
 }
 
 
+async function consumeRateLimit(storage, key, limit, windowMs, now = Date.now()) {
+  const attempts = ((await storage.get(key)) || [])
+    .filter(timestamp => Number.isFinite(timestamp) && now - timestamp < windowMs);
+  if (attempts.length >= limit) return false;
+  attempts.push(now);
+  await storage.put(key, attempts);
+  return true;
+}
+
 async function appendAuditEvent(storage, { entityType, entityId, event, status, now = Date.now() }) {
   const cutoff = now - 90 * 24 * 60 * 60 * 1000;
   const events = ((await storage.get("auditEvents")) || [])
@@ -194,8 +203,11 @@ export class FreedomState {
       }
       const result = await this.state.storage.transaction(async storage => {
         const actions = (await storage.get("actions")) || [];
-        if (actions.length >= 200) return { error: "Action queue is full." };
-        if (actions.some(item => item.id === action.id)) return { error: "Action ID already exists." };
+        if (actions.length >= 200) return { error: "Action queue is full.", status: 409 };
+        if (actions.some(item => item.id === action.id)) return { error: "Action ID already exists.", status: 409 };
+        if (!await consumeRateLimit(storage, "actionCreateTimes", 20, 60_000, now)) {
+          return { error: "Action proposal limit reached. Try again in one minute.", status: 429 };
+        }
         const stored = {
           id: action.id,
           proposal: action,
@@ -392,6 +404,9 @@ export class FreedomState {
           if (previous.fingerprint !== fingerprint) return { conflict: true };
           return { task: previous.task, replay: true };
         }
+        if (!await consumeRateLimit(storage, "taskCreateTimes", 20, 60_000, now)) {
+          return { rateLimited: true };
+        }
         const task = {
           id: crypto.randomUUID(),
           title,
@@ -422,6 +437,7 @@ export class FreedomState {
       // creating duplicate tasks with the same key.
       const result = await this.state.storage.transaction(create);
       if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
+      if (result.rateLimited) return json({ error: "Task creation limit reached. Try again in one minute." }, 429);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
