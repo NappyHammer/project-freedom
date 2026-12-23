@@ -1006,7 +1006,9 @@ export default {
       }
       const memohMethods = memohRouteMethods(url.pathname);
       const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
-      const routeMethods = url.pathname === "/actions"
+      const routeMethods = url.pathname === "/account/export"
+        ? ["GET"]
+        : url.pathname === "/actions"
         ? ["GET", "POST"]
         : url.pathname === "/audit"
           ? ["GET"]
