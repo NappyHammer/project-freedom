@@ -731,6 +731,8 @@ test("Memoh REST bridge refreshes encrypted sessions before expiry without expos
   }, "memoh-refresh-key");
   const oldProviderToken = "server-only-expiring-memoh-token";
   const newProviderToken = "server-only-refreshed-memoh-token";
+  let expectedRefreshToken = oldProviderToken;
+  let rejectRefresh = false;
   const calls = [];
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
@@ -744,10 +746,12 @@ test("Memoh REST bridge refreshes encrypted sessions before expiry without expos
     }
     if (url === "https://memoh.example/api/auth/refresh") {
       assert.equal(init.method, "POST");
-      assert.equal(init.headers.authorization, "Bearer " + oldProviderToken);
+      assert.equal(init.headers.authorization, "Bearer " + expectedRefreshToken);
       assert.equal(init.credentials, "omit");
       assert.equal(init.redirect, "error");
       assert.equal(init.cache, "no-store");
+      if (rejectRefresh) return new Response("expired", { status: 401 });
+      expectedRefreshToken = newProviderToken;
       return new Response(JSON.stringify({
         access_token: newProviderToken,
         expires_at: new Date(Date.now() + 60 * 60_000).toISOString()
@@ -791,6 +795,20 @@ test("Memoh REST bridge refreshes encrypted sessions before expiry without expos
     const serialized = JSON.stringify(credential);
     assert.equal(serialized.includes(oldProviderToken), false);
     assert.equal(serialized.includes(newProviderToken), false);
+
+    await ownerStub.fetch(new Request("https://state/memoh/credential", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...credential, expiresAt: new Date(Date.now() - 1000).toISOString() })
+    }));
+    rejectRefresh = true;
+    const expired = await accessRequest(env, "/memoh/bots", accessToken);
+    assert.equal(expired.response.status, 401);
+    const cleared = await ownerStub.fetch(new Request("https://state/memoh/credential"));
+    assert.equal((await cleared.json()).credential, null);
+    const audit = await ownerStub.fetch(new Request("https://state/audit"));
+    const auditData = await audit.json();
+    assert.ok(auditData.events.some(event => event.event === "memoh.disconnected" && event.status === "expired"));
   } finally {
     globalThis.fetch = originalFetch;
   }
