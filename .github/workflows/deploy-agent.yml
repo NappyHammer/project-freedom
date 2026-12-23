@@ -58,9 +58,13 @@ jobs:
           CF_ACCESS_AUD: ${{ vars.CF_ACCESS_AUD }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
-          npx --yes wrangler@4 --config backend/wrangler.toml deploy \
-            --var "FREEDOM_APP_ORIGIN:$FREEDOM_APP_ORIGIN" \
-            --var "MEMOH_API_BASE_URL:$MEMOH_API_BASE_URL" \
-            --var "CF_ACCESS_TEAM_DOMAIN:$CF_ACCESS_TEAM_DOMAIN" \
-            --var "CF_ACCESS_AUD:$CF_ACCESS_AUD" \
-            --var "FIREBASE_PROJECT_ID:$FIREBASE_PROJECT_ID"
+          deploy_args=(--config backend/wrangler.toml deploy
+            --var "FREEDOM_APP_ORIGIN:$FREEDOM_APP_ORIGIN"
+            --var "MEMOH_API_BASE_URL:$MEMOH_API_BASE_URL")
+          if [ -n "$FIREBASE_PROJECT_ID" ]; then
+            deploy_args+=(--var "FIREBASE_PROJECT_ID:$FIREBASE_PROJECT_ID")
+          else
+            deploy_args+=(--var "CF_ACCESS_TEAM_DOMAIN:$CF_ACCESS_TEAM_DOMAIN")
+            deploy_args+=(--var "CF_ACCESS_AUD:$CF_ACCESS_AUD")
+          fi
+          npx --yes wrangler@4 "${deploy_args[@]}"
