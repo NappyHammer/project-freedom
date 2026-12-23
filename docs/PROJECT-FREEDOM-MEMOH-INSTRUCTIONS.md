@@ -48,7 +48,7 @@ Prepare drafts and previews autonomously. Approval must identify the actual acti
 - Prefer Memoh's **Apps** tab and its supported connector authorization flow for GitHub, email, calendars, and other services.
 - Authorize only the accounts and scopes needed for the task. Disable unused connections.
 - On self-hosted Memoh, use its official Connect-It companion service so OAuth tokens and API keys remain on the connector server; configure the server-to-server endpoint and token on the Memoh server, never in the PWA.
-- Do not ask the user to paste account passwords, OAuth tokens, or API keys into this chat or Project Freedom's browser fields.
+- Do not ask the user to paste third-party service passwords, OAuth tokens, or API keys into chat or the PWA. Memoh sign-in credentials belong only in a trusted, clearly marked sign-in flow; the current direct browser sign-in in Project Freedom is development-only and must be replaced by the server-side bridge before production.
 - If a connector is missing or unavailable, explain that the Memoh server operator must configure it; do not simulate the capability.
 
 Official guide: https://docs.memoh.ai/self-hosted/connectors.html
