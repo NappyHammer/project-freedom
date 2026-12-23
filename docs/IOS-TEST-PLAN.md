@@ -91,10 +91,11 @@ This test requires a staging API hostname protected by a Cloudflare Access self-
 3. Sign in to Cloudflare Access using the Access login link in the Approvals panel.
 4. Enter the Memoh username/password and connect. Confirm the password field clears after the request.
 5. Confirm bot discovery, chat-session listing/creation, conversation history, connector listing, enable/disable, disconnect, and reauthorization work through the Worker.
-6. Inspect browser session storage and network responses. Confirm no Memoh bearer token appears in browser storage, response bodies, or request URLs.
-7. Confirm secure mode requests a short-lived ticket from the Access-protected Worker and opens the Worker WebSocket with the `freedom-chat-v1` and encrypted one-time ticket subprotocols. Confirm the browser URL contains no Memoh bearer token and that live messages stream normally.
-8. Disconnect. Confirm the Freedom-stored encrypted credential is deleted. Note that this does not revoke the upstream Memoh token; revoke it separately at the Memoh server if needed.
-9. Use **Export my data** while signed in with Access. Verify the JSON download contains only the current user's task/action/audit data and Memoh connection metadata, with no provider token, password, lease token, or approval digest.
-10. Repeat with a second Access user and verify they cannot see or use the first user's bots or stored session.
-10. Record iPhone Safari/PWA behavior, Access cookie/preflight results, and redacted Worker logs. Do not mark the bridge production-ready based only on mocked upstream tests.
+6. With a staging token nearing expiry, confirm the Worker refreshes the Memoh session before REST and WebSocket use, updates the encrypted credential, and never returns either bearer token to the browser.
+7. Inspect browser session storage and network responses. Confirm no Memoh bearer token appears in browser storage, response bodies, or request URLs.
+8. Confirm secure mode requests a short-lived ticket from the Access-protected Worker and opens the Worker WebSocket with the `freedom-chat-v1` and encrypted one-time ticket subprotocols. Confirm the browser URL contains no Memoh bearer token and that live messages stream normally.
+9. Disconnect. Confirm the Freedom-stored encrypted credential is deleted. Note that this does not revoke the upstream Memoh token; revoke it separately at the Memoh server if needed.
+10. Use **Export my data** while signed in with Access. Verify the JSON download contains only the current user's task/action/audit data and Memoh connection metadata, with no provider token, password, lease token, or approval digest.
+11. Repeat with a second Access user and verify they cannot see or use the first user's bots or stored session.
+12. Record iPhone Safari/PWA behavior, Access cookie/preflight results, and redacted Worker logs. Do not mark the bridge production-ready based only on mocked upstream tests.
 
