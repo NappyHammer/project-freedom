@@ -824,6 +824,7 @@ const freedomApiUrl = document.querySelector("#freedom-api-url");
 const freedomTokenInput = document.querySelector("#freedom-api-token");
 const freedomTaskStatus = document.querySelector("#freedom-task-status");
 const freedomTaskList = document.querySelector("#freedom-task-list");
+const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
 function freedomWorkerBase() {
   const raw = freedomApiUrl?.value.trim();
   if (!raw) throw new Error("Enter the Worker API URL.");
@@ -976,6 +977,7 @@ function syncFreedomAuthMode() {
     freedomTokenInput.value = "";
     freedomTokenInput.disabled = Boolean(freedomUseAccess?.checked);
   }
+  if (freedomDeleteTaskData) freedomDeleteTaskData.disabled = !Boolean(freedomUseAccess?.checked);
   if (freedomTaskStatus) {
     freedomTaskStatus.textContent = Boolean(freedomUseAccess?.checked)
       ? "Cloudflare Access mode selected. The API must be protected by an Access application and use the same-site cookie/session configuration."
@@ -994,6 +996,21 @@ document.querySelector("#freedom-access-login")?.addEventListener("click", () =>
     window.open(base + "/cdn-cgi/access/login", "_blank", "noopener,noreferrer");
   } catch (error) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  }
+});
+freedomDeleteTaskData?.addEventListener("click", async () => {
+  if (!freedomUseAccess?.checked) return;
+  if (!window.confirm("Delete all task queue data for your Cloudflare Access account? This does not delete Memoh, connected services, or provider data.")) return;
+  freedomDeleteTaskData.disabled = true;
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Deleting your task data…";
+  try {
+    await freedomWorkerRequest("/account/data", { method: "DELETE" });
+    renderFreedomTasks([]);
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Your task queue data for this API account has been deleted. Memoh and provider data were not changed.";
+  } catch (error) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  } finally {
+    freedomDeleteTaskData.disabled = !Boolean(freedomUseAccess?.checked);
   }
 });
 document.querySelector("#freedom-clear-token")?.addEventListener("click", () => {
