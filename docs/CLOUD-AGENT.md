@@ -5,6 +5,7 @@ The Worker includes a lightweight cloud agent powered by Cloudflare Workers AI. 
 ## What it can do
 
 - Answer questions using the Cloudflare-hosted `@cf/zai-org/glm-4.7-flash` model.
+- Generate images from text prompts using Cloudflare-hosted `@cf/black-forest-labs/flux-1-schnell`. The endpoint requires verified per-user authentication and limits each user to five images per ten minutes. Image requests consume the same 10,000-neuron daily free allocation as cloud chat; no paid fallback is configured.
 - Search multiple independent public-web providers concurrently (Tavily keyless, DuckDuckGo, Bing, Hacker News Algolia, Google News RSS, and GDELT), combine readable results, deduplicate URLs, and return source links. News/discussion indexes are supplemental, not general search replacements.
 - Explicit search commands (for example, “search the whole web for …”) bypass model inference and run even when the free AI inference allowance is exhausted. Provider availability, rate limits, indexing, and provider-side filtering still apply.
 - Read public HTTPS text/HTML/JSON/XML pages with size limits and redirects disabled.
