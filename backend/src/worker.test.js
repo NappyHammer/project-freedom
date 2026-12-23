@@ -1967,3 +1967,49 @@ test("improvement proposals are exposed only through per-user authenticated name
     globalThis.fetch = originalFetch;
   }
 });
+
+
+
+test("code patch candidates are private to each authenticated user and CORS allows read-only listing", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "code-patch-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-code-patches.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-code-patches-audience";
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://freedom-code-patches.cloudflareaccess.com",
+      aud: ["freedom-code-patches-audience"],
+      sub: "code-patch-user",
+      exp: now + 300
+    }, "code-patch-key");
+    const missing = await worker.fetch(new Request("https://freedom.test/code-patches", {
+      headers: { origin: env.FREEDOM_APP_ORIGIN }
+    }), env);
+    assert.equal(missing.status, 401);
+    const listed = await accessRequest(env, "/code-patches", token);
+    assert.equal(listed.response.status, 200);
+    assert.deepEqual(listed.data.codePatches, []);
+    const preflight = await worker.fetch(new Request("https://freedom.test/code-patches", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get("access-control-allow-methods"), /GET/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
