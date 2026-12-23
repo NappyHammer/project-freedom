@@ -14,8 +14,8 @@ function decodePart(value) {
 function decodeJson(value) {
   return JSON.parse(new TextDecoder().decode(decodePart(value)));
 }
-async function signingKeys(fetcher, now) {
-  if (cachedKeys && keysExpiresAt > now) return cachedKeys;
+async function signingKeys(fetcher, now, requiredKid) {
+  if (cachedKeys && keysExpiresAt > now && cachedKeys.some(key => key?.kid === requiredKid)) return cachedKeys;
   const response = await fetcher("https://token.actions.githubusercontent.com/.well-known/jwks", {
     headers: { accept: "application/json" }, redirect: "error", cache: "no-store"
   });
@@ -38,6 +38,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         claims?.iss !== "https://token.actions.githubusercontent.com" ||
         claims.repository !== "NappyHammer/project-freedom" ||
         typeof claims.run_id !== "string" || !/^\d+$/.test(claims.run_id) ||
+        typeof claims.run_id !== "string" || !/^\d+$/.test(claims.run_id) ||
         String(claims.repository_id) !== "1507473486" ||
         String(claims.repository_owner_id) !== "372244906" ||
         claims.ref !== "refs/heads/main" ||
@@ -48,7 +49,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
         (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) ||
         (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 || now - claims.iat * 1000 > 10 * 60_000))) return null;
-    const keys = await signingKeys(fetcher, now);
+    const keys = await signingKeys(fetcher, now, header.kid);
     const jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
       key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
       (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
