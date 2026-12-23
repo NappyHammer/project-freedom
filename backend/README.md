@@ -9,6 +9,7 @@ This service is the first cloud foundation for Project Freedom. It is designed t
 - Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input. Optional `Idempotency-Key` values make client retries safe for 24 hours (bounded to 500 retained keys).
 - A scheduled five-minute heartbeat, independent of the phone being open.
 - A clear safety boundary: approval changes a task to `approved_waiting_for_executor`; it does not execute external actions.
+- An Approvals-view prototype client in the PWA for connecting to this API, creating/listing tasks, and approving/cancelling queue records. Its bearer token is memory-only in the page; the UI warns about the single-user prototype boundary and lack of an executor.
 
 ## Security scope — prototype only
 
