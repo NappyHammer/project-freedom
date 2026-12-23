@@ -1,4 +1,5 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
+import { decryptSecret, encryptSecret } from "./secret-vault.js";
 
 /**
  * Project Freedom background-agent foundation.
@@ -41,15 +42,13 @@ export class FreedomState {
       let body;
       try { body = await request.json(); }
       catch { return json({ error: "Credential envelope must be valid JSON." }, 400); }
-      if (!body || typeof body !== "object" || typeof body.baseUrl !== "string" ||
-          body.baseUrl.length > 2048 || !body.baseUrl.startsWith("https://") ||
+      if (!body || typeof body !== "object" ||
           typeof body.connectedAt !== "string" || !body.envelope ||
           body.envelope.version !== 1 || body.envelope.algorithm !== "A256GCM" ||
           typeof body.envelope.iv !== "string" || typeof body.envelope.ciphertext !== "string") {
         return json({ error: "Credential envelope is invalid." }, 400);
       }
       await this.state.storage.put("memohCredential", {
-        baseUrl: body.baseUrl,
         connectedAt: body.connectedAt,
         envelope: body.envelope
       });
@@ -288,6 +287,8 @@ export default {
           ? ["GET"]
           : url.pathname === "/account/data"
             ? ["DELETE"]
+            : url.pathname === "/memoh/session"
+              ? ["GET", "POST", "DELETE"]
             : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname))
               ? ["POST"]
               : [];
@@ -361,6 +362,65 @@ export default {
     if (url.pathname === "/account/data" && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Account data deletion is available only in per-user Cloudflare Access mode." }, 403));
       return respond(await stub.fetch(new Request("https://state/account/data", { method: "DELETE" })));
+    }
+    if (url.pathname === "/memoh/session" && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      const stored = await (await stub.fetch(new Request("https://state/memoh/credential"))).json();
+      return respond(json({ connected: Boolean(stored.credential), connectedAt: stored.credential?.connectedAt || null }));
+    }
+    if (url.pathname === "/memoh/session" && request.method === "DELETE") {
+      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+      return respond(json({ ok: true, disconnected: true }));
+    }
+    if (url.pathname === "/memoh/session" && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
+      if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
+      let login;
+      try { login = await readBodyLimited(request, 8192); }
+      catch { return respond(json({ error: "Login request could not be read." }, 400)); }
+      if (login === null) return respond(json({ error: "Login request exceeds the 8 KB limit." }, 413));
+      let credentials;
+      try { credentials = JSON.parse(login || ""); }
+      catch { return respond(json({ error: "Login request must be valid JSON." }, 400)); }
+      if (!credentials || typeof credentials !== "object" || Array.isArray(credentials) ||
+          typeof credentials.username !== "string" || !credentials.username.trim() || credentials.username.length > 256 ||
+          typeof credentials.password !== "string" || !credentials.password || credentials.password.length > 1024) {
+        return respond(json({ error: "A valid username and password are required." }, 400));
+      }
+      let memohBase;
+      try {
+        const configured = new URL(env.MEMOH_API_BASE_URL || "");
+        if (configured.protocol !== "https:" || configured.username || configured.password ||
+            configured.search || configured.hash) throw new Error("invalid");
+        memohBase = configured.origin + configured.pathname.replace(/\/+$/, "");
+      } catch {
+        return respond(json({ error: "Server Memoh API base URL is not configured as a valid HTTPS URL." }, 503));
+      }
+      try {
+        const upstream = await fetch(memohBase + "/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ username: credentials.username.trim(), password: credentials.password }),
+          redirect: "error",
+          credentials: "omit",
+          cache: "no-store"
+        });
+        const data = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || typeof data.access_token !== "string" ||
+            !data.access_token || data.access_token.length > 32_768) {
+          return respond(json({ error: "Memoh sign-in failed. Check the account and server configuration." }, 401));
+        }
+        const envelope = await encryptSecret(data.access_token, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
+        await stub.fetch(new Request("https://state/memoh/credential", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ connectedAt: new Date().toISOString(), envelope })
+        }));
+        return respond(json({ ok: true, connected: true }));
+      } catch {
+        return respond(json({ error: "Memoh could not be reached or its session could not be stored." }, 502));
+      }
     }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/heartbeat")));
