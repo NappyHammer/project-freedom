@@ -599,9 +599,53 @@ export class FreedomState {
         return { status: 200, task };
       });
       if (result.error) return json({ error: result.error }, result.status);
+      if (action === "approve") await this.state.storage.setAlarm(Date.now() + 1000);
       return json({ task: publicTask(result.task), ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
     }
     return json({ error: "Not found." }, 404);
+  }
+
+  async alarm() {
+    const tasks = (await this.state.storage.get("tasks")) || [];
+    const nextTask = tasks.find(task => task.status === "approved_waiting_for_executor" && !task.lastError);
+    if (!nextTask) return;
+
+    const claimResponse = await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/claim", { method: "POST" }));
+    if (claimResponse.ok) {
+      const claim = await claimResponse.json();
+      const leaseToken = claim.leaseToken;
+      try {
+        if (!this.env.AI || typeof this.env.AI.run !== "function") {
+          throw new Error("Cloud AI is not configured for background task execution.");
+        }
+        const result = await runAgentTurn({
+          env: this.env,
+          stub: { fetch: request => this.fetch(request) },
+          message: "Complete this user-approved task. Do not create another task.\nTitle: " +
+            claim.task.title + "\nDetails: " + (claim.task.details || ""),
+          allowTaskCreation: false
+        });
+        const sources = (result.sources || []).map(source => "- " + source.title + ": " + source.url).join("\n");
+        const output = (result.reply + (sources ? "\n\nSources:\n" + sources : "")).slice(0, 12_000);
+        const completeResponse = await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/complete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ leaseToken, output })
+        }));
+        if (!completeResponse.ok) throw new Error("The approved task result could not be stored.");
+      } catch (error) {
+        await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/fail", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ leaseToken, error: String(error.message || "Background task failed.").slice(0, 1000) })
+        }));
+      }
+    }
+
+    const remaining = (await this.state.storage.get("tasks")) || [];
+    if (remaining.some(task => task.status === "approved_waiting_for_executor" && !task.lastError)) {
+      await this.state.storage.setAlarm(Date.now() + 1000);
+    }
   }
 }
 
