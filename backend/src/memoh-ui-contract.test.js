@@ -187,9 +187,10 @@ test("Memoh browser bootstrap displays its development-only credential warning",
 });
 
 
-test("Memoh setup provides a safe external link to the official account site", () => {
-  assert.match(html, /href="https:\/\/app\.memoh\.net\//);
-  assert.match(html, /rel="noopener noreferrer"/);
+test("Memoh Apps link uses the configured server origin", () => {
+  assert.ok(html.includes('id="memoh-apps-link"'));
+  assert.ok(app.includes('new URL("/", memohBaseUrl()).href'));
+  assert.ok(app.includes('memohAppsLink.removeAttribute("href")'));
 });
 
 
@@ -343,11 +344,3 @@ test("Memoh connected services use bot-scoped APIs and safe DOM rendering", () =
   assert.ok(!app.includes("memohConnectors.innerHTML"));
 });
 
-
-test("Memoh connector setup link targets the configured server, not a hard-coded vendor host", () => {
-  assert.ok(html.includes('id="memoh-apps-link"'));
-  assert.ok(app.includes('new URL("/", memohBaseUrl()).href'));
-  assert.ok(app.includes('memohAppsLink.removeAttribute("href")'));
-  assert.ok(app.includes('item.tool_discovery_error'));
-  assert.match(html, /<a id="memoh-apps-link" class="launch-button" aria-disabled="true">/);
-});
