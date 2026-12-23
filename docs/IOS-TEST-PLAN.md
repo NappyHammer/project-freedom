@@ -13,15 +13,15 @@ This is a manual test checklist for the current draft branch. It is not evidence
 
 1. Open the Chat view and leave the default **SmolLM2 360M · iPhone-friendly** selected for the first test. It is smaller and less capable than Qwen2.5 0.5B.
 2. Tap **Load local AI**.
-11. Confirm that WebGPU adapter checking starts, then model initialization/download progress appears.
-3. Wait for the status to say the model is ready.
-4. Send: \`Reply with exactly: FREEDOM LOCAL TEST PASSED\`.
-5. Confirm that text appears progressively rather than only after the whole answer is finished.
-6. Start a longer response and tap **Stop**. Confirm generation stops and the send control becomes available again.
-7. Open Memory, save a harmless test note such as \`My test color is blue\`, then ask the model what the test color is.
-8. Refresh the page and confirm saved chat history and notes still appear.
-9. Tap **Unload model**. Confirm the status reports that the model is unloaded and the Load button becomes available.
-10. Load the model again and confirm chat still works.
+3. Confirm that WebGPU adapter checking starts, then model initialization/download progress appears.
+4. Wait for the status to say the model is ready.
+5. Send: \`Reply with exactly: FREEDOM LOCAL TEST PASSED\`.
+6. Confirm that text appears progressively rather than only after the whole answer is finished.
+7. Start a longer response and tap **Stop**. Confirm generation stops and the send control becomes available again.
+8. Open Memory, save a harmless test note such as \`My test color is blue\`, then ask the model what the test color is.
+9. Refresh the page and confirm saved chat history and notes still appear.
+10. Tap **Unload model**. Confirm the status reports that the model is unloaded and the Load button becomes available.
+11. Load the model again and confirm chat still works.
 
 ## Memoh connection (development bootstrap only)
 
