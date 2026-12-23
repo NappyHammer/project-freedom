@@ -710,7 +710,7 @@ async function handleMemohWebSocket(request, env, botId) {
   }
   const now = Date.now();
   if (!payload || payload.botId !== botId ||
-      typeof payload.namespaceName !== "string" || !/^[a-f0-9]{64}$/.test(payload.namespaceName) ||
+      typeof payload.namespaceName !== "string" || !/^user-[a-f0-9]{64}$/.test(payload.namespaceName) ||
       typeof payload.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.nonce) ||
       !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now || payload.expiresAt > now + 30_000) {
     return json({ error: "WebSocket ticket is invalid or expired." }, 401);
