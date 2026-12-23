@@ -538,28 +538,24 @@ async function selectMemohSession(sessionId, botId = memohBots.value) {
     memohBubble("assistant", "Could not load conversation history: " + (error.message || error));
   }
   if (selection !== memohSessionSelection || botSelection !== memohBotSelection || memohBots.value !== botId) return;
+  let socket;
   if (memohSecureBridge?.checked) {
-    memohStatus.textContent = "Secure server-side bridge connected. Bots, sessions, conversation history, and connected-service management are available. Live chat is disabled until a token-safe WebSocket transport is supported.";
-    setMemohChatEnabled(true);
-    memohMessage.disabled = true;
-    memohSend.disabled = true;
-    memohAbort.disabled = true;
-    memohReconnect.disabled = true;
-    return;
+    const ticket = await freedomWorkerRequest("/memoh/ws-ticket", {
+      method: "POST",
+      body: { botId }
+    });
+    const workerBase = freedomWorkerBase().replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+    const socketUrl = workerBase + "/memoh/bots/" + encodeURIComponent(botId) + "/web/ws";
+    socket = new WebSocket(socketUrl, ["freedom-chat-v1", "freedom-auth." + ticket.ticket]);
+  } else {
+    const base = memohBaseUrl();
+    const wsBase = new URL(base);
+    wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
+    const token = sessionStorage.getItem(memohTokenKey);
+    const apiPath = wsBase.pathname.replace(/\/+$/, "");
+    const socketUrl = wsBase.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + apiPath + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
+    socket = new WebSocket(socketUrl);
   }
-  if (memohSecureBridge?.checked) {
-    memohStatus.textContent = "Secure Memoh REST connection is active. Chat streaming is not available until the server-side WebSocket bridge is completed.";
-    setMemohChatEnabled(false);
-    memohReconnect.disabled = true;
-    return;
-  }
-  const base = memohBaseUrl();
-  const wsBase = new URL(base);
-  wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
-  const token = sessionStorage.getItem(memohTokenKey);
-  const apiPath = wsBase.pathname.replace(/\/+$/, "");
-  const socketUrl = wsBase.origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + apiPath + "/bots/" + encodeURIComponent(botId) + "/web/ws?token=" + encodeURIComponent(token);
-  const socket = new WebSocket(socketUrl);
   memohSocket = socket;
   socket.onopen = () => {
     if (memohSocket !== socket) return;
@@ -846,22 +842,12 @@ memohAbort?.addEventListener("click", () => {
   memohStatus.textContent = "Stop requested. Waiting for Memoh to acknowledge…";
 });
 memohSafeMode?.addEventListener("change", () => {
-  if (memohSecureBridge?.checked) {
-    setMemohChatEnabled(true);
-    memohMessage.disabled = true;
-    memohSend.disabled = true;
-  } else {
-    setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN);
-  }
+  setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN);
 });
 memohChatForm?.addEventListener("submit", event => {
   event.preventDefault();
   const text = memohMessage.value.trim();
   if (!text) return;
-  if (memohSecureBridge?.checked) {
-    memohStatus.textContent = "Live chat sending is disabled in secure bridge mode until Memoh supports token-safe server-side WebSocket authentication.";
-    return;
-  }
   if (!memohSafeMode?.checked) {
     memohStatus.textContent = "Confirm that this bot requires approval for every external tool before sending messages.";
     return;
