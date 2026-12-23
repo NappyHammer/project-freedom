@@ -126,6 +126,26 @@ test("execution fails closed if a task changes after the user approved it", asyn
   assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
 });
 
+test("approval digests remain server-side across task API responses", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST", body: { title: "Private approval metadata" }
+  });
+  assert.equal("approvedPayloadDigest" in created.data.task, false);
+
+  const approved = await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  assert.equal(approved.response.status, 200);
+  assert.equal("approvedPayloadDigest" in approved.data.task, false);
+
+  const listed = await call(env, "/tasks");
+  assert.equal("approvedPayloadDigest" in listed.data.tasks[0], false);
+
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(claimed.response.status, 200);
+  assert.equal("approvedPayloadDigest" in claimed.data.task, false);
+  assert.equal("leaseToken" in claimed.data.task, false);
+});
+
 test("cancellation closes an open task", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Cancel me" } });
