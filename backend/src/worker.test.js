@@ -1096,6 +1096,27 @@ test("CORS preflight is restricted to route-specific methods and approved header
   }), env);
   assert.equal(deniedHeader.status, 403);
 
+  const actionCreate = await worker.fetch(new Request("https://freedom.test/actions", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type"
+    }
+  }), env);
+  assert.equal(actionCreate.status, 204);
+  assert.match(actionCreate.headers.get("access-control-allow-methods"), /POST/);
+
+  const actionApprove = await worker.fetch(new Request("https://freedom.test/actions/action-1/approve", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type"
+    }
+  }), env);
+  assert.equal(actionApprove.status, 204);
+
   const deleteAllowed = await worker.fetch(new Request("https://freedom.test/account/data", {
     method: "OPTIONS",
     headers: {
