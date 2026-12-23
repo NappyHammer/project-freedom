@@ -130,6 +130,27 @@ export class FreedomState {
       await this.state.storage.delete("memohCredential");
       return json({ ok: true, deleted: true });
     }
+    if (url.pathname === "/memoh/ws-ticket/consume" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "WebSocket ticket request is invalid." }, 400); }
+      if (!body || typeof body.nonce !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(body.nonce) ||
+          !Number.isFinite(body.expiresAt)) {
+        return json({ error: "WebSocket ticket request is invalid." }, 400);
+      }
+      const consumed = await this.state.storage.transaction(async storage => {
+        const now = Date.now();
+        const used = ((await storage.get("usedMemohWsTickets")) || [])
+          .filter(item => item.expiresAt > now);
+        if (used.some(item => item.nonce === body.nonce)) return false;
+        if (body.expiresAt <= now || body.expiresAt > now + 30_000) return false;
+        used.push({ nonce: body.nonce, expiresAt: body.expiresAt });
+        await storage.put("usedMemohWsTickets", used.slice(-200));
+        return true;
+      });
+      return consumed ? json({ ok: true }) : json({ error: "WebSocket ticket is expired or already used." }, 401);
+    }
     if (url.pathname === "/actions" && request.method === "GET") {
       return json({ actions: ((await this.state.storage.get("actions")) || []).map(publicAction) });
     }
@@ -471,6 +492,23 @@ export class FreedomState {
     }
     return json({ error: "Not found." }, 404);
   }
+}
+
+function encodeBase64UrlText(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function decodeBase64UrlText(value) {
+  if (typeof value !== "string" || value.length > 4096 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new TypeError("WebSocket ticket is malformed.");
+  }
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
 }
 
 async function readResponseLimited(response, maxBytes) {
