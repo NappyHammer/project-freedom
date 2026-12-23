@@ -6,6 +6,7 @@ class MemoryStorage {
   constructor() { this.values = new Map(); this.lock = Promise.resolve(); }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
+  async deleteAll() { this.values.clear(); }
   transaction(callback) {
     const run = this.lock.then(() => callback(this));
     this.lock = run.then(() => undefined, () => undefined);
@@ -164,6 +165,14 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
       { method: "POST" }
     );
     assert.equal(crossUserApprove.response.status, 404);
+
+    const aliceDelete = await accessRequest(env, "/account/data", alice, { method: "DELETE" });
+    assert.equal(aliceDelete.response.status, 200);
+    assert.equal(aliceDelete.data.deleted, true);
+    assert.deepEqual((await accessRequest(env, "/tasks", alice)).data.tasks, []);
+    assert.deepEqual((await accessRequest(env, "/tasks", bob)).data.tasks.map(task => task.title), [
+      "Bob private task", "Bob idempotent task"
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }
