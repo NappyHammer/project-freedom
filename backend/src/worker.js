@@ -91,32 +91,75 @@ export class FreedomState {
       if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|complete|fail)$/);
     if (match && request.method === "POST") {
-      // Serialize state transitions so concurrent approve/cancel requests cannot
-      // both succeed based on the same stale task snapshot.
+      const action = match[2];
+      let body = {};
+      if (["complete", "fail"].includes(action)) {
+        try { body = await request.json(); }
+        catch { return json({ error: "Request body must contain valid JSON." }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return json({ error: "Request body must be a JSON object." }, 400);
+        }
+      }
+      if (action === "complete" &&
+          (typeof body.leaseToken !== "string" || typeof body.output !== "string" || body.output.length > 12000)) {
+        return json({ error: "A valid leaseToken and output (up to 12,000 characters) are required." }, 400);
+      }
+      if (action === "fail" &&
+          (typeof body.leaseToken !== "string" || typeof body.error !== "string" || body.error.length > 1000)) {
+        return json({ error: "A valid leaseToken and error (up to 1,000 characters) are required." }, 400);
+      }
+      // State transitions and lease checks are serialized by the Durable Object.
       const result = await this.state.storage.transaction(async storage => {
         const tasks = (await storage.get("tasks")) || [];
         const task = tasks.find(item => item.id === match[1]);
         if (!task) return { status: 404, error: "Task not found." };
-        const action = match[2];
+        const now = Date.now();
         if (action === "approve") {
-          if (task.status !== "awaiting_approval") {
-            return { status: 409, error: "Task is not awaiting approval." };
-          }
+          if (task.status !== "awaiting_approval") return { status: 409, error: "Task is not awaiting approval." };
           task.status = "approved_waiting_for_executor";
-          task.approvedAt = new Date().toISOString();
-        } else {
-          if (["completed", "cancelled"].includes(task.status)) {
-            return { status: 409, error: "Task is already closed." };
-          }
+          task.approvedAt = new Date(now).toISOString();
+        } else if (action === "cancel") {
+          if (["completed", "cancelled"].includes(task.status)) return { status: 409, error: "Task is already closed." };
           task.status = "cancelled";
+          delete task.leaseToken;
+          delete task.leaseExpiresAt;
+        } else if (action === "claim") {
+          const leaseExpired = task.status === "running" && Date.parse(task.leaseExpiresAt || "") <= now;
+          if (task.status !== "approved_waiting_for_executor" && !leaseExpired) {
+            return { status: 409, error: "Task is not approved and available to run." };
+          }
+          task.status = "running";
+          task.leaseToken = crypto.randomUUID();
+          task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+          task.attempts = (task.attempts || 0) + 1;
+          task.startedAt = new Date(now).toISOString();
+          await storage.put("tasks", tasks);
+          return { status: 200, task, leaseToken: task.leaseToken };
+        } else {
+          if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
+            return { status: 409, error: "Execution lease is invalid or expired." };
+          }
+          if (Date.parse(task.leaseExpiresAt || "") <= now) {
+            return { status: 409, error: "Execution lease has expired." };
+          }
+          if (action === "complete") {
+            task.status = "completed";
+            task.output = body.output;
+            task.completedAt = new Date(now).toISOString();
+          } else {
+            task.status = "approved_waiting_for_executor";
+            task.lastError = body.error;
+          }
+          delete task.leaseToken;
+          delete task.leaseExpiresAt;
         }
         await storage.put("tasks", tasks);
         return { status: 200, task };
       });
       if (result.error) return json({ error: result.error }, result.status);
-      return json({ task: result.task });
+      return json({ task: result.task, ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
     }
     return json({ error: "Not found." }, 404);
   }
@@ -174,7 +217,7 @@ export default {
         ? ["GET", "POST"]
         : url.pathname === "/heartbeat"
           ? ["GET"]
-          : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (url.pathname.endsWith("/approve") || url.pathname.endsWith("/cancel"))
+          : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|complete|fail)$/.test(url.pathname))
             ? ["POST"]
             : [];
       if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
@@ -233,9 +276,21 @@ export default {
         body
       })));
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|complete|fail)$/);
     if (match && request.method === "POST") {
-      return respond(await stub.fetch(new Request("https://state/tasks/" + match[1] + "/" + match[2], { method: "POST" })));
+      let body;
+      if (["complete", "fail"].includes(match[2])) {
+        const contentType = request.headers.get("content-type") || "";
+        if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
+        const declaredLength = Number(request.headers.get("content-length"));
+        if (Number.isFinite(declaredLength) && declaredLength > 16_384) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+        body = await readBodyLimited(request, 16_384);
+        if (body === null) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
+      }
+      return respond(await stub.fetch(new Request("https://state/tasks/" + match[1] + "/" + match[2], {
+        method: "POST",
+        ...(body !== undefined ? { headers: { "content-type": "application/json" }, body } : {})
+      })));
     }
     return respond(json({ error: "Not found." }, 404));
   },
