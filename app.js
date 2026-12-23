@@ -1288,7 +1288,7 @@ function renderCodePatchCandidates(items) {
     });
     const instructions = document.createElement("p");
     instructions.className = "tiny muted";
-    instructions.textContent = "Not executed or deployed. The patch must pass the isolated self-improvement workflow before it can become a pull request.";
+    instructions.textContent = "This candidate is not run in the live app. It is automatically checked by a separate isolated runner; only passing patches become reviewable pull requests. No patch is merged or deployed automatically.";
     card.append(heading, status, summary, statusMessage, ...(pullRequest.href ? [pullRequest] : []), copy, diff, instructions);
     codePatchCandidateList.append(card);
   }

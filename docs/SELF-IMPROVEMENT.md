@@ -41,8 +41,8 @@ Project Freedom should continuously research better AI models, open-source softw
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
 - [x] Add model-driven inspection of allowlisted repository source/test files and bounded unified-diff candidate generation.
 - [x] Store generated candidates in a private per-user queue, audit candidate creation, and display/copy candidates in the app.
-- [x] Connect queued candidates to the isolated runner using GitHub OIDC, single-use token IDs, and a thirty-minute workflow-run-bound candidate lease.
-- [ ] Complete a live end-to-end test from an authenticated app session through candidate generation, runner validation, and PR status appearing in the app.
+- [x] Connect queued candidates to the isolated runner using GitHub OIDC, single-use token IDs, and a thirty-minute workflow-run-bound candidate lease; verify the live OIDC claim endpoint.
+- [ ] Complete a live end-to-end test using a real candidate created from an authenticated app session, through runner validation, PR creation, and status appearing in the app. The OIDC claim path itself has passed a live smoke check with an empty queue.
 - [x] Add an isolated patch runner with strict file allowlists, bounded candidate size, disposable workspace, and no repository/deployment secrets during candidate execution.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
 - [ ] Add a pull-request workflow with explicit approval gates for protected changes.
@@ -56,9 +56,9 @@ Project Freedom should continuously research better AI models, open-source softw
 
 ## Isolated patch runner
 
-The manual `Isolated Project Freedom self-improvement` workflow accepts a proposed unified diff and a short summary. It rejects edits outside the allowlist (application UI/runtime files, documentation, and tests), path traversal, binary patches, renames, and deletions. It never accepts changes to authentication, Worker routing, deployment configuration, dependency manifests, or GitHub workflows. Accepted patches run in a disposable GitHub Actions environment with no repository write token exposed to the patch or test process. Only after the allowlist check, full tests, and Worker dry-run succeed does a separate action use the built-in GitHub token to open a pull request. It does not merge or deploy.
+The manual `Isolated Project Freedom self-improvement` workflow remains available for manual patch intake. In addition, the cloud model can inspect allowlisted repository files, generate a bounded unified diff, and submit it to the authenticated user's private candidate queue. The Worker copies queued candidates to a separate internal queue. A scheduled GitHub Actions workflow authenticates to that queue with a short-lived GitHub OIDC token pinned to this repository, the exact workflow, and the main branch. It atomically leases one candidate, validates the patch independently, applies it only in a disposable workspace, runs the full regression suite and Cloudflare Worker dry-run, and opens a pull request only after success. A separate trusted step uses the built-in GitHub token to create the PR; the model and candidate-execution job never receive repository write credentials. The app displays validation status and the PR link.
 
-The model can inspect a narrow set of repository files, generate bounded diffs, and store them in a private per-user queue. A separate GitHub Actions workflow authenticates to the Worker with repository/workflow/ref-pinned OIDC, claims one candidate with a short lease, independently validates the patch, runs tests and a Worker dry-run, and opens a reviewable PR after success. The app displays candidate status and any resulting PR link. Automatic merge/deployment, protected-change approval, staged release, and rollback remain future work.
+The live OIDC smoke check has succeeded against the deployed Worker, confirming the runner identity and queue endpoint. No real model-generated candidate has yet completed the full journey from an authenticated app session to a created PR and updated in-app status. Therefore the automatic runner infrastructure is implemented, but end-to-end model-to-PR behavior remains awaiting that real-candidate test. Automatic merge/deployment, protected-change approval, staged release, and rollback remain future work.
 
 ## Current status
 
