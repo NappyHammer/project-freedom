@@ -1120,10 +1120,29 @@ async function draftLocalActionPlan() {
         !Array.isArray(parsed.needs_input || [])) {
       throw new Error("The local model did not return the required action-plan JSON.");
     }
+    const toolRisks = {
+      "web.search": "read_only", "web.open": "read_only", "file.list": "read_only",
+      "file.read": "read_only", "email.search": "read_only", "email.read": "read_only",
+      "email.send": "consequential", "message.send": "consequential", "file.write": "consequential",
+      "file.delete": "consequential", "purchase.create": "consequential", "payment.submit": "consequential",
+      "account.settings.update": "consequential", "content.publish": "consequential"
+    };
+    const validated = parsed.actions.map((proposal, index) => {
+      if (!proposal || typeof proposal !== "object" || Array.isArray(proposal) ||
+          !Object.prototype.hasOwnProperty.call(toolRisks, proposal.tool) ||
+          typeof proposal.target !== "string" || !proposal.target.trim() || proposal.target.length > 2048 ||
+          !proposal.parameters || typeof proposal.parameters !== "object" || Array.isArray(proposal.parameters) ||
+          !Array.isArray(proposal.scopes) || proposal.scopes.length !== 1 || proposal.scopes[0] !== proposal.tool ||
+          proposal.risk !== toolRisks[proposal.tool]) {
+        throw new Error("Proposal " + (index + 1) + " is malformed or uses a tool outside the local planner allowlist.");
+      }
+      if (JSON.stringify(proposal).length > 32_000) throw new Error("Proposal " + (index + 1) + " is too large.");
+      return proposal;
+    });
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     let created = 0;
-    for (const proposal of parsed.actions) {
-      if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) continue;
+    const failures = [];
+    for (const proposal of validated) {
       const body = {
         tool: proposal.tool,
         target: proposal.target,
@@ -1132,14 +1151,18 @@ async function draftLocalActionPlan() {
         risk: proposal.risk,
         expiresAt
       };
-      await freedomWorkerRequest("/actions", { method: "POST", body });
-      created++;
+      try {
+        await freedomWorkerRequest("/actions", { method: "POST", body });
+        created++;
+      } catch (error) {
+        failures.push(error.message || String(error));
+      }
     }
     await loadFreedomActions();
     const questions = parsed.needs_input.slice(0, 5).map(value => String(value).slice(0, 300));
     if (status) status.textContent = created
-      ? created + " action proposal(s) saved for review. Nothing has been executed." + (questions.length ? " More information needed: " + questions.join(" | ") : "")
-      : "No proposals were created." + (questions.length ? " More information needed: " + questions.join(" | ") : " The model may need more specific instructions.");
+      ? created + " proposal(s) saved for review; " + failures.length + " rejected. Nothing has been executed." + (questions.length ? " More information needed: " + questions.join(" | ") : "")
+      : "No proposals were saved." + (failures.length ? " " + failures.join(" | ") : "") + (questions.length ? " More information needed: " + questions.join(" | ") : " The model may need more specific instructions.");
   } catch (error) {
     if (status) status.textContent = "Could not draft the plan: " + (error.message || error);
   } finally {
