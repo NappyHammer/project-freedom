@@ -311,36 +311,76 @@ function clearMemohConnection(message = "Disconnected.") {
 memohConnect?.addEventListener("click", async () => {
   const epoch = ++memohConnectionEpoch;
   memohConnect.disabled = true;
-  memohStatus.textContent = "Signing in to Memoh…";
+  memohStatus.textContent = memohSecureBridge?.checked
+    ? "Connecting through the secure Freedom bridge…"
+    : "Signing in directly to Memoh (development mode)…";
   try {
-    const base = memohBaseUrl();
-    const response = await fetch(base + "/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      body: JSON.stringify({ username: memohUserInput.value.trim(), password: memohPasswordInput.value })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (epoch !== memohConnectionEpoch) return;
-    if (!response.ok || typeof data.access_token !== "string") {
-      throw new Error(data.message || data.error || "Memoh sign-in failed (" + response.status + ").");
+    if (memohSecureBridge?.checked) {
+      if (!freedomUseAccess?.checked) {
+        if (freedomUseAccess) freedomUseAccess.checked = true;
+        syncFreedomAuthMode();
+      }
+      if (memohBaseInput) memohBaseInput.disabled = true;
+      await freedomWorkerRequest("/memoh/session", {
+        method: "POST",
+        body: { username: memohUserInput.value.trim(), password: memohPasswordInput.value }
+      });
+      const status = await freedomWorkerRequest("/memoh/session");
+      if (!status.connected || typeof status.baseUrl !== "string") {
+        throw new Error("The secure Memoh session could not be confirmed.");
+      }
+      if (epoch !== memohConnectionEpoch) return;
+      memohSecureConnected = true;
+      memohSecureBase = status.baseUrl;
+      sessionStorage.removeItem(memohTokenKey);
+      sessionStorage.removeItem(memohBaseKey);
+      syncMemohLaunchButton();
+      memohPasswordInput.value = "";
+      await loadMemohBots(epoch);
+    } else {
+      const base = memohBaseUrl();
+      const response = await fetch(base + "/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        body: JSON.stringify({ username: memohUserInput.value.trim(), password: memohPasswordInput.value })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (epoch !== memohConnectionEpoch) return;
+      if (!response.ok || typeof data.access_token !== "string") {
+        throw new Error(data.message || data.error || "Memoh sign-in failed (" + response.status + ").");
+      }
+      sessionStorage.setItem(memohTokenKey, data.access_token);
+      sessionStorage.setItem(memohBaseKey, base);
+      syncMemohLaunchButton();
+      memohPasswordInput.value = "";
+      await loadMemohBots(epoch);
     }
-    sessionStorage.setItem(memohTokenKey, data.access_token);
-    sessionStorage.setItem(memohBaseKey, base);
-    syncMemohLaunchButton();
-    memohPasswordInput.value = "";
-    await loadMemohBots(epoch);
   } catch (error) {
     if (epoch !== memohConnectionEpoch) return;
     memohPasswordInput.value = "";
-    clearMemohConnection(error.message || String(error));
+    if (memohSecureBridge?.checked) {
+      memohStatus.textContent = error.message || String(error);
+    } else {
+      clearMemohConnection(error.message || String(error));
+    }
   } finally {
     memohConnect.disabled = false;
   }
 });
-memohDisconnect?.addEventListener("click", () => clearMemohConnection());
+memohDisconnect?.addEventListener("click", async () => {
+  if (memohSecureBridge?.checked && memohSecureConnected) {
+    try {
+      await freedomWorkerRequest("/memoh/session", { method: "DELETE" });
+    } catch (error) {
+      memohStatus.textContent = "Could not disconnect the server-side Memoh session: " + (error.message || error);
+      return;
+    }
+  }
+  clearMemohConnection();
+});
 if (memohBaseInput) {
   const savedBase = sessionStorage.getItem(memohBaseKey);
   if (savedBase) memohBaseInput.value = savedBase;
