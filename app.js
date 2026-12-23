@@ -1235,6 +1235,153 @@ imageGenerationForm?.addEventListener("submit", async event => {
   }
 });
 
+const videoGenerationForm = document.querySelector("#video-gen-form");
+const videoGenerationPrompt = document.querySelector("#video-gen-prompt");
+const videoGenerationScenes = document.querySelector("#video-gen-scenes");
+const videoGenerationButton = document.querySelector("#video-gen-button");
+const videoGenerationStatus = document.querySelector("#video-gen-status");
+const generatedVideo = document.querySelector("#generated-video");
+const downloadGeneratedVideo = document.querySelector("#download-generated-video");
+let generatedVideoUrl = "";
+
+function loadVideoScene(dataUri) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("A generated scene image could not be opened."));
+    image.src = dataUri;
+  });
+}
+
+function renderSceneVideo(sceneImages, title, mimeType) {
+  return new Promise((resolve, reject) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context || typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
+      reject(new Error("This browser cannot render video locally. Try the latest Safari or Chrome."));
+      return;
+    }
+    const stream = canvas.captureStream(24);
+    let recorder;
+    const chunks = [];
+    try {
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 });
+    } catch {
+      stream.getTracks().forEach(track => track.stop());
+      reject(new Error("This browser does not support a compatible video format."));
+      return;
+    }
+    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+    recorder.onerror = () => {
+      stream.getTracks().forEach(track => track.stop());
+      reject(new Error("The browser's video encoder stopped unexpectedly."));
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach(track => track.stop());
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+      if (!blob.size) reject(new Error("The video encoder produced an empty file."));
+      else resolve(blob);
+    };
+    recorder.start(1000);
+    const durationPerScene = 4_000;
+    const startTime = performance.now();
+    const totalDuration = durationPerScene * sceneImages.length;
+    const draw = now => {
+      const elapsed = Math.min(now - startTime, totalDuration);
+      const sceneIndex = Math.min(sceneImages.length - 1, Math.floor(elapsed / durationPerScene));
+      const sceneProgress = (elapsed - sceneIndex * durationPerScene) / durationPerScene;
+      const image = sceneImages[sceneIndex];
+      const scale = Math.max(canvas.width / image.width, canvas.height / image.height) * (1 + sceneProgress * 0.075);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      const drift = (sceneIndex % 2 === 0 ? 1 : -1) * sceneProgress * 34;
+      const x = (canvas.width - width) / 2 + drift;
+      const y = (canvas.height - height) / 2;
+      context.fillStyle = "#080a10";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, x, y, width, height);
+      const gradient = context.createLinearGradient(0, canvas.height * 0.66, 0, canvas.height);
+      gradient.addColorStop(0, "rgba(0,0,0,0)");
+      gradient.addColorStop(1, "rgba(0,0,0,0.72)");
+      context.fillStyle = gradient;
+      context.fillRect(0, canvas.height * 0.66, canvas.width, canvas.height * 0.34);
+      context.fillStyle = "#ffffff";
+      context.font = "600 25px system-ui, sans-serif";
+      context.textAlign = "left";
+      context.fillText(title.slice(0, 78), 54, canvas.height - 48, canvas.width - 108);
+      context.font = "18px system-ui, sans-serif";
+      context.textAlign = "right";
+      context.fillText((sceneIndex + 1) + " / " + sceneImages.length, canvas.width - 54, 52);
+      if (elapsed < totalDuration) requestAnimationFrame(draw);
+      else recorder.stop();
+    };
+    requestAnimationFrame(draw);
+  });
+}
+
+videoGenerationForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const prompt = videoGenerationPrompt?.value.trim() || "";
+  const sceneCount = Math.max(2, Math.min(4, Number(videoGenerationScenes?.value) || 3));
+  if (prompt.length < 8) {
+    if (videoGenerationStatus) videoGenerationStatus.textContent = "Describe the video in at least eight characters.";
+    return;
+  }
+  const mimeType = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm"]
+    .find(type => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type));
+  if (!mimeType) {
+    if (videoGenerationStatus) videoGenerationStatus.textContent = "This browser cannot export video. Try the latest Safari or Chrome.";
+    return;
+  }
+  if (videoGenerationButton) videoGenerationButton.disabled = true;
+  if (generatedVideo) generatedVideo.hidden = true;
+  if (downloadGeneratedVideo) downloadGeneratedVideo.hidden = true;
+  const sceneImages = [];
+  const sceneDirections = [
+    "wide establishing shot that introduces the setting and subject",
+    "dynamic action shot showing the main event unfolding",
+    "cinematic close-up emphasizing emotion, detail, and atmosphere",
+    "dramatic final wide shot that gives the story a satisfying ending"
+  ];
+  try {
+    for (let index = 0; index < sceneCount; index++) {
+      if (videoGenerationStatus) videoGenerationStatus.textContent = "Creating scene " + (index + 1) + " of " + sceneCount + "… Keep Project Freedom open.";
+      const scenePrompt = prompt + ". Create scene " + (index + 1) + " of " + sceneCount + ": " +
+        sceneDirections[index] + ". Cinematic storyboard frame, coherent subject and visual style, no text, widescreen 16:9 composition.";
+      const result = await freedomWorkerRequest("/agent/image", {
+        method: "POST",
+        body: { prompt: scenePrompt.slice(0, 1500) }
+      });
+      if (!result || typeof result.dataUri !== "string" || !result.dataUri.startsWith("data:image/jpeg;base64,")) {
+        throw new Error("The image service returned an invalid scene.");
+      }
+      sceneImages.push(await loadVideoScene(result.dataUri));
+    }
+    if (videoGenerationStatus) videoGenerationStatus.textContent = "All scenes are ready. Rendering your video on this device…";
+    const blob = await renderSceneVideo(sceneImages, prompt, mimeType);
+    if (generatedVideoUrl) URL.revokeObjectURL(generatedVideoUrl);
+    generatedVideoUrl = URL.createObjectURL(blob);
+    if (generatedVideo) {
+      generatedVideo.src = generatedVideoUrl;
+      generatedVideo.hidden = false;
+    }
+    if (downloadGeneratedVideo) {
+      const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+      downloadGeneratedVideo.href = generatedVideoUrl;
+      downloadGeneratedVideo.download = "project-freedom-video." + extension;
+      downloadGeneratedVideo.textContent = "Save video (" + extension.toUpperCase() + ")";
+      downloadGeneratedVideo.hidden = false;
+    }
+    if (videoGenerationStatus) videoGenerationStatus.textContent = "Your " + sceneCount + "-scene video is ready. It uses animated AI-generated images with camera movement; native AI-generated motion and audio are not included yet.";
+  } catch (error) {
+    if (videoGenerationStatus) videoGenerationStatus.textContent = "Video creation stopped: " + (error.message || String(error)) + (sceneImages.length ? " " + sceneImages.length + " scene(s) were created before the error." : "");
+  } finally {
+    if (videoGenerationButton) videoGenerationButton.disabled = false;
+  }
+});
+
 function renderFreedomTasks(tasks) {
   freedomTaskList.replaceChildren();
   if (!tasks.length) {
