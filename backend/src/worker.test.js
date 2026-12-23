@@ -9,6 +9,9 @@ class MemoryStorage {
   async put(key, value) { this.values.set(key, structuredClone(value)); }
   async delete(key) { return this.values.delete(key); }
   async deleteAll() { this.values.clear(); }
+  async setAlarm(timestamp) { this.alarmTime = timestamp; }
+  async getAlarm() { return this.alarmTime || null; }
+  async deleteAlarm() { this.alarmTime = null; }
   transaction(callback) {
     const run = this.lock.then(() => callback(this));
     this.lock = run.then(() => undefined, () => undefined);
@@ -17,13 +20,14 @@ class MemoryStorage {
 }
 
 class MemoryNamespace {
-  constructor() {
+  constructor(env = {}) {
+    this.env = env;
     this.instances = new Map();
     this.instance = this.createInstance();
     this.instances.set("primary", this.instance);
   }
   createInstance() {
-    return new FreedomState({ storage: new MemoryStorage() }, {});
+    return new FreedomState({ storage: new MemoryStorage() }, this.env);
   }
   idFromName(name) { return name; }
   get(name) {
@@ -1776,4 +1780,64 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("approved tasks execute in the background through a Durable Object alarm", async () => {
+  let modelCalls = 0;
+  const namespace = new MemoryNamespace({
+    AI: { async run(model, options) {
+      modelCalls++;
+      assert.equal(model, "@cf/zai-org/glm-4.7-flash");
+      assert.ok(options.messages.some(item => item.role === "user" && item.content.includes("Complete this user-approved task")));
+      return { choices: [{ message: { role: "assistant", content: "Background research is complete." } }] };
+    } }
+  });
+  const state = namespace.instance;
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Research the moon", details: "Find three facts about the Moon." })
+  }));
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json();
+  const taskId = created.task.id;
+
+  const approvedResponse = await state.fetch(new Request("https://state/tasks/" + taskId + "/approve", { method: "POST" }));
+  assert.equal(approvedResponse.status, 200);
+  assert.ok(await state.state.storage.getAlarm());
+
+  await state.alarm();
+  const tasksResponse = await state.fetch(new Request("https://state/tasks"));
+  const tasks = await tasksResponse.json();
+  assert.equal(modelCalls, 1);
+  assert.equal(tasks.tasks[0].status, "completed");
+  assert.equal(tasks.tasks[0].output, "Background research is complete.");
+  assert.equal(await state.state.storage.getAlarm(), null);
+});
+
+
+test("failed background tasks record an error and do not retry in a loop", async () => {
+  let modelCalls = 0;
+  const namespace = new MemoryNamespace({
+    AI: { async run() {
+      modelCalls++;
+      throw new Error("Daily free AI quota reached.");
+    } }
+  });
+  const state = namespace.instance;
+  const created = await state.fetch(new Request("https://state/tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Research a topic", details: "Search for current information." })
+  }));
+  const { task } = await created.json();
+  await state.fetch(new Request("https://state/tasks/" + task.id + "/approve", { method: "POST" }));
+  await state.alarm();
+  const response = await state.fetch(new Request("https://state/tasks"));
+  const data = await response.json();
+  assert.equal(modelCalls, 1);
+  assert.equal(data.tasks[0].status, "approved_waiting_for_executor");
+  assert.match(data.tasks[0].lastError, /quota/);
+  assert.equal(await state.state.storage.getAlarm(), null);
 });

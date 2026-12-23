@@ -80,7 +80,7 @@ The workflow validates the selected identity configuration, then deploys the Wor
 - `POST /actions/:id/cancel` — atomically cancel an unclaimed proposal and revoke any unused approval.
 - `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
 - `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
-- `POST /tasks/:id/approve` — approve the task record for local-device execution.
+- `POST /tasks/:id/approve` — approve the task record for background text execution; a Durable Object alarm claims and runs it using Workers AI. The local-device runner remains available as a fallback.
 - `POST /tasks/:id/claim` — claim an approved task and receive a short-lived lease token.
 - `POST /tasks/:id/renew` — renew a currently valid lease.
 - `POST /tasks/:id/complete` — store text output with the current lease token.

@@ -136,3 +136,20 @@ test("requires a configured AI binding and bounds user message length", async ()
     /1–4,000 characters/
   );
 });
+
+test("background runs cannot recursively create task drafts", async () => {
+  const stub = mockStub();
+  let calls = 0;
+  const result = await runAgentTurn({
+    env: { AI: { async run() {
+      calls++;
+      if (calls === 1) return toolCall("create_task", { title: "Nested task" });
+      return finalMessage("I cannot create nested tasks during background execution.");
+    } } },
+    stub,
+    message: "Complete this approved task.",
+    allowTaskCreation: false
+  });
+  assert.deepEqual(stub.tasks, []);
+  assert.match(result.reply, /cannot create nested tasks/);
+});

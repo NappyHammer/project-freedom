@@ -178,7 +178,7 @@ async function openUrl(raw) {
   return { url: url.href, title: htmlToText(title || url.hostname).slice(0, 200), content: text.slice(0, 10_000) };
 }
 
-async function executeTool(name, args, stub, userMessage) {
+async function executeTool(name, args, stub, userMessage, allowTaskCreation) {
   if (name === "web_search") return webSearch(args.query);
   if (name === "open_url") return openUrl(args.url);
   const normalizedRequest = String(userMessage || "").toLowerCase();
@@ -203,6 +203,7 @@ async function executeTool(name, args, stub, userMessage) {
     return response.json();
   }
   if (name === "create_task") {
+    if (!allowTaskCreation) throw new Error("A background task cannot create additional task drafts.");
     const explicitlyAskedForTask = /\b(create|make|add|set up)\s+(a |the |new )?task\b/.test(normalizedRequest);
     if (!explicitlyAskedForTask) throw new Error("I only create task drafts when you explicitly ask me to create a task.");
     const response = await stub.fetch(new Request("https://state/tasks", {
@@ -216,7 +217,7 @@ async function executeTool(name, args, stub, userMessage) {
   throw new Error("This tool is not available.");
 }
 
-export async function runAgentTurn({ env, stub, history = [], message, userId = "" }) {
+export async function runAgentTurn({ env, stub, history = [], message, userId = "", allowTaskCreation = true }) {
   if (!env.AI || typeof env.AI.run !== "function") throw new Error("Cloud AI is not enabled on this Worker.");
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 4000) throw new Error("Message must be 1–4,000 characters.");
@@ -266,7 +267,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
       try { args = JSON.parse(call.function?.arguments || "{}"); } catch { args = {}; }
       let output;
       try {
-        output = await executeTool(call.function?.name, args, stub, userMessage);
+        output = await executeTool(call.function?.name, args, stub, userMessage, allowTaskCreation);
         if (call.function?.name === "open_url" && output?.url) {
           sources.push({ title: output.title || output.url, url: output.url });
         }
