@@ -161,14 +161,13 @@ async function webSearch(query) {
       url: "https://www.bing.com/search?q=" + encodeURIComponent(q),
       parse(html) {
         const results = [];
-        for (const match of html.matchAll(/<h2\\b[^>]*>([\\s\\S]*?)<\\/h2>/gi)) {
-          const anchor = match[1].match(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/i);
+        for (const match of html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)) {
+          const anchor = match[1].match(/<a\b([^>]*)>([\s\S]*?)<\/a>/i);
           if (!anchor) continue;
-          const hrefMatch = anchor[1].match(/\\bhref\\s*=\\s*["']([^"']+)["']/i);
-          if (!hrefMatch) continue;
+          const hrefMatch = anchor[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);          if (!hrefMatch) continue;
           try {
             const parsed = safePublicHttpsUrl(new URL(decodeEntities(hrefMatch[1]), "https://www.bing.com").href);
-            if (!parsed || /(^|\\.)bing\\.com$/i.test(parsed.hostname)) continue;
+            if (!parsed || /(^|\.)bing\.com$/i.test(parsed.hostname)) continue;
             const title = htmlToText(anchor[2]).slice(0, 240);
             if (title && !results.some(item => item.url === parsed.href)) results.push({ title, url: parsed.href });
           } catch {}
