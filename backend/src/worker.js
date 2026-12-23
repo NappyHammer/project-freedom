@@ -263,7 +263,9 @@ export class FreedomState {
         await appendAuditEvent(storage, {
           entityType: "action",
           entityId: action.id,
-          event: operation === "approve" ? "approved" : operation,
+          event: operation === "approve" ? "approved" :
+            operation === "complete" ? "completed" :
+            operation === "fail" ? "failed" : operation,
           status: action.status,
           now
         });
@@ -453,7 +455,10 @@ export class FreedomState {
           await appendAuditEvent(storage, {
             entityType: "task",
             entityId: task.id,
-            event: action === "approve" ? "approved" : action === "fail" ? "failed" : action,
+            event: action === "approve" ? "approved" :
+              action === "complete" ? "completed" :
+              action === "fail" ? "failed" :
+              action === "cancel" ? "cancelled" : action,
             status: task.status,
             now
           });
