@@ -80,6 +80,8 @@ test("uses the free Workers AI model and returns a normal assistant response", a
       calls++;
       assert.equal(model, AGENT_MODEL_ID);
       assert.equal(options.tools.length, 5);
+      assert.match(options.messages[0].content, /break the objective into independent subquestions/);
+      assert.match(options.messages[0].content, /up to three focused web_search calls/);
       return finalMessage("Hello from the cloud agent.");
     } } },
     stub: mockStub(),
