@@ -12,3 +12,6 @@
 .memoh-question textarea,.memoh-question>input{width:100%;min-height:2.7rem}
 #memoh-tool-approvals .tile{display:flex;flex-direction:column;gap:.65rem}
 #memoh-tool-approvals pre{max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+#local-model-choice{display:block;width:100%;margin:8px 0 12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:13px;font:inherit}
+#local-model-description{margin-top:0}
