@@ -678,6 +678,8 @@ memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.va
 
 /* Background task queue UI. The API token is deliberately memory-only. */
 let freedomApiToken = "";\nlet freedomLeaseRenewalTimer = null;
+let activeLocalTaskId = null;
+let localTaskCancelled = false;
 const freedomApiUrl = document.querySelector("#freedom-api-url");
 const freedomTokenInput = document.querySelector("#freedom-api-token");
 const freedomTaskStatus = document.querySelector("#freedom-task-status");
@@ -748,7 +750,7 @@ function renderFreedomTasks(tasks) {
       const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "secondary"; cancel.textContent = "Cancel task";
       cancel.addEventListener("click", async () => {
         cancel.disabled = true;
-        try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/cancel", { method: "POST" }); await loadFreedomTasks(); }
+        try { await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/cancel", { method: "POST" }); if (activeLocalTaskId === task.id) { localTaskCancelled = true; try { await engine?.interruptGenerate(); } catch {} } await loadFreedomTasks(); }
         catch (error) { freedomTaskStatus.textContent = error.message || String(error); cancel.disabled = false; }
       });
       card.append(cancel);
@@ -760,6 +762,8 @@ async function runFreedomTask(taskId, button) {
   if (!engine) { freedomTaskStatus.textContent = "Load the local AI model before running an approved task."; return; }
   if (localGenerationActive || localTaskActive) { freedomTaskStatus.textContent = "Finish the current local AI response before running a queued task."; return; }
   localTaskActive = true;
+  activeLocalTaskId = taskId;
+  localTaskCancelled = false;
   button.disabled = true;
   $("#send-button").disabled = true;
   $("#unload-model").disabled = true;
@@ -782,6 +786,7 @@ async function runFreedomTask(taskId, button) {
       temperature: 0.3,
       max_tokens: 700
     });
+    if (localTaskCancelled) throw new Error("Task was cancelled.");
     const output = result.choices?.[0]?.message?.content;
     if (typeof output !== "string" || !output.trim()) throw new Error("The local model returned an empty result.");
     await freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/complete", {
@@ -801,6 +806,8 @@ async function runFreedomTask(taskId, button) {
   } finally {
     if (freedomLeaseRenewalTimer) { clearInterval(freedomLeaseRenewalTimer); freedomLeaseRenewalTimer = null; }
     localTaskActive = false;
+    activeLocalTaskId = null;
+    localTaskCancelled = false;
     $("#send-button").disabled = !engine;
     $("#unload-model").disabled = !engine;
     await loadFreedomTasks();
