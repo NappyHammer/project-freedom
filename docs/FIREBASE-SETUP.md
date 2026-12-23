@@ -39,11 +39,11 @@ In GitHub, open the Project Freedom repository's **Settings → Secrets and vari
 - `FIREBASE_PROJECT_ID`: the exact same project ID from Firebase.
 - `FIREBASE_ALLOWED_EMAILS`: the verified email address for the account you created in the app. Add additional allowed addresses as a comma-separated list.
 
-The deployment workflow can now use Firebase identity instead of requiring a Cloudflare Access team or audience. It still requires the Cloudflare deployment credentials, the app origin, the Memoh HTTPS API URL, and the server encryption key described in [the backend setup guide](../backend/README.md).
+The deployment workflow can now use Firebase identity instead of requiring a Cloudflare Access team or audience. It requires Cloudflare deployment credentials, the exact app origin, and the Firebase project ID/email allowlist. You do not need to configure Memoh or create an encryption key to use the initial cloud agent. Those are optional if you later add the Memoh bridge.
 
 ## Cost and safety
 
 - Keep Firebase on Spark. Do not link Cloud Billing or upgrade to Blaze.
 - Email/password authentication is the intended free path; SMS/phone auth is excluded.
 - Firebase tokens are verified by the Worker and each verified UID receives a separate Durable Object namespace.
-- This setup does not make the Worker live. Backend deployment remains a separate, manual step and must not be run until all required secrets and the intended authentication settings are configured.
+- This setup does not make the Worker live. Backend deployment remains a separate, manual step. The deployment needs a Cloudflare API token and account ID, plus the Firebase settings above; no card, Memoh subscription, or encryption secret is required for the cloud-agent-only setup.
