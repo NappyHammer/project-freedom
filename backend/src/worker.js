@@ -158,7 +158,7 @@ export class FreedomState {
     if (codePatchStatusMatch && request.method === "POST") {
       let body;
       try { body = await request.json(); } catch { return json({ error: "Invalid status payload." }, 400); }
-      if (!["pull_request_opened", "validation_failed"].includes(body?.status) ||
+      if (!["queued_for_validation", "validating", "pull_request_opened", "validation_failed"].includes(body?.status) ||
           typeof body.message !== "string" || body.message.length > 300 ||
           (body.pullRequestUrl !== undefined && (typeof body.pullRequestUrl !== "string" ||
             !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl)))) {
@@ -1387,6 +1387,15 @@ export default {
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ runnerRunId: runner.runId })
         }));
+        const claimData = await claimed.clone().json();
+        if (claimData.candidate?.ownerNamespace && /^user-[a-f0-9]{64}$/.test(claimData.candidate.ownerNamespace)) {
+          const ownerId = env.FREEDOM_STATE.idFromName(claimData.candidate.ownerNamespace);
+          const ownerStub = env.FREEDOM_STATE.get(ownerId);
+          await ownerStub.fetch(new Request("https://state/code-patches/" + claimData.candidate.id + "/status", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ status: "validating", message: "The isolated runner has claimed this candidate and is testing it." })
+          }));
+        }
         return claimed;
       }
       const raw = await readBodyLimited(request, 4096);
