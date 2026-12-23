@@ -520,7 +520,7 @@ test("repository inspection rejects encoded traversal and URL metacharacters", a
 
 test("repository inspection reads exact bounded line ranges from source files", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("line one\\nline two\\nline three\\nline four", { status: 200 });
+  globalThis.fetch = async () => new Response("line one\nline two\nline three\nline four", { status: 200 });
   try {
     let calls = 0;
     let inspected;
