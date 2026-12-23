@@ -1,6 +1,6 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
 import { verifyFirebaseIdToken } from "./firebase-auth.js";
-import { runAgentTurn } from "./agent-runtime.js";
+import { runAgentTurn, generateAgentImage } from "./agent-runtime.js";
 import { decryptSecret, encryptSecret } from "./secret-vault.js";
 import { actionApprovalDigest, checkActionExecution, validateActionProposal } from "./action-policy.js";
 
@@ -124,6 +124,11 @@ export class FreedomState {
       const allowed = await this.state.storage.transaction(async storage =>
         consumeRateLimit(storage, "agentChatTimes", 12, 60_000));
       return allowed ? json({ allowed: true }) : json({ error: "Cloud agent rate limit reached. Wait one minute and try again." }, 429);
+    }
+    if (url.pathname === "/agent/image-rate-limit" && request.method === "POST") {
+      const allowed = await this.state.storage.transaction(async storage =>
+        consumeRateLimit(storage, "agentImageTimes", 5, 10 * 60_000));
+      return allowed ? json({ allowed: true }) : json({ error: "Image generation is limited to five images every ten minutes. Please wait before trying again." }, 429);
     }
     if (url.pathname === "/agent/notes" && request.method === "GET") {
       return json({ notes: ((await this.state.storage.get("agentNotes")) || []).slice(0, 100) });
@@ -1104,7 +1109,7 @@ export default {
       }
       const memohMethods = memohRouteMethods(url.pathname);
       const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
-      const routeMethods = url.pathname === "/agent/chat"
+      const routeMethods = url.pathname === "/agent/chat" || url.pathname === "/agent/image"
         ? ["POST"]
         : url.pathname === "/agent/history"
           ? ["GET"]
@@ -1226,6 +1231,38 @@ export default {
     if (url.pathname === "/agent/history" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/agent/history")));
+    }
+    if (url.pathname === "/agent/image" && request.method === "POST") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud image generation requires per-user authentication." }, 403));
+      if (!env.AI || typeof env.AI.run !== "function") return respond(json({ error: "Cloud image generation is not enabled on this Worker yet." }, 503));
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 8192);
+      if (raw === null) return respond(json({ error: "Image prompt exceeds the 8 KB request limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Image request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.prompt !== "string" || body.prompt.trim().length < 3 || body.prompt.length > 1500 ||
+          Object.keys(body).some(key => key !== "prompt")) {
+        return respond(json({ error: "Image request must contain only a prompt of 3–1,500 characters." }, 400));
+      }
+      const limited = await stub.fetch(new Request("https://state/agent/image-rate-limit", { method: "POST" }));
+      if (limited.status === 429) return respond(json(await limited.json(), 429));
+      try {
+        const result = await generateAgentImage({ env, prompt: body.prompt });
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "agent.turn", entityId: crypto.randomUUID(), status: "image_generated" })
+        }));
+        return respond(json(result));
+      } catch (error) {
+        const message = error.message || "Cloud image generation failed.";
+        const status = /quota|daily allowance|exceed(ed)? the free|rate limit/i.test(message) ? 429 : 502;
+        return respond(json({ error: message }, status));
+      }
     }
     if (url.pathname === "/agent/chat" && request.method === "POST") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent chat requires per-user authentication." }, 403));
