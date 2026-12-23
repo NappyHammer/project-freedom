@@ -265,7 +265,7 @@ test("the background Worker has a reproducible Wrangler configuration", async ()
   assert.match(config, /main\s*=\s*"src\/worker\.js"/);
   assert.match(config, /name\s*=\s*"FREEDOM_STATE"/);
   assert.match(config, /class_name\s*=\s*"FreedomState"/);
-  assert.match(config, /new_classes\s*=\s*\["FreedomState"\]/);
+  assert.match(config, /new_sqlite_classes\s*=\s*\["FreedomState"\]/);
   assert.match(config, /\*\/5 \* \* \* \*/);
   assert.match(packageJson.scripts["worker:dev"], /backend\/wrangler\.toml/);
   assert.match(packageJson.scripts["worker:deploy"], /backend\/wrangler\.toml/);
