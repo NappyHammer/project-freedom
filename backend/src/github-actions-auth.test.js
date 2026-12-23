@@ -23,7 +23,7 @@ async function fixture() {
     true, ["sign", "verify"]
   );
   const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  Object.assign(jwk, { kid: "runner-key", use: "sig", alg: "RS256" });
+  Object.assign(jwk, { kid: "runner-key-" + crypto.randomUUID(), use: "sig", alg: "RS256" });
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     iss: "https://token.actions.githubusercontent.com",
@@ -48,12 +48,12 @@ test("GitHub Actions OIDC verifier accepts only the pinned Project Freedom runne
   const f = await fixture();
   globalThis.fetch = async () => new Response(JSON.stringify({ keys: [f.jwk] }), { status: 200 });
   try {
-    const token = await tokenFor(f.keys.privateKey, f.claims);
+    const token = await tokenFor(f.keys.privateKey, f.claims, f.jwk.kid);
     const verified = await verifyFreedomRunnerToken(token, { now: f.now * 1000 });
     assert.equal(verified.repository, "NappyHammer/project-freedom");
     assert.equal(verified.runId, "12345");
     assert.equal(verified.eventName, "schedule");
-    const pushToken = await tokenFor(f.keys.privateKey, { ...f.claims, event_name: "push" });
+    const pushToken = await tokenFor(f.keys.privateKey, { ...f.claims, event_name: "push" }, f.jwk.kid);
     const pushVerified = await verifyFreedomRunnerToken(pushToken, { now: f.now * 1000 });
     assert.equal(pushVerified.eventName, "push");
   } finally { globalThis.fetch = originalFetch; }
@@ -75,7 +75,7 @@ test("GitHub Actions OIDC verifier rejects wrong repository, ref, workflow, even
       { aud: "another-audience" },
       { exp: f.now - 1 }
     ]) {
-      const token = await tokenFor(f.keys.privateKey, { ...f.claims, ...change });
+      const token = await tokenFor(f.keys.privateKey, { ...f.claims, ...change }, f.jwk.kid);
       assert.equal(await verifyFreedomRunnerToken(token, { now: f.now * 1000 }), null);
     }
   } finally { globalThis.fetch = originalFetch; }
@@ -104,7 +104,7 @@ test("GitHub Actions OIDC verifier rejects malformed and forged signatures", asy
       { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
       true, ["sign", "verify"]
     );
-    const forged = await tokenFor(other.privateKey, f.claims);
+    const forged = await tokenFor(other.privateKey, f.claims, f.jwk.kid);
     assert.equal(await verifyFreedomRunnerToken(forged, { now: f.now * 1000 }), null);
   } finally { globalThis.fetch = originalFetch; }
 });
