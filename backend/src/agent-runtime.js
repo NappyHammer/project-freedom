@@ -356,6 +356,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   let toolCallsUsed = 0;
   let finalText = "";
   let inferenceFailed = false;
+  let inferenceError = "";
   for (let round = 0; round < 4; round++) {
     let result;
     try {
@@ -367,8 +368,9 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
         temperature: 0.25,
         ...(userId ? { user: userId } : {})
       });
-    } catch {
+    } catch (error) {
       inferenceFailed = true;
+      inferenceError = String(error?.message || "Cloud inference failed.");
       break;
     }
     const assistant = result?.choices?.[0]?.message;
@@ -419,8 +421,9 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
           ...(userId ? { user: userId } : {})
         });
         finalText = last?.choices?.[0]?.message?.content || last?.response || "";
-      } catch {
+      } catch (error) {
         inferenceFailed = true;
+        inferenceError = String(error?.message || "Cloud inference failed.");
       }
       break;
     }
@@ -433,5 +436,5 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
         ? "The cloud AI is temporarily unavailable or has reached its free usage limit. Please try again later."
         : "I couldn't complete that response. Please try again.";
   }
-  return { reply: finalText.slice(0, 8000), model: AGENT_MODEL_ID, sources: uniqueSources };
+  return { reply: finalText.slice(0, 8000), model: AGENT_MODEL_ID, sources: uniqueSources, inferenceFailed, ...(inferenceError ? { inferenceError: inferenceError.slice(0, 500) } : {}) };
 }
