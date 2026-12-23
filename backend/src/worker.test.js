@@ -254,6 +254,17 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
   }
 });
 
+test("Memoh login attempt limiter caps one Access user at five attempts per fifteen minutes", async () => {
+  const state = new FreedomState({ storage: new MemoryStorage() }, {});
+  for (let index = 0; index < 5; index++) {
+    const response = await state.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
+    assert.equal(response.status, 200);
+  }
+  const limited = await state.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).limited, true);
+});
+
 test("Memoh login bridge fails closed without encryption configuration or in prototype mode", async () => {
   const env = environment();
   const prototype = await call(env, "/memoh/session", {
