@@ -12,7 +12,7 @@ This is an implementation plan for the current repository state. It does not cla
 
 Use Memoh for bot orchestration, conversations, memory, and MCP tool execution. Do not add a second general-purpose agent framework unless a tested capability gap remains.
 
-The current PWA-to-Memoh connection is a development bootstrap only: the browser holds a short-lived token and Memoh's WebSocket protocol places its token in the URL query. Do not ship this as the production credential architecture.
+The current PWA-to-Memoh connection is still a development bootstrap: the browser holds a short-lived token and Memoh's WebSocket protocol places its token in the URL query. Do not ship this existing direct connection as the production credential architecture. The Worker now has an Access-only first-stage login endpoint: credentials are sent only to a server-configured HTTPS Memoh host, the returned token is AES-256-GCM encrypted with per-user context before Durable Object storage, and the browser receives only a connected status. The complete authenticated REST/WebSocket proxy and PWA migration are still outstanding.
 
 ### 2. Connect-It is the first integration to validate
 
@@ -75,10 +75,12 @@ The existing Cloudflare Worker is only a task-record/heartbeat scaffold. It has 
 
 ### Gate A — secure bridge
 - Establish supported Memoh authentication/session API.
-- Remove browser-held Memoh password and bearer token from production flow.
-- Avoid query-string bearer tokens in Freedom-owned proxy logs and telemetry.
-- Enforce per-user isolation, CSRF/origin protections, rate limits, and secret redaction.
-- Add live contract tests against the pinned Memoh version.
+- [x] Add Access-only login bootstrap to a single operator-configured HTTPS Memoh host; encrypt the resulting token with AES-256-GCM and per-user associated data before storage. Login attempts are capped at five per user per 15 minutes. The token is never returned to the PWA.
+- [ ] Build authenticated server-side REST and WebSocket proxy routes; the current PWA still uses its development direct-token path.
+- [ ] Remove browser-held Memoh password and bearer token from the production flow.
+- [ ] Avoid query-string bearer tokens in Freedom-owned proxy logs and telemetry; verify whether the pinned Memoh WebSocket server can accept an Authorization header or add a carefully reviewed server-side adapter.
+- [ ] Enforce per-user isolation, CSRF/origin protections, rate limits, and secret redaction across every proxied route.
+- [ ] Add live contract tests against the pinned Memoh version.
 
 ### Gate B — useful tools
 - Connect-It installed and verified in a private network.
