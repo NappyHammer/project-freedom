@@ -597,7 +597,7 @@ export default {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
       return respond(await proxyMemohRequest(env, stub, namespaceName,
         "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth",
-        { method: "POST", body: {} }));
+        { method: "POST" }));
     }
     const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
     if (connectorMatch && request.method === "PATCH") {
