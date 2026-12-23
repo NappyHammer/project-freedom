@@ -1325,7 +1325,14 @@ async function refreshCodePatchCandidates() {
 }
 const startCodeCandidateButton = document.querySelector("#start-code-candidate");
 startCodeCandidateButton?.addEventListener("click", () => {
-  if (!cloudAgentForm || !cloudAgentInput || !cloudAgentSend || cloudAgentSend.disabled) return;
+  if (!cloudAgentForm || !cloudAgentInput || !cloudAgentSend) {
+    setCloudAgentStatus("The cloud coding assistant is unavailable in this build.");
+    return;
+  }
+  if (cloudAgentSend.disabled) {
+    setCloudAgentStatus("Freedom is still processing another request. Please wait before starting a code candidate.");
+    return;
+  }
   cloudAgentInput.value = [
     "Improve Project Freedom by completing one small, safe self-improvement task.",
     "Inspect the relevant allowlisted source files and existing tests before changing anything.",
@@ -1334,6 +1341,7 @@ startCodeCandidateButton?.addEventListener("click", () => {
     "Do not modify authentication, credentials, safety enforcement, Worker routing, CI, deployment, or other protected files.",
     "Explain the exact files changed, why the change helps, and what validation remains."
   ].join("\n");
+  setCloudAgentStatus("Starting a self-improvement request with the signed-in cloud assistant…");
   cloudAgentForm.requestSubmit();
 });
 codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
