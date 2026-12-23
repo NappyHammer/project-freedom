@@ -526,7 +526,7 @@ export default {
         return respond(json({ error: "Origin is not allowed." }, 403));
       }
       const memohMethods = memohRouteMethods(url.pathname);
-      const actionApprovalRoute = /^\\/actions\\/[\\w-]+\\/approve$/.test(url.pathname);
+      const actionApprovalRoute = /^\/actions\/[\w-]+\/approve$/.test(url.pathname);
       const routeMethods = url.pathname === "/actions"
         ? ["GET", "POST"]
         : actionApprovalRoute
@@ -773,7 +773,7 @@ export default {
       return respond(await stub.fetch(new Request("https://state/actions")));
     }
     if (url.pathname === "/actions" && request.method === "POST") {
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 32_768);
@@ -806,7 +806,7 @@ export default {
     }
     const actionApprovalMatch = url.pathname.match(/^\\/actions\\/([\\w-]+)\\/approve$/);
     if (actionApprovalMatch && request.method === "POST") {
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 1024);
