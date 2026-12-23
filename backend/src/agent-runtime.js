@@ -430,7 +430,7 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation) {
     const path = typeof args.path === "string" ? args.path.trim() : "";
     const allowed = ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
       path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
-    if (!allowed || path.includes("..") || path.startsWith("/") || path.includes("\\\\")) {
+    if (!allowed || !/^[A-Za-z0-9._/-]+$/.test(path) || path.split("/").some(part => !part || part === "." || part === "..")) {
       throw new Error("That repository path is outside the read-only inspection allowlist.");
     }
     const response = await fetch("https://raw.githubusercontent.com/NappyHammer/project-freedom/main/" + path, {
@@ -465,7 +465,7 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation) {
       const path = match[2];
       const allowed = ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
         path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
-      if (match[1] !== match[2] || !allowed || path.includes("..") || path.startsWith("/") ||
+      if (match[1] !== match[2] || !allowed || !/^[A-Za-z0-9._/-]+$/.test(path) || path.split("/").some(part => !part || part === "." || part === "..") ||
           /(?:auth|secret|credential|worker\.js|wrangler|package\.json|safety|policy)/i.test(path)) {
         throw new Error("Candidate contains a protected or unsupported path: " + path);
       }
