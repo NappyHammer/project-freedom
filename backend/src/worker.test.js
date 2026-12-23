@@ -624,6 +624,30 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
     const replay = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
     assert.equal(replay.status, 401);
     assert.equal(pairState.upstreamCalls.length, 1);
+
+    const queryLeak = await worker.fetch(new Request(
+      "https://freedom.test/memoh/bots/bot-1/web/ws?token=must-not-appear",
+      { headers: { origin: env.FREEDOM_APP_ORIGIN, upgrade: "websocket", "sec-websocket-protocol": protocols } }
+    ), env);
+    assert.equal(queryLeak.status, 400);
+
+    const staleTicket = await accessRequest(env, "/memoh/ws-ticket", accessToken, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(staleTicket.response.status, 200);
+    const disconnected = await accessRequest(env, "/memoh/session", accessToken, { method: "DELETE" });
+    assert.equal(disconnected.response.status, 200);
+    const reconnected = await accessRequest(env, "/memoh/session", accessToken, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(reconnected.response.status, 200);
+    const staleProtocols = "freedom-chat-v1, freedom-auth." + staleTicket.data.ticket;
+    const staleConnection = await worker.fetch(new Request(
+      "https://freedom.test/memoh/bots/bot-1/web/ws",
+      { headers: { origin: env.FREEDOM_APP_ORIGIN, upgrade: "websocket", "sec-websocket-protocol": staleProtocols } }
+    ), env);
+    assert.equal(staleConnection.status, 409);
+    assert.equal(pairState.upstreamCalls.length, 1);
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.Response = OriginalResponse;
