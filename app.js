@@ -1233,6 +1233,74 @@ improvementProposalButton?.addEventListener("click", async () => {
     improvementProposalButton.textContent = "Refresh proposals";
   }
 });
+const codePatchLoadButton = document.querySelector("#load-code-patch-candidates");
+const codePatchCandidateList = document.querySelector("#code-patch-candidates");
+function renderCodePatchCandidates(items) {
+  if (!codePatchCandidateList) return;
+  codePatchCandidateList.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No code candidates yet. Ask Freedom to inspect the project and implement a specific improvement.";
+    codePatchCandidateList.append(empty);
+    return;
+  }
+  for (const candidate of items.slice(0, 20)) {
+    const card = document.createElement("section");
+    card.className = "bubble assistant";
+    const heading = document.createElement("b");
+    heading.textContent = candidate.title || "Untitled code candidate";
+    const status = document.createElement("p");
+    status.className = "tiny muted";
+    status.textContent = "Status: " + (candidate.status || "awaiting_validation") +
+      " · Files: " + (Array.isArray(candidate.paths) ? candidate.paths.join(", ") : "not listed") +
+      " · " + (candidate.createdAt || "");
+    const summary = document.createElement("p");
+    summary.textContent = candidate.summary || "";
+    const diff = document.createElement("pre");
+    diff.textContent = typeof candidate.patch === "string" ? candidate.patch : "Patch text unavailable.";
+    diff.style.whiteSpace = "pre-wrap";
+    diff.style.overflowX = "auto";
+    diff.style.maxHeight = "24rem";
+    diff.style.fontSize = "0.75rem";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "secondary";
+    copy.textContent = "Copy patch";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(typeof candidate.patch === "string" ? candidate.patch : "");
+        copy.textContent = "Copied";
+      } catch {
+        copy.textContent = "Copy unavailable";
+      }
+    });
+    const instructions = document.createElement("p");
+    instructions.className = "tiny muted";
+    instructions.textContent = "Not executed or deployed. The patch must pass the isolated self-improvement workflow before it can become a pull request.";
+    card.append(heading, status, summary, copy, diff, instructions);
+    codePatchCandidateList.append(card);
+  }
+}
+codePatchLoadButton?.addEventListener("click", async () => {
+  codePatchLoadButton.disabled = true;
+  codePatchLoadButton.textContent = "Loading…";
+  try {
+    const data = await freedomWorkerRequest("/code-patches");
+    renderCodePatchCandidates(Array.isArray(data.codePatches) ? data.codePatches : []);
+  } catch (error) {
+    if (codePatchCandidateList) {
+      codePatchCandidateList.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = "Could not load code candidates: " + (error.message || String(error));
+      codePatchCandidateList.append(message);
+    }
+  } finally {
+    codePatchLoadButton.disabled = false;
+    codePatchLoadButton.textContent = "Refresh code candidates";
+  }
+});
 cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
   const message = cloudAgentInput?.value.trim() || "";
