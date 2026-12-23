@@ -200,7 +200,7 @@ export class FreedomState {
       if (result.error) return json({ error: result.error }, 409);
       return json({ action: publicAction(result.action) }, 201);
     }
-    const actionMatch = url.pathname.match(/^\/actions\/([\w-]+)\/(approve|claim|complete|fail)$/);
+    const actionMatch = url.pathname.match(/^\/actions\/([\w-]+)\/(approve|claim|complete|fail|cancel)$/);
     if (actionMatch && request.method === "POST") {
       const actionId = actionMatch[1];
       const operation = actionMatch[2];
@@ -268,6 +268,20 @@ export class FreedomState {
             status: action.status, now
           });
           return { status: 200, action, leaseToken: action.leaseToken };
+        } else if (operation === "cancel") {
+          if (!["awaiting_approval", "approved_waiting_for_executor"].includes(action.status)) {
+            return { status: 409, error: "Action can no longer be cancelled." };
+          }
+          action.status = "cancelled";
+          action.cancelledAt = new Date(now).toISOString();
+          const approvalsValue = await storage.get("actionApprovals");
+          const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+          const approval = approvals.get(actionId);
+          if (approval && !approval.usedAt) {
+            approval.usedAt = new Date(now).toISOString();
+            approval.revokedAt = new Date(now).toISOString();
+            await storage.put("actionApprovals", approvals);
+          }
         } else {
           if (typeof body.leaseToken !== "string" || action.status !== "executing" ||
               body.leaseToken !== action.leaseToken ||
