@@ -90,3 +90,13 @@ test("Internet video sources support validated per-clip trim ranges", () => {
   assert.match(app, /totalDuration \+= source\.endAt - source\.startAt/);
   assert.match(html, /start seconds \| end seconds/);
 });
+
+
+test("mature video mode is age-confirmed and limited to non-explicit adult storytelling", () => {
+  assert.match(html, /id="video-gen-mature"/);
+  assert.match(html, /Mature themes · 18\+ · non-explicit/);
+  assert.match(html, /Explicit sexual video generation is not currently supported/);
+  assert.match(app, /window\.confirm\("Confirm you are 18 or older/);
+  assert.match(app, /all characters are clearly adults/);
+  assert.match(app, /no nudity or explicit sexual activity/);
+});
