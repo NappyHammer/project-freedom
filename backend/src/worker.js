@@ -559,7 +559,7 @@ export default {
     }
     if (sessionsMatch && request.method === "POST") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 4096);
@@ -607,7 +607,7 @@ export default {
     const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
     if (connectorMatch && request.method === "PATCH") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
-      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+      if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 2048);
