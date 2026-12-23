@@ -417,7 +417,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   const uniqueSources = [...new Map(sources.filter(item => item.url).map(item => [item.url, item])).values()].slice(0, 8);
   if (!finalText || typeof finalText !== "string" || !finalText.trim()) {
     finalText = uniqueSources.length
-      ? "I found these web sources, but the AI had trouble composing the full summary. Here are the results:\\n\\n" + uniqueSources.map((item, index) => `${index + 1}. [${item.title}](${item.url})${item.snippet ? "\\n   " + item.snippet : ""}`).join("\\n\\n")
+      ? "I found these web sources, but the AI had trouble composing the full summary. Here are the results:\n\n" + uniqueSources.map((item, index) => `${index + 1}. [${item.title}](${item.url})${item.snippet ? "\n   " + item.snippet : ""}`).join("\n\n")
       : "I couldn't complete that response. Please try again.";
   }
   return { reply: finalText.slice(0, 8000), model: AGENT_MODEL_ID, sources: uniqueSources };
