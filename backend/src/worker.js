@@ -647,6 +647,11 @@ async function getMemohCredential(env, stub, namespaceName) {
     }
     if (refreshed.status === 401) {
       await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+      await stub.fetch(new Request("https://state/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "expired" })
+      }));
       return { response: json({ error: "The saved Memoh session has expired. Reconnect the account." }, 401) };
     }
     if (!refreshed.ok) return { response: json({ error: "Memoh session refresh failed." }, 502) };
