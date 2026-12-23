@@ -596,7 +596,9 @@ export default {
       const actionApprovalRoute = /^\/actions\/[\w-]+\/approve$/.test(url.pathname);
       const routeMethods = url.pathname === "/actions"
         ? ["GET", "POST"]
-        : actionApprovalRoute
+        : url.pathname === "/audit"
+          ? ["GET"]
+          : actionApprovalRoute
           ? ["POST"]
           : url.pathname === "/tasks"
             ? ["GET", "POST"]
@@ -835,6 +837,9 @@ export default {
       return respond(await proxyMemohRequest(env, stub, namespaceName,
         "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]),
         { method: "DELETE" }));
+    }
+    if (url.pathname === "/audit" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/audit")));
     }
     if (url.pathname === "/actions" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/actions")));
