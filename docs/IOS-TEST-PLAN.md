@@ -34,9 +34,24 @@ Use only a Memoh server you trust. The current direct browser sign-in is not pro
 5. If the server emits a tool approval, confirm the approval UI displays it and that approve/reject sends a one-time decision.
 6. If the server requests user input, test a text response and a selection response.
 7. Test Stop only with a harmless, read-only request.
+8. Open Connected services and confirm the selected bot's connectors and status are listed.
+9. Disable and re-enable a harmless connector; refresh and confirm the state persists.
+10. For a connector marked as requiring authorization, prepare its reauthorization link, open it, complete OAuth, then refresh and confirm the status changes.
+11. Disconnect only a test connector and confirm the explicit warning appears before its saved credentials are deleted.
+12. Switch bots and confirm connector lists do not leak across bots; disconnect and confirm the connector panel and Apps link are cleared.
+
 8. Disconnect and confirm the password field and session token are cleared.
 
 The approval checkbox is only a user attestation. It does not enforce Memoh's server-side tool policy. Do not use the bootstrap for sensitive accounts or production work.
+
+## Approved local tasks
+
+1. Create a harmless text-only task and confirm it starts in the approval-required state.
+2. Approve it, then run it with the loaded local model.
+3. Run a task that takes longer than five minutes and confirm its lease is renewed while the app stays foregrounded.
+4. Cancel an active task and confirm local generation stops and no result is saved as completed.
+5. Simulate a dropped network response during task creation; retry the unchanged payload and confirm no duplicate task appears.
+6. Refresh the app and confirm chat history and task output remain visible.
 
 ## What is not a pass yet
 
