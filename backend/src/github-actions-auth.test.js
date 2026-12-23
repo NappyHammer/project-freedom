@@ -63,6 +63,9 @@ test("GitHub Actions OIDC verifier rejects wrong repository, ref, workflow, even
   try {
     for (const change of [
       { repository: "attacker/other-repo" },
+      { repository_id: "1" },
+      { repository_owner_id: "2" },
+      { run_id: "not-a-number" },
       { ref: "refs/heads/feature/untrusted" },
       { workflow_ref: "NappyHammer/project-freedom/.github/workflows/other.yml@refs/heads/main" },
       { event_name: "pull_request" },
