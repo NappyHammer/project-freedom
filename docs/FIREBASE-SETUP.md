@@ -37,6 +37,7 @@ The web API key is public client configuration, not a service-account secret. Ne
 In GitHub, open the Project Freedom repository's **Settings → Secrets and variables → Actions → Variables** and add:
 
 - `FIREBASE_PROJECT_ID`: the exact same project ID from Firebase.
+- `FIREBASE_ALLOWED_EMAILS`: the verified email address for the account you created in the app. Add additional allowed addresses as a comma-separated list.
 
 The deployment workflow can now use Firebase identity instead of requiring a Cloudflare Access team or audience. It still requires the Cloudflare deployment credentials, the app origin, the Memoh HTTPS API URL, and the server encryption key described in [the backend setup guide](../backend/README.md).
 
