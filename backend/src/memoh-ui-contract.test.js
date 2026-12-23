@@ -184,7 +184,8 @@ test("local model prompt bounds saved notes and recent conversation to its small
 test("Memoh browser bootstrap displays its development-only credential warning", () => {
   assert.match(html, /Direct browser mode is development-only/);
   assert.match(html, /secure server-side mode below encrypts the Memoh token per Access user/);
-  assert.match(html, /secure WebSocket bridge uses one-time tickets/);
+  assert.match(html, /relays live chat through a short-lived one-time ticket/);
+  assert.match(html, /The browser never receives the Memoh token/);
 });
 
 
