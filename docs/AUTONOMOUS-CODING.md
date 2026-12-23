@@ -4,7 +4,7 @@
 
 The next major Project Freedom milestone is to let its own AI help develop Project Freedom: inspect relevant repository files, diagnose a capability gap, propose a code change, generate a bounded patch, run the patch through isolated checks, and open a pull request with evidence.
 
-The model-to-patch stage is implemented, and the development branch now adds an automated queue-to-runner handoff. Candidates are stored privately per user and copied into a separate internal queue. A scheduled GitHub Actions workflow authenticates to the Worker using a short-lived GitHub OIDC token pinned to this repository, workflow, and main branch; it leases one candidate, validates it in an isolated runner, runs the full tests and Worker dry-run, and opens a reviewable PR only after success. The model never receives GitHub write credentials.
+The model-to-patch stage is implemented, and the development branch now adds an automated queue-to-runner handoff. Candidates are stored privately per user and copied into a separate internal queue. A GitHub Actions workflow runs when its workflow file is updated on main, every five minutes, or on manual dispatch, and authenticates to the Worker using a short-lived GitHub OIDC token pinned to this repository, workflow, and main branch; it leases one candidate, validates it in an isolated runner, runs the full tests and Worker dry-run, and opens a reviewable PR only after success. The model never receives GitHub write credentials.
 
 ## Target workflow
 
@@ -13,7 +13,7 @@ The model-to-patch stage is implemented, and the development branch now adds an 
 3. **Plan.** The model returns a structured change plan: objective, files to change, rationale, risks, and verification.
 4. **Generate a patch.** The model produces a unified diff for the selected allowlisted files (maximum 50 KB, text-only, no deletions, renames, binaries, or protected paths) and submits it to the user's private candidate queue. The model never receives GitHub write credentials, Cloudflare secrets, Firebase credentials, or other tokens.
 5. **Handoff safely.** The app stores the candidate in the requesting user's Durable Object and copies it to a separate internal queue. GitHub Actions obtains a short-lived OIDC token; the Worker accepts it only from the exact repository workflow on main. The runner atomically leases one candidate for thirty minutes; expired leases can be retried. No shared bearer secret or repository credential is stored in the Worker.
-6. **Validate in isolation.** A scheduled GitHub Actions runner claims one candidate through the OIDC-protected Worker endpoint, validates paths and diff structure independently, then applies it only in a disposable workspace. A patch that no longer applies cleanly to main is rejected.
+6. **Validate in isolation.** The GitHub Actions runner claims one candidate after its workflow file is updated on main, on its five-minute schedule, or through manual dispatch using the OIDC-protected Worker endpoint, validates paths and diff structure independently, then applies it only in a disposable workspace. A patch that no longer applies cleanly to main is rejected.
 7. **Test.** Run regression tests, syntax/static checks, and the Cloudflare Worker dry-run. Add focused tests for the change. Any failure blocks promotion.
 8. **Open a PR.** Only a separate trusted workflow step with its built-in GitHub token creates the pull request after all checks pass. The model never receives that token.
 9. **Review and release.** Keep the PR reviewable. Authentication, permissions, privacy, safety policy, secrets, billing, production behavior, and external side effects require explicit human review. Merge and deploy only through the existing protected release process.
@@ -37,5 +37,5 @@ The canonical machine-readable criteria are in `capabilities.json` under `autono
 
 - Working: structured capability-upgrade proposals stored per authenticated user.
 - Working: model-driven repository inspection, bounded unified-diff generation, private per-user candidate storage, internal queue, and in-app status/PR link.
-- Working in this branch: OIDC-authenticated queue-to-runner handoff, one-time token IDs, thirty-minute workflow-run-bound leases, independent allowlist validation, disposable runner, full regression suite, Worker dry-run, and PR creation after success.
+- Working: OIDC-authenticated queue-to-runner handoff, one-time token IDs, thirty-minute workflow-run-bound leases, independent allowlist validation, disposable runner, full regression suite, Worker dry-run, and PR creation after success.
 - Not yet verified end-to-end: a live candidate submitted from an authenticated app session on the deployed Worker and its resulting PR status appearing back in the app.
