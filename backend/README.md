@@ -25,7 +25,8 @@ The repository now includes `backend/wrangler.toml`, including the Worker entry 
 3. In the Cloudflare dashboard, create the Worker variable `FREEDOM_APP_ORIGIN` and set it to the exact deployed PWA origin. Do not use `*`. Until the actual Pages origin is known and configured, browser cross-origin requests will not be allowed.
 4. Set the API secret interactively: `npx wrangler secret put FREEDOM_API_TOKEN --config backend/wrangler.toml`. Never paste it into a source file or command-line argument.
 5. Run a local development instance with `npm run worker:dev`.
-6. Deploy only after reviewing the account, secret, and origin settings: `npm run worker:deploy`.
+6. For GitHub Actions deployment, configure repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `FREEDOM_API_TOKEN`, plus repository variable `FREEDOM_APP_ORIGIN` (the exact HTTPS origin, with no path or trailing slash). Review the values, then manually run **Deploy background agent** from Actions. This workflow deploys the Worker and sets its API secret; it does not publish the PWA.
+7. Do not deploy the current single-user prototype for public or multi-user use.
 
 Deployment is deliberately not automatic. No Cloudflare account access or secrets are present in this repository, and no deployment has been performed by these changes.
 
