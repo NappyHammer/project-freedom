@@ -3,6 +3,15 @@
  * Durable task storage and scheduled heartbeat. No external action is executed
  * until a separately configured executor and approval policy are added.
  */
+// Bind approval to the exact immutable task payload. The executor re-checks
+// this digest immediately before issuing a lease; a changed task fails closed.
+async function taskApprovalDigest(task) {
+  const canonical = JSON.stringify({ title: task.title, details: task.details || "" });
+  const bytes = new TextEncoder().encode(canonical);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export class FreedomState {
   constructor(state, env) {
     this.state = state;
@@ -121,8 +130,9 @@ export class FreedomState {
         const now = Date.now();
         if (action === "approve") {
           if (task.status !== "awaiting_approval") return { status: 409, error: "Task is not awaiting approval." };
-          task.status = "approved_waiting_for_executor";
+          task.approvedPayloadDigest = await taskApprovalDigest(task);
           task.approvedAt = new Date(now).toISOString();
+          task.status = "approved_waiting_for_executor";
         } else if (action === "cancel") {
           if (["completed", "cancelled"].includes(task.status)) return { status: 409, error: "Task is already closed." };
           task.status = "cancelled";
@@ -132,6 +142,12 @@ export class FreedomState {
           const leaseExpired = task.status === "running" && Date.parse(task.leaseExpiresAt || "") <= now;
           if (task.status !== "approved_waiting_for_executor" && !leaseExpired) {
             return { status: 409, error: "Task is not approved and available to run." };
+          }
+          // Legacy approvals without a payload digest are intentionally not
+          // executable: ask the user to approve again under the bound policy.
+          const currentApprovalDigest = await taskApprovalDigest(task);
+          if (!task.approvedPayloadDigest || task.approvedPayloadDigest !== currentApprovalDigest) {
+            return { status: 409, error: "Approval no longer matches this task. Review and approve it again." };
           }
           task.status = "running";
           task.leaseToken = crypto.randomUUID();
