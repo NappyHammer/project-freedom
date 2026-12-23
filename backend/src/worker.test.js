@@ -24,6 +24,7 @@ class MemoryNamespace {
 function environment(token = "test-secret") {
   return {
     FREEDOM_API_TOKEN: token,
+    FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE: "true",
     FREEDOM_APP_ORIGIN: "https://freedom.example",
     FREEDOM_STATE: new MemoryNamespace()
   };
@@ -47,6 +48,16 @@ test("health is public and reports that no executor is configured", async () => 
   assert.equal(response.status, 200);
   assert.equal(data.ok, true);
   assert.equal(data.executorConfigured, false);
+  assert.equal(data.deploymentMode, "single-user-prototype");
+  assert.equal(data.multiUserReady, false);
+});
+
+test("protected routes fail closed unless single-user prototype mode is explicitly enabled", async () => {
+  const env = environment();
+  delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+  const { response, data } = await call(env, "/tasks");
+  assert.equal(response.status, 503);
+  assert.match(data.error, /single-user prototype/);
 });
 
 test("protected routes reject missing server configuration", async () => {
