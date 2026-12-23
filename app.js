@@ -677,7 +677,8 @@ memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSes
 memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.value, memohBotSelection).catch(error => memohStatus.textContent = error.message || String(error)));
 
 /* Background task queue UI. The API token is deliberately memory-only. */
-let freedomApiToken = "";\nlet freedomLeaseRenewalTimer = null;
+let freedomApiToken = "";
+let freedomLeaseRenewalTimer = null;
 let activeLocalTaskId = null;
 let localTaskCancelled = false;
 const freedomApiUrl = document.querySelector("#freedom-api-url");
