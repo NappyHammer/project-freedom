@@ -207,6 +207,13 @@ test("task creation is idempotent when a client retries with the same key", asyn
   assert.equal(replay.response.status, 200);
   assert.equal(replay.data.idempotentReplay, true);
   assert.equal(replay.data.task.id, first.data.task.id);
+  const conflictingReuse = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Different task", details: "Different payload" },
+    extraHeaders
+  });
+  assert.equal(conflictingReuse.response.status, 409);
+  assert.match(conflictingReuse.data.error, /different task payload/);
   const listed = await call(env, "/tasks");
   assert.equal(listed.data.tasks.length, 1);
 });
