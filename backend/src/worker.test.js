@@ -593,14 +593,16 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
     assert.equal(issued.data.ticket.includes(providerToken), false);
 
     const protocols = "freedom-chat-v1, freedom-auth." + issued.data.ticket;
-    const wsRequest = (origin, botId = "bot-1") => new Request(
-      "https://freedom.test/memoh/bots/" + botId + "/web/ws",
+    const wsRequest = (origin, botId = "bot-1", query = "") => new Request(
+      "https://freedom.test/memoh/bots/" + botId + "/web/ws" + (query ? "?" + query : ""),
       { headers: { origin, upgrade: "websocket", "sec-websocket-protocol": protocols } }
     );
     const wrongOrigin = await worker.fetch(wsRequest("https://attacker.example"), env);
     assert.equal(wrongOrigin.status, 403);
     const wrongBot = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN, "bot-2"), env);
     assert.equal(wrongBot.status, 401);
+    const queryToken = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN, "bot-1", "token=must-not-appear"), env);
+    assert.equal(queryToken.status, 400);
 
     const opened = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
     assert.equal(opened.status, 101);
