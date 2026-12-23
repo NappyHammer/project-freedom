@@ -623,6 +623,9 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
     pairState.upstream.emit("message", { data: "server-frame" });
     assert.deepEqual(pairState.upstream.sent, ["client-frame"]);
     assert.deepEqual(pairState.pair[1].sent, ["server-frame"]);
+    pairState.pair[1].emit("message", { data: "x".repeat(512 * 1024 + 1) });
+    assert.equal(pairState.pair[1].closed.code, 1009);
+    assert.equal(pairState.upstream.closed.code, 1009);
 
     const replay = await worker.fetch(wsRequest(env.FREEDOM_APP_ORIGIN), env);
     assert.equal(replay.status, 401);
