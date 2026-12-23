@@ -977,6 +977,26 @@ test("CORS preflight is restricted to route-specific methods and approved header
   assert.equal(deleteAllowed.headers.get("access-control-allow-credentials"), "true");
   assert.match(deleteAllowed.headers.get("access-control-allow-methods"), /DELETE/);
 
+  const memohPatch = await worker.fetch(new Request("https://freedom.test/memoh/bots/bot-1/connectors/conn-1", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "PATCH",
+      "access-control-request-headers": "content-type"
+    }
+  }), env);
+  assert.equal(memohPatch.status, 204);
+  assert.match(memohPatch.headers.get("access-control-allow-methods"), /PATCH/);
+
+  const arbitraryMemohPath = await worker.fetch(new Request("https://freedom.test/memoh/proxy/https://attacker.example", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "GET"
+    }
+  }), env);
+  assert.equal(arbitraryMemohPath.status, 404);
+
   const heartbeatWrite = await worker.fetch(new Request("https://freedom.test/heartbeat", {
     method: "OPTIONS",
     headers: {
