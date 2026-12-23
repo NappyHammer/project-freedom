@@ -58,3 +58,9 @@ test("local model prompt bounds saved notes and recent conversation to its small
   assert.match(app, /recentHistory=history\.slice\(-8\)/);
   assert.match(app, /String\(m\.content\)\.slice\(0,1000\)/);
 });
+
+
+test("Memoh browser bootstrap displays its development-only credential warning", () => {
+  assert.match(html, /Development connection only/);
+  assert.match(html, /server-side credential bridge/);
+});
