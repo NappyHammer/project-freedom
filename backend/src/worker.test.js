@@ -6,6 +6,7 @@ class MemoryStorage {
   constructor() { this.values = new Map(); }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
+  async transaction(callback) { return callback(this); }
 }
 
 class MemoryNamespace {
@@ -23,8 +24,8 @@ function environment(token = "test-secret") {
   };
 }
 
-async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN } = {}) {
-  const headers = {};
+async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN, extraHeaders = {} } = {}) {
+  const headers = { ...extraHeaders };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
@@ -185,4 +186,38 @@ test("the public heartbeat route is read-only", async () => {
     headers: { authorization: `Bearer ${env.FREEDOM_API_TOKEN}` }
   }), env);
   assert.equal(response.status, 404);
+});
+
+
+test("task creation is idempotent when a client retries with the same key", async () => {
+  const env = environment();
+  const extraHeaders = { "idempotency-key": "ios-client-retry-001" };
+  const first = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Create one task", details: "Original request" },
+    extraHeaders
+  });
+  const replay = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Create one task", details: "Original request" },
+    extraHeaders
+  });
+  assert.equal(first.response.status, 201);
+  assert.equal(first.data.idempotentReplay, false);
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.data.idempotentReplay, true);
+  assert.equal(replay.data.task.id, first.data.task.id);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 1);
+});
+
+test("task creation rejects malformed idempotency keys", async () => {
+  const env = environment();
+  const invalid = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Invalid key" },
+    extraHeaders: { "idempotency-key": "bad key with spaces" }
+  });
+  assert.equal(invalid.response.status, 400);
+  assert.match(invalid.data.error, /Idempotency-Key/);
 });
