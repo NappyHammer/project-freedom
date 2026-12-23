@@ -237,6 +237,7 @@ async function loadMemohBots(epoch = memohConnectionEpoch) {
     memohBots.append(option);
   }
   memohBots.disabled = validBots.length === 0;
+  if (memohRefreshConnectors) memohRefreshConnectors.disabled = validBots.length === 0;
   if (!validBots.length) {
     const option = document.createElement("option");
     option.value = "";
@@ -247,10 +248,15 @@ async function loadMemohBots(epoch = memohConnectionEpoch) {
   if (validBots.length) {
     try { await loadMemohSessions(validBots[0].id); }
     catch (error) { if (epoch === memohConnectionEpoch) memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
+    if (epoch === memohConnectionEpoch) await loadMemohConnectors(validBots[0].id);
   }
 }
 function clearMemohConnection(message = "Disconnected.") {
   memohConnectionEpoch++;
+  memohConnectorSelection++;
+  memohConnectors?.replaceChildren();
+  if (memohConnectorStatus) memohConnectorStatus.textContent = "Not connected.";
+  if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
   memohBotSelection++;
   memohSessionSelection++;
   closeMemohSocket();
@@ -790,7 +796,14 @@ memohBots?.addEventListener("change", () => {
   memohSessionSelect.disabled = true;
   memohNewSession.disabled = true;
   setMemohChatEnabled(false);
-  if (memohBots.value) loadMemohSessions(memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
+  if (memohBots.value) {
+    loadMemohSessions(memohBots.value).catch(error => memohStatus.textContent = error.message || String(error));
+    loadMemohConnectors(memohBots.value);
+  } else {
+    memohConnectorSelection++;
+    memohConnectors?.replaceChildren();
+    if (memohConnectorStatus) memohConnectorStatus.textContent = "Choose a bot to inspect its services.";
+  }
 });
 memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSessionSelect.value, memohBots.value));
 memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.value, memohBotSelection).catch(error => memohStatus.textContent = error.message || String(error)));
