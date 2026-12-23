@@ -494,3 +494,25 @@ test("agent refuses code candidates that target protected security or infrastruc
   });
   assert.equal(stub.codePatches.length, 0);
 });
+
+
+
+test("repository inspection rejects encoded traversal and URL metacharacters", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async () => { fetchCount++; throw new Error("Unsafe path should not be fetched."); };
+  try {
+    for (const path of ["docs/%2e%2e/backend/src/worker.js", "docs/notes.md?raw=1", "docs\\\\private.md"]) {
+      let calls = 0;
+      await runAgentTurn({
+        env: { AI: { async run() {
+          calls++;
+          return calls === 1 ? toolCall("inspect_project_file", { path }) : finalMessage("That path was blocked.");
+        } } },
+        stub: mockStub(),
+        message: "Inspect this source path."
+      });
+    }
+    assert.equal(fetchCount, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
