@@ -1221,7 +1221,7 @@ function readComfySettings() {
 function saveComfySettings() {
   const settings = {
     enabled: comfyEnabledInput?.checked === true,
-    endpoint: (comfyEndpointInput?.value || "").trim().replace(/\\/+$/, ""),
+    endpoint: (comfyEndpointInput?.value || "").trim().replace(/\/+$/, ""),
     checkpoint: (comfyCheckpointInput?.value || "").trim()
   };
   if (settings.endpoint) {
