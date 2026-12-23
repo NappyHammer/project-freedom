@@ -291,6 +291,14 @@ test("manual deployment workflow uses the explicit backend config and requires t
 });
 
 
+test("audit panel loads account-scoped events and renders them as text", () => {
+  assert.match(html, /id="freedom-load-audit"/);
+  assert.match(html, /id="freedom-audit-list"/);
+  assert.match(app, /freedomWorkerRequest\("\/audit"\)/);
+  assert.match(app, /freedomAuditList\.textContent/);
+  assert.doesNotMatch(app, /freedomAuditList\.innerHTML/);
+});
+
 test("task data deletion is Access-only, confirmed, and clearly scoped", () => {
   assert.match(html, /id="freedom-delete-task-data"/);
   assert.match(app, /window\.confirm\("Delete all task queue data for your Cloudflare Access account\?/);
