@@ -30,7 +30,7 @@ jobs:
           case "$FREEDOM_APP_ORIGIN" in https://*) ;; *) echo "FREEDOM_APP_ORIGIN must be an HTTPS origin"; exit 1 ;; esac
           case "$FREEDOM_APP_ORIGIN" in */) echo "FREEDOM_APP_ORIGIN must not end with a slash"; exit 1 ;; esac
           node -e 'const u = new URL(process.env.FREEDOM_APP_ORIGIN); if (u.protocol !== "https:" || u.origin !== process.env.FREEDOM_APP_ORIGIN || u.pathname !== "/" || u.search || u.hash || u.username || u.password) { console.error("FREEDOM_APP_ORIGIN must be an exact HTTPS origin without a path, query, fragment, or credentials"); process.exit(1); }'
-          node -e 'if (!/^[a-z0-9-]+\\.cloudflareaccess\\.com$/i.test(process.env.CF_ACCESS_TEAM_DOMAIN)) { console.error("CF_ACCESS_TEAM_DOMAIN must be the Cloudflare Access team hostname only"); process.exit(1); }'
+          node -e 'if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/i.test(process.env.CF_ACCESS_TEAM_DOMAIN)) { console.error("CF_ACCESS_TEAM_DOMAIN must be the Cloudflare Access team hostname only"); process.exit(1); }'
       - name: Deploy Worker with per-user Access authentication
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
