@@ -2,7 +2,7 @@
 
 ## Goal
 
-Project Freedom should be able to inspect its own operation, identify useful improvements, prepare changes, verify them, and maintain a recoverable release history. This is a staged capability, not unrestricted self-modification.
+Project Freedom should continuously research better AI models, open-source software, tools, techniques, and engineering approaches; inspect its own operation; identify capability gaps; prepare improvements; verify them; and maintain a recoverable release history. Its long-term ambition is to become exceptionally capable across many AI tasks through measurable, compounding improvements. No system can guarantee it will outperform every other AI.
 
 ## Safe improvement loop
 
@@ -13,10 +13,13 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 5. **Verify:** run syntax checks, unit/regression tests, security checks, and relevant integration/smoke tests. Compare the result against the unchanged baseline. A failed or flaky check blocks promotion.
 6. **Review:** create a pull request showing the diff and test results. The user must approve merging changes that affect permissions, authentication, privacy, safety policy, external side effects, billing, or production behaviour.
 7. **Release and recover:** deploy only through the existing CI pipeline after the required approval. Keep the prior known-good commit and a tested rollback procedure.
+8. **Repeat:** refresh research sources, revisit unresolved capability gaps, measure whether accepted changes improved quality or speed, and start the next small improvement cycle. Prefer free/open-source tools and models; never silently enable paid services.
 
 ## Autonomy boundaries
 
 - Routine diagnostics, research, test runs, and isolated patch drafting may be automatic.
+- Research should cover model releases, open-source repositories, security advisories, benchmarks, developer tools, and relevant technical documentation. Record source links, licenses, hardware requirements, maintenance health, and free-tier limits before recommending adoption.
+- Rank ideas by measured benefit, feasibility on existing free infrastructure, maintenance burden, and security risk. Avoid adding tools merely because they are new.
 - Dependency updates may be proposed automatically; they must pass CI before merge.
 - Never let a model change its own approval requirements, access controls, audit logging, secrets, billing limits, or safety rules.
 - Never expose repository write tokens, Firebase credentials, Cloudflare secrets, or Memoh tokens to a model prompt or browser.
@@ -30,6 +33,8 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 - [x] Establish automated regression checks and deployment smoke tests.
 - [x] Add scheduled dependency-update pull requests for root npm packages, backend npm packages, and GitHub Actions.
 - [ ] Add privacy-minimised runtime diagnostics and a self-audit report.
+- [ ] Add recurring free-source research across AI model releases, open-source repositories, benchmarks, and developer tools, with source tracking and deduplication.
+- [ ] Add a capability-gap backlog that compares research findings against measured Project Freedom capabilities.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
 - [ ] Extend the planner into a patch generator with a strict repository file allowlist and isolated runner.
@@ -40,4 +45,4 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 
 ## Current status
 
-The dependency update configuration, structured capability-upgrade planner, and scheduled background patrol are initial foundations. Once this workflow is merged into `main`, GitHub Actions can run the checks every six hours while the app is closed, and report failures in GitHub Issues. The patrol currently verifies and reports; it does **not** autonomously author or merge application-code changes. The next stages are a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
+The dependency update configuration, structured capability-upgrade planner, and scheduled background patrol are initial foundations. Once this workflow is merged into `main`, GitHub Actions can run the checks every five minutes while the app is closed, subject to GitHub's scheduling limits, and report failures in GitHub Issues. The patrol currently verifies and reports; it does **not** write source code, autonomously author or merge application-code changes, or perform recurring AI/software research yet. The next stages are recurring free-source research, capability-gap tracking, a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
