@@ -556,9 +556,9 @@ test("one-click candidate workflow forces inspection and submission tools", asyn
 
 test("manual repository patch requests also enter the forced candidate workflow", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("export const safe = true;\\n", { status: 200 });
+  globalThis.fetch = async () => new Response("export const safe = true;\n", { status: 200 });
   const stub = mockStub();
-  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Old title\\n+# New title\\n";
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-# Old title\n+# New title\n";
   let calls = 0;
   try {
     const result = await runAgentTurn({
