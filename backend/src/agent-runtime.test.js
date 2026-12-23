@@ -554,7 +554,7 @@ test("submitted code candidates enter the isolated OIDC validation queue", async
         return toolCall("submit_code_patch", {
           title: "Queue test candidate",
           summary: "Verify private candidate handoff to isolated validation.",
-          patch: "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Old title\\n+# New title\\n"
+          patch: "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-# Old title\n+# New title\n"
         });
       }
       return finalMessage("Candidate queued for isolated validation.");
