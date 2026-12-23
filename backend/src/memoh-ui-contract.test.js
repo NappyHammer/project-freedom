@@ -239,3 +239,9 @@ test("the main chat provides a direct route to connect the full-featured Memoh a
   assert.match(app, /open-memoh-setup/);
   assert.match(app, /data-view=tools/);
 });
+
+
+test("local model preflight does not reject devices using an arbitrary GPU buffer threshold", () => {
+  assert.doesNotMatch(app, /maxStorageBufferBindingSize/);
+  assert.match(app, /adapter\.features\.has\(model\.feature\)/);
+});
