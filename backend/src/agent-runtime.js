@@ -178,10 +178,14 @@ async function openUrl(raw) {
   return { url: url.href, title: htmlToText(title || url.hostname).slice(0, 200), content: text.slice(0, 10_000) };
 }
 
-async function executeTool(name, args, stub) {
+async function executeTool(name, args, stub, userMessage) {
   if (name === "web_search") return webSearch(args.query);
   if (name === "open_url") return openUrl(args.url);
+  const normalizedRequest = String(userMessage || "").toLowerCase();
   if (name === "save_note") {
+    const explicitlyAskedToSave = /\\b(remember that|remember this|save (this|that|the following|a note)|note that|keep in mind|don't forget)\\b/.test(normalizedRequest) &&
+      !/\\b(don't|do not|never)\\s+(remember|save|note)\\b/.test(normalizedRequest);
+    if (!explicitlyAskedToSave) throw new Error("I only save private notes when you explicitly ask me to remember or save something.");
     const response = await stub.fetch(new Request("https://state/agent/notes", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ note: args.note })
@@ -191,11 +195,16 @@ async function executeTool(name, args, stub) {
     return data;
   }
   if (name === "list_notes") {
+    if (!/\\b(what do you remember|what have you saved|list (my )?(saved )?notes|show (my )?(saved )?notes|my saved notes)\\b/.test(normalizedRequest)) {
+      throw new Error("I only read saved notes when you ask to review or recall them.");
+    }
     const response = await stub.fetch(new Request("https://state/agent/notes"));
     if (!response.ok) throw new Error("Could not read saved notes.");
     return response.json();
   }
   if (name === "create_task") {
+    const explicitlyAskedForTask = /\\b(create|make|add|set up)\\s+(a |the |new )?task\\b/.test(normalizedRequest);
+    if (!explicitlyAskedForTask) throw new Error("I only create task drafts when you explicitly ask me to create a task.");
     const response = await stub.fetch(new Request("https://state/tasks", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: args.title, details: typeof args.details === "string" ? args.details : "" })
@@ -250,7 +259,7 @@ export async function runAgentTurn({ env, stub, history = [], message }) {
       try { args = JSON.parse(call.function?.arguments || "{}"); } catch { args = {}; }
       let output;
       try {
-        output = await executeTool(call.function?.name, args, stub);
+        output = await executeTool(call.function?.name, args, stub, userMessage);
         if (call.function?.name === "open_url" && output?.url) {
           sources.push({ title: output.title || output.url, url: output.url });
         }
