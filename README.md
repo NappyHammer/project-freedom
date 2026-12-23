@@ -7,7 +7,7 @@ An iPhone-first personal AI assistant prototype.
 - Browser downloads model weights and runs inference locally with WebGPU where supported; compute runs in a dedicated module worker so the chat UI remains responsive.
 - Local notes are included as chat context; recent chat history is stored in browser storage.
 - No hosted AI account or API key is required.
-- The selected model's catalogued GPU-memory requirement is approximately 376 MB or 945 MB; initial weight downloads are separate. The smaller model is the default on phones, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
+- The selected model's catalogued GPU-memory requirement is approximately 376 MB or 945 MB; initial weight downloads are separate. The smaller model is the default, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
 
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device. iPhone browser memory limits can still terminate even a small model; this has not yet been validated on the target phone.
