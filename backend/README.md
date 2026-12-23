@@ -63,6 +63,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 
 - `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
 - `GET /heartbeat` — authenticated scheduled heartbeat.
+- `GET /audit` — the current user's last 100 lifecycle events. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
 - `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
 - `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
