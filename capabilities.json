@@ -237,11 +237,8 @@
       "id": "autonomous-code-generation",
       "name": "Autonomous model-to-code improvement loop",
       "status": "planned",
-      "runtime": "Research and isolated patch validation foundations only",
-      "providers": [
-        "GitHub Actions",
-        "Project Freedom model planner"
-      ],
+      "runtime": "Research, proposal, and isolated patch-validation foundations only",
+      "providers": [],
       "evidence": [
         "docs/SELF-IMPROVEMENT.md",
         "scripts/validate-self-improvement-patch.js"
