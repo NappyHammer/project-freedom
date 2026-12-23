@@ -1610,3 +1610,85 @@ test("CORS preflight is restricted to route-specific methods and approved header
   }), env);
   assert.equal(heartbeatWrite.status, 405);
 });
+
+
+test("Firebase identities partition tasks per verified email user", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "firebase-worker-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async input => {
+    assert.equal(String(input), "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+    return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    delete env.FREEDOM_API_TOKEN;
+    env.FIREBASE_PROJECT_ID = "freedom-test-12345";
+    const now = Math.floor(Date.now() / 1000);
+    const firebaseToken = async uid => createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: uid,
+      user_id: uid,
+      email: uid + "@example.test",
+      email_verified: true,
+      iat: now - 10,
+      auth_time: now - 20,
+      exp: now + 3500,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-worker-key");
+    const alice = await firebaseToken("firebase-alice");
+    const bob = await firebaseToken("firebase-bob");
+    const request = async (path, token, { method = "GET", body, origin = env.FREEDOM_APP_ORIGIN } = {}) => {
+      const headers = { authorization: "Bearer " + token, origin };
+      if (body !== undefined) headers["content-type"] = "application/json";
+      const response = await worker.fetch(new Request("https://freedom.test" + path, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+      }), env);
+      return { response, data: response.status === 204 ? null : await response.json() };
+    };
+    const health = await worker.fetch(new Request("https://freedom.test/health"), env);
+    const healthData = await health.json();
+    assert.equal(healthData.deploymentMode, "firebase-per-user");
+    assert.equal(healthData.taskApiUserIsolationConfigured, true);
+
+    const aliceCreated = await request("/tasks", alice, { method: "POST", body: { title: "Alice Firebase task" } });
+    const bobCreated = await request("/tasks", bob, { method: "POST", body: { title: "Bob Firebase task" } });
+    assert.equal(aliceCreated.response.status, 201);
+    assert.equal(bobCreated.response.status, 201);
+    assert.deepEqual((await request("/tasks", alice)).data.tasks.map(task => task.title), ["Alice Firebase task"]);
+    assert.deepEqual((await request("/tasks", bob)).data.tasks.map(task => task.title), ["Bob Firebase task"]);
+
+    const unverified = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "unverified-user",
+      user_id: "unverified-user",
+      email: "unverified@example.test",
+      email_verified: false,
+      iat: now - 10, auth_time: now - 20, exp: now + 3500,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-worker-key");
+    assert.equal((await request("/tasks", unverified)).response.status, 401);
+    assert.equal((await request("/tasks", alice, { method: "POST", body: { title: "Bad origin" }, origin: "https://attacker.example" })).response.status, 403);
+
+    const preflight = await worker.fetch(new Request("https://freedom.test/account/export", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
