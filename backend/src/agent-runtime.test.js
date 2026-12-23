@@ -257,8 +257,8 @@ test("requires a configured AI binding and bounds user message length", async ()
     /Cloud AI is not enabled/
   );
   await assert.rejects(
-    () => runAgentTurn({ env: { AI: { run() {} } }, stub: mockStub(), message: "x".repeat(4001) }),
-    /1–4,000 characters/
+    () => runAgentTurn({ env: { AI: { run() {} } }, stub: mockStub(), message: "x".repeat(12_001) }),
+    /1–12,000 characters/
   );
 });
 
