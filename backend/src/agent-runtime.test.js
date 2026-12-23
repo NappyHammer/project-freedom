@@ -464,10 +464,10 @@ test("agent completes the inspect-source, inspect-test, submit-candidate sequenc
   const inspectedUrls = [];
   globalThis.fetch = async url => {
     inspectedUrls.push(String(url));
-    return new Response("export function safeImprovement() { return true; }\\n", { status: 200 });
+    return new Response("export function safeImprovement() { return true; }\n", { status: 200 });
   };
   const stub = mockStub();
-  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Autonomous coding\\n+# Autonomous coding workflow\\n";
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-# Autonomous coding\n+# Autonomous coding workflow\n";
   let calls = 0;
   try {
     await runAgentTurn({
