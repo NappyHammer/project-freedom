@@ -236,16 +236,31 @@
     {
       "id": "autonomous-code-generation",
       "name": "Autonomous model-to-code improvement loop",
-      "status": "planned",
-      "runtime": "Research, proposal, and isolated patch-validation foundations only",
+      "status": "limited",
+      "runtime": "Model proposal foundation plus manual isolated patch intake workflow",
       "providers": [],
       "evidence": [
+        "backend/src/agent-runtime.js",
+        "backend/src/worker.js",
         "docs/SELF-IMPROVEMENT.md",
-        "scripts/validate-self-improvement-patch.js"
+        "scripts/validate-self-improvement-patch.js",
+        ".github/workflows/self-improvement-patch.yml"
       ],
       "limits": [
-        "Model-generated patches are not automatically handed to the isolated runner.",
-        "No automatic source-code merge or production deployment by the model."
+        "Project Freedom can create structured capability proposals, but it does not yet generate repository-aware unified diffs automatically.",
+        "Candidate patches must currently be supplied to the manual workflow; there is no authenticated model-to-runner handoff.",
+        "The isolated runner validates allowlisted changes, runs tests and a Worker dry-run, then opens a pull request; it does not merge or deploy.",
+        "Authentication, permissions, privacy, safety policy, secrets, billing, Worker routing, deployment configuration, and workflow files remain protected from model-authored patches."
+      ],
+      "acceptanceCriteria": [
+        "An authenticated in-app request can ask the model to inspect selected current repository files and propose a bounded unified diff.",
+        "The model receives only explicitly selected source context and never receives GitHub write tokens, deployment secrets, or private account data.",
+        "A separate authenticated handoff stores a short-lived, single-use patch candidate without granting the model repository write access.",
+        "The isolated GitHub Actions runner consumes the candidate, validates every changed path, rejects malformed or oversized diffs, and applies changes only in a disposable workspace.",
+        "The runner executes the full regression suite, static checks, and Cloudflare Worker dry-run; any failure blocks pull-request creation.",
+        "Passing candidates create a reviewable pull request with the exact diff, source proposal, and test results; no model can merge or deploy its own changes.",
+        "Protected security-sensitive paths and any changes affecting permissions, external actions, billing, or production behavior require separate human review.",
+        "All inference and automation remain on available free quotas; quota exhaustion defers generation rather than activating paid services."
       ]
     },
     {
