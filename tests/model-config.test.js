@@ -139,7 +139,7 @@ test("self-improvement foundation schedules safe dependency update proposals", a
   assert.match(config, /interval: "weekly"/);
   assert.match(design, /Never let a model change its own approval requirements/);
   assert.match(design, /isolated patch runner/);
-  assert.match(design, /does \*\*not\*\* yet have an in-app AI coding agent/);
+  assert.ok(design.includes("does **not** write source code"));
 });
 
 
