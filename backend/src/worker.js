@@ -526,8 +526,13 @@ export default {
         return respond(json({ error: "Origin is not allowed." }, 403));
       }
       const memohMethods = memohRouteMethods(url.pathname);
-      const routeMethods = url.pathname === "/tasks"
+      const actionApprovalRoute = /^\\/actions\\/[\\w-]+\\/approve$/.test(url.pathname);
+      const routeMethods = url.pathname === "/actions"
         ? ["GET", "POST"]
+        : actionApprovalRoute
+          ? ["POST"]
+          : url.pathname === "/tasks"
+            ? ["GET", "POST"]
         : url.pathname === "/heartbeat"
           ? ["GET"]
           : url.pathname === "/account/data"
@@ -763,6 +768,61 @@ export default {
       return respond(await proxyMemohRequest(env, stub, namespaceName,
         "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]),
         { method: "DELETE" }));
+    }
+    if (url.pathname === "/actions" && request.method === "GET") {
+      return respond(await stub.fetch(new Request("https://state/actions")));
+    }
+    if (url.pathname === "/actions" && request.method === "POST") {
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 32_768);
+      if (raw === null) return respond(json({ error: "Action proposal exceeds the 32 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Action proposal must be valid JSON." }, 400)); }
+      const allowed = new Set(["tool", "target", "parameters", "scopes", "risk", "expiresAt"]);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).some(key => !allowed.has(key))) {
+        return respond(json({ error: "Action proposal contains unsupported fields." }, 400));
+      }
+      const action = {
+        id: crypto.randomUUID(),
+        userId: namespaceName,
+        tool: body.tool,
+        target: body.target,
+        parameters: body.parameters,
+        scopes: body.scopes,
+        risk: body.risk,
+        expiresAt: body.expiresAt
+      };
+      const validation = validateActionProposal(action);
+      if (!validation.ok) return respond(json({ error: validation.error }, 400));
+      return respond(await stub.fetch(new Request("https://state/actions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(action)
+      })));
+    }
+    const actionApprovalMatch = url.pathname.match(/^\\/actions\\/([\\w-]+)\\/approve$/);
+    if (actionApprovalMatch && request.method === "POST") {
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 1024);
+      if (raw === null) return respond(json({ error: "Approval request exceeds the 1 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Approval request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).length !== 1 || typeof body.explicitConfirmation !== "boolean") {
+        return respond(json({ error: "Approval must contain only an explicitConfirmation boolean." }, 400));
+      }
+      return respond(await stub.fetch(new Request("https://state/actions/" + actionApprovalMatch[1] + "/approve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+      })));
     }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/heartbeat")));
