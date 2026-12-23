@@ -11,7 +11,7 @@ This service is the first cloud foundation for Project Freedom. It is a task-rec
 - A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
 - Typed action proposals now pass through the Access-scoped API and Durable Object. The server stores an immutable proposal separately from mutable state, binds approval to a canonical SHA-256 digest, requires explicit confirmation for consequential actions, and consumes approval atomically when an internal executor claims a five-minute lease. The claim/complete/fail routes are Durable Object-internal only; no public client can claim work. No external tool executor is connected yet.
 - An Access-only Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
-- The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. It does not proxy the Memoh WebSocket; live chat is deliberately disabled in secure mode because the upstream protocol puts the bearer token in the WebSocket URL. Direct browser mode remains development-only.
+- The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. Live chat uses a 30-second, single-use encrypted ticket in the WebSocket subprotocol; the Worker decrypts it, consumes its nonce transactionally, and connects upstream using the Memoh bearer token in an Authorization header. The provider token never enters the browser URL or WebSocket subprotocol. Direct browser mode remains development-only.
 
 ## Authentication modes
 
@@ -91,7 +91,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 
 ## Remaining production blockers
 
-- Complete a token-safe Memoh WebSocket bridge and migrate all live chat off the browser-held token/query-token flow. The secure mode already proxies bot/session/history/connector REST operations, but intentionally disables live chat.
+- Live chat now uses a short-lived, single-use encrypted ticket and an upstream Authorization header. Validate this flow against a live Memoh deployment, verify token redaction in the user's proxy/telemetry configuration, and add reconnect/session-expiry tests.
 - Upstream Memoh token revocation, per-user memory/connector lifecycle, quotas, complete cross-product deletion, audit export/retention policy, and tamper-evident audit storage.
 - Durable server-side planner/executor that consumes action approvals atomically before side effects.
 - Real integrations and sandboxed browser execution with restricted egress.
