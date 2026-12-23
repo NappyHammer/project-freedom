@@ -203,10 +203,10 @@ export class FreedomState {
           /^[A-Za-z0-9._/-]+$/.test(match[2]) && !match[2].split("/").some(part => !part || part === "." || part === "..") &&
           !/(?:auth|secret|credential|worker\.js|wrangler|package\.json|safety|policy)/i.test(match[2])) &&
         Array.isArray(body.paths) && body.paths.length === paths.length &&
-        body.paths.every(path => paths.includes(path));
+        new Set(body.paths).size === paths.length && body.paths.every(path => paths.includes(path));
       if (!body || !/^user-[a-f0-9]{64}$/.test(body.ownerNamespace || "") ||
           typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id) ||
-          typeof body.title !== "string" || !body.title.trim() || body.title.length > 100 ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 100 || /[\r\n\u0000-\u001f\u007f]/.test(body.title) ||
           typeof body.summary !== "string" || !body.summary.trim() || body.summary.length > 500 ||
           typeof body.patch !== "string" || !body.patch.trim() || new TextEncoder().encode(body.patch).length > 50000 ||
           !validPaths || new Set(paths).size !== paths.length ||
@@ -249,7 +249,7 @@ export class FreedomState {
         if (!candidate) return null;
         candidate.status = "validating";
         candidate.leaseToken = crypto.randomUUID();
-        candidate.leaseExpiresAt = now + 10 * 60 * 1000;
+        candidate.leaseExpiresAt = now + 30 * 60 * 1000;
         candidate.leaseRunId = runnerRunId;
         candidate.attempts = (candidate.attempts || 0) + 1;
         await storage.put("automationCodePatches", queue);
@@ -280,6 +280,7 @@ export class FreedomState {
         candidate.completedAt = new Date().toISOString();
         candidate.leaseToken = null;
         candidate.leaseExpiresAt = 0;
+        candidate.leaseRunId = "";
         await storage.put("automationCodePatches", queue);
         return { ownerNamespace: candidate.ownerNamespace, id: candidate.id, status: candidate.status,
           message: candidate.statusMessage, pullRequestUrl: candidate.pullRequestUrl || null };
