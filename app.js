@@ -778,7 +778,8 @@ async function runFreedomTask(taskId, button) {
       if (!leaseToken) return;
       freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/renew", { method: "POST", body: { leaseToken } })
         .catch(error => { freedomTaskStatus.textContent = "Task lease renewal failed: " + (error.message || error) + ". The run may not be able to save its result."; });
-    }, 60_000);\n    const prompt = "Complete this task using your own knowledge and reasoning only. You do not have web access, external tools, or permission to claim external actions. Be explicit about uncertainty and limitations.\n\nTask: " + claim.task.title + "\n\nDetails: " + (claim.task.details || "(none)");
+    }, 60_000);
+    const prompt = "Complete this task using your own knowledge and reasoning only. You do not have web access, external tools, or permission to claim external actions. Be explicit about uncertainty and limitations.\n\nTask: " + claim.task.title + "\n\nDetails: " + (claim.task.details || "(none)");
     const result = await engine.chat.completions.create({
       messages: [
         { role: "system", content: "You are Project Freedom's on-device task worker. Produce a useful, self-contained result. Do not claim to browse, access accounts, send messages, edit remote files, or perform actions. This run is limited to local text generation." },
