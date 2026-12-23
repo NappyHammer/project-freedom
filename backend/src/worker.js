@@ -75,67 +75,6 @@ export class FreedomState {
       await this.state.storage.put("heartbeat", heartbeat);
       return json({ ok: true, ...heartbeat });
     }
-    const memohMethods = memohRouteMethods(url.pathname);
-    if (memohMethods && url.pathname !== "/memoh/session" && memohMethods.includes(request.method)) {
-      if (!accessConfigured) return respond(json({ error: "Memoh proxy routes require Cloudflare Access mode." }, 403));
-      if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
-      const stored = await (await stub.fetch(new Request("https://state/memoh/credential"))).json();
-      if (!stored.credential?.envelope) return respond(json({ error: "Memoh is not connected for this account." }, 401));
-      let memohBase;
-      try { memohBase = configuredMemohBase(env); }
-      catch {
-        return respond(json({ error: "Server Memoh API base URL is not configured as a valid HTTPS URL." }, 503));
-      }
-      let token;
-      try {
-        token = await decryptSecret(stored.credential.envelope, env.FREEDOM_ENCRYPTION_KEY, namespaceName + ":memoh");
-      } catch {
-        return respond(json({ error: "Stored Memoh session could not be decrypted. Disconnect and sign in again." }, 503));
-      }
-      const upstreamPath = url.pathname.replace(/^\/memoh/, "");
-      const upstreamUrl = new URL(memohBase + upstreamPath);
-      const allowedQuery = new Set(["types", "limit", "session_id"]);
-      for (const [key, value] of url.searchParams) {
-        if (!allowedQuery.has(key) || value.length > 256) return respond(json({ error: "Unsupported Memoh query parameter." }, 400));
-        upstreamUrl.searchParams.append(key, value);
-      }
-      const headers = new Headers({ authorization: "Bearer " + token });
-      let body;
-      if (["POST", "PATCH"].includes(request.method) && request.headers.has("content-length") || request.body) {
-        const contentType = request.headers.get("content-type") || "";
-        if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
-        body = await readBodyLimited(request, 16_384);
-        if (body === null) return respond(json({ error: "Request body exceeds the 16 KB limit." }, 413));
-        try {
-          const parsed = JSON.parse(body || "");
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("object required");
-        } catch {
-          return respond(json({ error: "Memoh proxy body must be a JSON object." }, 400));
-        }
-        headers.set("content-type", "application/json");
-      }
-      try {
-        const upstream = await fetch(upstreamUrl, {
-          method: request.method,
-          headers,
-          ...(body !== undefined ? { body } : {}),
-          redirect: "error",
-          credentials: "omit",
-          cache: "no-store"
-        });
-        if (upstream.status === 401) {
-          await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
-          return respond(json({ error: "Memoh session expired. Sign in again." }, 401));
-        }
-        if (!upstream.ok) return respond(json({ error: "Memoh request failed.", upstreamStatus: upstream.status }, upstream.status));
-        if (upstream.status === 204) return respond(json({ ok: true }));
-        const data = await upstream.json().catch(() => null);
-        if (!data || typeof data !== "object") return respond(json({ error: "Memoh returned an invalid response." }, 502));
-        return respond(json(data));
-      } catch {
-        return respond(json({ error: "Memoh could not be reached. Check the configured server." }, 502));
-      }
-    }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
       return json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
     }
