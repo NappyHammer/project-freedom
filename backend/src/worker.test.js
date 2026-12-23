@@ -779,11 +779,14 @@ test("Memoh REST bridge refreshes encrypted sessions before expiry without expos
     assert.equal(JSON.stringify(bots.data).includes(oldProviderToken), false);
     assert.equal(JSON.stringify(bots.data).includes(newProviderToken), false);
 
-    const ownerNamespace = [...env.FREEDOM_STATE.instances.values()]
-      .find(instance => instance.state.storage.values.has("memohCredential"));
-    assert.ok(ownerNamespace);
-    const stored = await ownerNamespace.fetch(new Request("https://state/memoh/credential"));
+    const ownerDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("memoh-refresh-user"));
+    const ownerKey = [...new Uint8Array(ownerDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    const ownerStub = env.FREEDOM_STATE.get("user-" + ownerKey);
+    const status = await accessRequest(env, "/memoh/session", accessToken);
+    assert.equal(status.data.connected, true);
+    const stored = await ownerStub.fetch(new Request("https://state/memoh/credential"));
     const credential = (await stored.json()).credential;
+    assert.ok(credential?.envelope);
     assert.equal(Date.parse(credential.expiresAt) > Date.now(), true);
     const serialized = JSON.stringify(credential);
     assert.equal(serialized.includes(oldProviderToken), false);
