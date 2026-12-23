@@ -20,7 +20,7 @@ export class FreedomState {
       return json((await this.state.storage.get("heartbeat")) || { lastHeartbeat: null });
     }
     if (url.pathname === "/tasks" && request.method === "GET") {
-      return json({ tasks: (await this.state.storage.get("tasks")) || [] });
+      return json({ tasks: ((await this.state.storage.get("tasks")) || []).map(({ leaseToken, ...task }) => task) });
     }
     if (url.pathname === "/tasks" && request.method === "POST") {
       let body;
@@ -136,7 +136,8 @@ export class FreedomState {
           task.attempts = (task.attempts || 0) + 1;
           task.startedAt = new Date(now).toISOString();
           await storage.put("tasks", tasks);
-          return { status: 200, task, leaseToken: task.leaseToken };
+          const { leaseToken, ...publicTask } = task;
+          return { status: 200, task: publicTask, leaseToken };
         } else {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
             return { status: 409, error: "Execution lease is invalid or expired." };
