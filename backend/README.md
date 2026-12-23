@@ -10,6 +10,10 @@ This service is the first cloud foundation for Project Freedom. It is designed t
 - A scheduled five-minute heartbeat, independent of the phone being open.
 - A clear safety boundary: approval changes a task to `approved_waiting_for_executor`; it does not execute external actions.
 
+## Security scope
+
+This API is a **single-user prototype**, not a multi-user service. It currently uses one shared bearer token and one global Durable Object namespace; every client holding that token can read and transition the same task records. Do not distribute the token or expose this service to multiple users. Per-user authentication, authorization, task partitioning, audit identity, and rate limiting are required before any multi-user or public deployment. The task approval endpoints record state only; no executor is attached.
+
 ## Not implemented yet
 
 This is infrastructure, not a completed autonomous agent. There is no model provider, planner, browser executor, email/file connector, push notification service, or iOS integration yet. The heartbeat proves scheduled code can run; it does not prove that tasks are being autonomously completed. Those components must be added and tested before enabling execution.
