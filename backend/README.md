@@ -8,12 +8,12 @@ This service is the first cloud foundation for Project Freedom. It is designed t
 - Durable Object-backed persistent task records.
 - Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input. Optional `Idempotency-Key` values make client retries safe for 24 hours (bounded to 500 retained keys).
 - A scheduled five-minute heartbeat, independent of the phone being open.
-- A clear safety boundary: approval changes a task to `approved_waiting_for_executor`; it does not execute external actions.
+- A local-device execution path: after explicit approval, the PWA can claim a five-minute execution lease, run a text-only task with the loaded on-device model while the page remains open, and submit the result. Lease tokens are not returned in task listings; failed runs release the task for retry. This is foreground local inference, not a cloud/background executor, and has no external tools.
 - An Approvals-view prototype client in the PWA for connecting to this API, creating/listing tasks, and approving/cancelling queue records. Its bearer token is memory-only in the page; the UI warns about the single-user prototype boundary and lack of an executor.
 
 ## Security scope — prototype only
 
-This API is a **single-user prototype**, not a multi-user service. It currently uses one shared bearer token and one global Durable Object namespace; every client holding that token can read and transition the same task records. Do not distribute the token or expose this service to multiple users. Per-user authentication, authorization, task partitioning, audit identity, and rate limiting are required before any multi-user or public deployment. The task approval endpoints record state only; no executor is attached.
+This API is a **single-user prototype**, not a multi-user service. It currently uses one shared bearer token and one global Durable Object namespace; every client holding that token can read and transition the same task records. Do not distribute the token or expose this service to multiple users. Per-user authentication, authorization, task partitioning, audit identity, and rate limiting are required before any multi-user or public deployment. Approval is required before the local-device runner can claim a task. The local runner can only generate text with the on-device model; it cannot browse, access email/files, or perform external actions. The Cloudflare Worker still has no cloud planner/executor.
 
 Do not place the API token in the PWA, source code, chat, or GitHub commits. Do not deploy this prototype as a public multi-user service.
 
@@ -37,7 +37,10 @@ Deployment is deliberately not automatic. No Cloudflare account access or secret
 - `GET /heartbeat` — authenticated last scheduled heartbeat.
 - `GET /tasks` — authenticated task list.
 - `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates. Reusing a key with a different payload returns HTTP 409.
-- `POST /tasks/:id/approve` — marks a task approved but waiting for a future executor.
+- `POST /tasks/:id/approve` — marks a task approved for local-device execution.
+- `POST /tasks/:id/claim` — claims an approved task for five minutes and returns a lease token. An expired lease can be reclaimed.
+- `POST /tasks/:id/complete` — completes a running task using its lease token and stores up to 12,000 characters of text output.
+- `POST /tasks/:id/fail` — releases a failed task back to the approved queue using its lease token.
 - `POST /tasks/:id/cancel` — cancels an open task.
 
 ## Tests
@@ -46,4 +49,4 @@ From the repository root, run `npm test`. The Node.js built-in test runner exerc
 
 ## Important gaps
 
-There is no model provider, planner, browser executor, email/file connector, push notification service, or native iOS integration yet. The heartbeat proves scheduled code can run; it does not prove that tasks are being autonomously completed. These components require a separate secure design and real integration tests before enabling execution.
+There is no cloud model provider, autonomous planner, browser executor, email/file connector, push notification service, or native iOS integration yet. The on-device runner is foreground-only and requires the app to remain open and the local model to stay loaded. The heartbeat proves scheduled code can run; it does not provide background task execution. These components require a separate secure design and real integration tests before enabling execution.
