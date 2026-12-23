@@ -1303,8 +1303,10 @@ function renderCodePatchCandidates(items) {
     codePatchCandidateList.append(card);
   }
 }
+let codePatchRefreshInFlight = false;
 async function refreshCodePatchCandidates() {
-  if (!codePatchLoadButton) return;
+  if (!codePatchLoadButton || codePatchRefreshInFlight) return;
+  codePatchRefreshInFlight = true;
   codePatchLoadButton.disabled = true;
   codePatchLoadButton.textContent = "Loading…";
   try {
@@ -1319,10 +1321,32 @@ async function refreshCodePatchCandidates() {
       codePatchCandidateList.append(message);
     }
   } finally {
+    codePatchRefreshInFlight = false;
     codePatchLoadButton.disabled = false;
     codePatchLoadButton.textContent = "Refresh code candidates";
   }
 }
+const startCodeCandidateButton = document.querySelector("#start-code-candidate");
+startCodeCandidateButton?.addEventListener("click", () => {
+  if (!cloudAgentForm || !cloudAgentInput || !cloudAgentSend) {
+    setCloudAgentStatus("The cloud coding assistant is unavailable in this build.");
+    return;
+  }
+  if (cloudAgentSend.disabled) {
+    setCloudAgentStatus("Freedom is still processing another request. Please wait before starting a code candidate.");
+    return;
+  }
+  cloudAgentInput.value = [
+    "Improve Project Freedom by completing one small, safe self-improvement task.",
+    "Use inspect_project_file to inspect one relevant allowlisted source file and, when available, one relevant test file before changing anything.",
+    "Choose a concrete improvement that can be implemented only in allowlisted application, documentation, or test files.",
+    "Then create a bounded unified Git diff and submit it with submit_code_patch for isolated validation. The inspection and submission tools are limited, so keep the task small enough to complete in at most three tool calls.",
+    "Do not modify authentication, credentials, safety enforcement, Worker routing, CI, deployment, or other protected files.",
+    "Explain the exact files changed, why the change helps, and what validation remains."
+  ].join("\n");
+  setCloudAgentStatus("Starting a self-improvement request with the signed-in cloud assistant…");
+  cloudAgentForm.requestSubmit();
+});
 codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
 const codePatchPanel = document.getElementById("code-patch-candidates-panel");
 codePatchPanel?.addEventListener("toggle", () => {

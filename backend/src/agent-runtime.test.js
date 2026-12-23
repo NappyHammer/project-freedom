@@ -459,6 +459,55 @@ test("repository inspection refuses protected paths before making a network requ
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("agent completes the inspect-source, inspect-test, submit-candidate sequence", async () => {
+  const originalFetch = globalThis.fetch;
+  const inspectedUrls = [];
+  globalThis.fetch = async url => {
+    inspectedUrls.push(String(url));
+    return new Response("export function safeImprovement() { return true; }\n", { status: 200 });
+  };
+  const stub = mockStub();
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-# Autonomous coding\n+# Autonomous coding workflow\n";
+  let calls = 0;
+  try {
+    await runAgentTurn({
+      env: { AI: { async run(_model, options) {
+        calls++;
+        if (calls === 1) {
+          assert.ok(options.tools.some(tool => tool.function.name === "inspect_project_file"));
+          return toolCall("inspect_project_file", { path: "app.js", startLine: 1, endLine: 1 }, "inspect-source");
+        }
+        if (calls === 2) {
+          assert.match(options.messages.at(-1).content, /safeImprovement/);
+          return toolCall("inspect_project_file", { path: "tests/self-improvement-ui.test.js", startLine: 1, endLine: 1 }, "inspect-test");
+        }
+        if (calls === 3) {
+          assert.match(options.messages.at(-1).content, /safeImprovement/);
+          return toolCall("submit_code_patch", {
+            title: "Clarify coding workflow",
+            summary: "A small documentation improvement based on inspected source and tests.",
+            patch
+          }, "submit-candidate");
+        }
+        assert.equal(options.tool_choice, "none");
+        assert.equal(stub.codePatches.length, 1);
+        return finalMessage("I inspected the source and test, then submitted the bounded candidate.");
+      } } },
+      stub,
+      message: "Inspect Project Freedom, its tests, and submit a small improvement."
+    });
+    assert.equal(calls, 4);
+    assert.deepEqual(inspectedUrls, [
+      "https://raw.githubusercontent.com/NappyHammer/project-freedom/main/app.js",
+      "https://raw.githubusercontent.com/NappyHammer/project-freedom/main/tests/self-improvement-ui.test.js"
+    ]);
+    assert.equal(stub.codePatches.length, 1);
+    assert.deepEqual(stub.codePatches[0].paths, ["docs/AUTONOMOUS-CODING.md"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("agent stores a bounded code patch candidate for isolated validation", async () => {
   const stub = mockStub();
   const patch = "diff --git a/app.js b/app.js\nindex 1111111..2222222 100644\n--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-const answer = 1;\n+const answer = 2;\n";
@@ -476,6 +525,53 @@ test("agent stores a bounded code patch candidate for isolated validation", asyn
   assert.equal(stub.codePatches.length, 1);
   assert.equal(stub.codePatches[0].paths[0], "app.js");
   assert.equal(stub.codePatches[0].patch, patch);
+});
+
+test("submitted code candidates enter the isolated OIDC validation queue", async () => {
+  const stub = mockStub();
+  const queued = [];
+  const queueStub = {
+    async fetch(request) {
+      const url = new URL(request.url);
+      const body = await request.json();
+      queued.push({ path: url.pathname, body });
+      return Response.json({ ok: true }, { status: 201 });
+    }
+  };
+  const env = {
+    FREEDOM_STATE: {
+      idFromName(name) {
+        assert.equal(name, "automation-code-patch-queue");
+        return "queue-id";
+      },
+      get(id) {
+        assert.equal(id, "queue-id");
+        return queueStub;
+      }
+    },
+    AI: { async run(_model, options) {
+      if (options.messages.at(-1).role === "user") {
+        return toolCall("submit_code_patch", {
+          title: "Queue test candidate",
+          summary: "Verify private candidate handoff to isolated validation.",
+          patch: "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-# Old title\n+# New title\n"
+        });
+      }
+      return finalMessage("Candidate queued for isolated validation.");
+    } }
+  };
+  const result = await runAgentTurn({
+    env,
+    stub,
+    userId: "user-" + "a".repeat(64),
+    message: "Submit this code candidate for isolated validation."
+  });
+  assert.match(result.reply, /queued for isolated validation/i);
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].path, "/automation/code-patches/enqueue");
+  assert.equal(queued[0].body.ownerNamespace, "user-" + "a".repeat(64));
+  assert.equal(queued[0].body.title, "Queue test candidate");
+  assert.deepEqual(queued[0].body.paths, ["docs/AUTONOMOUS-CODING.md"]);
 });
 
 test("agent refuses code candidates that target protected security or infrastructure paths", async () => {

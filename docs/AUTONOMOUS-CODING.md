@@ -6,6 +6,16 @@ The next major Project Freedom milestone is to let its own AI help develop Proje
 
 The model-to-patch stage is implemented, and the development branch now adds an automated queue-to-runner handoff. Candidates are stored privately per user and copied into a separate internal queue. A GitHub Actions workflow runs when its workflow or OIDC verifier changes on main, every five minutes, or on manual dispatch, and authenticates to the Worker using a short-lived GitHub OIDC token pinned to this repository, workflow, and main branch; it leases one candidate, validates it in an isolated runner, runs the full tests and Worker dry-run, and opens a reviewable PR only after success. The model never receives GitHub write credentials.
 
+## Using the in-app one-click request
+
+1. Open the deployed Project Freedom app and sign in to the cloud assistant.
+2. Expand **AI-generated code candidates** in the cloud-agent area.
+3. Select **Ask Freedom to build a code candidate**. This fills the normal chat composer with a bounded self-improvement request and submits it through the authenticated cloud-agent session.
+4. Freedom should inspect the relevant allowlisted files and tests, create a small unified diff, and call `submit_code_patch` to save the candidate.
+5. Refresh the candidate list (or wait for its automatic refresh) to see the candidate status. A successful runner validation links to a reviewable pull request.
+
+The button only starts a request; it does not guarantee that a candidate will be generated. The signed-in account must have access to the configured cloud Worker, and available inference quota is required. If no candidate appears, check the cloud-agent response and sign-in/Worker status. Never paste API tokens or repository credentials into chat.
+
 ## Target workflow
 
 1. **Choose a task.** The user asks Freedom to improve a capability or fix a reproducible issue.
