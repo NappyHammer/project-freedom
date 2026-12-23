@@ -30,7 +30,8 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 - [x] Establish automated regression checks and deployment smoke tests.
 - [x] Add scheduled dependency-update pull requests for root npm packages, backend npm packages, and GitHub Actions.
 - [ ] Add privacy-minimised runtime diagnostics and a self-audit report.
-- [ ] Add a model-powered improvement planner that produces typed patch proposals, not executable shell commands.
+- [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
+- [ ] Extend the planner into a patch generator with a strict repository file allowlist and isolated runner.
 - [ ] Add an isolated patch runner with strict file allowlists, resource limits, and no production secrets.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
 - [ ] Add a pull-request workflow with explicit approval gates for protected changes.
@@ -38,4 +39,4 @@ Project Freedom should be able to inspect its own operation, identify useful imp
 
 ## Current status
 
-The dependency update configuration is an initial maintenance capability. The application does **not** yet have an in-app AI coding agent, autonomous repository write access, or a verified self-modification loop. Those require a separately scoped repository integration and isolated runner. Do not describe the feature as complete until the full loop is implemented and tested.
+The dependency update configuration and structured capability-upgrade planner are initial foundations. The agent can now identify a missing capability and record an implementation/test proposal in the user's isolated state. It still does **not** write source code, have autonomous repository write access, or run a verified self-modification loop. Those require a separately scoped repository integration and isolated runner. Do not describe the feature as complete until the full loop is implemented and tested.
