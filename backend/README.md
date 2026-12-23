@@ -9,7 +9,7 @@ This service is the first cloud foundation for Project Freedom. It is a task-rec
 - Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
 - A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
-- A separate action-policy module defines a strict typed proposal allowlist, canonical action digests, expiry/owner/scope checks, and explicit confirmation for consequential actions. It is not yet connected to Memoh or a live executor.
+- Typed action proposals now pass through the Access-scoped API and Durable Object. The server stores an immutable proposal separately from mutable state, binds approval to a canonical SHA-256 digest, requires explicit confirmation for consequential actions, and consumes approval atomically when an internal executor claims a five-minute lease. The claim/complete/fail routes are Durable Object-internal only; no public client can claim work. No external tool executor is connected yet.
 - An Access-only Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
 - The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. It does not proxy the Memoh WebSocket; live chat is deliberately disabled in secure mode because the upstream protocol puts the bearer token in the WebSocket URL. Direct browser mode remains development-only.
 
@@ -63,6 +63,9 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 
 - `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
 - `GET /heartbeat` — authenticated scheduled heartbeat.
+- `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
+- `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
+- `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
 - `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
 - `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
 - `POST /tasks/:id/approve` — approve the task record for local-device execution.
