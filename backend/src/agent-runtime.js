@@ -466,7 +466,7 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation, env
       const allowed = ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
         path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
       if (match[1] !== match[2] || !allowed || !/^[A-Za-z0-9._/-]+$/.test(path) || path.split("/").some(part => !part || part === "." || part === "..") ||
-          /(?:auth|secret|credential|worker\.js|wrangler|package\.json|safety|policy)/i.test(path)) {
+          /(?:auth|secret|credential|worker(?:\.test)?\.js|wrangler|package\.json|safety|policy)/i.test(path)) {
         throw new Error("Candidate contains a protected or unsupported path: " + path);
       }
       paths.push(path);
