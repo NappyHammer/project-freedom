@@ -335,6 +335,117 @@ test("Memoh login bridge fails closed without encryption configuration or in pro
   }
 });
 
+test("Memoh REST bridge proxies only typed routes with a server-held token", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "memoh-rest-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const token = await createAccessToken(keys.privateKey, {
+    iss: "https://freedom-team.cloudflareaccess.com",
+    aud: ["freedom-app-audience"],
+    sub: "memoh-rest-user",
+    exp: now + 300
+  }, "memoh-rest-key");
+  const providerToken = "server-only-memoh-rest-token";
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    if (url === "https://memoh.example/api/auth/login") {
+      return new Response(JSON.stringify({ access_token: providerToken }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots") {
+      assert.equal(init.headers.authorization, "Bearer " + providerToken);
+      return new Response(JSON.stringify({ items: [{ id: "bot-1", name: "Freedom" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/sessions?types=chat&limit=30") {
+      assert.equal(init.headers.authorization, "Bearer " + providerToken);
+      return new Response(JSON.stringify({ items: [{ id: "session-1", title: "Chat" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/sessions" && init.method === "POST") {
+      assert.deepEqual(JSON.parse(init.body), { title: "New conversation", channel_type: "local", type: "chat" });
+      return new Response(JSON.stringify({ id: "session-2", title: "New conversation" }), { status: 201 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/messages?session_id=session-1&limit=30") {
+      return new Response(JSON.stringify({ items: [{ role: "user", text: "Hello" }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors") {
+      return new Response(JSON.stringify({ items: [{ connection_id: "conn-1", enabled: true }] }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors/conn-1" && init.method === "PATCH") {
+      assert.deepEqual(JSON.parse(init.body), { enabled: false });
+      return new Response(JSON.stringify({ enabled: false }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors/conn-1/reauth") {
+      return new Response(JSON.stringify({ authorization_url: "https://provider.example/oauth" }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots/bot-1/connectors/conn-1" && init.method === "DELETE") {
+      return new Response(null, { status: 204 });
+    }
+    throw new Error("Unexpected upstream request: " + url);
+  };
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-app-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index)));
+
+    const connected = await accessRequest(env, "/memoh/session", token, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+
+    const bots = await accessRequest(env, "/memoh/bots", token);
+    assert.deepEqual(bots.data.items, [{ id: "bot-1", name: "Freedom" }]);
+    assert.equal(JSON.stringify(bots.data).includes(providerToken), false);
+
+    const sessions = await accessRequest(env, "/memoh/bots/bot-1/sessions?types=chat&limit=30", token);
+    assert.equal(sessions.data.items[0].id, "session-1");
+
+    const createdSession = await accessRequest(env, "/memoh/bots/bot-1/sessions", token, {
+      method: "POST", body: { title: "New conversation", channel_type: "local", type: "chat" }
+    });
+    assert.equal(createdSession.response.status, 201);
+    assert.equal(createdSession.data.id, "session-2");
+
+    const messages = await accessRequest(env, "/memoh/bots/bot-1/messages?session_id=session-1&limit=30", token);
+    assert.equal(messages.data.items[0].text, "Hello");
+
+    const connectors = await accessRequest(env, "/memoh/bots/bot-1/connectors", token);
+    assert.equal(connectors.data.items[0].connection_id, "conn-1");
+
+    const toggled = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, {
+      method: "PATCH", body: { enabled: false }
+    });
+    assert.equal(toggled.data.enabled, false);
+
+    const reauth = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1/reauth", token, { method: "POST" });
+    assert.equal(reauth.data.authorization_url, "https://provider.example/oauth");
+
+    const disconnected = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, { method: "DELETE" });
+    assert.equal(disconnected.response.status, 204);
+
+    const invalidQuery = await accessRequest(env, "/memoh/bots/bot-1/messages?session_id=session-1&limit=30&path=https://attacker.example", token);
+    assert.equal(invalidQuery.response.status, 400);
+    assert.equal(calls.some(call => call.url.includes("attacker.example")), false);
+
+    const invalidPatch = await accessRequest(env, "/memoh/bots/bot-1/connectors/conn-1", token, {
+      method: "PATCH", body: { enabled: false, url: "https://attacker.example" }
+    });
+    assert.equal(invalidPatch.response.status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Cloudflare Access mode rejects missing assertions and incomplete configuration", async () => {
   const env = environment();
   delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
