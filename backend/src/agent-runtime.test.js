@@ -516,3 +516,27 @@ test("repository inspection rejects encoded traversal and URL metacharacters", a
     assert.equal(fetchCount, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("repository inspection reads exact bounded line ranges from source files", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("line one\\nline two\\nline three\\nline four", { status: 200 });
+  try {
+    let calls = 0;
+    let inspected;
+    await runAgentTurn({
+      env: { AI: { async run(_model, options) {
+        calls++;
+        if (calls === 1) return toolCall("inspect_project_file", { path: "app.js", startLine: 2, endLine: 3 });
+        inspected = options.messages.find(message => message.role === "tool")?.content || "";
+        return finalMessage("Read the requested lines.");
+      } } },
+      stub: mockStub(),
+      message: "Inspect lines 2 through 3 of app.js."
+    });
+    assert.match(inspected, /line two/);
+    assert.match(inspected, /line three/);
+    assert.doesNotMatch(inspected, /line one/);
+    assert.doesNotMatch(inspected, /line four/);
+  } finally { globalThis.fetch = originalFetch; }
+});
