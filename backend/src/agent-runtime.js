@@ -136,6 +136,20 @@ async function webSearch(query) {
 
   const providers = [
     {
+      name: "Hacker News (Algolia)",
+      url: "https://hn.algolia.com/api/v1/search_by_date?query=" + encodeURIComponent(q) + "&tags=story&hitsPerPage=5",
+      headers: { accept: "application/json" },
+      parse(body) {
+        const data = JSON.parse(body);
+        const hits = Array.isArray(data?.hits) ? data.hits : [];
+        return hits.slice(0, 5).flatMap(hit => {
+          const parsed = safePublicHttpsUrl(hit?.url);
+          const title = String(hit?.title || "").trim().slice(0, 240);
+          return parsed && title ? [{ title, url: parsed.href }] : [];
+        });
+      }
+    },
+    {
       name: "DuckDuckGo",
       url: "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q),
       parse(html) {
@@ -216,26 +230,26 @@ async function webSearch(query) {
   ];
 
   const failures = [];
-  for (const provider of providers) {
+  const winner = await Promise.any(providers.map(async provider => {
     try {
       const response = await fetch(provider.url, {
         headers: { accept: provider.headers?.accept || "text/html,application/xhtml+xml", "user-agent": "Mozilla/5.0 (compatible; ProjectFreedom/1.0)" },
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(8000)
+        signal: AbortSignal.timeout(6500)
       });
-      if (!response.ok) {
-        failures.push(provider.name + " returned HTTP " + response.status);
-        continue;
-      }
-      const html = await readLimited(response, 160_000);
-      const results = provider.parse(html);
-      if (results.length) return { query: q, provider: provider.name, results };
-      failures.push(provider.name + " returned no readable results");
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const body = await readLimited(response, 160_000);
+      const results = provider.parse(body);
+      if (!results.length) throw new Error("no readable results");
+      return { query: q, provider: provider.name, results };
     } catch (error) {
       failures.push(provider.name + ": " + (error?.message || "request failed"));
+      throw error;
     }
-  }
+  })).catch(() => null);
+  // Concurrent attempts prevent one slow provider from blocking the others.
+  if (winner) return winner;
   throw new Error("All free web-search providers are temporarily unavailable. " + failures.join("; "));
 }
 async function openUrl(raw) {
