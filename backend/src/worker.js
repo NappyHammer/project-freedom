@@ -271,7 +271,18 @@ export default {
       } });
     }
     if (url.pathname === "/health" && request.method === "GET") {
-      return respond(json({ ok: true, service: "project-freedom-agent", executorConfigured: false }));
+      return respond(json({
+        ok: true,
+        service: "project-freedom-agent",
+        executorConfigured: false,
+        deploymentMode: "single-user-prototype",
+        multiUserReady: false
+      }));
+    }
+    // Fail closed by default. This shared-token/global-namespace prototype
+    // must never be exposed accidentally as a production multi-user service.
+    if (env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE !== "true") {
+      return respond(json({ error: "This Worker is a single-user prototype. Explicitly enable it only for isolated testing; production requires per-user authentication and storage isolation." }, 503));
     }
     if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
     if (request.headers.get("authorization") !== "Bearer " + env.FREEDOM_API_TOKEN) return respond(json({ error: "Unauthorized." }, 401));
