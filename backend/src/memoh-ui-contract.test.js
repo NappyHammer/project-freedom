@@ -232,3 +232,10 @@ test("local inference offers a lower-memory phone model and a higher-capability 
   assert.match(app, /adapter\.features\.has\(model\.feature\)/);
   assert.match(app, /browser may have run out of memory/);
 });
+
+
+test("the main chat provides a direct route to connect the full-featured Memoh agent", () => {
+  assert.match(html, /id="open-memoh-setup"/);
+  assert.match(app, /open-memoh-setup/);
+  assert.match(app, /data-view=tools/);
+});
