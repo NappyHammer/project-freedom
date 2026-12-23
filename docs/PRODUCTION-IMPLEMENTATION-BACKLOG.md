@@ -107,3 +107,5 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - Do not enable the prototype flag in Access mode. If only one of the two Access settings is present, protected routes return 503. If both are present, the Worker ignores the prototype bearer token and requires a valid Access JWT.
 - This isolates the **task API only**. It does not yet authenticate Memoh, provide a Freedom-wide account/session system, add per-user quotas/deletion/audit retention, or make task execution cloud-durable. Live Cloudflare Access setup and end-to-end browser/iPhone validation remain outstanding.
 
+
+- Added an Access-only `DELETE /account/data` route that clears the current user's Durable Object storage. It is unavailable in shared-token prototype mode; regression coverage verifies deleting one user's records does not affect another user's tasks or idempotency records. This covers the current task store only, not Memoh/provider data or account deletion across the whole product.
