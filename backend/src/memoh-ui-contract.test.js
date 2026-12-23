@@ -277,7 +277,8 @@ test("manual deployment workflow uses the explicit backend config and requires t
   assert.doesNotMatch(workflow, /wrangler deploy\s*$/m);
 });
 
-\ntest("background task queue UI is explicit about its prototype-only approval semantics", () => {
+
+test("background task queue UI is explicit about its prototype-only approval semantics", () => {
   assert.match(html, /freedom-task-list/);
   assert.match(app, /Approved tasks still require a future executor/);
   assert.match(app, /credentials: "omit"/);
