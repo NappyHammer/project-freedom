@@ -41,7 +41,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         claims.workflow_ref !== "NappyHammer/project-freedom/.github/workflows/code-patch-queue.yml@refs/heads/main" ||
         !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
         !audiences.includes("project-freedom-patch-queue") ||
-        !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
+        typeof claims.jti !== "string" || !claims.jti || claims.jti.length > 256 ||\n        !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
         (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) ||
         (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 || now - claims.iat * 1000 > 10 * 60_000))) return null;
     const keys = await signingKeys(fetcher, now);
@@ -54,7 +54,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
     const signature = decodePart(parts[2]);
     const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
     if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signed)) return null;
-    return { repository: claims.repository, runId: String(claims.run_id || ""), eventName: claims.event_name };
+    return { repository: claims.repository, runId: String(claims.run_id || ""), eventName: claims.event_name, jti: claims.jti, expiresAt: claims.exp * 1000 };
   } catch {
     return null;
   }
