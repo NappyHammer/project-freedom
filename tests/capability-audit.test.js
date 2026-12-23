@@ -18,10 +18,10 @@ test("capability audit is generated from the canonical registry", () => {
 test("audit does not silently omit planned capabilities or claim they are implemented", () => {
   const audit = buildCapabilityAudit(registry);
   const codeGeneration = audit.rows.find(item => item.id === "autonomous-code-generation");
-  assert.equal(codeGeneration.status, "planned");
+  assert.equal(codeGeneration.status, "limited");
   assert.equal(codeGeneration.providers.length, 0);
   assert.match(audit.markdown, /Autonomous model-to-code improvement loop/);
-  assert.match(audit.markdown, /planned/);
+  assert.match(audit.markdown, /limited/);
 });
 
 test("audit rejects an invalid registry instead of producing a misleading report", () => {
