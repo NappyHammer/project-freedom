@@ -24,12 +24,14 @@ class MemoryNamespace {
 function environment(token = "test-secret") {
   return {
     FREEDOM_API_TOKEN: token,
+    FREEDOM_APP_ORIGIN: "https://freedom.example",
     FREEDOM_STATE: new MemoryNamespace()
   };
 }
 
-async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN, extraHeaders = {} } = {}) {
+async function call(env, path, { method = "GET", body, token = env.FREEDOM_API_TOKEN, extraHeaders = {}, origin } = {}) {
   const headers = { ...extraHeaders };
+  if (origin) headers.origin = origin;
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await worker.fetch(new Request(`https://freedom.test${path}`, {
@@ -264,4 +266,32 @@ test("idempotency keys that resemble object properties remain ordinary keys", as
   assert.equal(first.response.status, 201);
   assert.equal(replay.response.status, 200);
   assert.equal(replay.data.task.id, first.data.task.id);
+});
+
+
+test("CORS allows only the explicitly configured app origin", async () => {
+  const env = environment();
+  const allowed = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "OPTIONS",
+    headers: {
+      origin: env.FREEDOM_APP_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,content-type,idempotency-key"
+    }
+  }), env);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  assert.match(allowed.headers.get("access-control-allow-headers"), /Idempotency-Key/);
+
+  const denied = await worker.fetch(new Request("https://freedom.test/tasks", {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.example" }
+  }), env);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+
+  const health = await call(env, "/health", { token: null, origin: env.FREEDOM_APP_ORIGIN });
+  assert.equal(health.response.headers.get("access-control-allow-origin"), env.FREEDOM_APP_ORIGIN);
+  const foreignHealth = await call(env, "/health", { token: null, origin: "https://attacker.example" });
+  assert.equal(foreignHealth.response.headers.get("access-control-allow-origin"), null);
 });
