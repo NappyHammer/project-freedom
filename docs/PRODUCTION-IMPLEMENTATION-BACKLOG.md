@@ -109,3 +109,13 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 
 
 - Added an Access-only `DELETE /account/data` route that clears the current user's Durable Object storage. It is unavailable in shared-token prototype mode; regression coverage verifies deleting one user's records does not affect another user's tasks or idempotency records. This covers the current task store only, not Memoh/provider data or account deletion across the whole product.
+
+
+## Memoh credential bridge progress
+
+- Implemented an Access-only `POST /memoh/session` bootstrap. The upstream Memoh API base URL is an operator-configured HTTPS Worker variable; clients cannot supply an upstream URL, preventing this route from becoming an arbitrary SSRF proxy.
+- The Worker forwards the submitted username/password only to that configured Memoh host's `/auth/login` endpoint, rejects redirects, omits ambient credentials, and never returns the Memoh access token to the browser.
+- The returned access token is encrypted using AES-256-GCM with a random nonce and per-Access-user associated data before it is stored in that user's Durable Object. Only the encrypted envelope is persisted. Login attempts are capped at five per user per 15 minutes.
+- `GET /memoh/session` returns connection status only; `DELETE /memoh/session` deletes the encrypted session. The existing Access-only `DELETE /account/data` clears the entire user's Durable Object, including the Memoh envelope.
+- Deployment workflow now requires `MEMOH_API_BASE_URL` and a canonical base64 `FREEDOM_ENCRYPTION_KEY` secret and provisions the encryption key to the Worker. No secret has been added to GitHub and no deployment has occurred.
+- Remaining: implement server-side bot/session/chat REST proxy and WebSocket bridge, migrate the PWA to the bridge, address upstream WebSocket query-token semantics, add live Memoh contract tests, session refresh/revocation behavior, and full user data export/deletion beyond the current task/Memoh session DO.
