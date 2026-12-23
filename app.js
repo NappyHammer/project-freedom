@@ -2362,7 +2362,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const fileInput = document.querySelector("#unified-files");
   const fileStatus = document.querySelector("#unified-files-status");
   if (!form || !input || !thread || !results) return;
-  const defaultFileStatus = "Up to 4 text files, 200 KB each. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
+  const defaultFileStatus = "Up to 4 text files, 200 KB each, and 6,000 combined text characters. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
   fileInput?.addEventListener("change", () => {
     const selected = Array.from(fileInput.files || []);
     if (fileStatus) fileStatus.textContent = selected.length
