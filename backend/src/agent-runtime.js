@@ -303,10 +303,10 @@ async function webSearch(query) {
 }
 function extractExplicitSearchQuery(message) {
   const patterns = [
-    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?search(?:\\s+(?:the\\s+)?(?:web|internet))?\\s+for\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i,
-    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?look\\s+up\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i,
-    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?find(?:\\s+me)?\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i,
-    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?google\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i
+    /^\s*(?:(?:please|can you|could you|would you)\s+)?search(?:\s+(?:the\s+)?(?:web|internet))?\s+for\s+([\s\S]+?)\s*[?.!]*\s*$/i,
+    /^\s*(?:(?:please|can you|could you|would you)\s+)?look\s+up\s+([\s\S]+?)\s*[?.!]*\s*$/i,
+    /^\s*(?:(?:please|can you|could you|would you)\s+)?find(?:\s+me)?\s+([\s\S]+?)\s*[?.!]*\s*$/i,
+    /^\s*(?:(?:please|can you|could you|would you)\s+)?google\s+([\s\S]+?)\s*[?.!]*\s*$/i
   ];
   for (const pattern of patterns) {
     const match = String(message || "").match(pattern);
@@ -316,11 +316,11 @@ function extractExplicitSearchQuery(message) {
   return null;
 }
 function formatDirectSearchReply(query, results) {
-  return "Web search results for: " + query + "\\n\\n" +
+  return "Web search results for: " + query + "\n\n" +
     results.slice(0, 8).map((item, index) =>
-      (index + 1) + ". " + item.title + "\\n" + item.url +
-      (item.content ? "\\n" + String(item.content).slice(0, 500) : "")
-    ).join("\\n\\n");
+      (index + 1) + ". " + item.title + "\n" + item.url +
+      (item.content ? "\n" + String(item.content).slice(0, 500) : "")
+    ).join("\n\n");
 }
 
 async function openUrl(raw) {
