@@ -64,13 +64,15 @@ test("runs web search tool calls and supplies source URLs to the model", async (
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method || "GET", body: options.body || null });
-    return Response.json({ results: [{
-      title: "Example Article",
-      url: "https://example.com/article",
-      content: "A useful research summary.",
-      published_date: "2026-12-23"
-    }] });
+    const address = String(url);
+    calls.push({ url: address, method: options.method || "GET", body: options.body || null });
+    if (address.includes("tavily")) return Response.json({ results: [{ title: "Tavily result", url: "https://tavily.example/article", content: "Tavily research summary." }] });
+    if (address.includes("algolia")) return Response.json({ hits: [{ title: "Hacker News result", url: "https://hn.example/story" }] });
+    if (address.includes("duckduckgo")) return new Response('<a class="result__a" href="https://ddg.example/story">DuckDuckGo result</a>', { headers: { "content-type": "text/html" } });
+    if (address.includes("bing.com")) return new Response('<h2><a href="https://bing.example/story">Bing result</a></h2>', { headers: { "content-type": "text/html" } });
+    if (address.includes("news.google.com")) return new Response('<rss><item><title>Google News result</title><link>https://google.example/story</link></item></rss>', { headers: { "content-type": "application/xml" } });
+    if (address.includes("gdeltproject")) return Response.json({ articles: [{ title: "GDELT result", url: "https://gdelt.example/story" }] });
+    throw new Error("Unexpected search provider: " + address);
   };
   try {
     let modelCalls = 0;
@@ -85,8 +87,9 @@ test("runs web search tool calls and supplies source URLs to the model", async (
       message: "Search the web for example research."
     });
     assert.equal(modelCalls, 2);
-    assert.ok(calls.length >= 3, "search should query multiple independent providers");
-    assert.equal(result.sources[0].url, "https://example.com/article");
+    assert.equal(calls.length, 6, "search should query all six configured providers");
+    assert.equal(result.sources.length, 6, "results from each responding provider should be retained");
+    assert.deepEqual(new Set(result.sources.map(source => new URL(source.url).hostname)), new Set(["tavily.example", "hn.example", "ddg.example", "bing.example", "google.example", "gdelt.example"]));
   } finally { globalThis.fetch = originalFetch; }
 });
 
