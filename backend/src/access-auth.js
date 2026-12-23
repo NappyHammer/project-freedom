@@ -24,8 +24,8 @@ function validTeamDomain(value) {
     /^[a-z0-9-]+\.cloudflareaccess\.com$/i.test(value);
 }
 
-async function getJwks(teamDomain, fetcher, now) {
-  if (jwksCache && jwksCache.teamDomain === teamDomain && jwksCache.expiresAt > now) {
+async function getJwks(teamDomain, fetcher, now, forceRefresh = false) {
+  if (!forceRefresh && jwksCache && jwksCache.teamDomain === teamDomain && jwksCache.expiresAt > now) {
     return jwksCache.keys;
   }
   const response = await fetcher(`https://${teamDomain}/cdn-cgi/access/certs`, {
@@ -59,8 +59,14 @@ export async function verifyCloudflareAccessJwt(
     if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= now) return null;
     if (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) return null;
 
-    const keys = await getJwks(teamDomain, fetcher, now);
-    const jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
+    let keys = await getJwks(teamDomain, fetcher, now);
+    let jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
+    // A new kid can indicate a legitimate Access key rotation. Refresh once,
+    // then fail closed if the signing key is still unknown.
+    if (!jwk) {
+      keys = await getJwks(teamDomain, fetcher, now, true);
+      jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
+    }
     if (!jwk) return null;
     const publicKey = await crypto.subtle.importKey(
       "jwk",
