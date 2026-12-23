@@ -22,7 +22,9 @@ test("candidate refresh prevents overlapping authenticated requests", () => {
 
 test("one-click request keeps the candidate inside the documented safety boundary", () => {
   const handler = app.slice(app.indexOf("const startCodeCandidateButton"), app.indexOf("codePatchLoadButton?.addEventListener"));
-  assert.match(handler, /allowlisted source files/);
+  assert.match(handler, /inspect_project_file to inspect one relevant allowlisted source file/);
+  assert.match(handler, /submit it with submit_code_patch/);
+  assert.match(handler, /at most three tool calls/);
   assert.match(handler, /bounded unified diff/);
   assert.match(handler, /authentication, credentials, safety enforcement, Worker routing, CI, deployment/);
   assert.match(handler, /cloud coding assistant is unavailable in this build/);
