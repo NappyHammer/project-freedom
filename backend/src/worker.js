@@ -174,6 +174,23 @@ export class FreedomState {
       await appendAuditEvent(this.state.storage, { entityType: "code_patch", entityId: codePatchStatusMatch[1], event: body.status, status: body.status });
       return json({ ok: true });
     }
+    if (url.pathname === "/automation/oidc/consume" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: "Invalid token identifier." }, 400); }
+      if (typeof body?.jti !== "string" || !body.jti || body.jti.length > 256 ||
+          !Number.isFinite(body.expiresAt) || body.expiresAt <= Date.now() || body.expiresAt > Date.now() + 15 * 60 * 1000) {
+        return json({ error: "Invalid or expired token identifier." }, 400);
+      }
+      const accepted = await this.state.storage.transaction(async storage => {
+        const now = Date.now();
+        const used = ((await storage.get("usedRunnerOidcJtis")) || []).filter(item => item.expiresAt > now);
+        if (used.some(item => item.jti === body.jti)) return false;
+        used.push({ jti: body.jti, expiresAt: body.expiresAt });
+        await storage.put("usedRunnerOidcJtis", used.slice(-1000));
+        return true;
+      });
+      return accepted ? json({ ok: true }) : json({ error: "Token already consumed." }, 409);
+    }
     if (url.pathname === "/automation/code-patches/enqueue" && request.method === "POST") {
       let body;
       try { body = await request.json(); } catch { return json({ error: "Invalid queue candidate." }, 400); }
@@ -239,7 +256,7 @@ export class FreedomState {
         const queue = (await storage.get("automationCodePatches")) || [];
         const candidate = queue.find(item => item.id === body?.id);
         if (!candidate || candidate.status !== "validating" || !candidate.leaseToken ||
-            candidate.leaseToken !== body.leaseToken || candidate.leaseExpiresAt < Date.now()) {
+            candidate.leaseToken !== body.leaseToken || candidate.leaseExpiresAt < Date.now() ||\n            candidate.leaseRunId !== body.runnerRunId) {
           return { error: "Candidate lease is invalid or expired.", status: 409 };
         }
         if (!["pull_request_opened", "validation_failed"].includes(body.status) ||
@@ -1351,12 +1368,21 @@ export default {
       if (!runner) return json({ error: "A valid Project Freedom GitHub Actions identity is required." }, 401);
       const queueId = env.FREEDOM_STATE.idFromName("automation-code-patch-queue");
       const queueStub = env.FREEDOM_STATE.get(queueId);
+      const consumed = await queueStub.fetch(new Request("https://state/automation/oidc/consume", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jti: runner.jti, expiresAt: runner.expiresAt })
+      }));
+      if (!consumed.ok) return json({ error: "GitHub Actions identity token was already used or is invalid." }, 401);
       if (url.pathname.endsWith("/claim")) {
-        const claimed = await queueStub.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST" }));
+        const claimed = await queueStub.fetch(new Request("https://state/automation/code-patches/claim", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ runnerRunId: runner.runId })
+        }));
         return claimed;
       }
       let body;
       try { body = await request.json(); } catch { return json({ error: "Invalid completion payload." }, 400); }
+      body.runnerRunId = runner.runId;
       const completed = await queueStub.fetch(new Request("https://state/automation/code-patches/complete", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
       }));
