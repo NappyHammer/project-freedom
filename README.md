@@ -26,6 +26,7 @@ The Cloudflare Worker and Durable Object service is deployed under `backend/`. T
 
 - **Connected:** cloud web search and public webpage reading; private cloud notes/history; approval-gated background text research/writing; and prompt-based image generation through FLUX.1 schnell. The app also includes an experimental short-video studio that generates up to four AI still-image scenes and renders them into a downloadable, camera-animated video locally in the browser.
 - **Optional:** Memoh bot and connector integration. Connector availability and cost depend on the configured Memoh server and its Apps.
+- **Video studio limitations:** the first version makes short videos from generated still-image scenes with pan/zoom movement. It does not yet generate continuous frame-by-frame AI motion, narration, sound effects, or a music soundtrack. Native text-to-video services listed in Cloudflare's catalog are third-party services and may incur separate charges; they are not enabled by default.
 - **Not yet integrated into the core app:** direct email/calendar/file-provider APIs and native iPhone actions. External write actions must remain behind explicit approval and least-privilege permissions.
 
 ## iOS limits
