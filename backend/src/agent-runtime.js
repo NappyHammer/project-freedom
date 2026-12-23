@@ -390,7 +390,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
           sources.push({ title: output.title || output.url, url: output.url });
         }
         if (call.function?.name === "web_search" && Array.isArray(output?.results)) {
-          for (const item of output.results) sources.push({ title: item.title, url: item.url });
+          for (const item of output.results) sources.push({ title: item.title, url: item.url, snippet: String(item.content || "").slice(0, 500), date: item.date || "" });
         }
       } catch (error) {
         output = { error: error.message || "Tool failed." };
@@ -414,7 +414,11 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
       break;
     }
   }
-  if (!finalText || typeof finalText !== "string") finalText = "I couldn't complete that response. Please try again.";
   const uniqueSources = [...new Map(sources.filter(item => item.url).map(item => [item.url, item])).values()].slice(0, 8);
+  if (!finalText || typeof finalText !== "string" || !finalText.trim()) {
+    finalText = uniqueSources.length
+      ? "I found these web sources, but the AI had trouble composing the full summary. Here are the results:\\n\\n" + uniqueSources.map((item, index) => `${index + 1}. [${item.title}](${item.url})${item.snippet ? "\\n   " + item.snippet : ""}`).join("\\n\\n")
+      : "I couldn't complete that response. Please try again.";
+  }
   return { reply: finalText.slice(0, 8000), model: AGENT_MODEL_ID, sources: uniqueSources };
 }
