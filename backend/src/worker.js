@@ -747,6 +747,11 @@ export default {
     if (url.pathname === "/memoh/session" && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
       await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+      await stub.fetch(new Request("https://state/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "memoh.disconnected", entityId: "account", status: "disconnected" })
+      }));
       return respond(json({ ok: true, disconnected: true }));
     }
     if (url.pathname === "/memoh/session" && request.method === "POST") {
@@ -797,6 +802,11 @@ export default {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ connectedAt: new Date().toISOString(), envelope })
+        }));
+        await stub.fetch(new Request("https://state/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event: "memoh.connected", entityId: "account", status: "connected" })
         }));
         return respond(json({ ok: true, connected: true }));
       } catch {
