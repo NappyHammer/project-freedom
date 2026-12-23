@@ -230,15 +230,15 @@ async function webSearch(query) {
   ];
 
   // Publisher RSS feeds provide a free, direct-news fallback when search engines block scraping.
-  const spaceQuery = /\\b(space|spaceflight|spacecraft|rocket|nasa|spacex|artemis|moon|mars|satellite|astronomy|orbit)\\b/i.test(q);
+  const spaceQuery = /\b(space|spaceflight|spacecraft|rocket|nasa|spacex|artemis|moon|mars|satellite|astronomy|orbit)\b/i.test(q);
   if (spaceQuery) {
     const parsePublisherFeed = (xml) => {
       const terms = q.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 2);
       const items = [];
-      for (const match of xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)) {
+      for (const match of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
         const item = match[1];
         const field = (tag) => {
-          const found = item.match(new RegExp("<" + tag + "\\\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/" + tag + ">", "i"));
+          const found = item.match(new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)<\\/" + tag + ">", "i"));
           return found ? htmlToText(found[1]).replace(/^<!\\[CDATA\\[|\\]\\]>$/g, "").trim() : "";
         };
         const title = field("title").slice(0, 240);
