@@ -38,7 +38,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 3. Autonomous planner and executor
 
-**Current state:** the PWA can create and review typed action proposals. The server binds approval to an immutable proposal digest, requires explicit confirmation for consequential actions, supports cancellation before claim, and has internal-only single-use transactional claim/lease/complete/fail primitives. The existing local iPhone task runner still only generates text while the page remains open. There is no planner connected to Memoh, no durable cloud executor, and no external side-effect implementation. The approval boundary exists; execution does not.
+**Current state:** the on-device WebLLM model can draft up to eight typed action proposals from a user objective; it has no tools or network access during planning. Proposals are validated and stored in the user's Access namespace, then reviewed in the Approvals panel. The server binds approval to an immutable proposal digest, requires explicit confirmation for consequential actions, supports cancellation before claim, and has internal-only single-use transactional claim/lease/complete/fail primitives. The existing local iPhone task runner still only generates text while the page remains open. There is no cloud planner, no durable executor consuming action claims, and no external side-effect implementation. The approval boundary exists; execution does not.
 
 - Keep Memoh as the single agent runtime. Build a durable task adapter around its supported APIs rather than adding a second general-purpose orchestrator.
 - Separate planner, policy engine, and executor. The planner proposes typed actions; it never directly invokes tools.
