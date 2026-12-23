@@ -18,7 +18,7 @@ export async function generateAgentImage({ env, prompt }) {
     prompt: description,
     steps: 4
   });
-  const image = typeof result?.image === "string" ? result.image.replace(/\\s/g, "") : "";
+  const image = typeof result?.image === "string" ? result.image.replace(/\s/g, "") : "";
   if (!image || image.length > 10_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
     throw new Error("The image model returned an invalid or oversized image.");
   }
