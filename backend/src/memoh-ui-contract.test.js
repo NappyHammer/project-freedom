@@ -245,3 +245,10 @@ test("local model preflight does not reject devices using an arbitrary GPU buffe
   assert.doesNotMatch(app, /maxStorageBufferBindingSize/);
   assert.match(app, /adapter\.features\.has\(model\.feature\)/);
 });
+
+
+test("main chat button reflects whether a Memoh agent is connected in this tab", () => {
+  assert.match(app, /function syncMemohLaunchButton\(\)/);
+  assert.match(app, /Open connected Memoh agent/);
+  assert.match(app, /syncMemohLaunchButton\(\)/);
+});
