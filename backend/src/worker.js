@@ -626,6 +626,9 @@ export class FreedomState {
             claim.task.title + "\nDetails: " + (claim.task.details || ""),
           allowTaskCreation: false
         });
+        if (result.inferenceFailed) {
+          throw new Error(result.inferenceError || "Cloud AI is temporarily unavailable or has reached its free usage limit.");
+        }
         const sources = (result.sources || []).map(source => "- " + source.title + ": " + source.url).join("\n");
         const output = (result.reply + (sources ? "\n\nSources:\n" + sources : "")).slice(0, 12_000);
         const completeResponse = await this.fetch(new Request("https://state/tasks/" + nextTask.id + "/complete", {
