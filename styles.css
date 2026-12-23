@@ -15,3 +15,5 @@
 
 #local-model-choice{display:block;width:100%;margin:8px 0 12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:13px;font:inherit}
 #local-model-description{margin-top:0}
+
+.firebase-status{display:block!important;min-height:44px;padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:#202838;color:var(--text);font-size:14px;line-height:1.45}
