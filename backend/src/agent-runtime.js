@@ -301,6 +301,28 @@ async function webSearch(query) {
   }
   return { query: q, provider: successful.map(batch => batch.provider).join(", "), results };
 }
+function extractExplicitSearchQuery(message) {
+  const patterns = [
+    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?search(?:\\s+(?:the\\s+)?(?:web|internet))?\\s+for\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i,
+    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?look\\s+up\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i,
+    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?find(?:\\s+me)?\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i,
+    /^\\s*(?:(?:please|can you|could you|would you)\\s+)?google\\s+([\\s\\S]+?)\\s*[?.!]*\\s*$/i
+  ];
+  for (const pattern of patterns) {
+    const match = String(message || "").match(pattern);
+    const query = match?.[1]?.trim();
+    if (query && query.length >= 3 && query.length <= 200) return query;
+  }
+  return null;
+}
+function formatDirectSearchReply(query, results) {
+  return "Web search results for: " + query + "\\n\\n" +
+    results.slice(0, 8).map((item, index) =>
+      (index + 1) + ". " + item.title + "\\n" + item.url +
+      (item.content ? "\\n" + String(item.content).slice(0, 500) : "")
+    ).join("\\n\\n");
+}
+
 async function openUrl(raw) {
   const url = safePublicHttpsUrl(raw);
   if (!url) throw new Error("Only public HTTPS webpages on standard ports can be opened.");
@@ -360,9 +382,25 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation) {
 }
 
 export async function runAgentTurn({ env, stub, history = [], message, userId = "", allowTaskCreation = true }) {
-  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Cloud AI is not enabled on this Worker.");
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 4000) throw new Error("Message must be 1–4,000 characters.");
+  // Explicit searches run independently of the language model, so model refusals
+  // or exhausted free inference quotas cannot prevent a requested web search.
+  const directSearchQuery = extractExplicitSearchQuery(userMessage);
+  if (directSearchQuery) {
+    const result = await webSearch(directSearchQuery);
+    const uniqueSources = [...new Map(result.results.filter(item => item.url).map(item => [
+      item.url,
+      { title: item.title, url: item.url, snippet: String(item.content || "").slice(0, 500), date: item.date || "" }
+    ])).values()].slice(0, 8);
+    return {
+      reply: formatDirectSearchReply(directSearchQuery, uniqueSources).slice(0, 8000),
+      model: "web-search",
+      sources: uniqueSources,
+      inferenceFailed: false
+    };
+  }
+  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Cloud AI is not enabled on this Worker.");
   const recent = [];
   let contextCharacters = 0;
   for (const item of history.filter(item => item && ["user", "assistant"].includes(item.role) &&
