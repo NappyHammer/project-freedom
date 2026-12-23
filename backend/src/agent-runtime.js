@@ -229,6 +229,37 @@ async function webSearch(query) {
     }
   ];
 
+  // Publisher RSS feeds provide a free, direct-news fallback when search engines block scraping.
+  const spaceQuery = /\\b(space|spaceflight|spacecraft|rocket|nasa|spacex|artemis|moon|mars|satellite|astronomy|orbit)\\b/i.test(q);
+  if (spaceQuery) {
+    const parsePublisherFeed = (xml) => {
+      const terms = q.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 2);
+      const items = [];
+      for (const match of xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)) {
+        const item = match[1];
+        const field = (tag) => {
+          const found = item.match(new RegExp("<" + tag + "\\\\b[^>]*>([\\\\s\\\\S]*?)<\\\\/" + tag + ">", "i"));
+          return found ? htmlToText(found[1]).replace(/^<!\\[CDATA\\[|\\]\\]>$/g, "").trim() : "";
+        };
+        const title = field("title").slice(0, 240);
+        const rawUrl = field("link");
+        const parsed = safePublicHttpsUrl(rawUrl);
+        const description = field("description").slice(0, 500);
+        const date = field("pubDate");
+        const haystack = (title + " " + description).toLowerCase();
+        const score = terms.filter(term => haystack.includes(term)).length;
+        if (title && parsed && score > 0) items.push({ title, url: parsed.href, date, summary: description, relevance: score });
+      }
+      return items.sort((a, b) => b.relevance - a.relevance).slice(0, 5)
+        .map(({ relevance, ...item }) => item);
+    };
+    providers.push(
+      { name: "NASA official RSS", url: "https://www.nasa.gov/feed/", headers: { accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.8" }, parse: parsePublisherFeed },
+      { name: "SpaceNews RSS", url: "https://spacenews.com/feed/", headers: { accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.8" }, parse: parsePublisherFeed },
+      { name: "BBC Science RSS", url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", headers: { accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.8" }, parse: parsePublisherFeed }
+    );
+  }
+
   const failures = [];
   const winner = await Promise.any(providers.map(async provider => {
     try {
