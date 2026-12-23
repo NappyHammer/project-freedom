@@ -1462,14 +1462,18 @@ test("secure Memoh WebSocket bridge uses a single-use Access ticket and upstream
     });
     assert.equal(ticketResult.response.status, 200);
     const pair = ["freedom-chat-v1", "freedom-auth." + ticketResult.data.ticket].join(", ");
-    const upgradeRequest = () => new Request("https://freedom.test/memoh/bots/bot-1/web/ws", {
+    const upgradeRequest = (botId = "bot-1", origin = env.FREEDOM_APP_ORIGIN) => new Request("https://freedom.test/memoh/bots/" + botId + "/web/ws", {
       method: "GET",
       headers: {
         upgrade: "websocket",
-        origin: env.FREEDOM_APP_ORIGIN,
+        origin,
         "sec-websocket-protocol": pair
       }
     });
+    const wrongOrigin = await worker.fetch(upgradeRequest("bot-1", "https://attacker.example"), env);
+    assert.equal(wrongOrigin.status, 403);
+    const wrongBot = await worker.fetch(upgradeRequest("bot-2"), env);
+    assert.equal(wrongBot.status, 401);
     const upgraded = await worker.fetch(upgradeRequest(), env);
     assert.equal(upgraded.status, 101);
     assert.equal(upgraded.headers.get("sec-websocket-protocol"), "freedom-chat-v1");
