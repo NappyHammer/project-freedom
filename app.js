@@ -922,6 +922,7 @@ const freedomTaskList = document.querySelector("#freedom-task-list");
 const freedomActionList = document.querySelector("#freedom-action-list");
 const freedomAuditList = document.querySelector("#freedom-audit-list");
 const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
+const freedomExportData = document.querySelector("#freedom-export-data");
 function freedomWorkerBase() {
   const raw = freedomApiUrl?.value.trim();
   if (!raw) throw new Error("Enter the Worker API URL.");
@@ -1178,6 +1179,7 @@ function syncFreedomAuthMode() {
     freedomTokenInput.disabled = Boolean(freedomUseAccess?.checked);
   }
   if (freedomDeleteTaskData) freedomDeleteTaskData.disabled = !Boolean(freedomUseAccess?.checked);
+  if (freedomExportData) freedomExportData.disabled = !Boolean(freedomUseAccess?.checked);
   if (freedomTaskStatus) {
     freedomTaskStatus.textContent = Boolean(freedomUseAccess?.checked)
       ? "Cloudflare Access mode selected. The API must be protected by an Access application and use the same-site cookie/session configuration."
@@ -1245,6 +1247,28 @@ document.querySelector("#freedom-access-login")?.addEventListener("click", () =>
     window.open(base + "/cdn-cgi/access/login", "_blank", "noopener,noreferrer");
   } catch (error) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  }
+});
+freedomExportData?.addEventListener("click", async () => {
+  if (!freedomUseAccess?.checked) return;
+  freedomExportData.disabled = true;
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Preparing your personal data export…";
+  try {
+    const data = await freedomWorkerRequest("/account/export");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "project-freedom-export-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Personal data export prepared. Provider passwords and Memoh bearer tokens are not included.";
+  } catch (error) {
+    if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
+  } finally {
+    freedomExportData.disabled = !Boolean(freedomUseAccess?.checked);
   }
 });
 freedomDeleteTaskData?.addEventListener("click", async () => {
