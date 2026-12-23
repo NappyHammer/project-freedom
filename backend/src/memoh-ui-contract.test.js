@@ -302,7 +302,7 @@ test("audit panel loads account-scoped events and renders them as text", () => {
 
 test("task data deletion is Access-only, confirmed, and clearly scoped", () => {
   assert.match(html, /id="freedom-delete-task-data"/);
-  assert.match(app, /window\.confirm\("Delete all Project Freedom data for this Cloudflare Access account/);
+  assert.match(app, /window\.confirm\("Delete all Project Freedom server data for this Cloudflare Access account/);
   assert.match(app, /freedomWorkerRequest\("\/account\/data", \{ method: "DELETE" \}\)/);
   assert.match(app, /saved Memoh session were deleted/);
   assert.match(app, /clearMemohConnection\("Project Freedom account data deleted/);
@@ -379,7 +379,7 @@ test("Access users can export their own data without exporting provider credenti
   assert.match(html, /id="freedom-export-data"/);
   assert.match(app, /freedomWorkerRequest\("\/account\/export"/);
   assert.match(app, /project-freedom-export-/);
-  assert.match(app, /Provider passwords and Memoh bearer tokens are not included/);
+  assert.match(app, /excludes local chat\/notes, Memoh chat history, provider credentials, and bearer tokens/);
   assert.match(app, /freedomExportData\.disabled = !Boolean\(freedomUseAccess\?\.checked\)/);
 });
 
