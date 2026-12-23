@@ -26,6 +26,8 @@ Implementation sequence:
 5. Verify tenant/user and bot isolation before enabling any user account connections.
 6. Add integration tests for authorization, credential non-disclosure, revocation, and error handling.
 
+The pinned Memoh v1.0.3 source exposes bot-scoped connector management through Memoh's own authenticated API: `GET /bots/{bot_id}/connectors`, `PATCH /bots/{bot_id}/connectors/{connection_id}`, `DELETE /bots/{bot_id}/connectors/{connection_id}`, and `POST /bots/{bot_id}/connectors/{connection_id}/reauth`. New connector authorization belongs to the Apps lifecycle under `/bots/{bot_id}/apps/{installation_id}/connectors/{connector_type}/oauth` or `/api-key`. Freedom should call these Memoh routes with the user's authenticated session; the Connect-It server-to-server token and provider credentials must never be sent to the PWA. The current PR adds list/enable/disable/reauthorize/disconnect controls for existing bot bindings; app installation remains in Memoh's Apps interface.
+
 Do not build a parallel credential vault unless Connect-It fails a documented requirement.
 
 ### 3. Browser automation: evaluate agent-browser behind a server tool adapter
