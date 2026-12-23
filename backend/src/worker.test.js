@@ -483,7 +483,6 @@ test("Memoh credential storage persists only an encrypted envelope and supports 
   const storage = env.FREEDOM_STATE.instance.state.storage;
   const internal = env.FREEDOM_STATE.instance;
   const credential = {
-    baseUrl: "https://memoh.example/api",
     connectedAt: new Date().toISOString(),
     envelope: {
       version: 1,
