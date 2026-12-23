@@ -21,6 +21,8 @@ This is infrastructure, not a completed autonomous agent. There is no model prov
    - `CLOUDFLARE_API_TOKEN`
    - `CLOUDFLARE_ACCOUNT_ID`
    - `FREEDOM_API_TOKEN` (generate a long random secret; never commit it)
+4. Set the non-secret `FREEDOM_APP_ORIGIN` Worker variable to the exact deployed PWA origin (for example, your GitHub Pages origin). Do not use `*`; the Worker only grants browser CORS access to this exact origin.
+5. Deploy from a trusted environment with Wrangler:
 3. Deploy from a trusted environment with Wrangler:
    `npx wrangler secret put FREEDOM_API_TOKEN`
    `npx wrangler deploy`
@@ -39,7 +41,7 @@ The deployment is intentionally not automatic until the account secrets are conf
 
 ## Tests
 
-From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, task validation, idempotent retries, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, exact-origin CORS, task validation, idempotent retries, task persistence, approval-state transitions, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
 
 ## Local validation
 
