@@ -924,6 +924,7 @@ const freedomApiUrl = document.querySelector("#freedom-api-url");
 const freedomTokenInput = document.querySelector("#freedom-api-token");
 const freedomTaskStatus = document.querySelector("#freedom-task-status");
 const freedomTaskList = document.querySelector("#freedom-task-list");
+const freedomAuditList = document.querySelector("#freedom-audit-list");
 const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
 function freedomWorkerBase() {
   const raw = freedomApiUrl?.value.trim();
@@ -1071,6 +1072,23 @@ async function loadFreedomTasks() {
   } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
 }
 document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
+async function loadFreedomAudit() {
+  if (freedomAuditList) freedomAuditList.textContent = "Loading recent activity…";
+  try {
+    const data = await freedomWorkerRequest("/audit");
+    const events = Array.isArray(data.events) ? data.events : [];
+    freedomAuditList.textContent = events.length
+      ? events.map(event => {
+          const when = new Date(event.timestamp).toLocaleString();
+          return when + "  " + event.entityType + "." + event.event +
+            "  " + event.status + "  " + event.entityId;
+        }).join("\n")
+      : "No recent activity recorded.";
+  } catch (error) {
+    if (freedomAuditList) freedomAuditList.textContent = "Could not load activity: " + (error.message || error);
+  }
+}
+document.querySelector("#freedom-load-audit")?.addEventListener("click", loadFreedomAudit);
 function syncFreedomAuthMode() {
   freedomApiToken = "";
   if (freedomTokenInput) {
@@ -1155,6 +1173,7 @@ freedomDeleteTaskData?.addEventListener("click", async () => {
   try {
     await freedomWorkerRequest("/account/data", { method: "DELETE" });
     renderFreedomTasks([]);
+    if (freedomAuditList) freedomAuditList.textContent = "No activity recorded.";
     if (freedomTaskStatus) freedomTaskStatus.textContent = "Your task queue data for this API account has been deleted. Memoh and provider data were not changed.";
   } catch (error) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
