@@ -306,6 +306,32 @@ test("Access action approvals are exact, server-enforced, and consumed once in a
     assert.deepEqual(actionEvents.map(event => event.event).sort(), ["approved", "claimed", "completed", "proposed"]);
     assert.ok(actionEvents.every(event => typeof event.timestamp === "string" && event.timestamp.length > 0));
     assert.ok(actionEvents.every(event => !JSON.stringify(event).includes("recipient@example.test")));
+    const secondProposal = await accessRequest(env, "/actions", token, {
+      method: "POST",
+      body: {
+        tool: "email.send",
+        target: "message:second-recipient@example.test",
+        parameters: { to: ["second-recipient@example.test"], subject: "Cancel me", body: "Not sent." },
+        scopes: ["email.send:second-recipient@example.test"],
+        risk: "consequential",
+        expiresAt: new Date(Date.now() + 60_000).toISOString()
+      }
+    });
+    assert.equal(secondProposal.response.status, 201);
+    const secondId = secondProposal.data.action.id;
+    const secondApproval = await accessRequest(env, "/actions/" + secondId + "/approve", token, {
+      method: "POST", body: { explicitConfirmation: true }
+    });
+    assert.equal(secondApproval.response.status, 200);
+    const cancelled = await accessRequest(env, "/actions/" + secondId + "/cancel", token, { method: "POST" });
+    assert.equal(cancelled.response.status, 200);
+    assert.equal(cancelled.data.action.status, "cancelled");
+    const secondOwnerNamespace = [...env.FREEDOM_STATE.instances.values()]
+      .find(instance => (instance.state.storage.values.get("actions") || []).some(item => item.id === secondId));
+    assert.ok(secondOwnerNamespace);
+    const cancelledClaim = await secondOwnerNamespace.fetch(new Request("https://state/actions/" + secondId + "/claim", { method: "POST" }));
+    assert.equal(cancelledClaim.status, 409);
+
     const deleted = await accessRequest(env, "/account/data", token, { method: "DELETE" });
     assert.equal(deleted.response.status, 200);
     assert.deepEqual((await accessRequest(env, "/actions", token)).data.actions, []);
