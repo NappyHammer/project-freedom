@@ -45,6 +45,16 @@ Project Freedom should continuously research better AI models, open-source softw
 - [ ] Add a pull-request workflow with explicit approval gates for protected changes.
 - [ ] Add staged deployment, health verification, and one-click rollback to the last known-good release.
 
+
+- [x] Add an isolated self-improvement patch intake workflow: a candidate unified diff is checked against a strict file allowlist, applied only in a disposable GitHub Actions runner, tested with the full regression suite and Worker dry-run, and opened as a pull request only when every check passes.
+- [ ] Connect model-generated patch proposals to the isolated runner without exposing GitHub credentials to the model; this requires a narrowly scoped authenticated handoff and is not yet automatic.
+
+## Isolated patch runner
+
+The manual `Isolated Project Freedom self-improvement` workflow accepts a proposed unified diff and a short summary. It rejects edits outside the allowlist (application UI/runtime files, documentation, and tests), path traversal, binary patches, renames, and deletions. It never accepts changes to authentication, Worker routing, deployment configuration, dependency manifests, or GitHub workflows. Accepted patches run in a disposable GitHub Actions environment with no repository write token exposed to the patch or test process. Only after the allowlist check, full tests, and Worker dry-run succeed does a separate action use the built-in GitHub token to open a pull request. It does not merge or deploy.
+
+This is a working isolated validation and PR-creation stage, not yet an autonomous model-to-code loop. The model-generated patch handoff, independent code review, protected-change approval, staged deployment, and rollback remain future work.
+
 ## Current status
 
 The dependency update configuration, structured capability-upgrade planner, scheduled background patrol, and first inference-efficiency improvements are initial foundations. The cloud agent now retains a smaller recent-history window, caps tool-result context, and requests shorter completions to reduce avoidable processing time and free-tier inference use. This is a trade-off: very long conversations may retain less context, and shorter response budgets can limit unusually long answers. Once this workflow is merged into `main`, GitHub Actions can run the checks every five minutes while the app is closed, subject to GitHub's scheduling limits, and report failures in GitHub Issues. The patrol now verifies the project and refreshes a research backlog of recently active AI/LLM/agent repositories. This discovery is not yet a model-powered evaluation and does **not** write source code, autonomously author or merge application-code changes, or deploy improvements. The next stages are deeper capability evaluation, a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
