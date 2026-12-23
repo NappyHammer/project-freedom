@@ -1195,6 +1195,46 @@ cloudAgentForm?.addEventListener("submit", async event => {
     if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
   }
 });
+const imageGenerationForm = document.querySelector("#image-gen-form");
+const imageGenerationPrompt = document.querySelector("#image-gen-prompt");
+const imageGenerationButton = document.querySelector("#image-gen-button");
+const imageGenerationStatus = document.querySelector("#image-gen-status");
+const generatedImage = document.querySelector("#generated-image");
+const downloadGeneratedImage = document.querySelector("#download-generated-image");
+
+imageGenerationForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const prompt = imageGenerationPrompt?.value.trim() || "";
+  if (prompt.length < 3) {
+    if (imageGenerationStatus) imageGenerationStatus.textContent = "Describe the image in at least three characters.";
+    return;
+  }
+  if (imageGenerationButton) imageGenerationButton.disabled = true;
+  if (imageGenerationStatus) imageGenerationStatus.textContent = "Generating your image… This can take a little while.";
+  try {
+    const result = await freedomWorkerRequest("/agent/image", {
+      method: "POST",
+      body: { prompt }
+    });
+    if (!result || typeof result.dataUri !== "string" || !result.dataUri.startsWith("data:image/jpeg;base64,")) {
+      throw new Error("The image service returned an invalid image.");
+    }
+    if (generatedImage) {
+      generatedImage.src = result.dataUri;
+      generatedImage.hidden = false;
+    }
+    if (downloadGeneratedImage) {
+      downloadGeneratedImage.href = result.dataUri;
+      downloadGeneratedImage.hidden = false;
+    }
+    if (imageGenerationStatus) imageGenerationStatus.textContent = "Image created with " + (result.model || "FLUX") + ".";
+  } catch (error) {
+    if (imageGenerationStatus) imageGenerationStatus.textContent = "Image generation failed: " + (error.message || String(error));
+  } finally {
+    if (imageGenerationButton) imageGenerationButton.disabled = false;
+  }
+});
+
 function renderFreedomTasks(tasks) {
   freedomTaskList.replaceChildren();
   if (!tasks.length) {
