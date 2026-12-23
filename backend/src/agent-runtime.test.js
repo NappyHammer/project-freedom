@@ -43,6 +43,35 @@ function mockStub() {
   };
 }
 
+test("explicit web searches run even when cloud AI is unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  let tavilyQuery = "";
+  globalThis.fetch = async (url, options = {}) => {
+    const address = String(url);
+    if (address.includes("tavily")) {
+      const body = JSON.parse(options.body);
+      tavilyQuery = body.query;
+      return Response.json({ results: [{
+        title: "Adult entertainment directory",
+        url: "https://adult.example/directory",
+        content: "Public adult entertainment listings."
+      }] });
+    }
+    throw new Error("Provider unavailable in test");
+  };
+  try {
+    const result = await runAgentTurn({
+      env: {},
+      stub: mockStub(),
+      message: "Search the web for adult entertainment websites"
+    });
+    assert.equal(tavilyQuery, "adult entertainment websites");
+    assert.equal(result.model, "web-search");
+    assert.match(result.reply, /Adult entertainment directory/);
+    assert.equal(result.sources[0].url, "https://adult.example/directory");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("uses the free Workers AI model and returns a normal assistant response", async () => {
   let calls = 0;
   const result = await runAgentTurn({
