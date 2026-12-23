@@ -161,7 +161,9 @@ export class FreedomState {
       if (!["queued_for_validation", "validating", "pull_request_opened", "validation_failed"].includes(body?.status) ||
           typeof body.message !== "string" || body.message.length > 300 ||
           (body.pullRequestUrl !== undefined && (typeof body.pullRequestUrl !== "string" ||
-            !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl)))) {
+            !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl))) ||
+          (body.workflowRunUrl !== undefined && (typeof body.workflowRunUrl !== "string" ||
+            !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/actions\/runs\/\d+$/.test(body.workflowRunUrl))) ) {
         return json({ error: "Invalid code candidate status." }, 400);
       }
       const items = (await this.state.storage.get("codePatches")) || [];
@@ -169,6 +171,7 @@ export class FreedomState {
       if (index < 0) return json({ error: "Code candidate not found." }, 404);
       items[index] = { ...items[index], status: body.status, statusMessage: body.message,
         ...(body.pullRequestUrl ? { pullRequestUrl: body.pullRequestUrl } : {}),
+        ...(body.workflowRunUrl ? { workflowRunUrl: body.workflowRunUrl } : {}),
         updatedAt: new Date().toISOString() };
       await this.state.storage.put("codePatches", items);
       await appendAuditEvent(this.state.storage, { entityType: "code_patch", entityId: codePatchStatusMatch[1], event: body.status, status: body.status });
@@ -283,19 +286,23 @@ export class FreedomState {
         if (!["pull_request_opened", "validation_failed"].includes(body.status) ||
             typeof body.message !== "string" || body.message.length > 300 ||
             (body.pullRequestUrl !== undefined && (typeof body.pullRequestUrl !== "string" ||
-              !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl)))) {
+              !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/pull\/\d+$/.test(body.pullRequestUrl))) ||
+          (body.workflowRunUrl !== undefined && (typeof body.workflowRunUrl !== "string" ||
+              !/^https:\/\/github\.com\/NappyHammer\/project-freedom\/actions\/runs\/\d+$/.test(body.workflowRunUrl))) ) {
           return { error: "Invalid candidate completion.", status: 400 };
         }
         candidate.status = body.status;
         candidate.statusMessage = body.message;
         if (body.pullRequestUrl) candidate.pullRequestUrl = body.pullRequestUrl;
+        if (body.workflowRunUrl) candidate.workflowRunUrl = body.workflowRunUrl;
         candidate.completedAt = new Date().toISOString();
         candidate.leaseToken = null;
         candidate.leaseExpiresAt = 0;
         candidate.leaseRunId = "";
         await storage.put("automationCodePatches", queue);
         return { ownerNamespace: candidate.ownerNamespace, id: candidate.id, status: candidate.status,
-          message: candidate.statusMessage, pullRequestUrl: candidate.pullRequestUrl || null };
+          message: candidate.statusMessage, pullRequestUrl: candidate.pullRequestUrl || null,
+          workflowRunUrl: candidate.workflowRunUrl || null };
       });
       return result.error ? json({ error: result.error }, result.status) : json(result);
     }
@@ -1426,7 +1433,8 @@ export default {
         const ownerStub = env.FREEDOM_STATE.get(ownerId);
         await ownerStub.fetch(new Request("https://state/code-patches/" + outcome.id + "/status", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ status: outcome.status, message: outcome.message, pullRequestUrl: outcome.pullRequestUrl || undefined })
+          body: JSON.stringify({ status: outcome.status, message: outcome.message,
+            pullRequestUrl: outcome.pullRequestUrl || undefined, workflowRunUrl: outcome.workflowRunUrl || undefined })
         }));
       }
       return completed;
