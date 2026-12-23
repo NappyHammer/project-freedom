@@ -475,7 +475,7 @@ export default {
     if (url.pathname === "/memoh/session" && request.method === "POST") {
       if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
       const contentType = request.headers.get("content-type") || "";
-      if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
+      if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
       if (!env.FREEDOM_ENCRYPTION_KEY) return respond(json({ error: "Server-side credential encryption is not configured." }, 503));
       let login;
       try { login = await readBodyLimited(request, 8192); }
