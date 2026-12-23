@@ -703,6 +703,83 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
   }
 });
 
+test("Memoh REST bridge refreshes encrypted sessions before expiry without exposing either token", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "memoh-refresh-key", use: "sig", alg: "RS256" });
+  const now = Math.floor(Date.now() / 1000);
+  const accessToken = await createAccessToken(keys.privateKey, {
+    iss: "https://memoh-refresh.cloudflareaccess.com",
+    aud: ["memoh-refresh-audience"],
+    sub: "memoh-refresh-user",
+    exp: now + 300
+  }, "memoh-refresh-key");
+  const oldProviderToken = "server-only-expiring-memoh-token";
+  const newProviderToken = "server-only-refreshed-memoh-token";
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("/cdn-cgi/access/certs")) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+    if (url === "https://memoh.example/api/auth/login") {
+      return new Response(JSON.stringify({
+        access_token: oldProviderToken,
+        expires_at: new Date(Date.now() + 30_000).toISOString()
+      }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/auth/refresh") {
+      assert.equal(init.method, "POST");
+      assert.equal(init.headers.authorization, "Bearer " + oldProviderToken);
+      assert.equal(init.credentials, "omit");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      return new Response(JSON.stringify({
+        access_token: newProviderToken,
+        expires_at: new Date(Date.now() + 60 * 60_000).toISOString()
+      }), { status: 200 });
+    }
+    if (url === "https://memoh.example/api/bots") {
+      assert.equal(init.headers.authorization, "Bearer " + newProviderToken);
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+    throw new Error("Unexpected upstream request: " + url);
+  };
+
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "memoh-refresh.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "memoh-refresh-audience";
+    env.MEMOH_API_BASE_URL = "https://memoh.example/api";
+    env.FREEDOM_ENCRYPTION_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 11)));
+
+    const connected = await accessRequest(env, "/memoh/session", accessToken, {
+      method: "POST", body: { username: "alice", password: "one-time-password" }
+    });
+    assert.equal(connected.response.status, 200);
+    const bots = await accessRequest(env, "/memoh/bots", accessToken);
+    assert.equal(bots.response.status, 200);
+    assert.deepEqual(bots.data.items, []);
+    assert.equal(calls.filter(call => call.url.endsWith("/auth/refresh")).length, 1);
+    assert.equal(JSON.stringify(bots.data).includes(oldProviderToken), false);
+    assert.equal(JSON.stringify(bots.data).includes(newProviderToken), false);
+
+    const stored = await env.FREEDOM_STATE.instance.fetch(new Request("https://state/memoh/credential"));
+    const credential = (await stored.json()).credential;
+    assert.equal(Date.parse(credential.expiresAt) > Date.now(), true);
+    const serialized = JSON.stringify(credential);
+    assert.equal(serialized.includes(oldProviderToken), false);
+    assert.equal(serialized.includes(newProviderToken), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Memoh REST bridge proxies only typed routes with a server-held token", async () => {
   const originalFetch = globalThis.fetch;
   const keys = await crypto.subtle.generateKey(
