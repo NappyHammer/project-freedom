@@ -377,7 +377,7 @@ memohConnect?.addEventListener("click", async () => {
   }
 });
 memohDisconnect?.addEventListener("click", async () => {
-  if (memohSecureBridge?.checked && memohSecureConnected) {
+  if (memohSecureBridge?.checked) {
     try {
       await freedomWorkerRequest("/memoh/session", { method: "DELETE" });
     } catch (error) {
