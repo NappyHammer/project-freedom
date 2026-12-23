@@ -131,3 +131,8 @@ The authenticated Worker exposes a first cloud-agent chat endpoint when the Work
 - Approval-gated tool: create a task draft in the user's approval queue. Creating a draft does not execute it; execution still requires the existing approval flow.
 
 This is an initial cloud chat runtime, not yet a full autonomous background agent. Browser automation, external app integrations, email, file operations, long-running jobs, and background execution remain unimplemented. Review Cloudflare's current Workers AI model availability and account quota before production use.
+
+
+## Cloud AI agent
+
+The Worker uses Cloudflare Workers AI through the `AI` binding and the free-tier `@cf/zai-org/glm-4.7-flash` model. The authenticated `POST /agent/chat` and `GET /agent/history` routes keep a bounded chat history in the user's isolated Durable Object. The runtime exposes only public web search/page reading, explicitly requested private-note storage, and approval-gated task draft creation. It does not send email or write to third-party services. See [`docs/CLOUD-AGENT.md`](../docs/CLOUD-AGENT.md) for free limits and capabilities.
