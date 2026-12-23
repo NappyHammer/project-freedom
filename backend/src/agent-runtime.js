@@ -170,7 +170,7 @@ async function webSearch(query) {
     },
     {
       name: "DuckDuckGo",
-      url: "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q),
+      url: "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q) + "&kp=-2",
       parse(html) {
         const results = [];
         for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
@@ -191,7 +191,7 @@ async function webSearch(query) {
     },
     {
       name: "Bing",
-      url: "https://www.bing.com/search?q=" + encodeURIComponent(q),
+      url: "https://www.bing.com/search?q=" + encodeURIComponent(q) + "&adlt=off",
       parse(html) {
         const results = [];
         for (const match of html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)) {
