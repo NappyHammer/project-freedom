@@ -145,3 +145,14 @@ test("Memoh HTTP requests omit ambient cookies and reject redirects", () => {
   assert.match(app, /credentials: "omit"/);
   assert.match(app, /redirect: "error"/);
 });
+
+
+test("the approvals center reflects pending Memoh decisions and links to their controls", () => {
+  assert.match(html, /id="approval-count"/);
+  assert.match(html, /id="approval-summary"/);
+  assert.match(html, /id="review-agent-approvals"/);
+  assert.match(app, /function refreshApprovalCenter\(\)/);
+  assert.match(app, /const count = memohApprovalNodes\.size/);
+  assert.match(app, /new MutationObserver\(refreshApprovalCenter\)/);
+  assert.match(app, /data-view="tools"/);
+});
