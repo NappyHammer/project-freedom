@@ -148,3 +148,12 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - `GET /audit` exposes only the current user's last 100 events. Retention is capped at 90 days and 2,000 events per user. Event records contain event type, entity ID, status, and timestamp only; no message bodies, task details, passwords, or bearer tokens.
 - The Approvals panel now has a safe text-only recent activity view. Access-only account data deletion clears the audit history along with the user's task/action/Memoh session storage.
 - This is an application audit trail, not tamper-proof external logging. Production still needs external immutable log retention, alerting, and incident-response integration.
+
+
+## Per-user metadata audit log progress
+
+- Added Access-authenticated `GET /audit` and per-user Durable Object audit storage. Task creation, approval, claim, completion, failure, cancellation, and action proposal/approval/claim/completion events are appended in the same Durable Object transaction as the corresponding state transition.
+- Added metadata-only Memoh lifecycle events for session creation and connector enable/disable/disconnect/reauthorization. These are appended after the upstream operation succeeds; the upstream operation is not falsely reported as failed if audit append itself fails.
+- Audit records contain event type, entity type/ID, status, and timestamp only; they do not contain task titles/details, message content, passwords, or provider tokens. Retention is bounded to 90 days and 2,000 events per user; the API returns the newest 100.
+- Account-data deletion clears the user's audit events together with tasks, actions, idempotency records, and encrypted Memoh session.
+- Remaining: decide export/retention policy, provide a user export path, make audit storage tamper-evident/externally durable if required, and verify that every sensitive state transition across the full product emits an event. This is not a compliance-grade audit log.
