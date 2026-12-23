@@ -68,6 +68,7 @@ test("explicit web searches run even when cloud AI is unavailable", async () => 
     assert.equal(tavilyQuery, "adult entertainment websites");
     assert.equal(result.model, "web-search");
     assert.match(result.reply, /Adult entertainment directory/);
+    assert.match(result.reply, /Public adult entertainment listings/);
     assert.equal(result.sources[0].url, "https://adult.example/directory");
   } finally { globalThis.fetch = originalFetch; }
 });
