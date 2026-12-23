@@ -14,8 +14,8 @@ function decodePart(value) {
 function decodeJson(value) {
   return JSON.parse(new TextDecoder().decode(decodePart(value)));
 }
-async function signingKeys(fetcher, now) {
-  if (cachedKeys && keysExpiresAt > now) return cachedKeys;
+async function signingKeys(fetcher, now, forceRefresh = false) {
+  if (!forceRefresh && cachedKeys && keysExpiresAt > now) return cachedKeys;
   const response = await fetcher("https://token.actions.githubusercontent.com/.well-known/jwks", {
     headers: { accept: "application/json" }, redirect: "error", cache: "no-store"
   });
@@ -48,10 +48,16 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
         (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now + 60_000)) ||
         (claims.iat !== undefined && (!Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 || now - claims.iat * 1000 > 10 * 60_000))) return null;
-    const keys = await signingKeys(fetcher, now);
-    const jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
+    let keys = await signingKeys(fetcher, now);
+    let jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
       key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
       (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
+    if (!jwk) {
+      keys = await signingKeys(fetcher, now, true);
+      jwk = keys.find(key => key?.kid === header.kid && key.kty === "RSA" &&
+        key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") &&
+        (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
+    }
     if (!jwk) return null;
     const publicKey = await crypto.subtle.importKey("jwk", jwk,
       { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
