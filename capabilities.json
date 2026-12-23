@@ -253,7 +253,7 @@
       "limits": [
         "Freedom can inspect selected allowlisted application, documentation, and test files from the public main branch; protected authentication, secrets, Worker routing, CI, deployment, and safety-policy files are not exposed.",
         "Freedom can generate and store bounded unified-diff candidates in a private per-user queue, but candidates are not yet automatically delivered to the isolated runner.",
-        "Candidate patches must still be copied into the manual isolated workflow; there is no automatic model-to-runner credential handoff.",
+        "Candidate patches must still be copied into the manual isolated workflow; there is no authenticated model-to-runner handoff yet.",
         "The isolated runner validates allowlisted changes, runs tests and a Worker dry-run, then opens a pull request; it does not merge or deploy.",
         "Authentication, permissions, privacy, safety policy, secrets, billing, Worker routing, deployment configuration, and workflow files remain protected from model-authored patches."
       ],
