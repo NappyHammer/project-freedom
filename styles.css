@@ -17,3 +17,10 @@
 #local-model-description{margin-top:0}
 
 .firebase-status{display:block!important;min-height:44px;padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:#202838;color:var(--text);font-size:14px;line-height:1.45}
+
+
+/* Cloud image generation */
+#image-gen-form textarea{display:block;width:100%;min-height:5rem;resize:vertical;margin:8px 0 12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit}
+#generated-image{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:14px 0;border-radius:14px;background:var(--panel)}
+#generated-image[hidden],#download-generated-image[hidden]{display:none}
+#download-generated-image{display:inline-block;margin-top:8px}
