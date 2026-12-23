@@ -88,3 +88,13 @@ A successful run requires both a passing isolated workflow and the corresponding
 - [ ] Status callback completed successfully.
 - [ ] App displayed the final status and matching PR/workflow links.
 - [ ] PR diff and checks were independently reviewed.
+
+## Verified repository evidence (2026-12-23)
+
+The following infrastructure checks have been observed in GitHub Actions:
+
+- The documentation PR containing this checklist passed the `Test Project Freedom` workflow (run [51403992808](https://github.com/NappyHammer/project-freedom/actions/runs/51403992808)).
+- The queued code-candidate runner was triggered by a push and its OIDC claim job completed successfully (run [51402075343](https://github.com/NappyHammer/project-freedom/actions/runs/51402075343)). The claim returned no candidate; validation, PR creation, and status reporting were therefore skipped.
+- This confirms the runner's empty-queue OIDC claim path only. It does **not** prove that a real authenticated app candidate can traverse validation, PR creation, and the in-app status callback.
+
+The remaining acceptance test still requires a candidate submitted from an authenticated Project Freedom app session.
