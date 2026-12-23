@@ -101,6 +101,10 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
     env.CF_ACCESS_TEAM_DOMAIN = "freedom-team.cloudflareaccess.com";
     env.CF_ACCESS_AUD = "freedom-app-audience";
+    const health = await accessRequest(env, "/health", "");
+    assert.equal(health.data.deploymentMode, "cloudflare-access-per-user");
+    assert.equal(health.data.taskApiUserIsolationConfigured, true);
+    assert.equal(health.data.multiUserReady, false);
     const now = Math.floor(Date.now() / 1000);
     const claims = userId => ({
       iss: "https://freedom-team.cloudflareaccess.com",
