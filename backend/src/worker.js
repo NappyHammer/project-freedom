@@ -836,7 +836,7 @@ export default {
       if (types !== "chat" || !limit) return respond(json({ error: "Memoh session query is invalid." }, 400));
       const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions?types=chat&limit=" + limit;
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path);
-      if (proxied.ok) await auditMemohOperation(stub, "GET", path, await proxied.clone().json().catch(() => ({})));
+      if (proxied.ok) await recordMemohRestAudit(stub, "GET", path, await proxied.clone().json().catch(() => ({})));
       return respond(proxied);
     }
     if (sessionsMatch && request.method === "POST") {
@@ -857,7 +857,7 @@ export default {
       const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions";
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path,
         { method: "POST", body: { title: body.title.trim(), channel_type: "local", type: "chat" } });
-      if (proxied.ok) await auditMemohOperation(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
+      if (proxied.ok) await recordMemohRestAudit(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
       return respond(proxied);
     }
     const messagesMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/messages$/);
@@ -886,7 +886,7 @@ export default {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
       const path = "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth";
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "POST" });
-      if (proxied.ok) await auditMemohOperation(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
+      if (proxied.ok) await recordMemohRestAudit(stub, "POST", path, await proxied.clone().json().catch(() => ({})));
       return respond(proxied);
     }
     const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
@@ -907,14 +907,14 @@ export default {
       const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path,
         { method: "PATCH", body: { enabled: body.enabled } });
-      if (proxied.ok) await auditMemohOperation(stub, "PATCH", path, await proxied.clone().json().catch(() => ({})));
+      if (proxied.ok) await recordMemohRestAudit(stub, "PATCH", path, await proxied.clone().json().catch(() => ({})));
       return respond(proxied);
     }
     if (connectorMatch && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
       const path = "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]);
       const proxied = await proxyMemohRequest(env, stub, namespaceName, path, { method: "DELETE" });
-      if (proxied.ok) await auditMemohOperation(stub, "DELETE", path, {});
+      if (proxied.ok) await recordMemohRestAudit(stub, "DELETE", path, {});
       return respond(proxied);
     }
     if (url.pathname === "/audit" && request.method === "GET") {
