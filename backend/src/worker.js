@@ -91,18 +91,18 @@ export class FreedomState {
       if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|complete|fail)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
     if (match && request.method === "POST") {
       const action = match[2];
       let body = {};
-      if (["complete", "fail"].includes(action)) {
+      if (["renew", "complete", "fail"].includes(action)) {
         try { body = await request.json(); }
         catch { return json({ error: "Request body must contain valid JSON." }, 400); }
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json({ error: "Request body must be a JSON object." }, 400);
         }
       }
-      if (action === "complete" &&
+      if (action === "renew" && typeof body.leaseToken !== "string") {\n        return json({ error: "A valid leaseToken is required." }, 400);\n      }\n      if (action === "complete" &&
           (typeof body.leaseToken !== "string" || typeof body.output !== "string" || body.output.length > 12000)) {
         return json({ error: "A valid leaseToken and output (up to 12,000 characters) are required." }, 400);
       }
@@ -218,7 +218,7 @@ export default {
         ? ["GET", "POST"]
         : url.pathname === "/heartbeat"
           ? ["GET"]
-          : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|complete|fail)$/.test(url.pathname))
+          : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname))
             ? ["POST"]
             : [];
       if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
@@ -280,7 +280,7 @@ export default {
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|complete|fail)$/);
     if (match && request.method === "POST") {
       let body;
-      if (["complete", "fail"].includes(match[2])) {
+      if (["renew", "complete", "fail"].includes(match[2])) {
         const contentType = request.headers.get("content-type") || "";
         if (!/^application\/json(?:\s*;|$)/i.test(contentType)) return respond(json({ error: "Content-Type must be application/json." }, 415));
         const declaredLength = Number(request.headers.get("content-length"));
