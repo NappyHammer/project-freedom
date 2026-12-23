@@ -54,8 +54,11 @@ export class FreedomState {
         for (const [key, record] of Object.entries(records)) {
           if (!record || now - record.createdAt > 86_400_000) delete records[key];
         }
+        const fingerprint = JSON.stringify({ title, details: body.details || "" });
         if (idempotencyKey && records[idempotencyKey]) {
-          return { task: records[idempotencyKey].task, replay: true };
+          const previous = records[idempotencyKey];
+          if (previous.fingerprint !== fingerprint) return { conflict: true };
+          return { task: previous.task, replay: true };
         }
         const task = {
           id: crypto.randomUUID(),
@@ -69,7 +72,7 @@ export class FreedomState {
         tasks.unshift(task);
         await storage.put("tasks", tasks.slice(0, 200));
         if (idempotencyKey) {
-          records[idempotencyKey] = { task, createdAt: now };
+          records[idempotencyKey] = { task, createdAt: now, fingerprint };
           const keys = Object.keys(records);
           if (keys.length > 500) {
             keys.sort((a, b) => records[a].createdAt - records[b].createdAt);
@@ -82,6 +85,7 @@ export class FreedomState {
       // A Durable Object transaction prevents two simultaneous retries from
       // creating duplicate tasks with the same key.
       const result = await this.state.storage.transaction(create);
+      if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
     const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
@@ -153,7 +157,7 @@ export default {
         return json({ error: "Content-Type must be application/json." }, 415);
       }
       const idempotencyKey = request.headers.get("idempotency-key");
-      if (idempotencyKey !== null && !/^[\\x21-\\x7E]{1,128}$/.test(idempotencyKey)) {
+      if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
         return json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400);
       }
       const declaredLength = Number(request.headers.get("content-length"));
