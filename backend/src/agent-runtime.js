@@ -319,7 +319,7 @@ function formatDirectSearchReply(query, results) {
   return "Web search results for: " + query + "\n\n" +
     results.slice(0, 8).map((item, index) =>
       (index + 1) + ". " + item.title + "\n" + item.url +
-      (item.content ? "\n" + String(item.content).slice(0, 500) : "")
+      (item.snippet ? "\n" + String(item.snippet).slice(0, 500) : "")
     ).join("\n\n");
 }
 
