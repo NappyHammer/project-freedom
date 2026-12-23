@@ -1273,14 +1273,15 @@ freedomExportData?.addEventListener("click", async () => {
 });
 freedomDeleteTaskData?.addEventListener("click", async () => {
   if (!freedomUseAccess?.checked) return;
-  if (!window.confirm("Delete all task queue data for your Cloudflare Access account? This does not delete Memoh, connected services, or provider data.")) return;
+  if (!window.confirm("Delete all Project Freedom data for this Cloudflare Access account, including tasks, actions, audit history, and the saved encrypted Memoh session? This does not delete your Memoh account or revoke provider credentials.")) return;
   freedomDeleteTaskData.disabled = true;
   if (freedomTaskStatus) freedomTaskStatus.textContent = "Deleting your task data…";
   try {
     await freedomWorkerRequest("/account/data", { method: "DELETE" });
     renderFreedomTasks([]);
     if (freedomAuditList) freedomAuditList.textContent = "No activity recorded.";
-    if (freedomTaskStatus) freedomTaskStatus.textContent = "Your task queue data for this API account has been deleted. Memoh and provider data were not changed.";
+    clearMemohConnection("Project Freedom account data deleted. Reconnect Memoh to continue.");
+    if (freedomTaskStatus) freedomTaskStatus.textContent = "Your Project Freedom account data and saved Memoh session were deleted. Your Memoh account and provider credentials were not deleted or revoked.";
   } catch (error) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = error.message || String(error);
   } finally {
