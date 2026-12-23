@@ -63,7 +63,7 @@ test("explicit web searches run even when cloud AI is unavailable", async () => 
     const result = await runAgentTurn({
       env: {},
       stub: mockStub(),
-      message: "Search the web for adult entertainment websites"
+      message: "Search the whole web for adult entertainment websites"
     });
     assert.equal(tavilyQuery, "adult entertainment websites");
     assert.equal(result.model, "web-search");
