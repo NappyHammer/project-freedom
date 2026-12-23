@@ -336,6 +336,7 @@ test("typed action proposals are reviewable and cancellation is available before
   assert.match(app, /freedomWorkerRequest\("\/actions"/);
   assert.match(app, /Review and approve/);
   assert.match(app, /window\.confirm\(/);
+  assert.match(app, /Parameters: " \+ JSON\.stringify\(action\.parameters/);
   assert.match(app, /does not execute the action/);
   assert.match(app, /\/actions\/" \+ encodeURIComponent\(action\.id\) \+ "\/cancel/);
   assert.match(app, /Approved and waiting for an executor/);
