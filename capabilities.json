@@ -237,24 +237,28 @@
       "id": "autonomous-code-generation",
       "name": "Autonomous model-to-code improvement loop",
       "status": "limited",
-      "runtime": "Model can inspect allowlisted repository source and save bounded unified-diff candidates to a private per-user review queue; isolated runner handoff remains manual.",
+      "runtime": "Model inspects allowlisted source, generates bounded diffs, stores candidates per user, and queues them for a GitHub Actions runner authenticated with repository/workflow/ref-pinned OIDC. The runner leases candidates, independently validates patches, runs tests and Worker dry-run, and opens a reviewable PR.",
       "providers": [],
       "evidence": [
         "backend/src/agent-runtime.js",
         "backend/src/worker.js",
+        "backend/src/github-actions-auth.js",
+        "backend/src/github-actions-auth.test.js",
         "backend/src/agent-runtime.test.js",
         "backend/src/worker.test.js",
+        ".github/workflows/code-patch-queue.yml",
+        "scripts/validate-self-improvement-patch.js",
         "index.html",
         "app.js",
-        "docs/SELF-IMPROVEMENT.md",
-        "scripts/validate-self-improvement-patch.js",
-        ".github/workflows/self-improvement-patch.yml"
+        "docs/AUTONOMOUS-CODING.md",
+        "docs/SELF-IMPROVEMENT.md"
       ],
       "limits": [
-        "Freedom can inspect selected allowlisted application, documentation, and test files from the public main branch; protected authentication, secrets, Worker routing, CI, deployment, and safety-policy files are not exposed.",
-        "Freedom can generate and store bounded unified-diff candidates in a private per-user queue, but candidates are not yet automatically delivered to the isolated runner.",
-        "Candidate patches must still be copied into the manual isolated workflow; there is no authenticated model-to-runner handoff yet.",
-        "The isolated runner validates allowlisted changes, runs tests and a Worker dry-run, then opens a pull request; it does not merge or deploy.",
+        "Source inspection is limited to allowlisted application, documentation, and test files on the public main branch; protected authentication, secrets, Worker routing, CI, deployment, and safety-policy files are excluded.",
+        "Candidate queue is private per user in the app, with a separate internal runner queue, a three-candidate-per-hour per-account limit, and a thirty-minute renewable claim lease.",
+        "The runner is scheduled every five minutes and can also be manually dispatched; queue processing requires the exact GitHub Actions OIDC identity for this repository workflow on main.",
+        "Candidate patches are applied only in a disposable GitHub Actions workspace; malformed, oversized, stale/non-applying, or protected-path patches fail before pull-request creation.",
+        "The runner runs the complete regression suite and a Cloudflare Worker dry-run, then opens a reviewable pull request; it does not merge or deploy.",
         "Authentication, permissions, privacy, safety policy, secrets, billing, Worker routing, deployment configuration, and workflow files remain protected from model-authored patches."
       ],
       "acceptanceCriteria": [
