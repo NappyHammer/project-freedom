@@ -181,6 +181,28 @@ const memohToolApprovals = document.querySelector("#memoh-tool-approvals");
 const memohApprovalNodes = new Map();
 const memohBackgroundNodes = new Map();
 const memohPendingControls = new Map();
+const approvalCount = document.querySelector("#approval-count");
+const approvalSummary = document.querySelector("#approval-summary");
+const reviewAgentApprovals = document.querySelector("#review-agent-approvals");
+function refreshApprovalCenter() {
+  const count = memohApprovalNodes.size;
+  if (approvalCount) approvalCount.textContent = count + (count === 1 ? " pending" : " pending");
+  if (approvalSummary) {
+    approvalSummary.textContent = count
+      ? "There " + (count === 1 ? "is " : "are ") + count + " decision(s) waiting in Tools → Memoh."
+      : sessionStorage.getItem(memohTokenKey)
+        ? "No pending Memoh decisions."
+        : "Connect a Memoh bot to receive approval requests and agent questions.";
+  }
+  if (reviewAgentApprovals) reviewAgentApprovals.disabled = count === 0;
+}
+if (memohToolApprovals && typeof MutationObserver !== "undefined") {
+  new MutationObserver(refreshApprovalCenter).observe(memohToolApprovals, { childList: true });
+}
+reviewAgentApprovals?.addEventListener("click", () => {
+  document.querySelector('[data-view="tools"]')?.click();
+});
+refreshApprovalCenter();
 let memohSocket = null;
 let memohCurrentSession = "";
 let memohCurrentRun = "";
