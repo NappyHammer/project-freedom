@@ -1,4 +1,5 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
+import { readTextAttachments } from "./file-attachments.js";
 const $=s=>document.querySelector(s);
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));}));
 $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[data-view=tools]")?.click();$("#memoh-api")?.focus()});
@@ -2367,7 +2368,16 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const thread = document.querySelector("#unified-messages");
   const status = document.querySelector("#unified-status");
   const results = document.querySelector("#unified-results");
+  const fileInput = document.querySelector("#unified-files");
+  const fileStatus = document.querySelector("#unified-files-status");
   if (!form || !input || !thread || !results) return;
+  const defaultFileStatus = "Up to 4 text files, 200 KB each, and 6,000 combined text characters. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
+  fileInput?.addEventListener("change", () => {
+    const selected = Array.from(fileInput.files || []);
+    if (fileStatus) fileStatus.textContent = selected.length
+      ? "Selected: " + selected.map(file => file.name).join(", ")
+      : defaultFileStatus;
+  });
 
   // Keep specialist controls available without making them the primary workflow.
   const chatView = document.querySelector("#chat");
@@ -2429,14 +2439,29 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   watchResult("generated-video", "download-generated-video", "video-gen-status", "Video");
   watchResult("compiled-video", "download-compiled-video", "video-compile-status", "Compilation");
 
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     const request = input.value.trim();
-    if (!request) return;
-    input.value = "";
+    const selectedFiles = Array.from(fileInput?.files || []);
+    if (!request && !selectedFiles.length) return;
     if (send) send.disabled = true;
-    status.textContent = "Choosing the best available tool…";
-    const intent = classifyUnifiedRequest(request);
+    status.textContent = selectedFiles.length ? "Reading your text files on this device…" : "Choosing the best available tool…";
+    let message = request;
+    if (selectedFiles.length) {
+      try {
+        const attachments = await readTextAttachments(selectedFiles);
+        message = (request || "Please analyze the attached files and summarize their contents.") + attachments.context;
+        if (message.length > 12_000) throw new Error("The request and attachments exceed the 12,000-character cloud message limit. Shorten your request or choose smaller files.");
+      } catch (error) {
+        status.textContent = error.message || "The selected files could not be attached.";
+        if (send) send.disabled = false;
+        return;
+      }
+    }
+    input.value = "";
+    if (fileInput) fileInput.value = "";
+    if (fileStatus) fileStatus.textContent = defaultFileStatus;
+    const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);
     if (intent === "image") {
       say("user", request);
       if (imageGenerationPrompt) imageGenerationPrompt.value = request;
@@ -2445,8 +2470,8 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       else say("assistant", "Image generation is not available in this version.");
     } else if (intent === "compile") {
       say("user", request);
-      const urls = request.match(/https:\/\/[^\s]+/g) || [];
-      if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\n");
+      const urls = request.match(/https:\/\/[^\\s]+/g) || [];
+      if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\\n");
       if (videoCompileTitle) videoCompileTitle.value = "Project Freedom video compilation";
       status.textContent = urls.length >= 2
         ? "Preparing your video compilation…"
@@ -2459,11 +2484,11 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       if (videoGenerationForm) videoGenerationForm.requestSubmit();
       else say("assistant", "Video creation is not available in this version.");
     } else {
-      if (cloudAgentInput) cloudAgentInput.value = request;
-      status.textContent = "Sending your request to the cloud AI agent…";
+      if (cloudAgentInput) cloudAgentInput.value = message;
+      status.textContent = selectedFiles.length ? "Sending your request and attached text to the cloud AI agent…" : "Sending your request to the cloud AI agent…";
       if (cloudAgentForm) cloudAgentForm.requestSubmit();
       else {
-        say("user", request);
+        say("user", message);
         say("assistant", "The cloud agent is not available in this build.");
       }
     }
