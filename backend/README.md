@@ -8,7 +8,7 @@ This service is the first cloud foundation for Project Freedom. It is designed t
 - Durable Object-backed persistent task records.
 - Authenticated API routes for task creation, listing, approval, and cancellation. Task creation requires JSON, enforces a 16 KB streamed request-body limit, and validates object shape, title length (1–200 characters), and details type/length (up to 5,000 characters) without silently truncating input. Optional `Idempotency-Key` values make client retries safe for 24 hours (bounded to 500 retained keys).
 - A scheduled five-minute heartbeat, independent of the phone being open.
-- A local-device execution path: after explicit approval, the PWA can claim a five-minute execution lease, run a text-only task with the loaded on-device model while the page remains open, and submit the result. Lease tokens are not returned in task listings; failed runs release the task for retry. This is foreground local inference, not a cloud/background executor, and has no external tools.
+- A local-device execution path: after explicit approval, the PWA can claim a five-minute execution lease, run a text-only task with the loaded on-device model while the page remains open, and submit the result. Lease tokens are not returned in task listings; failed runs release the task for retry. The runner renews its lease while generation is active, and cancelling an active task interrupts local generation and prevents its output from being submitted. This is foreground local inference, not a cloud/background executor, and has no external tools.
 - An Approvals-view prototype client in the PWA for connecting to this API, creating/listing tasks, and approving/cancelling queue records. Its bearer token is memory-only in the page; the UI warns about the single-user prototype boundary and lack of an executor.
 
 ## Security scope — prototype only
@@ -38,14 +38,14 @@ Deployment is deliberately not automatic. No Cloudflare account access or secret
 - `GET /tasks` — authenticated task list.
 - `POST /tasks` — authenticated JSON body: `{"title":"...","details":"..."}`; creates an approval-required task. Optionally send an `Idempotency-Key` header (1–128 visible ASCII characters) so network retries return the original task instead of creating duplicates. Reusing a key with a different payload returns HTTP 409.
 - `POST /tasks/:id/approve` — marks a task approved for local-device execution.
-- `POST /tasks/:id/claim` — claims an approved task for five minutes and returns a lease token. An expired lease can be reclaimed.
+- `POST /tasks/:id/claim` — claims an approved task for five minutes and returns a lease token. An expired lease can be reclaimed.\n- `POST /tasks/:id/renew` — extends a running task lease by five minutes, but only while the current unexpired lease token is presented.
 - `POST /tasks/:id/complete` — completes a running task using its lease token and stores up to 12,000 characters of text output.
 - `POST /tasks/:id/fail` — releases a failed task back to the approved queue using its lease token.
 - `POST /tasks/:id/cancel` — cancels an open task.
 
 ## Tests
 
-From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, exact-origin CORS, task validation, idempotent retries, task persistence, approval-state transitions (including concurrent approval races), and cancellation. GitHub Actions runs this suite on pushes and pull requests.
+From the repository root, run `npm test`. The Node.js built-in test runner exercises the public health route, API-token enforcement, exact-origin CORS, task validation, idempotent retries, task persistence, approval-state transitions (including concurrent approval races), lease claim/renewal/expiry/recovery, and cancellation. GitHub Actions runs this suite on pushes and pull requests.
 
 ## Important gaps
 
