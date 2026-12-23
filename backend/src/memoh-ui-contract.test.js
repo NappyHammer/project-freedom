@@ -282,9 +282,21 @@ test("background task queue UI is explicit about its prototype-only approval sem
   assert.match(html, /freedom-task-list/);
   assert.match(app, /Run locally on this iPhone/);
   assert.match(app, /runFreedomTask\(task\.id, run\)/);
-  assert.match(app, /approved tasks still require a future executor/i);
+  assert.match(app, /No external tools are available to the local runner/);
   assert.match(app, /credentials: "omit"/);
   assert.match(app, /cache: "no-store"/);
   assert.match(app, /freedomApiToken = ""/);
   assert.match(html, /one shared single-user token/);
+});
+
+
+test("approved background tasks can run locally only with the loaded on-device model", () => {
+  assert.match(app, /async function runFreedomTask\(taskId, button\)/);
+  assert.match(app, /if \(!engine\)/);
+  assert.match(app, /\/claim/);
+  assert.match(app, /\/complete/);
+  assert.match(app, /\/fail/);
+  assert.match(app, /You do not have web access, external tools/);
+  assert.match(app, /localTaskActive/);
+  assert.match(html, /Approved text tasks can be run by the local model on this iPhone while the app is open/);
 });
