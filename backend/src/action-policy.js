@@ -38,7 +38,10 @@ function isJsonValue(value, seen = new Set(), depth = 0) {
   if (!Array.isArray(value) && !isPlainObject(value)) return false;
   seen.add(value);
   const valid = Array.isArray(value)
-    ? value.every(item => isJsonValue(item, seen, depth + 1))
+    ? Object.keys(value).length === value.length &&
+      Array.from({ length: value.length }, (_, index) =>
+        Object.prototype.hasOwnProperty.call(value, index) && isJsonValue(value[index], seen, depth + 1)
+      ).every(Boolean)
     : Object.keys(value).every(key => value[key] !== undefined && isJsonValue(value[key], seen, depth + 1));
   seen.delete(value);
   return valid;
