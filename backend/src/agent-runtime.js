@@ -198,7 +198,6 @@ async function webSearch(query) {
         }
         return results;
       }
-    }
     },
     {
       name: "GDELT News API",
