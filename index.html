@@ -3,6 +3,7 @@
 <section class="view" id="memory"><p class="eyebrow">YOUR SPACE</p><h1>Memory</h1><p class="muted">Notes are saved in this browser on this device and included as context when the local model replies.</p><form id="note-form"><textarea id="note-input" placeholder="Write a note…" rows="3"></textarea><button>Save note</button></form><div id="notes"></div></section>
 <section class="view" id="tools"><p class="eyebrow">CAPABILITIES</p><h1>Tools</h1><div class="tile"><b>On-device AI chat</b><span class="good">Available after model download</span></div><div class="tile"><b>Local notes / memory</b><span class="good">Available</span></div><div class="model-panel">
 <b>Connect your Memoh account</b>
+<p class="tiny muted">Development connection only: this browser flow keeps a temporary token in this tab, and Memoh authenticates its WebSocket using a URL token. Use only with a trusted server. A server-side credential bridge is still required before production use.</p>
 <p class="muted">Sign in directly to your Memoh server. Your password is sent only to that server. The short-lived access token stays in this browser tab's session storage.</p>
 <label for="memoh-api">Memoh API base URL</label>
 <input id="memoh-api" type="url" value="https://app.memoh.net/api" autocomplete="url" spellcheck="false">
