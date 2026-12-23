@@ -24,6 +24,21 @@ export function validateSelfImprovementPatch(patch) {
   }
   const headers = [...patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)];
   if (!headers.length) return { ok: false, error: "No standard Git diff file headers were found." };
+  const sections = patch.split(/^diff --git /m).slice(1);
+  const sectionMarkersMatch = sections.length === headers.length && sections.every((section, index) => {
+    const lines = section.split("\n");
+    const hunkIndex = lines.findIndex(line => line.startsWith("@@"));
+    const metadata = lines.slice(0, hunkIndex < 0 ? lines.length : hunkIndex);
+    const oldLine = metadata.find(line => line.startsWith("--- "));
+    const newLine = metadata.find(line => line.startsWith("+++ "));
+    const oldName = oldLine?.slice(4).split("\t")[0];
+    const newName = newLine?.slice(4).split("\t")[0];
+    const path = headers[index][2];
+    return (oldName === "a/" + path || oldName === "/dev/null") && newName === "b/" + path;
+  });
+  if (!sectionMarkersMatch) {
+    return { ok: false, error: "Diff file markers do not match the allowlisted file header." };
+  }
   const paths = [];
   for (const match of headers) {
     const oldPath = match[1];
@@ -42,7 +57,7 @@ export function validateSelfImprovementPatch(patch) {
     }
     paths.push(path);
   }
-  if (/^deleted file mode /m.test(patch)) {
+  if (/^(?:old|new) mode /m.test(patch) || /^deleted file mode /m.test(patch)) {
     return { ok: false, error: "Self-improvement patches may add or modify files, not delete them." };
   }
   return { ok: true, paths: [...new Set(paths)] };

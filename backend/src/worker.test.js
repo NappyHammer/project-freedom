@@ -2123,3 +2123,16 @@ test("isolated candidate queue rejects multiline pull request titles", async () 
   }));
   assert.equal(response.status, 400);
 });
+
+
+test("isolated candidate queue rejects mismatched diff file markers", async () => {
+  const env = environment();
+  const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
+  const patch = ["diff --git a/app.js b/app.js", "index 1111111..2222222 100644", "--- a/backend/src/worker.js", "+++ b/backend/src/worker.js", "@@ -1 +1 @@", "-const answer = 1;", "+const answer = 2;", ""].join("\n");
+  const response = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace: "user-" + "d".repeat(64),
+      title: "Redirected path", summary: "Must fail.", patch, paths: ["app.js"] })
+  }));
+  assert.equal(response.status, 400);
+});
