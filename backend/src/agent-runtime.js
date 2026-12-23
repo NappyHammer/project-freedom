@@ -355,15 +355,22 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   const sources = [];
   let toolCallsUsed = 0;
   let finalText = "";
+  let inferenceFailed = false;
   for (let round = 0; round < 4; round++) {
-    const result = await env.AI.run(AGENT_MODEL_ID, {
-      messages,
-      tools: TOOL_DEFINITIONS,
-      tool_choice: "auto",
-      max_completion_tokens: 1200,
-      temperature: 0.25,
-      ...(userId ? { user: userId } : {})
-    });
+    let result;
+    try {
+      result = await env.AI.run(AGENT_MODEL_ID, {
+        messages,
+        tools: TOOL_DEFINITIONS,
+        tool_choice: "auto",
+        max_completion_tokens: 1200,
+        temperature: 0.25,
+        ...(userId ? { user: userId } : {})
+      });
+    } catch {
+      inferenceFailed = true;
+      break;
+    }
     const assistant = result?.choices?.[0]?.message;
     if (!assistant) {
       finalText = typeof result?.response === "string" ? result.response : "";
@@ -402,15 +409,19 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
       });
     }
     if (toolCallsUsed >= 3) {
-      const last = await env.AI.run(AGENT_MODEL_ID, {
-        messages,
-        tools: TOOL_DEFINITIONS,
-        tool_choice: "none",
-        max_completion_tokens: 1200,
-        temperature: 0.25,
-        ...(userId ? { user: userId } : {})
-      });
-      finalText = last?.choices?.[0]?.message?.content || last?.response || "";
+      try {
+        const last = await env.AI.run(AGENT_MODEL_ID, {
+          messages,
+          tools: TOOL_DEFINITIONS,
+          tool_choice: "none",
+          max_completion_tokens: 1200,
+          temperature: 0.25,
+          ...(userId ? { user: userId } : {})
+        });
+        finalText = last?.choices?.[0]?.message?.content || last?.response || "";
+      } catch {
+        inferenceFailed = true;
+      }
       break;
     }
   }
@@ -418,7 +429,9 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   if (!finalText || typeof finalText !== "string" || !finalText.trim()) {
     finalText = uniqueSources.length
       ? "I found these web sources, but the AI had trouble composing the full summary. Here are the results:\n\n" + uniqueSources.map((item, index) => `${index + 1}. [${item.title}](${item.url})${item.snippet ? "\n   " + item.snippet : ""}`).join("\n\n")
-      : "I couldn't complete that response. Please try again.";
+      : inferenceFailed
+        ? "The cloud AI is temporarily unavailable or has reached its free usage limit. Please try again later."
+        : "I couldn't complete that response. Please try again.";
   }
   return { reply: finalText.slice(0, 8000), model: AGENT_MODEL_ID, sources: uniqueSources };
 }
