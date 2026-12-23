@@ -121,7 +121,9 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.ok(app.includes("Advanced controls and connection settings"));
   const intent = await readFile(new URL("../unified-intent.js", import.meta.url), "utf8");
   assert.ok(app.includes('import { classifyUnifiedRequest } from "./unified-intent.js";'));
-  assert.ok(app.includes("const intent = classifyUnifiedRequest(request);"));
+  assert.ok(app.includes('const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);'));
+  assert.match(html, /id="unified-files"/);
+  assert.ok(app.includes('import { readTextAttachments } from "./file-attachments.js";'));
   assert.match(intent, /export function classifyUnifiedRequest/);
   assert.ok(app.includes("cloudAgentForm.requestSubmit()"));
   assert.ok(app.includes('watchResult("generated-image"'));
