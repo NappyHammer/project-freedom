@@ -53,7 +53,7 @@ export async function verifyCloudflareAccessJwt(
     if (parts.length !== 3) return null;
     const header = decodeJsonSegment(parts[0]);
     const claims = decodeJsonSegment(parts[1]);
-    if (!header || header.alg !== "RS256" || typeof header.kid !== "string") return null;
+    if (!header || header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid || header.kid.length > 256) return null;
     if (!claims || claims.iss !== `https://${teamDomain}` ||
         typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 256) return null;
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
@@ -62,7 +62,7 @@ export async function verifyCloudflareAccessJwt(
     if (claims.nbf !== undefined && (!Number.isFinite(claims.nbf) || claims.nbf * 1000 > now)) return null;
 
     let keys = await getJwks(teamDomain, fetcher, now);
-    let jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
+    let jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") && (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
     // A new kid can indicate a legitimate Access key rotation. Refresh once,
     // then fail closed if the signing key is still unknown.
     if (!jwk && now - lastUnknownKidRefresh >= UNKNOWN_KID_REFRESH_COOLDOWN_MS) {
