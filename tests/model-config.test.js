@@ -127,3 +127,17 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.ok(app.includes('watchResult("generated-video"'));
   assert.ok(app.includes('watchResult("compiled-video"'));
 });
+
+
+test("self-improvement foundation schedules safe dependency update proposals", async () => {
+  const config = await readFile(new URL("../.github/dependabot.yml", import.meta.url), "utf8");
+  const design = await readFile(new URL("../docs/SELF-IMPROVEMENT.md", import.meta.url), "utf8");
+  assert.match(config, /package-ecosystem: "npm"/);
+  assert.match(config, /directory: "\/"/);
+  assert.match(config, /directory: "\/backend"/);
+  assert.match(config, /package-ecosystem: "github-actions"/);
+  assert.match(config, /interval: "weekly"/);
+  assert.match(design, /Never let a model change its own approval requirements/);
+  assert.match(design, /isolated patch runner/);
+  assert.match(design, /does \*\*not\*\* yet have an in-app AI coding agent/);
+});
