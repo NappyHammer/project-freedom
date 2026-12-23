@@ -183,8 +183,8 @@ async function executeTool(name, args, stub, userMessage) {
   if (name === "open_url") return openUrl(args.url);
   const normalizedRequest = String(userMessage || "").toLowerCase();
   if (name === "save_note") {
-    const explicitlyAskedToSave = /\\b(remember that|remember this|save (this|that|the following|a note)|note that|keep in mind|don't forget)\\b/.test(normalizedRequest) &&
-      !/\\b(don't|do not|never)\\s+(remember|save|note)\\b/.test(normalizedRequest);
+    const explicitlyAskedToSave = /\b(remember that|remember this|save (this|that|the following|a note)|note that|keep in mind|don't forget)\b/.test(normalizedRequest) &&
+      !/\b(don't|do not|never)\s+(remember|save|note)\b/.test(normalizedRequest);
     if (!explicitlyAskedToSave) throw new Error("I only save private notes when you explicitly ask me to remember or save something.");
     const response = await stub.fetch(new Request("https://state/agent/notes", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -195,7 +195,7 @@ async function executeTool(name, args, stub, userMessage) {
     return data;
   }
   if (name === "list_notes") {
-    if (!/\\b(what do you remember|what have you saved|list (my )?(saved )?notes|show (my )?(saved )?notes|my saved notes)\\b/.test(normalizedRequest)) {
+    if (!/\b(what do you remember|what have you saved|list (my )?(saved )?notes|show (my )?(saved )?notes|my saved notes)\b/.test(normalizedRequest)) {
       throw new Error("I only read saved notes when you ask to review or recall them.");
     }
     const response = await stub.fetch(new Request("https://state/agent/notes"));
@@ -203,7 +203,7 @@ async function executeTool(name, args, stub, userMessage) {
     return response.json();
   }
   if (name === "create_task") {
-    const explicitlyAskedForTask = /\\b(create|make|add|set up)\\s+(a |the |new )?task\\b/.test(normalizedRequest);
+    const explicitlyAskedForTask = /\b(create|make|add|set up)\s+(a |the |new )?task\b/.test(normalizedRequest);
     if (!explicitlyAskedForTask) throw new Error("I only create task drafts when you explicitly ask me to create a task.");
     const response = await stub.fetch(new Request("https://state/tasks", {
       method: "POST", headers: { "content-type": "application/json" },
