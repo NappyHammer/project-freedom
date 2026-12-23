@@ -14,3 +14,7 @@ new_sqlite_classes = ["FreedomState"]
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+# Cloudflare Workers AI: free-tier inference allowance applies; over-limit requests fail closed.
+[ai]
+binding = "AI"
