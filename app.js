@@ -983,10 +983,10 @@ async function initializeFreedomFirebase() {
       if (firebaseSignOutButton) firebaseSignOutButton.disabled = !signedIn;
       if (user) {
         const verified = user.emailVerified;
-        if(chatEngineMode?.value==="cloud"&&cloudAgentStatus)cloudAgentStatus.textContent=verified?"Signed in. Cloud agent can authenticate your requests.":"Verify your email before using the cloud agent.";
+        setCloudAgentStatus(verified?"Signed in. Cloud agent can authenticate your requests.":"Verify your email before using the cloud agent.");
         showFirebaseAuthStatus((verified ? "Signed in and email verified: " : "Signed in, but email verification is still required: ") + (user.email || "account"));
       } else {
-        if(chatEngineMode?.value==="cloud"&&cloudAgentStatus)cloudAgentStatus.textContent="Sign in to your verified Firebase account before using the cloud agent.";
+        setCloudAgentStatus("Sign in to your verified Firebase account before using the cloud agent.");
         showFirebaseAuthStatus("Firebase configured. Sign in or create an account.");
         clearCloudAgentHistory();
       }
