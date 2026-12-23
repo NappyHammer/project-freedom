@@ -77,7 +77,7 @@ export function validateActionProposal(action) {
     return { ok: false, error: "Action target is invalid." };
   }
   if (!isPlainObject(action.parameters) || !isJsonValue(action.parameters)) return { ok: false, error: "Action parameters must be a JSON object containing only finite JSON values." };
-  if (!Array.isArray(action.scopes) || action.scopes.length > 32 ||
+  if (!Array.isArray(action.scopes) || action.scopes.length < 1 || action.scopes.length > 32 ||
       action.scopes.some(scope => typeof scope !== "string" || !scope || scope.length > 128) ||
       new Set(action.scopes).size !== action.scopes.length ||
       action.scopes.some(scope => scope !== action.tool && !scope.startsWith(action.tool + ":"))) {
