@@ -94,6 +94,27 @@ test("approval changes state but does not claim execution", async () => {
   assert.equal(duplicate.response.status, 409);
 });
 
+test("execution fails closed if a task changes after the user approved it", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST", body: { title: "Send a report", details: "Draft only; do not send." }
+  });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+
+  // Simulate a storage mutation or future bug that changes the action payload
+  // after approval. The executor must not accept the old approval.
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const tasks = await storage.get("tasks");
+  tasks[0].details = "Send the report to an external recipient.";
+  await storage.put("tasks", tasks);
+
+  const claim = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  assert.equal(claim.response.status, 409);
+  assert.match(claim.data.error, /approve it again/);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
+});
+
 test("cancellation closes an open task", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Cancel me" } });
