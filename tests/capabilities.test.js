@@ -40,10 +40,18 @@ test("every capability has a unique id, status, evidence, and honest runtime des
   }
 });
 
+test("autonomous coding capability remains limited until the full model-to-PR loop is verified", () => {
+  const capability = registry.capabilities.find(item => item.id === "autonomous-code-generation");
+  assert.equal(capability.status, "limited");
+  assert.ok(Array.isArray(capability.acceptanceCriteria) && capability.acceptanceCriteria.length >= 7);
+  assert.ok(capability.acceptanceCriteria.every(item => typeof item === "string" && item.length > 20));
+  assert.match(capability.limits.join(" "), /no authenticated model-to-runner handoff/i);
+});
+
 test("known incomplete capabilities are not labelled fully local or hosted", () => {
   const byId = Object.fromEntries(registry.capabilities.map(item => [item.id, item]));
   assert.equal(byId["scene-video"].status, "limited");
-  assert.equal(byId["autonomous-code-generation"].status, "planned");
+  assert.equal(byId["autonomous-code-generation"].status, "limited");
   assert.equal(byId["email-calendar-files"].status, "planned");
   assert.equal(byId["native-iphone-actions"].status, "planned");
   assert.equal(byId["local-image-generation"].status, "optional");
