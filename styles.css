@@ -32,3 +32,7 @@
 #generated-video{display:block;width:100%;max-height:70vh;margin:14px 0;border-radius:14px;background:#080a10}
 #generated-video[hidden],#download-generated-video[hidden]{display:none}
 #download-generated-video{display:inline-block;margin-top:8px}
+
+
+/* Unified assistant: one primary conversation for every capability. */
+.unified-assistant{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin:20px 0 26px}.unified-assistant>p{margin-top:0}.unified-assistant .messages{min-height:70px;max-height:48vh;margin:12px 0}.unified-assistant form{align-items:stretch}.unified-assistant textarea{min-height:54px;max-height:180px}.unified-assistant button{align-self:flex-end;min-width:76px}#unified-results img,#unified-results video{display:block;width:100%;max-height:65vh;object-fit:contain;margin:12px 0;border-radius:14px;background:#080a10}#unified-results a{display:inline-block;margin:8px 0;color:var(--accent)}.advanced-tools{margin-top:24px;border:1px solid var(--line);border-radius:14px;padding:12px}.advanced-tools>summary{font-weight:700;cursor:pointer}.advanced-tools .model-panel{margin:16px 0}.unified-assistant .bubble{white-space:pre-wrap;overflow-wrap:anywhere}
