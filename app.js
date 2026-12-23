@@ -693,6 +693,7 @@ memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.va
 
 /* Background task queue UI. The API token is deliberately memory-only. */
 let freedomApiToken = "";
+let freedomPendingCreate = null;
 let freedomLeaseRenewalTimer = null;
 let activeLocalTaskId = null;
 let localTaskCancelled = false;
@@ -851,8 +852,13 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const details = document.querySelector("#freedom-task-details")?.value || "";
   if (!title) { freedomTaskStatus.textContent = "Enter a task title."; return; }
   const button = document.querySelector("#freedom-create-task"); button.disabled = true;
+  const payload = { title, details };
+  if (!freedomPendingCreate || JSON.stringify(freedomPendingCreate.payload) !== JSON.stringify(payload)) {
+    freedomPendingCreate = { key: crypto.randomUUID(), payload };
+  }
   try {
-    await freedomWorkerRequest("/tasks", { method: "POST", body: { title, details }, idempotencyKey: crypto.randomUUID() });
+    await freedomWorkerRequest("/tasks", { method: "POST", body: payload, idempotencyKey: freedomPendingCreate.key });
+    freedomPendingCreate = null;
     document.querySelector("#freedom-task-title").value = "";
     document.querySelector("#freedom-task-details").value = "";
     await loadFreedomTasks();
