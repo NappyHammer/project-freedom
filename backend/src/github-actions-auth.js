@@ -42,7 +42,7 @@ export async function verifyFreedomRunnerToken(token, { fetcher = fetch, now = D
         String(claims.repository_owner_id) !== "372244906" ||
         claims.ref !== "refs/heads/main" ||
         claims.workflow_ref !== "NappyHammer/project-freedom/.github/workflows/code-patch-queue.yml@refs/heads/main" ||
-        !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
+        !["push", "schedule", "workflow_dispatch"].includes(claims.event_name) ||
         !audiences.includes("project-freedom-patch-queue") ||
         typeof claims.jti !== "string" || !claims.jti || claims.jti.length > 256 ||
         !Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
