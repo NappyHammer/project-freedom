@@ -6,6 +6,7 @@ class MemoryStorage {
   constructor() { this.values = new Map(); this.lock = Promise.resolve(); }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, structuredClone(value)); }
+  async delete(key) { return this.values.delete(key); }
   async deleteAll() { this.values.clear(); }
   transaction(callback) {
     const run = this.lock.then(() => callback(this));
@@ -217,6 +218,48 @@ test("protected routes fail closed unless single-user prototype mode is explicit
   const { response, data } = await call(env, "/tasks");
   assert.equal(response.status, 503);
   assert.match(data.error, /single-user prototype/);
+});
+
+test("Memoh credential storage persists only an encrypted envelope and supports disconnect", async () => {
+  const env = environment();
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const internal = env.FREEDOM_STATE.instance;
+  const credential = {
+    baseUrl: "https://memoh.example/api",
+    connectedAt: new Date().toISOString(),
+    envelope: {
+      version: 1,
+      algorithm: "A256GCM",
+      iv: "dGVzdC1pdi0xMjM0NTY",
+      ciphertext: "ZW5jcnlwdGVkLXRva2Vu"
+    }
+  };
+  const stored = await internal.fetch(new Request("https://state/memoh/credential", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credential)
+  }));
+  assert.equal(stored.status, 200);
+  const persisted = await storage.get("memohCredential");
+  assert.equal(JSON.stringify(persisted).includes("access_token"), false);
+  assert.equal(persisted.envelope.ciphertext, credential.envelope.ciphertext);
+
+  const fetched = await internal.fetch(new Request("https://state/memoh/credential"));
+  assert.deepEqual((await fetched.json()).credential, credential);
+
+  const disconnected = await internal.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
+  assert.equal(disconnected.status, 200);
+  assert.equal(await storage.get("memohCredential"), undefined);
+});
+
+test("Memoh credential storage rejects plaintext or malformed credential records", async () => {
+  const internal = environment().FREEDOM_STATE.instance;
+  const invalid = await internal.fetch(new Request("https://state/memoh/credential", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ baseUrl: "http://memoh.example", access_token: "plaintext-token" })
+  }));
+  assert.equal(invalid.status, 400);
 });
 
 test("account data deletion is unavailable in shared-token prototype mode", async () => {
