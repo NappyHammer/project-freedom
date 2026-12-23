@@ -42,7 +42,10 @@ function isJsonValue(value, seen = new Set(), depth = 0) {
       Array.from({ length: value.length }, (_, index) =>
         Object.prototype.hasOwnProperty.call(value, index) && isJsonValue(value[index], seen, depth + 1)
       ).every(Boolean)
-    : Object.keys(value).every(key => value[key] !== undefined && isJsonValue(value[key], seen, depth + 1));
+    : Object.keys(value).every(key =>
+        !["__proto__", "prototype", "constructor"].includes(key) &&
+        value[key] !== undefined && isJsonValue(value[key], seen, depth + 1)
+      );
   seen.delete(value);
   return valid;
 }
@@ -69,13 +72,16 @@ export function validateActionProposal(action) {
   if (typeof action.tool !== "string" || !/^[a-z][a-z0-9_.-]{1,100}$/.test(action.tool)) {
     return { ok: false, error: "Tool name is invalid." };
   }
-  if (typeof action.target !== "string" || !action.target || action.target.length > 2048) {
+  if (typeof action.target !== "string" || !action.target || action.target.length > 2048 ||
+      /[\\u0000-\\u001f\\u007f]/.test(action.target)) {
     return { ok: false, error: "Action target is invalid." };
   }
   if (!isPlainObject(action.parameters) || !isJsonValue(action.parameters)) return { ok: false, error: "Action parameters must be a JSON object containing only finite JSON values." };
   if (!Array.isArray(action.scopes) || action.scopes.length > 32 ||
-      action.scopes.some(scope => typeof scope !== "string" || !scope || scope.length > 128)) {
-    return { ok: false, error: "Action scopes are invalid." };
+      action.scopes.some(scope => typeof scope !== "string" || !scope || scope.length > 128) ||
+      new Set(action.scopes).size !== action.scopes.length ||
+      action.scopes.some(scope => scope !== action.tool && !scope.startsWith(action.tool + ":"))) {
+    return { ok: false, error: "Action scopes are invalid or do not match the requested tool." };
   }
   if (typeof action.expiresAt !== "string" || !Number.isFinite(Date.parse(action.expiresAt))) return { ok: false, error: "Action expiry is invalid." };
   if (action.risk !== "read_only" && action.risk !== "consequential") {
