@@ -116,7 +116,7 @@ export async function checkActionExecution({ action, approval, now = Date.now(),
   if (approval.userId !== action.userId) return { allowed: false, reason: "Approval owner does not match action owner." };
   if (approval.actionId !== action.id) return { allowed: false, reason: "Approval is for a different action." };
   if (approval.usedAt) return { allowed: false, reason: "Approval has already been used." };
-  if (!Number.isFinite(Date.parse(approval.expiresAt)) || Date.parse(approval.expiresAt) <= now) {
+  if (typeof approval.expiresAt !== "string" || !Number.isFinite(Date.parse(approval.expiresAt)) || Date.parse(approval.expiresAt) <= now) {
     return { allowed: false, reason: "Approval has expired." };
   }
   if (Date.parse(action.expiresAt) <= now) return { allowed: false, reason: "Action has expired." };
