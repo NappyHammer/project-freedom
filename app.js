@@ -1184,6 +1184,7 @@ function renderFreedomActions(actions) {
         if (explicitConfirmation && !window.confirm(
           "Approve this exact consequential action?\n\nTool: " + action.tool +
           "\nTarget: " + action.target +
+          "\nParameters: " + JSON.stringify(action.parameters || {}).slice(0, 1500) +
           "\n\nThis records your approval but does not execute the action. A separate executor is not connected yet."
         )) return;
         approve.disabled = true;
