@@ -1,3 +1,4 @@
+import { classifyUnifiedRequest } from "./unified-intent.js";
 const $=s=>document.querySelector(s);
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));}));
 $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[data-view=tools]")?.click();$("#memoh-api")?.focus()});
@@ -2335,17 +2336,14 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     input.value = "";
     if (send) send.disabled = true;
     status.textContent = "Choosing the best available tool…";
-    const lower = request.toLowerCase();
-    const imageIntent = /\b(generate|create|make|draw|design|render|paint|illustrate|show me|give me)\b/.test(lower) && /\b(image|picture|photo|art|artwork|illustration|logo|portrait|wallpaper|sticker|thumbnail|cover)\b/.test(lower);
-    const compileIntent = /\b(stitch|compile|combine|merge|join|edit|trim)\b/.test(lower) && /\b(video|clip|footage|mp4|webm|reel)\b/.test(lower);
-    const videoIntent = !compileIntent && /\b(generate|create|make|produce|render|animate|turn)\b/.test(lower) && /\b(video|movie|film|animation|reel|short)\b/.test(lower);
-    if (imageIntent) {
+    const intent = classifyUnifiedRequest(request);
+    if (intent === "image") {
       say("user", request);
       if (imageGenerationPrompt) imageGenerationPrompt.value = request;
       status.textContent = "Sending this to image generation…";
       if (imageGenerationForm) imageGenerationForm.requestSubmit();
       else say("assistant", "Image generation is not available in this version.");
-    } else if (compileIntent) {
+    } else if (intent === "compile") {
       say("user", request);
       const urls = request.match(/https:\/\/[^\s]+/g) || [];
       if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\n");
@@ -2354,7 +2352,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
         ? "Preparing your video compilation…"
         : "To compile videos, include at least two direct HTTPS MP4/WebM file links, or add video files under Advanced controls.";
       if (urls.length >= 2 || videoCompileFiles?.files?.length) videoCompileForm?.requestSubmit();
-    } else if (videoIntent) {
+    } else if (intent === "video") {
       say("user", request);
       if (videoGenerationPrompt) videoGenerationPrompt.value = request;
       status.textContent = "Sending this to video creation…";
