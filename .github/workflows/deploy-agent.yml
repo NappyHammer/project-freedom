@@ -1,6 +1,8 @@
 name: Deploy background agent
 
 on:
+  push:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run regression tests before deployment
+        run: npm test
+      - name: Validate Worker deployment bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config backend/wrangler.toml
       - name: Validate deployment configuration
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
