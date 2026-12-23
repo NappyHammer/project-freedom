@@ -760,8 +760,8 @@ async function handleMemohWebSocket(request, env, botId) {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    server.accept({ allowHalfOpen: true });
-    upstream.webSocket.accept({ allowHalfOpen: true });
+    server.accept();
+    upstream.webSocket.accept();
     bridgeWebSockets(server, upstream.webSocket);
     return new Response(null, {
       status: 101,
