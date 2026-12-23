@@ -21,3 +21,9 @@ test("Cloudflare Workers AI binding is configured for the cloud agent", async ()
   const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(config, /\[ai\]\s*binding\s*=\s*"AI"/);
 });
+
+test("Worker explicitly enables workers.dev and pins the GitHub Pages origin", async () => {
+  const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(config, /workers_dev\s*=\s*true/);
+  assert.match(config, /FREEDOM_APP_ORIGIN\s*=\s*"https:\/\/nappyhammer\.github\.io"/);
+});

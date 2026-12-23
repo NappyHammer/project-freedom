@@ -272,15 +272,19 @@ test("the background Worker has a reproducible Wrangler configuration", async ()
 });
 
 
-test("manual deployment workflow uses the explicit backend config and requires the app origin", async () => {
+test("manual deployment workflow uses the explicit backend config and pinned PWA origin", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-agent.yml", import.meta.url), "utf8");
+  const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(workflow, /workflow_dispatch/);
-  assert.match(workflow, /vars\.FREEDOM_APP_ORIGIN/);
-  assert.match(workflow, /Missing FREEDOM_APP_ORIGIN repository variable/);
-  assert.match(workflow, /u\.pathname !== "\/"/);
+  assert.doesNotMatch(workflow, /vars\.FREEDOM_APP_ORIGIN/);
+  assert.doesNotMatch(workflow, /Missing FREEDOM_APP_ORIGIN repository variable/);
+  assert.match(config, /workers_dev\s*=\s*true/);
+  assert.match(config, /FREEDOM_APP_ORIGIN\s*=\s*"https:\/\/nappyhammer\.github\.io"/);
   assert.match(workflow, /--config backend\/wrangler\.toml/);
   assert.match(workflow, /vars\.CF_ACCESS_TEAM_DOMAIN/);
   assert.match(workflow, /vars\.CF_ACCESS_AUD/);
+  assert.match(workflow, /vars\.FIREBASE_PROJECT_ID/);
+  assert.match(workflow, /vars\.FIREBASE_ALLOWED_EMAILS/);
   assert.match(workflow, /secrets\.FREEDOM_ENCRYPTION_KEY/);
   assert.match(workflow, /vars\.MEMOH_API_BASE_URL/);
   assert.match(workflow, /secret put FREEDOM_ENCRYPTION_KEY/);

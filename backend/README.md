@@ -63,11 +63,11 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 The GitHub Actions workflow is manual only. For the initial no-card Firebase + cloud-agent setup it requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the account on the Workers Free plan.
-- Repository variables: `FREEDOM_APP_ORIGIN` (exactly `https://nappyhammer.github.io`), `FIREBASE_PROJECT_ID`, and `FIREBASE_ALLOWED_EMAILS` (the verified email address allowed to use the Worker).
+- Repository variables: `FIREBASE_PROJECT_ID` and `FIREBASE_ALLOWED_EMAILS` (the verified email address allowed to use the Worker). The exact PWA origin is pinned in `backend/wrangler.toml`.
 - Optional Memoh bridge only: `MEMOH_API_BASE_URL` plus secret `FREEDOM_ENCRYPTION_KEY` (canonical base64 for 32 random bytes). The deployment workflow skips both when Memoh is not configured.
 - Alternative identity option: instead of Firebase variables, set both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` and configure a Cloudflare Access application/policy.
 
-The workflow validates the origin and selected identity configuration, then deploys the Worker with the Workers AI binding. It does not provision a shared API bearer token, create Firebase/Access projects, or change the Cloudflare billing plan. Do not run the workflow until the account settings and secrets are configured and deployment is separately authorized.
+The workflow validates the selected identity configuration, then deploys the Worker with the Workers AI binding. The `workers.dev` route is explicitly enabled in `backend/wrangler.toml`. It does not provision a shared API bearer token, create Firebase/Access projects, or change the Cloudflare billing plan. Do not run the workflow until the account settings and secrets are configured and deployment is separately authorized.
 
 ## API
 
