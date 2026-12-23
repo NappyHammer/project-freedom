@@ -1560,7 +1560,7 @@ export default {
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
-      const raw = await readBodyLimited(request, 8192);
+      const raw = await readBodyLimited(request, 65_536);
       if (raw === null) return respond(json({ error: "Cloud agent message exceeds the 64 KB limit." }, 413));
       let body;
       try { body = JSON.parse(raw || ""); }
