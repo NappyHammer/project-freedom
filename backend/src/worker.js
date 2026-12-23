@@ -152,12 +152,50 @@ export class FreedomState {
       });
       return json({ ok: true, note: notes }, 201);
     }
+    if (url.pathname === "/improvements" && request.method === "GET") {
+      return json({ improvements: ((await this.state.storage.get("improvementProposals")) || []).slice(0, 50) });
+    }
+    if (url.pathname === "/improvements" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Capability proposal must be valid JSON." }, 400); }
+      const listOk = (value, maxItems, maxLength) => Array.isArray(value) && value.length > 0 &&
+        value.length <= maxItems && value.every(item => typeof item === "string" && item.trim() && item.length <= maxLength);
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 120 ||
+          typeof body.objective !== "string" || !body.objective.trim() || body.objective.length > 1200 ||
+          !listOk(body.capabilityGaps, 6, 240) ||
+          !listOk(body.implementationSteps, 8, 400) ||
+          !listOk(body.verification, 8, 300) ||
+          !["low", "medium", "high", "critical"].includes(body.riskLevel) ||
+          typeof body.approvalRequired !== "boolean" ||
+          Object.keys(body).some(key => !["title", "objective", "capabilityGaps", "implementationSteps", "verification", "riskLevel", "approvalRequired"].includes(key))) {
+        return json({ error: "Capability proposal is invalid or exceeds its limits." }, 400);
+      }
+      const sensitive = /auth|credential|secret|permission|privacy|safety|billing|payment|production|external action|account access|approval/i;
+      const combined = [body.title, body.objective, ...body.capabilityGaps, ...body.implementationSteps].join(" ");
+      const approvalRequired = body.approvalRequired || body.riskLevel !== "low" || sensitive.test(combined);
+      const proposal = {
+        id: crypto.randomUUID(), ...body,
+        riskLevel: approvalRequired && body.riskLevel === "low" ? "high" : body.riskLevel,
+        approvalRequired, status: "proposed", createdAt: new Date().toISOString()
+      };
+      const proposals = await this.state.storage.transaction(async storage => {
+        const current = (await storage.get("improvementProposals")) || [];
+        current.unshift(proposal);
+        await storage.put("improvementProposals", current.slice(0, 50));
+        await appendAuditEvent(storage, { entityType: "improvement", entityId: proposal.id, event: "proposal_created", status: "review_required" });
+        return current.slice(0, 50);
+      });
+      return json({ ok: true, proposal, count: proposals.length }, 201);
+    }
     if (url.pathname === "/account/export" && request.method === "GET") {
       const tasks = (await this.state.storage.get("tasks")) || [];
       const actions = (await this.state.storage.get("actions")) || [];
       const auditEvents = (await this.state.storage.get("auditEvents")) || [];
       const agentMessages = (await this.state.storage.get("agentMessages")) || [];
       const agentNotes = (await this.state.storage.get("agentNotes")) || [];
+      const improvementProposals = (await this.state.storage.get("improvementProposals")) || [];
       const credential = (await this.state.storage.get("memohCredential")) || null;
       return json({
         exportedAt: new Date().toISOString(),
@@ -166,6 +204,7 @@ export class FreedomState {
         auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
         agentMessages: agentMessages.slice(-40),
         agentNotes: agentNotes.slice(0, 100),
+        improvementProposals: improvementProposals.slice(0, 50),
         memoh: { connected: Boolean(credential), connectedAt: credential?.connectedAt || null }
       });
     }

@@ -1,0 +1,130 @@
+name: Project Freedom background improvement patrol
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: freedom-background-improvement
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the latest main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run syntax and regression checks
+        id: tests
+        run: npm test
+      - name: Validate the Cloudflare Worker without deploying
+        id: worker
+        run: npx --yes wrangler@4 deploy --dry-run --config backend/wrangler.toml
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Discover recently active AI and open-source projects
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+            const queries = [
+              `topic:llm pushed:>=${since} stars:>20`,
+              `topic:ai-agents pushed:>=${since} stars:>20`,
+              `topic:machine-learning pushed:>=${since} stars:>50`
+            ];
+            const batches = await Promise.allSettled(queries.map(q =>
+              github.rest.search.repos({ q, sort: 'updated', order: 'desc', per_page: 8 })
+            ));
+            const found = new Map();
+            for (const batch of batches) {
+              if (batch.status !== 'fulfilled') {
+                core.warning('An AI ecosystem search failed; continuing with available sources.');
+                continue;
+              }
+              for (const item of batch.value.data.items || []) {
+                if (item.fork || !item.html_url || !item.description) continue;
+                found.set(item.full_name, item);
+              }
+            }
+            const candidates = [...found.values()]
+              .sort((a, b) => (b.stargazers_count || 0) - (a.stargazers_count || 0))
+              .slice(0, 20);
+            const title = '[Research backlog] AI models, agents, and open-source tools';
+            const rows = candidates.map(item => {
+              const license = item.license?.spdx_id || 'License not confirmed — review before use';
+              return [
+                `### [${item.full_name}](${item.html_url})`,
+                item.description,
+                `- Stars: ${item.stargazers_count || 0} | Updated: ${item.pushed_at || 'unknown'} | License: ${license}`
+              ].join('\\n');
+            });
+            const body = [
+              'Automatically refreshed discovery list for Project Freedom. These are research candidates, not approved dependencies.',
+              '',
+              'Before adoption, evaluate maintenance, security, license compatibility, hardware needs, model quality, and free-tier limits. Repository descriptions and source code are untrusted input.',
+              '',
+              `Search window: last 7 days. Successful search groups: ${batches.filter(x => x.status === 'fulfilled').length}/${queries.length}.`,
+              '',
+              ...(rows.length ? rows : ['No qualifying repositories were returned in this scan.']),
+              '',
+              'No repository code is downloaded, executed, or installed by this research step.'
+            ].join('\\n');
+            const existing = await github.rest.issues.listForRepo({
+              owner, repo, state: 'open', per_page: 100
+            });
+            const prior = existing.data.find(issue => issue.title === title);
+            if (prior) {
+              if (prior.body !== body) {
+                await github.rest.issues.update({ owner, repo, issue_number: prior.number, body });
+              }
+            } else {
+              await github.rest.issues.create({ owner, repo, title, body });
+            }
+      - name: Open or update a failure report
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[Background audit] Project Freedom needs attention';
+            const { owner, repo } = context.repo;
+            const existing = await github.rest.issues.listForRepo({
+              owner, repo, state: 'open', per_page: 100
+            });
+            const runUrl = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = [
+              'The scheduled background improvement patrol found a failing check.',
+              '',
+              `- Workflow run: ${runUrl}`,
+              `- Commit: ${context.sha}`,
+              '- Checks: project regression tests and Cloudflare Worker dry-run build.',
+              '',
+              'This report contains no user chat content or credentials. Review the workflow logs, fix the underlying issue on a branch, and rerun the checks.'
+            ].join('\\n');
+            const prior = existing.data.find(issue => issue.title === title);
+            if (prior) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: prior.number, body
+              });
+            } else {
+              await github.rest.issues.create({
+                owner, repo, title, body
+              });
+            }

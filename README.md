@@ -65,3 +65,8 @@ The legacy Cloudflare task scaffold remains separate and is not the Memoh runtim
 ## Optional free local image generation
 
 The image studio can optionally send image jobs to a ComfyUI server controlled by the user. Install ComfyUI on a compatible Windows, Linux, or Apple Silicon computer, download an image checkpoint whose license and capabilities fit the intended use, then enter the reachable ComfyUI URL and exact checkpoint filename in the image studio. The browser integration uses ComfyUI's `/prompt`, `/history/{prompt_id}`, and `/view` API routes. Configure ComfyUI CORS for the Project Freedom origin. For a remote computer, use a secure authenticated HTTPS tunnel; do not expose the unauthenticated ComfyUI port publicly. The local model and computer determine whether adult imagery is supported; Cloudflare FLUX remains the default fallback and retains its own provider filters. No paid API is added. This requires user-owned hardware, electricity, disk space, and model downloads; it is not a hosted GPU service.
+
+
+## Self-improvement
+
+Project Freedom's self-improvement roadmap is documented in [`docs/SELF-IMPROVEMENT.md`](docs/SELF-IMPROVEMENT.md). Scheduled Dependabot updates now propose dependency and GitHub Actions updates through pull requests. AI-generated code changes, isolated patch execution, automated review, approval-gated promotion, and rollback are still under development; the app does not yet modify its own source code autonomously.

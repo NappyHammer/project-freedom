@@ -127,3 +127,33 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.ok(app.includes('watchResult("generated-video"'));
   assert.ok(app.includes('watchResult("compiled-video"'));
 });
+
+
+test("self-improvement foundation schedules safe dependency update proposals", async () => {
+  const config = await readFile(new URL("../.github/dependabot.yml", import.meta.url), "utf8");
+  const design = await readFile(new URL("../docs/SELF-IMPROVEMENT.md", import.meta.url), "utf8");
+  const patrol = await readFile(new URL("../.github/workflows/background-improvement.yml", import.meta.url), "utf8");
+  assert.match(config, /package-ecosystem: "npm"/);
+  assert.match(config, /directory: "\/"/);
+  assert.match(config, /directory: "\/backend"/);
+  assert.match(config, /package-ecosystem: "github-actions"/);
+  assert.match(config, /interval: "weekly"/);
+  assert.match(design, /Never let a model change its own approval requirements/);
+  assert.match(design, /isolated patch runner/);
+  assert.ok(design.includes("does **not** write source code"));
+  assert.match(patrol, /cron: "\*\/5 \* \* \* \*"/);
+  assert.match(patrol, /github\.rest\.search\.repos/);
+  assert.match(patrol, /License not confirmed/);
+  assert.match(patrol, /No repository code is downloaded, executed, or installed/);
+});
+
+
+test("agent runtime includes structured capability-upgrade proposals with guarded storage", async () => {
+  const runtime = await readFile(new URL("../backend/src/agent-runtime.js", import.meta.url), "utf8");
+  const worker = await readFile(new URL("../backend/src/worker.js", import.meta.url), "utf8");
+  assert.match(runtime, /name: "propose_capability_upgrade"/);
+  assert.match(runtime, /No code was changed and nothing was deployed/);
+  assert.ok(worker.includes('url.pathname === "/improvements"'));
+  assert.match(worker, /approvalRequired/);
+  assert.match(worker, /status: "proposed"/);
+});

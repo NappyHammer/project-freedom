@@ -24,7 +24,7 @@ function mockStub() {
   const notes = [];
   const tasks = [];
   return {
-    notes, tasks,
+    notes, tasks, improvements: [],
     async fetch(request) {
       const url = new URL(request.url);
       if (url.pathname === "/agent/notes" && request.method === "POST") {
@@ -33,6 +33,12 @@ function mockStub() {
         return Response.json({ ok: true, note: body.note }, { status: 201 });
       }
       if (url.pathname === "/agent/notes") return Response.json({ notes });
+      if (url.pathname === "/improvements" && request.method === "POST") {
+        const body = await request.json();
+        const proposal = { id: "upgrade-1", ...body, status: "proposed" };
+        this.improvements.unshift(proposal);
+        return Response.json({ ok: true, proposal, count: this.improvements.length }, { status: 201 });
+      }
       if (url.pathname === "/tasks" && request.method === "POST") {
         const body = await request.json();
         tasks.push(body);
@@ -79,7 +85,7 @@ test("uses the free Workers AI model and returns a normal assistant response", a
     env: { AI: { async run(model, options) {
       calls++;
       assert.equal(model, AGENT_MODEL_ID);
-      assert.equal(options.tools.length, 5);
+      assert.equal(options.tools.length, 6);
       assert.match(options.messages[0].content, /break the objective into independent subquestions/);
       assert.match(options.messages[0].content, /up to three focused web_search calls/);
       return finalMessage("Hello from the cloud agent.");
@@ -88,6 +94,7 @@ test("uses the free Workers AI model and returns a normal assistant response", a
     message: "Hello"
   });
   assert.equal(calls, 1);
+  assert.equal(result.inferenceFailed, false, result.inferenceError || "Unexpected inference failure");
   assert.equal(result.reply, "Hello from the cloud agent.");
   assert.equal(result.model, "@cf/zai-org/glm-4.7-flash");
 });
@@ -330,4 +337,52 @@ test("malformed tool arguments safely become an empty object", async () => {
   const call = { id: "bad-json", function: { name: "test", arguments: "{invalid" } };
   const results = await executeToolBatch([call], async (_call, args) => ({ args }));
   assert.deepEqual(results[0].output, { args: {} });
+});
+
+test("agent can turn a missing task capability into a structured, reviewable upgrade proposal", async () => {
+  const stub = mockStub();
+  let callIndex = 0;
+  const result = await runAgentTurn({
+    env: { AI: { async run() {
+      callIndex++;
+      if (callIndex === 1) return toolCall("propose_capability_upgrade", {
+        title: "Add spreadsheet analysis",
+        objective: "The task requires reading and calculating data from uploaded spreadsheets.",
+        capabilityGaps: ["No spreadsheet parser is connected to the agent."],
+        implementationSteps: ["Add a safe XLSX reader with file-size and sheet limits."],
+        verification: ["Test valid, malformed, and oversized workbooks."],
+        riskLevel: "low"
+      }, "upgrade-proposal");
+      return finalMessage("I recorded a capability-upgrade proposal for review.");
+    } } },
+    stub,
+    message: "Figure out what capability is missing and propose how to add it."
+  });
+  assert.equal(stub.improvements.length, 1);
+  assert.equal(stub.improvements[0].title, "Add spreadsheet analysis");
+  assert.equal(stub.improvements[0].approvalRequired, false);
+  assert.match(result.reply, /proposal for review/);
+});
+
+test("capability upgrade proposals cannot downgrade sensitive changes to low risk", async () => {
+  const stub = mockStub();
+  let callIndex = 0;
+  await runAgentTurn({
+    env: { AI: { async run() {
+      callIndex++;
+      if (callIndex === 1) return toolCall("propose_capability_upgrade", {
+        title: "Change authentication",
+        objective: "Modify account authentication and access permissions.",
+        capabilityGaps: ["Need expanded account access."],
+        implementationSteps: ["Change auth and permission checks."],
+        verification: ["Test unauthorized access is rejected."],
+        riskLevel: "low"
+      }, "sensitive-upgrade");
+      return finalMessage("The sensitive proposal requires approval.");
+    } } },
+    stub,
+    message: "Propose the authentication capability change."
+  });
+  assert.equal(stub.improvements[0].approvalRequired, true);
+  assert.equal(stub.improvements[0].riskLevel, "high");
 });
