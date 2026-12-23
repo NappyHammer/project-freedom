@@ -37,7 +37,7 @@ export async function verifyFirebaseIdToken(token, { projectId, fetcher = fetch,
     if (!header || header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) return null;
     if (!claims || claims.iss !== "https://securetoken.google.com/" + projectId ||
         claims.aud !== projectId || typeof claims.sub !== "string" || !claims.sub ||
-        claims.sub.length > 128 || claims.user_id !== claims.sub) return null;
+        claims.sub.length > 128 || claims.user_id !== claims.sub || claims.email_verified !== true) return null;
     if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
         !Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 ||
         !Number.isFinite(claims.auth_time) || claims.auth_time * 1000 > now + 60_000) return null;
