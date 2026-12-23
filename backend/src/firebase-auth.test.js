@@ -13,7 +13,7 @@ function token(overrides = {}) {
     iss: "https://securetoken.google.com/" + projectId, aud: projectId,
     sub: "firebase-user-123", user_id: "firebase-user-123",
     iat: Math.floor(now / 1000) - 10, exp: Math.floor(now / 1000) + 3500,
-    auth_time: Math.floor(now / 1000) - 20, email: "user@example.test",
+    auth_time: Math.floor(now / 1000) - 20, email: "user@example.test", email_verified: true,
     firebase: { sign_in_provider: "password" }, ...overrides
   };
   const enc = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -32,7 +32,8 @@ test("rejects a token for a different Firebase project", async () => {
   assert.equal(await verifyFirebaseIdToken(token(), { projectId: "another-project-123", fetcher, now }), null);
 });
 
-test("rejects expired, malformed, and unsupported-provider tokens", async () => {
+test("rejects expired, unverified, malformed, and unsupported-provider tokens", async () => {
+  assert.equal(await verifyFirebaseIdToken(token({ email_verified: false }), { projectId, fetcher, now }), null);
   assert.equal(await verifyFirebaseIdToken(token({ exp: Math.floor(now / 1000) - 1 }), { projectId, fetcher, now }), null);
   assert.equal(await verifyFirebaseIdToken("not.a.jwt", { projectId, fetcher, now }), null);
   assert.equal(await verifyFirebaseIdToken(token({ firebase: { sign_in_provider: "anonymous" } }), { projectId, fetcher, now }), null);
