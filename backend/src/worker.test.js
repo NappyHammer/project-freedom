@@ -2052,12 +2052,14 @@ test("isolated code patch queue validates, leases once, and completes candidates
   const complete = await queue.fetch(new Request("https://state/automation/code-patches/complete", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, runnerRunId: "run-123", status: "pull_request_opened",
-      message: "Checks passed.", pullRequestUrl: "https://github.com/NappyHammer/project-freedom/pull/99" })
+      message: "Checks passed.", pullRequestUrl: "https://github.com/NappyHammer/project-freedom/pull/99",
+      workflowRunUrl: "https://github.com/NappyHammer/project-freedom/actions/runs/12345" })
   }));
   const outcome = await complete.json();
   assert.equal(complete.status, 200);
   assert.equal(outcome.status, "pull_request_opened");
   assert.equal(outcome.ownerNamespace, ownerNamespace);
+  assert.equal(outcome.workflowRunUrl, "https://github.com/NappyHammer/project-freedom/actions/runs/12345");
 });
 
 test("isolated code patch queue rejects protected paths and rate-limits each account", async () => {
