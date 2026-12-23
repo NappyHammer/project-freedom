@@ -834,8 +834,7 @@ function auditMemohToolDecision(stub, direction, data) {
   let event = null;
   let entityId = null;
   let status = null;
-  if (direction === "server" && message?.type === "tool" &&
-      message.approval?.status === "pending" &&
+  if (direction === "server" && message?.approval?.status === "pending" &&
       typeof message.approval.approval_id === "string") {
     event = "memoh.tool_approval_requested";
     entityId = message.approval.approval_id;
