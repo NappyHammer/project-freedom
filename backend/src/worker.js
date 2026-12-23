@@ -308,7 +308,7 @@ async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET
       redirect: "error",
       cache: "no-store"
     });
-    if (upstream.status === 204) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+    if (upstream.status === 204) return json({ ok: true });
     if (!upstream.ok) {
       if (upstream.status === 401) {
         await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
