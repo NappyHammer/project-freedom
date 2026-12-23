@@ -130,6 +130,21 @@ test("only approved tasks can be claimed and a lease can complete one local run"
   assert.equal("leaseToken" in completed.data.task, false);
 });
 
+
+test("active execution leases can be renewed only by their current lease token", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Long local run" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const before = (await storage.get("tasks"))[0].leaseExpiresAt;
+  const invalid = await call(env, `/tasks/${created.data.task.id}/renew`, { method: "POST", body: { leaseToken: "wrong" } });
+  assert.equal(invalid.response.status, 409);
+  const renewed = await call(env, `/tasks/${created.data.task.id}/renew`, { method: "POST", body: { leaseToken: claimed.data.leaseToken } });
+  assert.equal(renewed.response.status, 200);
+  assert.ok(Date.parse(renewed.data.task.leaseExpiresAt) > Date.parse(before));
+  assert.equal(renewed.data.leaseToken, claimed.data.leaseToken);
+});
 test("failed local task execution releases its lease for a retry", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Retry me" } });
