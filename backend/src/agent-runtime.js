@@ -133,31 +133,73 @@ function safePublicHttpsUrl(raw) {
 async function webSearch(query) {
   const q = String(query || "").trim();
   if (q.length < 3 || q.length > 200) throw new Error("Search query must be 3–200 characters.");
-  const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q), {
-    headers: { accept: "text/html" },
-    redirect: "error",
-    cache: "no-store"
-  });
-  if (!response.ok) throw new Error("Web search is temporarily unavailable (" + response.status + ").");
-  const html = await readLimited(response, 160_000);
-  const results = [];
-  for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const attrs = match[1];
-    if (!/\bresult__a\b/i.test(attrs)) continue;
-    const hrefMatch = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/i);
-    if (!hrefMatch) continue;
-    let destination;
+
+  const providers = [
+    {
+      name: "DuckDuckGo",
+      url: "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q),
+      parse(html) {
+        const results = [];
+        for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+          if (!/\bresult__a\b/i.test(match[1])) continue;
+          const hrefMatch = match[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+          if (!hrefMatch) continue;
+          try {
+            const link = new URL(decodeEntities(hrefMatch[1]), "https://duckduckgo.com");
+            const destination = link.searchParams.get("uddg") || link.href;
+            if (!safePublicHttpsUrl(destination)) continue;
+            const title = htmlToText(match[2]).slice(0, 240);
+            if (title && !results.some(item => item.url === destination)) results.push({ title, url: destination });
+          } catch {}
+          if (results.length >= 5) break;
+        }
+        return results;
+      }
+    },
+    {
+      name: "Bing",
+      url: "https://www.bing.com/search?q=" + encodeURIComponent(q),
+      parse(html) {
+        const results = [];
+        for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+          if (!/<h2\b/i.test(match[2])) continue;
+          const hrefMatch = match[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+          if (!hrefMatch) continue;
+          try {
+            const parsed = safePublicHttpsUrl(new URL(decodeEntities(hrefMatch[1]), "https://www.bing.com").href);
+            if (!parsed || /(^|\.)bing\.com$/i.test(parsed.hostname)) continue;
+            const title = htmlToText(match[2]).slice(0, 240);
+            if (title && !results.some(item => item.url === parsed.href)) results.push({ title, url: parsed.href });
+          } catch {}
+          if (results.length >= 5) break;
+        }
+        return results;
+      }
+    }
+  ];
+
+  const failures = [];
+  for (const provider of providers) {
     try {
-      const link = new URL(decodeEntities(hrefMatch[1]), "https://duckduckgo.com");
-      destination = link.searchParams.get("uddg") || link.href;
-      if (!safePublicHttpsUrl(destination)) continue;
-    } catch { continue; }
-    const title = htmlToText(match[2]).slice(0, 240);
-    if (!title) continue;
-    if (!results.some(item => item.url === destination)) results.push({ title, url: destination });
-    if (results.length >= 5) break;
+      const response = await fetch(provider.url, {
+        headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; ProjectFreedom/1.0)" },
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok) {
+        failures.push(provider.name + " returned HTTP " + response.status);
+        continue;
+      }
+      const html = await readLimited(response, 160_000);
+      const results = provider.parse(html);
+      if (results.length) return { query: q, provider: provider.name, results };
+      failures.push(provider.name + " returned no readable results");
+    } catch (error) {
+      failures.push(provider.name + ": " + (error?.message || "request failed"));
+    }
   }
-  return { query: q, results };
+  throw new Error("All free web-search providers are temporarily unavailable. " + failures.join("; "));
 }
 async function openUrl(raw) {
   const url = safePublicHttpsUrl(raw);
