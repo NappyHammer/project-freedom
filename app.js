@@ -1100,6 +1100,7 @@ memohSecureBridge?.addEventListener("change", () => {
     sessionStorage.setItem(memohSecureBridgeKey, "1");
     sessionStorage.removeItem(memohTokenKey);
     sessionStorage.removeItem(memohBaseKey);
+    clearMemohConnection("Secure bridge selected. Sign in to Cloudflare Access, then connect your Memoh account.");
     if (freedomUseAccess) freedomUseAccess.checked = true;
     syncFreedomAuthMode();
     if (memohBaseInput) memohBaseInput.disabled = true;
