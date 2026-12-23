@@ -1338,9 +1338,9 @@ startCodeCandidateButton?.addEventListener("click", () => {
   }
   cloudAgentInput.value = [
     "Improve Project Freedom by completing one small, safe self-improvement task.",
-    "Inspect the relevant allowlisted source files and existing tests before changing anything.",
+    "Use inspect_project_file to inspect one relevant allowlisted source file and, when available, one relevant test file before changing anything.",
     "Choose a concrete improvement that can be implemented only in allowlisted application, documentation, or test files.",
-    "Create a bounded unified diff and submit it with submit_code_patch for isolated validation.",
+    "Then create a bounded unified Git diff and submit it with submit_code_patch for isolated validation. The inspection and submission tools are limited, so keep the task small enough to complete in at most three tool calls.",
     "Do not modify authentication, credentials, safety enforcement, Worker routing, CI, deployment, or other protected files.",
     "Explain the exact files changed, why the change helps, and what validation remains."
   ].join("\n");
