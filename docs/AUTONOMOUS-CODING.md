@@ -9,7 +9,7 @@ The first model-to-patch stage is now implemented in the development branch: the
 ## Target workflow
 
 1. **Choose a task.** The user asks Freedom to improve a capability or fix a reproducible issue.
-2. **Inspect narrowly.** Freedom reads only allowlisted application, documentation, and test files from the public `main` branch (maximum 12 KB per file). Authentication, credentials, Worker routing, CI, deployment and protected safety files are not exposed. Repository content and tool output are untrusted data.
+2. **Inspect narrowly.** Freedom reads only allowlisted application, documentation, and test files from the public `main` branch (maximum 200 lines and 12 KB per read). Authentication, credentials, Worker routing, CI, deployment and protected safety files are not exposed. Repository content and tool output are untrusted data.
 3. **Plan.** The model returns a structured change plan: objective, files to change, rationale, risks, and verification.
 4. **Generate a patch.** The model produces a unified diff for the selected allowlisted files (maximum 50 KB, text-only, no deletions, renames, binaries, or protected paths) and submits it to the user's private candidate queue. The model never receives GitHub write credentials, Cloudflare secrets, Firebase credentials, or other tokens.
 5. **Handoff safely.** Current: an authenticated endpoint stores bounded candidates in a per-user Durable Object queue and records an audit event. Not yet implemented: short-lived single-use delivery to the runner, stale-base rejection, and duplicate-use protection.
