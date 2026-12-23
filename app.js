@@ -2461,8 +2461,8 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       else say("assistant", "Image generation is not available in this version.");
     } else if (intent === "compile") {
       say("user", request);
-      const urls = request.match(/https:\/\/[^\\s]+/g) || [];
-      if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\\n");
+      const urls = request.match(/https:\/\/[^\s]+/g) || [];
+      if (videoCompileUrls && urls.length) videoCompileUrls.value = urls.join("\n");
       if (videoCompileTitle) videoCompileTitle.value = "Project Freedom video compilation";
       status.textContent = urls.length >= 2
         ? "Preparing your video compilation…"
