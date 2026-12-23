@@ -286,6 +286,15 @@ test("manual deployment workflow uses the explicit backend config and requires t
 });
 
 
+test("Cloudflare Access mode has a user-clicked login path and credentialed requests", () => {
+  assert.match(html, /id="freedom-use-access"/);
+  assert.match(html, /id="freedom-access-login"/);
+  assert.match(app, /\/cdn-cgi\/access\/login/);
+  assert.match(app, /window\.open\(base \+ "\/cdn-cgi\/access\/login", "_blank", "noopener,noreferrer"\)/);
+  assert.match(app, /credentials: useAccess \? "include" : "omit"/);
+  assert.match(app, /freedomTokenInput\.disabled = Boolean\(freedomUseAccess\?\.checked\)/);
+});
+
 test("background task queue UI is explicit about its prototype-only approval semantics", () => {
   assert.match(html, /freedom-task-list/);
   assert.match(app, /Run locally on this iPhone/);
