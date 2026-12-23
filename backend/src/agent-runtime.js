@@ -511,8 +511,8 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
   const recent = [];
   let contextCharacters = 0;
   for (const item of history.filter(item => item && ["user", "assistant"].includes(item.role) &&
-    typeof item.content === "string").slice(-20).reverse()) {
-    if (contextCharacters + item.content.length > 12_000) break;
+    typeof item.content === "string").slice(-12).reverse()) {
+    if (contextCharacters + item.content.length > 7_000) break;
     recent.unshift(item);
     contextCharacters += item.content.length;
   }
@@ -533,7 +533,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
         messages,
         tools: TOOL_DEFINITIONS,
         tool_choice: "auto",
-        max_completion_tokens: 1200,
+        max_completion_tokens: 900,
         temperature: 0.25,
         ...(userId ? { user: userId } : {})
       });
@@ -575,7 +575,7 @@ export async function runAgentTurn({ env, stub, history = [], message, userId = 
       messages.push({
         role: "tool",
         tool_call_id: typeof call.id === "string" ? call.id : "tool-" + (toolCallsUsed - batch.length + index + 1),
-        content: JSON.stringify(output).slice(0, 12_000)
+        content: JSON.stringify(output).slice(0, 7_000)
       });
     }
     if (toolCallsUsed >= 3) {
