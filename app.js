@@ -832,7 +832,15 @@ memohAbort?.addEventListener("click", () => {
   memohAbort.disabled = true;
   memohStatus.textContent = "Stop requested. Waiting for Memoh to acknowledge…";
 });
-memohSafeMode?.addEventListener("change", () => setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN));
+memohSafeMode?.addEventListener("change", () => {
+  if (memohSecureBridge?.checked) {
+    setMemohChatEnabled(true);
+    memohMessage.disabled = true;
+    memohSend.disabled = true;
+  } else {
+    setMemohChatEnabled(!!memohSocket && memohSocket.readyState === WebSocket.OPEN);
+  }
+});
 memohChatForm?.addEventListener("submit", event => {
   event.preventDefault();
   const text = memohMessage.value.trim();
@@ -1065,6 +1073,51 @@ function syncFreedomAuthMode() {
 }
 freedomUseAccess?.addEventListener("change", syncFreedomAuthMode);
 syncFreedomAuthMode();
+
+memohSecureBridge?.addEventListener("change", () => {
+  if (memohSecureBridge.checked) {
+    sessionStorage.setItem(memohSecureBridgeKey, "1");
+    sessionStorage.removeItem(memohTokenKey);
+    sessionStorage.removeItem(memohBaseKey);
+    if (freedomUseAccess) freedomUseAccess.checked = true;
+    syncFreedomAuthMode();
+    if (memohBaseInput) memohBaseInput.disabled = true;
+    if (memohStatus) memohStatus.textContent = "Secure bridge selected. Sign in to Cloudflare Access, then connect your Memoh account.";
+    syncMemohLaunchButton();
+  } else {
+    if (memohSecureConnected) {
+      memohSecureBridge.checked = true;
+      if (memohStatus) memohStatus.textContent = "Disconnect the server-side Memoh session before switching to direct development mode.";
+      return;
+    }
+    sessionStorage.removeItem(memohSecureBridgeKey);
+    if (memohBaseInput) memohBaseInput.disabled = false;
+    memohSecureBase = "";
+    syncMemohLaunchButton();
+  }
+});
+
+async function restoreMemohSecureBridge() {
+  if (!memohSecureBridge?.checked) return;
+  if (freedomUseAccess) freedomUseAccess.checked = true;
+  syncFreedomAuthMode();
+  if (memohBaseInput) memohBaseInput.disabled = true;
+  try {
+    const status = await freedomWorkerRequest("/memoh/session");
+    memohSecureConnected = Boolean(status.connected && typeof status.baseUrl === "string");
+    memohSecureBase = memohSecureConnected ? status.baseUrl : "";
+    syncMemohLaunchButton();
+    if (memohSecureConnected) {
+      await loadMemohBots();
+    } else if (memohStatus) {
+      memohStatus.textContent = "Secure bridge is ready. Connect your Memoh account.";
+    }
+  } catch (error) {
+    if (memohStatus) memohStatus.textContent = "Secure bridge unavailable: " + (error.message || error);
+  }
+}
+if (memohSecureBridge?.checked) restoreMemohSecureBridge();
+
 document.querySelector("#freedom-access-login")?.addEventListener("click", () => {
   if (!freedomUseAccess?.checked) {
     if (freedomTaskStatus) freedomTaskStatus.textContent = "Enable Cloudflare Access sign-in first.";
