@@ -286,6 +286,14 @@ test("manual deployment workflow uses the explicit backend config and requires t
 });
 
 
+test("task data deletion is Access-only, confirmed, and clearly scoped", () => {
+  assert.match(html, /id="freedom-delete-task-data"/);
+  assert.match(app, /window\.confirm\("Delete all task queue data for your Cloudflare Access account\?/);
+  assert.match(app, /freedomWorkerRequest\("\/account\/data", \{ method: "DELETE" \}\)/);
+  assert.match(app, /Memoh, connected services, or provider data/);
+  assert.match(app, /freedomDeleteTaskData\.disabled = !Boolean\(freedomUseAccess\?\.checked\)/);
+});
+
 test("Cloudflare Access mode has a user-clicked login path and credentialed requests", () => {
   assert.match(html, /id="freedom-use-access"/);
   assert.match(html, /id="freedom-access-login"/);
