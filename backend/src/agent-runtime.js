@@ -270,13 +270,34 @@ async function webSearch(query) {
     }
   };
 
-  // Prefer the broad, general-purpose search API. Use legacy sources only if it fails.
-  try {
-    return await runProvider(providers[0]);
-  } catch {}
-  const winner = await Promise.any(providers.slice(1).map(runProvider)).catch(() => null);
-  if (winner) return winner;
-  throw new Error("General web search and all free fallback providers are temporarily unavailable. " + failures.join("; "));
+  // Query independent public-web indexes together. Returning only the first provider
+  // often hides useful results and makes niche queries look like no results.
+  // Keep provider failures isolated and combine/deduplicate every readable result.
+  const settled = await Promise.allSettled(providers.map(runProvider));
+  const successful = settled.filter(item => item.status === "fulfilled").map(item => item.value);
+  if (!successful.length) {
+    throw new Error("General web search and all free providers are temporarily unavailable. " + failures.join("; "));
+  }
+  const seen = new Set();
+  const results = [];
+  for (const batch of successful) {
+    for (const item of batch.results) {
+      let key;
+      try {
+        const parsed = new URL(item.url);
+        key = parsed.hostname.toLowerCase().replace(/^www\\./, "") + parsed.pathname.replace(/\\/$/, "");
+      } catch { continue; }
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({ ...item, provider: batch.provider });
+      if (results.length >= 15) break;
+    }
+    if (results.length >= 15) break;
+  }
+  if (!results.length) {
+    throw new Error("Search providers responded but returned no readable public results. " + failures.join("; "));
+  }
+  return { query: q, provider: successful.map(batch => batch.provider).join(", "), results };
 }
 async function openUrl(raw) {
   const url = safePublicHttpsUrl(raw);
