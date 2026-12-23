@@ -970,15 +970,20 @@ async function loadFreedomTasks() {
   } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
 }
 document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
-freedomUseAccess?.addEventListener("change", () => {
+function syncFreedomAuthMode() {
   freedomApiToken = "";
-  if (freedomTokenInput) freedomTokenInput.value = "";
+  if (freedomTokenInput) {
+    freedomTokenInput.value = "";
+    freedomTokenInput.disabled = Boolean(freedomUseAccess?.checked);
+  }
   if (freedomTaskStatus) {
     freedomTaskStatus.textContent = freedomUseAccess.checked
       ? "Cloudflare Access mode selected. The API must be protected by an Access application and use the same-site cookie/session configuration."
       : "Single-user prototype token mode selected. Do not share this API across users.";
   }
-});
+}
+freedomUseAccess?.addEventListener("change", syncFreedomAuthMode);
+syncFreedomAuthMode();
 document.querySelector("#freedom-clear-token")?.addEventListener("click", () => {
   freedomApiToken = "";
   if (freedomTokenInput) freedomTokenInput.value = "";
