@@ -63,11 +63,14 @@ test("uses the free Workers AI model and returns a normal assistant response", a
 test("runs web search tool calls and supplies source URLs to the model", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async url => {
-    calls.push(String(url));
-    return new Response('<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Farticle">Example Article</a>', {
-      status: 200, headers: { "content-type": "text/html" }
-    });
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method || "GET", body: options.body || null });
+    return Response.json({ results: [{
+      title: "Example Article",
+      url: "https://example.com/article",
+      content: "A useful research summary.",
+      published_date: "2026-12-23"
+    }] });
   };
   try {
     let modelCalls = 0;
