@@ -299,6 +299,12 @@ test("Access action approvals are exact, server-enforced, and consumed once in a
     const actions = await accessRequest(env, "/actions", token);
     assert.equal(actions.data.actions[0].status, "completed");
     assert.equal(actions.data.actions[0].output, "Draft prepared; no message sent.");
+    const audit = await accessRequest(env, "/audit", token);
+    assert.equal(audit.response.status, 200);
+    const actionEvents = audit.data.events.filter(event => event.entityType === "action" && event.entityId === actionId);
+    assert.deepEqual(actionEvents.map(event => event.event).sort(), ["approved", "claimed", "completed", "proposed"]);
+    assert.ok(actionEvents.every(event => typeof event.timestamp === "string" && event.timestamp.length > 0));
+    assert.ok(actionEvents.every(event => !JSON.stringify(event).includes("recipient@example.test")));
     const deleted = await accessRequest(env, "/account/data", token, { method: "DELETE" });
     assert.equal(deleted.response.status, 200);
     assert.deepEqual((await accessRequest(env, "/actions", token)).data.actions, []);
