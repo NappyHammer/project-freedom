@@ -39,7 +39,10 @@ Project Freedom should continuously research better AI models, open-source softw
 - [x] Reduce cloud-agent latency and free inference consumption by bounding retained conversation context, tool-result payloads, and response-token budgets; independent tool calls continue to run concurrently.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
-- [x] Add model-driven inspection of allowlisted repository source/test files and bounded unified-diff candidate generation.\n- [x] Store generated candidates in a private per-user queue, audit candidate creation, and display/copy candidates in the app.\n- [x] Connect queued candidates to the isolated runner using GitHub OIDC, single-use token IDs, and a ten-minute workflow-run-bound candidate lease.\n- [ ] Complete a live end-to-end test from an authenticated app session through candidate generation, runner validation, and PR status appearing in the app.
+- [x] Add model-driven inspection of allowlisted repository source/test files and bounded unified-diff candidate generation.
+- [x] Store generated candidates in a private per-user queue, audit candidate creation, and display/copy candidates in the app.
+- [x] Connect queued candidates to the isolated runner using GitHub OIDC, single-use token IDs, and a ten-minute workflow-run-bound candidate lease.
+- [ ] Complete a live end-to-end test from an authenticated app session through candidate generation, runner validation, and PR status appearing in the app.
 - [ ] Add an isolated patch runner with strict file allowlists, resource limits, and no production secrets.
 - [ ] Add automated review and test-result summaries from independent checks/models where free services are available.
 - [ ] Add a pull-request workflow with explicit approval gates for protected changes.
@@ -47,7 +50,9 @@ Project Freedom should continuously research better AI models, open-source softw
 
 
 - [x] Add an isolated self-improvement patch intake workflow: a candidate unified diff is checked against a strict file allowlist, applied only in a disposable GitHub Actions runner, tested with the full regression suite and Worker dry-run, and opened as a pull request only when every check passes.
-- [x] Connect the cloud agent to a private candidate queue without exposing GitHub credentials to the model; candidates can be reviewed and copied in the app.\n- [x] Automate delivery from the private queue to the isolated runner using a short-lived, single-use OIDC-authenticated handoff.\n- [ ] Verify the entire flow with a real candidate on the deployed Worker.
+- [x] Connect the cloud agent to a private candidate queue without exposing GitHub credentials to the model; candidates can be reviewed and copied in the app.
+- [x] Automate delivery from the private queue to the isolated runner using a short-lived, single-use OIDC-authenticated handoff.
+- [ ] Verify the entire flow with a real candidate on the deployed Worker.
 
 ## Isolated patch runner
 
