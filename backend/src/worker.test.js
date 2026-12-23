@@ -612,6 +612,9 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
     assert.equal(pairState.upstreamCalls[0].url.includes("?"), false);
     assert.equal(pairState.upstreamCalls[0].init.headers.authorization, "Bearer " + providerToken);
     assert.equal(pairState.upstreamCalls[0].init.headers.upgrade, "websocket");
+    assert.equal(pairState.upstreamCalls[0].init.credentials, "omit");
+    assert.equal(pairState.upstreamCalls[0].init.redirect, "error");
+    assert.equal(pairState.upstreamCalls[0].init.cache, "no-store");
     assert.equal(pairState.upstreamCalls[0].init.headers["sec-websocket-protocol"], undefined);
     assert.equal(pairState.pair[1].accepted, true);
     assert.equal(pairState.upstream.accepted, true);
