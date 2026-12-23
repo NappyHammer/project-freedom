@@ -436,7 +436,7 @@ function refreshApprovalCenter() {
   if (approvalSummary) {
     approvalSummary.textContent = count
       ? "There " + (count === 1 ? "is " : "are ") + count + " decision(s) waiting in Tools → Memoh."
-      : sessionStorage.getItem(memohTokenKey)
+      : (sessionStorage.getItem(memohTokenKey) || memohSecureConnected)
         ? "No pending Memoh decisions."
         : "Connect a Memoh bot to receive approval requests and agent questions.";
   }
