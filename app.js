@@ -1109,6 +1109,7 @@ memohSecureBridge?.addEventListener("change", () => {
   } else {
     if (memohSecureConnected) {
       memohSecureBridge.checked = true;
+      sessionStorage.setItem(memohSecureBridgeKey, "1");
       if (memohStatus) memohStatus.textContent = "Disconnect the server-side Memoh session before switching to direct development mode.";
       return;
     }
