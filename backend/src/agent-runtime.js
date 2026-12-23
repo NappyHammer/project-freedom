@@ -1,5 +1,34 @@
 export const AGENT_MODEL_ID = "@cf/zai-org/glm-4.7-flash";
 
+export const IMAGE_MODEL_ID = "@cf/black-forest-labs/flux-1-schnell";
+
+/**
+ * Generate a single image using Cloudflare's free-allocation FLUX.1 schnell
+ * model. The caller enforces per-user rate limits and authentication.
+ */
+export async function generateAgentImage({ env, prompt }) {
+  const description = String(prompt || "").trim();
+  if (description.length < 3 || description.length > 1500) {
+    throw new Error("Image prompts must be 3–1,500 characters.");
+  }
+  if (!env?.AI || typeof env.AI.run !== "function") {
+    throw new Error("Cloud image generation is not enabled on this Worker.");
+  }
+  const result = await env.AI.run(IMAGE_MODEL_ID, {
+    prompt: description,
+    steps: 4
+  });
+  const image = typeof result?.image === "string" ? result.image.replace(/\\s/g, "") : "";
+  if (!image || image.length > 10_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
+    throw new Error("The image model returned an invalid or oversized image.");
+  }
+  return {
+    model: IMAGE_MODEL_ID,
+    dataUri: "data:image/jpeg;base64," + image
+  };
+}
+
+
 const TOOL_DEFINITIONS = [
   {
     type: "function",
