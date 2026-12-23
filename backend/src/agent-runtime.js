@@ -164,7 +164,8 @@ async function webSearch(query) {
         for (const match of html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)) {
           const anchor = match[1].match(/<a\b([^>]*)>([\s\S]*?)<\/a>/i);
           if (!anchor) continue;
-          const hrefMatch = anchor[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);          if (!hrefMatch) continue;
+          const hrefMatch = anchor[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+          if (!hrefMatch) continue;
           try {
             const parsed = safePublicHttpsUrl(new URL(decodeEntities(hrefMatch[1]), "https://www.bing.com").href);
             if (!parsed || /(^|\.)bing\.com$/i.test(parsed.hostname)) continue;
@@ -179,6 +180,7 @@ async function webSearch(query) {
     {
       name: "Google News RSS",
       url: "https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=en-US&gl=US&ceid=US:en",
+      headers: { accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.8" },
       parse(xml) {
         const results = [];
         for (const match of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
@@ -197,13 +199,28 @@ async function webSearch(query) {
         return results;
       }
     }
+    },
+    {
+      name: "GDELT News API",
+      url: "https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(q) + "&mode=ArtList&format=json&maxrecords=5&timespan=7d&sort=DateDesc",
+      headers: { accept: "application/json" },
+      parse(body) {
+        const data = JSON.parse(body);
+        const articles = Array.isArray(data?.articles) ? data.articles : [];
+        return articles.slice(0, 5).flatMap(article => {
+          const parsed = safePublicHttpsUrl(article?.url);
+          const title = String(article?.title || "").trim().slice(0, 240);
+          return parsed && title ? [{ title, url: parsed.href }] : [];
+        });
+      }
+    }
   ];
 
   const failures = [];
   for (const provider of providers) {
     try {
       const response = await fetch(provider.url, {
-        headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; ProjectFreedom/1.0)" },
+        headers: { accept: provider.headers?.accept || "text/html,application/xhtml+xml", "user-agent": "Mozilla/5.0 (compatible; ProjectFreedom/1.0)" },
         redirect: "error",
         cache: "no-store",
         signal: AbortSignal.timeout(8000)
