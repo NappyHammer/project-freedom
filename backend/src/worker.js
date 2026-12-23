@@ -102,7 +102,10 @@ export class FreedomState {
           return json({ error: "Request body must be a JSON object." }, 400);
         }
       }
-      if (action === "renew" && typeof body.leaseToken !== "string") {\n        return json({ error: "A valid leaseToken is required." }, 400);\n      }\n      if (action === "complete" &&
+      if (action === "renew" && typeof body.leaseToken !== "string") {
+        return json({ error: "A valid leaseToken is required." }, 400);
+      }
+      if (action === "complete" &&
           (typeof body.leaseToken !== "string" || typeof body.output !== "string" || body.output.length > 12000)) {
         return json({ error: "A valid leaseToken and output (up to 12,000 characters) are required." }, 400);
       }
