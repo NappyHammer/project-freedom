@@ -1,3 +1,5 @@
+import { verifyCloudflareAccessJwt } from "./access-auth.js";
+
 /**
  * Project Freedom background-agent foundation.
  * Durable task storage and scheduled heartbeat. No external action is executed
@@ -273,23 +275,47 @@ export default {
         "vary": "Origin"
       } });
     }
+    const accessDomainConfigured = typeof env.CF_ACCESS_TEAM_DOMAIN === "string" && env.CF_ACCESS_TEAM_DOMAIN.length > 0;
+    const accessAudienceConfigured = typeof env.CF_ACCESS_AUD === "string" && env.CF_ACCESS_AUD.length > 0;
+    const accessConfigured = accessDomainConfigured && accessAudienceConfigured;
+    const accessPartiallyConfigured = accessDomainConfigured !== accessAudienceConfigured;
     if (url.pathname === "/health" && request.method === "GET") {
       return respond(json({
         ok: true,
         service: "project-freedom-agent",
         executorConfigured: false,
-        deploymentMode: "single-user-prototype",
-        multiUserReady: false
+        deploymentMode: accessConfigured ? "cloudflare-access-per-user" :
+          env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
+        multiUserReady: accessConfigured
       }));
     }
-    // Fail closed by default. This shared-token/global-namespace prototype
-    // must never be exposed accidentally as a production multi-user service.
-    if (env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE !== "true") {
-      return respond(json({ error: "This Worker is a single-user prototype. Explicitly enable it only for isolated testing; production requires per-user authentication and storage isolation." }, 503));
+
+    let namespaceName;
+    if (accessConfigured) {
+      const assertion = request.headers.get("cf-access-jwt-assertion");
+      const principal = await verifyCloudflareAccessJwt(assertion, {
+        teamDomain: env.CF_ACCESS_TEAM_DOMAIN,
+        audience: env.CF_ACCESS_AUD
+      });
+      if (!principal) return respond(json({ error: "A valid Cloudflare Access identity is required." }, 401));
+      const userBytes = new TextEncoder().encode(principal.userId);
+      const userDigest = await crypto.subtle.digest("SHA-256", userBytes);
+      const userKey = [...new Uint8Array(userDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      namespaceName = "user-" + userKey;
+    } else {
+      if (accessPartiallyConfigured) {
+        return respond(json({ error: "Cloudflare Access configuration is incomplete; both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required." }, 503));
+      }
+      // Fail closed by default. This shared-token/global-namespace prototype
+      // is available only through an explicit isolated-testing opt-in.
+      if (env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE !== "true") {
+        return respond(json({ error: "This Worker is disabled. Configure Cloudflare Access for per-user isolation; the shared-token prototype requires explicit opt-in." }, 503));
+      }
+      if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
+      if (request.headers.get("authorization") !== "Bearer " + env.FREEDOM_API_TOKEN) return respond(json({ error: "Unauthorized." }, 401));
+      namespaceName = "primary";
     }
-    if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
-    if (request.headers.get("authorization") !== "Bearer " + env.FREEDOM_API_TOKEN) return respond(json({ error: "Unauthorized." }, 401));
-    const id = env.FREEDOM_STATE.idFromName("primary");
+    const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
     if (url.pathname === "/heartbeat" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/heartbeat")));
