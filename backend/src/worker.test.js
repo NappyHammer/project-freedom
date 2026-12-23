@@ -2036,16 +2036,16 @@ test("isolated code patch queue validates, leases once, and completes candidates
     body: JSON.stringify({ id, ownerNamespace, title: "Test candidate", summary: "A safe test candidate.", patch, paths: ["app.js"] })
   }));
   assert.equal(enqueue.status, 201);
-  const claim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST" }));
+  const claim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runnerRunId: "run-123" }) }));
   const claimed = await claim.json();
   assert.equal(claimed.candidate.id, id);
   assert.equal(claimed.candidate.status, "validating");
   assert.equal(claimed.candidate.patch, patch);
-  const secondClaim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST" }));
+  const secondClaim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runnerRunId: "run-123" }) }));
   assert.equal((await secondClaim.json()).candidate, null);
   const complete = await queue.fetch(new Request("https://state/automation/code-patches/complete", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, status: "pull_request_opened",
+    body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, runnerRunId: "run-123", status: "pull_request_opened",
       message: "Checks passed.", pullRequestUrl: "https://github.com/NappyHammer/project-freedom/pull/99" })
   }));
   const outcome = await complete.json();
