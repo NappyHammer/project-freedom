@@ -198,7 +198,19 @@ export class FreedomState {
         path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
       const headers = typeof body?.patch === "string" ? [...body.patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)] : [];
       const paths = headers.map(match => match[2]);
-      const validPaths = paths.length > 0 && paths.length <= 12 &&
+      const sections = typeof body?.patch === "string" ? body.patch.split(/^diff --git /m).slice(1) : [];
+      const sectionMarkersMatch = sections.length === headers.length && sections.every((section, index) => {
+        const lines = section.split("\n");
+        const hunkIndex = lines.findIndex(line => line.startsWith("@@"));
+        const metadata = lines.slice(0, hunkIndex < 0 ? lines.length : hunkIndex);
+        const oldLine = metadata.find(line => line.startsWith("--- "));
+        const newLine = metadata.find(line => line.startsWith("+++ "));
+        const oldName = oldLine?.slice(4).split("\t")[0];
+        const newName = newLine?.slice(4).split("\t")[0];
+        const path = paths[index];
+        return (oldName === "a/" + path || oldName === "/dev/null") && newName === "b/" + path;
+      });
+      const validPaths = paths.length > 0 && paths.length <= 12 && sectionMarkersMatch &&
         headers.every(match => match[1] === match[2] && pathAllowed(match[2]) &&
           /^[A-Za-z0-9._/-]+$/.test(match[2]) && !match[2].split("/").some(part => !part || part === "." || part === "..") &&
           !/(?:auth|secret|credential|worker|wrangler|package\.json|safety|policy)/i.test(match[2])) &&
@@ -210,7 +222,7 @@ export class FreedomState {
           typeof body.summary !== "string" || !body.summary.trim() || body.summary.length > 500 ||
           typeof body.patch !== "string" || !body.patch.trim() || new TextEncoder().encode(body.patch).length > 50000 ||
           !validPaths || new Set(paths).size !== paths.length ||
-          /^deleted file mode |^GIT binary patch|^new file mode 120000|^old file mode 120000|^rename (?:from|to) /m.test(body.patch)) {
+          /^(?:old|new) mode |^deleted file mode |^GIT binary patch|^new file mode 120000|^old file mode 120000|^rename (?:from|to) /m.test(body.patch)) {
         return json({ error: "Candidate failed the independent queue validation." }, 400);
       }
       const result = await this.state.storage.transaction(async storage => {
