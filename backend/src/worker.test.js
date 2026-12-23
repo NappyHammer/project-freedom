@@ -654,6 +654,22 @@ test("Memoh WebSocket proxy uses a one-time ticket and Authorization header, nev
     ), env);
     assert.equal(staleConnection.status, 409);
     assert.equal(pairState.upstreamCalls.length, 1);
+
+    const pressureTicket = await accessRequest(env, "/memoh/ws-ticket", accessToken, {
+      method: "POST", body: { botId: "bot-1" }
+    });
+    assert.equal(pressureTicket.response.status, 200);
+    const pressureProtocols = "freedom-chat-v1, freedom-auth." + pressureTicket.data.ticket;
+    const pressureConnection = await worker.fetch(new Request(
+      "https://freedom.test/memoh/bots/bot-1/web/ws",
+      { headers: { origin: env.FREEDOM_APP_ORIGIN, upgrade: "websocket", "sec-websocket-protocol": pressureProtocols } }
+    ), env);
+    assert.equal(pressureConnection.status, 101);
+    pairState.upstream.bufferedAmount = 1024 * 1024 + 1;
+    pairState.pair[1].emit("message", { data: "backpressure-test" });
+    assert.equal(pairState.pair[1].closed.code, 1013);
+    assert.equal(pairState.upstream.closed.code, 1013);
+    assert.equal(pairState.upstreamCalls.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.Response = OriginalResponse;
