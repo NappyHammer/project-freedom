@@ -166,7 +166,7 @@ export class FreedomState {
           task.attempts = (task.attempts || 0) + 1;
           task.startedAt = new Date(now).toISOString();
           await storage.put("tasks", tasks);
-          return { status: 200, task: publicTask(task), leaseToken };
+          return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
         } else if (action === "renew") {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
             return { status: 409, error: "Execution lease is invalid or expired." };
@@ -176,7 +176,7 @@ export class FreedomState {
           }
           task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
           await storage.put("tasks", tasks);
-          return { status: 200, task: publicTask(task), leaseToken };
+          return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
         } else {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
             return { status: 409, error: "Execution lease is invalid or expired." };
@@ -318,7 +318,7 @@ export default {
       // Fail closed by default. This shared-token/global-namespace prototype
       // is available only through an explicit isolated-testing opt-in.
       if (env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE !== "true") {
-        return respond(json({ error: "This Worker is disabled. Configure Cloudflare Access for per-user isolation; the shared-token prototype requires explicit opt-in." }, 503));
+        return respond(json({ error: "This Worker is disabled. Configure Cloudflare Access for per-user isolation; the single-user prototype requires explicit opt-in." }, 503));
       }
       if (!env.FREEDOM_API_TOKEN) return respond(json({ error: "Server is not configured: FREEDOM_API_TOKEN is missing." }, 503));
       if (request.headers.get("authorization") !== "Bearer " + env.FREEDOM_API_TOKEN) return respond(json({ error: "Unauthorized." }, 401));
