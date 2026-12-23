@@ -58,10 +58,10 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 The GitHub Actions workflow is manual only. It now requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the Cloudflare account on the Workers Free plan; deployment is not authorized by this documentation update.
-- Repository variables: `FREEDOM_APP_ORIGIN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `MEMOH_API_BASE_URL`.
+- Repository variables: `FREEDOM_APP_ORIGIN` and `MEMOH_API_BASE_URL`, plus either `FIREBASE_PROJECT_ID` (recommended no-card path) or both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (Cloudflare Access path).
 - Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
 
-It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately. Do not run the workflow until the account, app hostname, Access application, audience tag, and intended-user policy are ready and deployment is explicitly authorized.
+It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately when Access is selected. For Firebase mode, verify the Firebase project ID and email/password provider instead. Do not run the workflow until the selected identity provider, account, app origin, Memoh endpoint, encryption key, and deployment authorization are ready.
 
 ## API
 
