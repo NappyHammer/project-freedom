@@ -72,7 +72,7 @@ export class FreedomState {
       try { body = await request.json(); }
       catch { return json({ error: "Audit event must be valid JSON." }, 400); }
       const allowed = new Set([
-        "memoh.connected", "memoh.disconnected",
+        "memoh.connected", "memoh.disconnected", "memoh.chat_connected",
         "session.created",
         "connector.updated", "connector.disconnected", "connector.reauth_requested"
       ]);
@@ -890,6 +890,13 @@ async function handleMemohWebSocket(request, env, botId) {
     server.accept();
     upstream.webSocket.accept();
     bridgeWebSockets(server, upstream.webSocket);
+    try {
+      await stub.fetch(new Request("https://state/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "memoh.chat_connected", entityId: botId, status: "connected" })
+      }));
+    } catch {}
     return new Response(null, {
       status: 101,
       webSocket: client,
