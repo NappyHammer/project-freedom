@@ -117,3 +117,17 @@ Configure the Worker variables `FIREBASE_PROJECT_ID` with the exact Firebase pro
 In the PWA, enter the Firebase project's web-app settings in the sign-in panel, create an account, verify the email, and sign in. Set the GitHub Actions repository variables `FIREBASE_PROJECT_ID` to the same project ID and `FIREBASE_ALLOWED_EMAILS` to the verified email address allowed to use the app (additional users can be comma-separated) before the manually authorized Worker deployment. The deployment workflow accepts either this Firebase setting or the existing Cloudflare Access team/audience pair. Never paste Firebase private service-account keys into the PWA or GitHub repository. Firebase web API keys are intended to be public, but restrict the key to the required APIs and authorized website origins in Google Cloud Console.
 
 Firebase ID tokens are short-lived and automatically refreshed by the Firebase client SDK. Server-side revocation checks are not yet implemented; deleting/disabling a Firebase user may take until the current ID token expires to stop access. The current Worker still requires the operator's Cloudflare deployment credentials and a configured Memoh HTTPS API endpoint for secure Memoh bridge functionality.
+
+
+## Cloud agent runtime
+
+The authenticated Worker exposes a first cloud-agent chat endpoint when the Workers AI binding is enabled:
+
+- `POST /agent/chat` — one assistant turn (JSON body `{"message":"..."}`); requires verified Firebase identity on the explicit `FIREBASE_ALLOWED_EMAILS` allowlist, or a configured Cloudflare Access identity. Enforces a per-user request limit and saves the last 40 user/assistant messages inside that user's Durable Object.
+- `GET /agent/history` — retrieve the current user's private cloud-agent chat history.
+- Internal Durable Object routes retain up to 100 private notes and rate-limit state. Notes are saved only when the assistant invokes the explicit save-note tool; the model is instructed not to save without a user request.
+- Workers AI uses `@cf/zai-org/glm-4.7-flash` via the `AI` binding. Cloudflare's free daily inference allowance is subject to account limits; when quota is exhausted, requests may fail until the allowance resets. No paid upgrade is required by this configuration.
+- Read-only tools: public web search and HTTPS page reading. The runtime rejects non-HTTPS, localhost, and obvious private-network destinations; external writes, purchases, email sending, and arbitrary device actions are not enabled.
+- Approval-gated tool: create a task draft in the user's approval queue. Creating a draft does not execute it; execution still requires the existing approval flow.
+
+This is an initial cloud chat runtime, not yet a full autonomous background agent. Browser automation, external app integrations, email, file operations, long-running jobs, and background execution remain unimplemented. Review Cloudflare's current Workers AI model availability and account quota before production use.
