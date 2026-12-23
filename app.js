@@ -397,21 +397,7 @@ if (memohBaseInput) {
   const savedBase = sessionStorage.getItem(memohBaseKey);
   if (savedBase) memohBaseInput.value = savedBase;
   memohBaseInput.disabled = Boolean(memohSecureBridge?.checked);
-  if (memohSecureBridge?.checked) {
-    if (document.querySelector("#freedom-use-access")?.checked) {
-      freedomWorkerRequest("/memoh/session").then(status => {
-        if (!status.connected || typeof status.baseUrl !== "string") return;
-        memohSecureConnected = true;
-        memohSecureBase = status.baseUrl;
-        syncMemohLaunchButton();
-        return loadMemohBots();
-      }).catch(error => {
-        memohStatus.textContent = "Secure Memoh session unavailable: " + (error.message || error);
-      });
-    } else {
-      memohStatus.textContent = "Enable Cloudflare Access sign-in in the Approvals panel to restore your secure Memoh session.";
-    }
-  } else if (sessionStorage.getItem(memohTokenKey)) {
+  if (!memohSecureBridge?.checked && sessionStorage.getItem(memohTokenKey)) {
     syncMemohLaunchButton();
     loadMemohBots().catch(error => clearMemohConnection("Session unavailable: " + (error.message || error)));
   }
