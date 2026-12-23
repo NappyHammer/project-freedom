@@ -116,7 +116,7 @@ export class FreedomState {
           Object.keys(body).some(key => key !== "messages") ||
           body.messages.some(item => !item || typeof item !== "object" ||
             !["user", "assistant"].includes(item.role) ||
-            typeof item.content !== "string" || item.content.length > 8000)) {
+            typeof item.content !== "string" || item.content.length > 12_000)) {
         return json({ error: "Agent history is invalid." }, 400);
       }
       await this.state.storage.put("agentMessages", body.messages);
@@ -1528,7 +1528,7 @@ export default {
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
-      const raw = await readBodyLimited(request, 8192);
+      const raw = await readBodyLimited(request, 65_536);
       if (raw === null) return respond(json({ error: "Image prompt exceeds the 8 KB request limit." }, 413));
       let body;
       try { body = JSON.parse(raw || ""); }
@@ -1561,14 +1561,14 @@ export default {
         return respond(json({ error: "Content-Type must be application/json." }, 415));
       }
       const raw = await readBodyLimited(request, 8192);
-      if (raw === null) return respond(json({ error: "Cloud agent message exceeds the 8 KB limit." }, 413));
+      if (raw === null) return respond(json({ error: "Cloud agent message exceeds the 64 KB limit." }, 413));
       let body;
       try { body = JSON.parse(raw || ""); }
       catch { return respond(json({ error: "Cloud agent message must be valid JSON." }, 400)); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
-          typeof body.message !== "string" || !body.message.trim() || body.message.length > 4000 ||
+          typeof body.message !== "string" || !body.message.trim() || body.message.length > 12_000 ||
           Object.keys(body).some(key => key !== "message")) {
-        return respond(json({ error: "Cloud agent message must contain only a message of 1–4,000 characters." }, 400));
+        return respond(json({ error: "Cloud agent message must contain only a message of 1–12,000 characters." }, 400));
       }
       const limited = await stub.fetch(new Request("https://state/agent/rate-limit", { method: "POST" }));
       if (limited.status === 429) return respond(json(await limited.json(), 429));
