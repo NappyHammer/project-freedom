@@ -4,7 +4,7 @@
 
 The Durable Object namespace is configured with the SQLite storage backend (`new_sqlite_classes`), which is supported on Cloudflare Workers Free. The Free plan has daily request/compute and SQLite row/storage limits; when a free limit is exceeded, requests can fail until the limit resets rather than automatically upgrading the account. Do not switch this account to Workers Paid for this project. The initial `v1` SQLite migration must be deployed before this namespace is first created. If a legacy KV-backed `FreedomState` namespace has already been provisioned, stop and plan a safe migration instead of changing its storage backend in place; Cloudflare does not support changing an existing namespace's storage backend.
 
-This service now includes an initial authenticated Workers AI cloud-chat runtime as well as Durable Object-backed task records. It is not yet a full background autonomous agent or an external-action executor.
+This service includes an authenticated Workers AI cloud-chat runtime, Durable Object-backed task records, and an alarm-driven background runner for approved text-only research and writing tasks. It is not an unrestricted autonomous agent or an external-action executor.
 
 ## Current capabilities
 
@@ -12,8 +12,8 @@ This service now includes an initial authenticated Workers AI cloud-chat runtime
 - Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage. Task and action proposal creation are each capped at 20 per user per minute; Memoh login is capped at five per 15 minutes and WebSocket tickets at 30 per minute.
 - Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
-- Cloud chat uses `@cf/zai-org/glm-4.7-flash`, with bounded read-only web search and public HTTPS page reading, per-user conversation history, and private notes. The Workers AI free allowance is quota-limited.
-- A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
+- Cloud chat uses `@cf/zai-org/glm-4.7-flash`, with multi-provider read-only web search, public HTTPS page reading, per-user conversation history, and private notes. Explicit search commands bypass model inference. The Workers AI free allowance is quota-limited.
+- Approved text-only tasks can run in the background through a Durable Object alarm using Workers AI, even when the PWA is closed. The PWA also has a local-device runner for users who prefer local inference; that runner requires the page to stay foregrounded. Neither runner can send email, change files, purchase items, post externally, or operate arbitrary apps.
 - Typed action proposals now pass through the Access-scoped API and Durable Object. The server stores an immutable proposal separately from mutable state, binds approval to a canonical SHA-256 digest, requires explicit confirmation for consequential actions, and consumes approval atomically when an internal executor claims a five-minute lease. The claim/complete/fail routes are Durable Object-internal only; no public client can claim work. No external tool executor is connected yet.
 - An optional Memoh bridge sends credentials to one operator-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, refreshes expiring access JWTs server-side, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser.
 - The secure PWA mode proxies typed bot, session, message-history, and connector REST routes through the Worker. Live chat uses a 30-second, single-use encrypted ticket in the WebSocket subprotocol; the Worker decrypts it, consumes its nonce transactionally, and connects upstream using the Memoh bearer token in an Authorization header. The provider token never enters the browser URL or WebSocket subprotocol. The relay rejects frames larger than 512 KB and closes overloaded peers when buffered output exceeds 1 MB. Direct browser mode remains development-only.
@@ -58,16 +58,16 @@ Use Node.js 22 or newer.
 
 The tests cover task validation, digest binding/redaction, approval and lease transitions, CORS, Access JWT signature/claim validation, cross-user task/idempotency isolation, encrypted Memoh sessions, typed REST proxy routes, and one-time WebSocket ticket/proxy behavior using signed test tokens and mocked upstream sockets.
 
-## Manual deployment workflow
+## Deployment workflow
 
-The GitHub Actions workflow is manual only. For the initial no-card Firebase + cloud-agent setup it requires:
+The GitHub Actions workflow deploys on pushes to `main` and can also be started manually. It runs regression tests, validates the Worker bundle and identity configuration, deploys to the existing Workers Free service, and smoke-tests the public health endpoint. For the no-card Firebase + cloud-agent setup it requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the account on the Workers Free plan.
 - Repository variables: `FIREBASE_PROJECT_ID` and `FIREBASE_ALLOWED_EMAILS` (the verified email address allowed to use the Worker). The exact PWA origin is pinned in `backend/wrangler.toml`.
 - Optional Memoh bridge only: `MEMOH_API_BASE_URL` plus secret `FREEDOM_ENCRYPTION_KEY` (canonical base64 for 32 random bytes). The deployment workflow skips both when Memoh is not configured.
 - Alternative identity option: instead of Firebase variables, set both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` and configure a Cloudflare Access application/policy.
 
-The workflow validates the selected identity configuration, then deploys the Worker with the Workers AI binding. The `workers.dev` route is explicitly enabled in `backend/wrangler.toml`. It does not provision a shared API bearer token, create Firebase/Access projects, or change the Cloudflare billing plan. Do not run the workflow until the account settings and secrets are configured and deployment is separately authorized.
+The workflow validates the selected identity configuration, then deploys the Worker with the Workers AI binding. The `workers.dev` route is explicitly enabled in `backend/wrangler.toml`. It does not provision a shared API bearer token, create Firebase/Access projects, or change the Cloudflare billing plan. Keep the account on Workers Free.
 
 ## API
 
