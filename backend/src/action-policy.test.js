@@ -56,7 +56,7 @@ test("rejects non-JSON parameters and unknown proposal fields", () => {
 test("rejects prototype-sensitive keys, control characters, duplicate scopes, and cross-tool scopes", () => {
   const dangerous = JSON.parse('{"__proto__":{"polluted":true}}');
   assert.equal(validateActionProposal(action({ parameters: dangerous })).ok, false);
-  assert.equal(validateActionProposal(action({ target: "message:\\nrecipient@example.test" })).ok, false);
+  assert.equal(validateActionProposal(action({ target: "message:\nrecipient@example.test" })).ok, false);
   assert.equal(validateActionProposal(action({ scopes: ["email.send:recipient@example.test", "email.send:recipient@example.test"] })).ok, false);
   assert.equal(validateActionProposal(action({ scopes: ["web.search"] })).ok, false);
 });
