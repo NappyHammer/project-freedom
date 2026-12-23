@@ -1293,7 +1293,8 @@ function renderCodePatchCandidates(items) {
     codePatchCandidateList.append(card);
   }
 }
-codePatchLoadButton?.addEventListener("click", async () => {
+async function refreshCodePatchCandidates() {
+  if (!codePatchLoadButton) return;
   codePatchLoadButton.disabled = true;
   codePatchLoadButton.textContent = "Loading…";
   try {
@@ -1311,7 +1312,8 @@ codePatchLoadButton?.addEventListener("click", async () => {
     codePatchLoadButton.disabled = false;
     codePatchLoadButton.textContent = "Refresh code candidates";
   }
-});
+}
+codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
 cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
   const message = cloudAgentInput?.value.trim() || "";
@@ -1325,6 +1327,7 @@ cloudAgentForm?.addEventListener("submit", async event => {
     const data = await freedomWorkerRequest("/agent/chat", { method: "POST", body: { message } });
     pending.textContent = data.reply || "The cloud agent returned an empty response.";
     addCloudAgentSources(data.sources);
+    await refreshCodePatchCandidates();
     setCloudAgentStatus("Answered by " + (data.model || "Cloudflare Workers AI") + ". Daily free usage limits apply.");
   } catch (error) {
     pending.textContent = "I couldn't complete that request: " + (error.message || String(error));
