@@ -534,6 +534,96 @@ export default {
         return respond(json({ error: "Memoh could not be reached or its session could not be stored." }, 502));
       }
     }
+    if (url.pathname === "/memoh/bots" && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      return respond(await proxyMemohRequest(env, stub, namespaceName, "/bots"));
+    }
+    const sessionsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/sessions$/);
+    if (sessionsMatch && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      const allowedQuery = new Set(["types", "limit"]);
+      if ([...url.searchParams.keys()].some(key => !allowedQuery.has(key)) ||
+          url.searchParams.getAll("types").length > 1 || url.searchParams.getAll("limit").length > 1) {
+        return respond(json({ error: "Memoh session query is invalid." }, 400));
+      }
+      const types = url.searchParams.get("types") || "chat";
+      const limit = url.searchParams.has("limit") ? parseMemohLimit(url.searchParams.get("limit")) : 30;
+      if (types !== "chat" || !limit) return respond(json({ error: "Memoh session query is invalid." }, 400));
+      const path = "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions?types=chat&limit=" + limit;
+      return respond(await proxyMemohRequest(env, stub, namespaceName, path));
+    }
+    if (sessionsMatch && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 4096);
+      if (raw === null) return respond(json({ error: "Session request exceeds the 4 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Session request must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.title !== "string" || !body.title.trim() || body.title.length > 200 ||
+          body.channel_type !== "local" || body.type !== "chat") {
+        return respond(json({ error: "Session request is invalid." }, 400));
+      }
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(sessionsMatch[1]) + "/sessions",
+        { method: "POST", body: { title: body.title.trim(), channel_type: "local", type: "chat" } }));
+    }
+    const messagesMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/messages$/);
+    if (messagesMatch && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      const allowedQuery = new Set(["session_id", "limit"]);
+      const sessionId = url.searchParams.get("session_id");
+      const limit = url.searchParams.has("limit") ? parseMemohLimit(url.searchParams.get("limit")) : 30;
+      if ([...url.searchParams.keys()].some(key => !allowedQuery.has(key)) ||
+          url.searchParams.getAll("session_id").length !== 1 || url.searchParams.getAll("limit").length > 1 ||
+          typeof sessionId !== "string" || !sessionId || sessionId.length > 256 || !limit) {
+        return respond(json({ error: "Memoh message query is invalid." }, 400));
+      }
+      const query = "?session_id=" + encodeURIComponent(sessionId) + "&limit=" + limit;
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(messagesMatch[1]) + "/messages" + query));
+    }
+    const connectorsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors$/);
+    if (connectorsMatch && request.method === "GET") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(connectorsMatch[1]) + "/connectors"));
+    }
+    const reauthMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)\/reauth$/);
+    if (reauthMatch && request.method === "POST") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(reauthMatch[1]) + "/connectors/" + encodeURIComponent(reauthMatch[2]) + "/reauth",
+        { method: "POST", body: {} }));
+    }
+    const connectorMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)$/);
+    if (connectorMatch && request.method === "PATCH") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (!/^application\\/json(?:\\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+        return respond(json({ error: "Content-Type must be application/json." }, 415));
+      }
+      const raw = await readBodyLimited(request, 2048);
+      if (raw === null) return respond(json({ error: "Connector update exceeds the 2 KB limit." }, 413));
+      let body;
+      try { body = JSON.parse(raw || ""); }
+      catch { return respond(json({ error: "Connector update must be valid JSON." }, 400)); }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          typeof body.enabled !== "boolean" || Object.keys(body).some(key => key !== "enabled")) {
+        return respond(json({ error: "Connector update must contain only a boolean enabled field." }, 400));
+      }
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]),
+        { method: "PATCH", body: { enabled: body.enabled } }));
+    }
+    if (connectorMatch && request.method === "DELETE") {
+      if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      return respond(await proxyMemohRequest(env, stub, namespaceName,
+        "/bots/" + encodeURIComponent(connectorMatch[1]) + "/connectors/" + encodeURIComponent(connectorMatch[2]),
+        { method: "DELETE" }));
+    }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
       return respond(await stub.fetch(new Request("https://state/heartbeat")));
     }
