@@ -208,3 +208,9 @@ test("local model can be unloaded to release device GPU memory", () => {
   assert.match(app, /GPU memory has been released/);
   assert.match(app, /AI NOT LOADED/);
 });
+
+
+test("the model load control is disabled once the model is ready", () => {
+  assert.match(app, /\$\("#load-model"\)\.disabled=true/);
+  assert.match(app, /\$\("#load-model"\)\.disabled=false/);
+});
