@@ -277,7 +277,11 @@ test("manual deployment workflow uses the explicit backend config and requires t
   assert.match(workflow, /Missing FREEDOM_APP_ORIGIN repository variable/);
   assert.match(workflow, /u\.pathname !== "\/"/);
   assert.match(workflow, /--config backend\/wrangler\.toml/);
-  assert.match(workflow, /secret put FREEDOM_API_TOKEN/);
+  assert.match(workflow, /vars\.CF_ACCESS_TEAM_DOMAIN/);
+  assert.match(workflow, /vars\.CF_ACCESS_AUD/);
+  assert.match(workflow, /CF_ACCESS_TEAM_DOMAIN:\$CF_ACCESS_TEAM_DOMAIN/);
+  assert.match(workflow, /CF_ACCESS_AUD:\$CF_ACCESS_AUD/);
+  assert.doesNotMatch(workflow, /FREEDOM_API_TOKEN/);
   assert.doesNotMatch(workflow, /wrangler deploy\s*$/m);
 });
 
