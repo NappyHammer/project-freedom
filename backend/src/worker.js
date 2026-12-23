@@ -301,6 +301,10 @@ export default {
 
     let namespaceName;
     if (accessConfigured) {
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+          request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+        return respond(json({ error: "Mutation origin is not allowed." }, 403));
+      }
       const assertion = request.headers.get("cf-access-jwt-assertion");
       const principal = await verifyCloudflareAccessJwt(assertion, {
         teamDomain: env.CF_ACCESS_TEAM_DOMAIN,
