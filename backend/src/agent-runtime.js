@@ -216,7 +216,7 @@ async function executeTool(name, args, stub, userMessage) {
   throw new Error("This tool is not available.");
 }
 
-export async function runAgentTurn({ env, stub, history = [], message }) {
+export async function runAgentTurn({ env, stub, history = [], message, userId = "" }) {
   if (!env.AI || typeof env.AI.run !== "function") throw new Error("Cloud AI is not enabled on this Worker.");
   const userMessage = String(message || "").trim();
   if (!userMessage || userMessage.length > 4000) throw new Error("Message must be 1–4,000 characters.");
@@ -241,8 +241,9 @@ export async function runAgentTurn({ env, stub, history = [], message }) {
       messages,
       tools: TOOL_DEFINITIONS,
       tool_choice: "auto",
-      max_tokens: 1200,
-      temperature: 0.25
+      max_completion_tokens: 1200,
+      temperature: 0.25,
+      ...(userId ? { user: userId } : {})
     });
     const assistant = result?.choices?.[0]?.message;
     if (!assistant) {
@@ -286,8 +287,9 @@ export async function runAgentTurn({ env, stub, history = [], message }) {
         messages,
         tools: TOOL_DEFINITIONS,
         tool_choice: "none",
-        max_tokens: 1200,
-        temperature: 0.25
+        max_completion_tokens: 1200,
+        temperature: 0.25,
+        ...(userId ? { user: userId } : {})
       });
       finalText = last?.choices?.[0]?.message?.content || last?.response || "";
       break;
