@@ -62,3 +62,20 @@ The approval checkbox is only a user attestation. It does not enforce Memoh's se
 ## Report a failure
 
 Record the iOS version, browser, the exact status/error text, which step failed, and whether it happened before or after the model began downloading. Do not share passwords, session tokens, API keys, or screenshots that expose private account data.
+
+
+## Cloudflare Access task API mode (staging only)
+
+This test requires a staging API hostname protected by a Cloudflare Access self-hosted application, an allow policy for the test user, the correct Access audience tag, and a same-site PWA/API origin where possible. Do not use the shared-token prototype mode for this test.
+
+1. Enable **Use Cloudflare Access sign-in** in the Approvals task panel. Confirm the prototype token field becomes disabled.
+2. Connect to the staging API hostname. Complete the Cloudflare Access login if prompted.
+3. Confirm the task list loads without entering or sending a Worker bearer token.
+4. Create a harmless test task and confirm it appears after refresh.
+5. Open the same PWA/API using a second authorized test identity. Confirm the first user's task is not listed.
+6. Attempt to approve the first user's task using the second identity's task ID. Confirm the API returns not found and does not change the task.
+7. Reuse the same idempotency key under both test identities with different task content. Confirm each user gets an independent task.
+8. Sign out of Cloudflare Access, refresh, and confirm protected API requests fail closed.
+9. Test on iPhone Safari and the installed PWA. Record whether Access cookies are sent, whether preflight succeeds, and whether cross-site cookie restrictions interfere.
+10. Confirm the health endpoint reports `taskApiUserIsolationConfigured: true` but `multiUserReady: false`; this is task-level isolation, not proof that all of Project Freedom is production-ready.
+
