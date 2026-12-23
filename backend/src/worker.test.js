@@ -329,11 +329,11 @@ test("Memoh login bridge encrypts per-user sessions and never returns bearer tok
     assert.equal(status.data.connected, true);
     assert.equal(typeof status.data.connectedAt, "string");
     const bobToken = await createAccessToken(keys.privateKey, {
-      iss: "https://memoh-rest.cloudflareaccess.com",
-      aud: ["memoh-rest-audience"],
-      sub: "memoh-rest-user-bob",
+      iss: "https://memoh-login.cloudflareaccess.com",
+      aud: ["memoh-login-audience"],
+      sub: "memoh-user-bob",
       exp: now + 300
-    }, "memoh-rest-key");
+    }, "test-key");
     const bobBots = await accessRequest(env, "/memoh/bots", bobToken);
     assert.equal(bobBots.response.status, 409);
     assert.match(bobBots.data.error, /Connect a Memoh account first/);
