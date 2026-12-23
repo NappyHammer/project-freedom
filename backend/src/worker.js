@@ -698,6 +698,9 @@ function bridgeWebSockets(left, right) {
 }
 
 async function handleMemohWebSocket(request, env, botId) {
+  if (new URL(request.url).search) {
+    return json({ error: "WebSocket URL query parameters are not allowed." }, 400);
+  }
   if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
     return json({ error: "WebSocket origin is not allowed." }, 403);
   }
