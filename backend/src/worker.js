@@ -1218,7 +1218,9 @@ export default {
         }));
         return respond(json(result));
       } catch (error) {
-        return respond(json({ error: error.message || "Cloud agent request failed." }, 502));
+        const message = error.message || "Cloud agent request failed.";
+        const status = /quota|daily allowance|exceed(ed)? the free|rate limit/i.test(message) ? 429 : 502;
+        return respond(json({ error: message }, status));
       }
     }
     if (url.pathname === "/account/export" && request.method === "GET") {
