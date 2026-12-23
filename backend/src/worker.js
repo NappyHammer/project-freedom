@@ -541,6 +541,7 @@ export default {
     }
     if (url.pathname === "/memoh/bots" && request.method === "GET") {
       if (!accessConfigured) return respond(json({ error: "Memoh REST access requires Cloudflare Access mode." }, 403));
+      if (url.search) return respond(json({ error: "Memoh bot query parameters are not supported." }, 400));
       return respond(await proxyMemohRequest(env, stub, namespaceName, "/bots"));
     }
     const sessionsMatch = url.pathname.match(/^\/memoh\/bots\/([A-Za-z0-9_-]+)\/sessions$/);
