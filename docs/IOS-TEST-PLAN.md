@@ -99,3 +99,19 @@ This test requires a staging API hostname protected by a Cloudflare Access self-
 11. Repeat with a second Access user and verify they cannot see or use the first user's bots or stored session.
 12. Record iPhone Safari/PWA behavior, Access cookie/preflight results, and redacted Worker logs. Do not mark the bridge production-ready based only on mocked upstream tests.
 
+
+
+## Local plan-only action proposal flow
+
+This test requires the local WebLLM model to load successfully and the task API to be in Cloudflare Access mode.
+
+1. Load the local model and enable Cloudflare Access sign-in in the task panel.
+2. In Approvals, enter a harmless planning objective that does not require inventing a recipient or file path.
+3. Tap **Draft action proposals**. Confirm the local model is used and the status says planning is local with no tools/network.
+4. Confirm proposals appear with exact tool, target, parameters, risk, and expiry; invalid tools or malformed parameters are rejected by the Worker.
+5. Confirm the model has not sent email, changed files, browsed, purchased, or performed any other external action.
+6. For a consequential proposal, tap **Review and approve** and confirm the exact tool/target in the confirmation dialog. Verify the status changes to approved-but-waiting-for-executor and that no external action occurs.
+7. Cancel an approved-but-unclaimed proposal and confirm it becomes cancelled; an internal claim attempt must be rejected.
+8. Confirm the action list is isolated to the signed-in Access user and appears in the server-data export.
+
+The local planner only drafts proposals. It is not an autonomous executor and does not make external network requests.
