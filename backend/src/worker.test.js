@@ -1847,18 +1847,19 @@ test("approved tasks execute in the background through a Durable Object alarm", 
 
 test("background executor runs at most two approved tasks concurrently and drains the queue", async () => {
   let modelCalls = 0;
-  let releaseFirstBatch;
-  const firstBatchGate = new Promise(resolve => { releaseFirstBatch = resolve; });
+  let activeCalls = 0;
+  let maxActiveCalls = 0;
   const namespace = new MemoryNamespace({
     AI: { async run() {
       modelCalls++;
-      const callNumber = modelCalls;
-      if (callNumber <= 2) await firstBatchGate;
-      return { choices: [{ message: { role: "assistant", content: "Completed background task " + callNumber } }] };
+      activeCalls++;
+      maxActiveCalls = Math.max(maxActiveCalls, activeCalls);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      activeCalls--;
+      return { choices: [{ message: { role: "assistant", content: "Background task complete." } }] };
     } }
   });
   const state = namespace.instance;
-  const created = [];
   for (const title of ["First parallel task", "Second parallel task", "Third queued task"]) {
     const response = await state.fetch(new Request("https://state/tasks", {
       method: "POST",
@@ -1867,19 +1868,19 @@ test("background executor runs at most two approved tasks concurrently and drain
     }));
     assert.equal(response.status, 201);
     const data = await response.json();
-    created.push(data.task);
     const approved = await state.fetch(new Request("https://state/tasks/" + data.task.id + "/approve", { method: "POST" }));
     assert.equal(approved.status, 200);
   }
 
-  const firstRun = state.alarm();
-  await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(modelCalls, 2, "the first two tasks should be executing concurrently");
-  releaseFirstBatch();
-  await firstRun;
+  const before = await state.fetch(new Request("https://state/tasks"));
+  const beforeData = await before.json();
+  assert.equal(beforeData.tasks.filter(task => task.status === "approved_waiting_for_executor").length, 3);
 
+  await state.alarm();
   let response = await state.fetch(new Request("https://state/tasks"));
   let data = await response.json();
+  assert.equal(modelCalls, 2, "the first two tasks should run in the first batch");
+  assert.equal(maxActiveCalls, 2, "the two background tasks should overlap");
   assert.equal(data.tasks.filter(task => task.status === "completed").length, 2);
   assert.equal(data.tasks.filter(task => task.status === "approved_waiting_for_executor").length, 1);
   assert.ok(await state.state.storage.getAlarm(), "the remaining approved task should be scheduled");
