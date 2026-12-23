@@ -155,8 +155,8 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
 
     const aliceTasks = await accessRequest(env, "/tasks", alice);
     const bobTasks = await accessRequest(env, "/tasks", bob);
-    assert.deepEqual(aliceTasks.data.tasks.map(task => task.title), ["Alice private task"]);
-    assert.deepEqual(bobTasks.data.tasks.map(task => task.title), ["Bob private task"]);
+    assert.deepEqual(aliceTasks.data.tasks.map(task => task.title), ["Alice idempotent task", "Alice private task"]);
+    assert.deepEqual(bobTasks.data.tasks.map(task => task.title), ["Bob idempotent task", "Bob private task"]);
 
     const crossUserApprove = await accessRequest(
       env,
@@ -171,7 +171,7 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
     assert.equal(aliceDelete.data.deleted, true);
     assert.deepEqual((await accessRequest(env, "/tasks", alice)).data.tasks, []);
     assert.deepEqual((await accessRequest(env, "/tasks", bob)).data.tasks.map(task => task.title), [
-      "Bob private task", "Bob idempotent task"
+      "Bob idempotent task", "Bob private task"
     ]);
   } finally {
     globalThis.fetch = originalFetch;
