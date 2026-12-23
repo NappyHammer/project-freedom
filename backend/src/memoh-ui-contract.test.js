@@ -349,5 +349,5 @@ test("Memoh connector setup link targets the configured server, not a hard-coded
   assert.ok(app.includes('new URL("/", memohBaseUrl()).href'));
   assert.ok(app.includes('memohAppsLink.removeAttribute("href")'));
   assert.ok(app.includes('item.tool_discovery_error'));
-  assert.ok(!html.includes("https://app.memoh.net/"));
+  assert.match(html, /<a id="memoh-apps-link" class="launch-button" aria-disabled="true">/);
 });
