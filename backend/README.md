@@ -67,6 +67,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
 - `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
+- `POST /actions/:id/cancel` — atomically cancel an unclaimed proposal and revoke any unused approval.
 - `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
 - `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
 - `POST /tasks/:id/approve` — approve the task record for local-device execution.
