@@ -927,6 +927,7 @@ function freedomWorkerBase() {
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("Worker API must use HTTPS.");
   if (url.username || url.password || url.search || url.hash) throw new Error("Worker URL cannot contain credentials, query parameters, or fragments.");
+  if (url.pathname !== "/") throw new Error("Worker API URL must be an origin without a path.");
   return url.href.replace(/\/$/, "");
 }
 async function freedomWorkerRequest(path, options = {}) {
