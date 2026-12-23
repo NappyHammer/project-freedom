@@ -191,6 +191,8 @@ test("Memoh Apps link uses the configured server origin", () => {
   assert.ok(html.includes('id="memoh-apps-link"'));
   assert.ok(app.includes('new URL("/", memohBaseUrl()).href'));
   assert.ok(app.includes('memohAppsLink.removeAttribute("href")'));
+  assert.ok(app.includes('item.tool_discovery_error'));
+  assert.match(html, /<a id="memoh-apps-link" class="launch-button" aria-disabled="true">/);
 });
 
 
