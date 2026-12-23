@@ -82,6 +82,7 @@ export class FreedomState {
       catch { return json({ error: "Audit event must be valid JSON." }, 400); }
       const allowed = new Set([
         "memoh.connected", "memoh.disconnected", "memoh.chat_connected",
+        "memoh.tool_approval_requested", "memoh.tool_approved", "memoh.tool_rejected",
         "session.created",
         "connector.updated", "connector.disconnected", "connector.reauth_requested"
       ]);
@@ -775,7 +776,7 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
-function bridgeWebSockets(left, right) {
+function bridgeWebSockets(left, right, { onClientMessage, onServerMessage } = {}) {
   const maxFrameBytes = 512 * 1024;
   const maxBufferedBytes = 1024 * 1024;
   const frameBytes = data => {
@@ -783,8 +784,12 @@ function bridgeWebSockets(left, right) {
     if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
     return Infinity;
   };
-  const relay = (source, target) => {
+  const relay = (source, target, observe) => {
     source.addEventListener("message", event => {
+      try {
+        const observed = observe?.(event.data);
+        if (observed && typeof observed.catch === "function") observed.catch(() => {});
+      } catch {}
       if (target.readyState !== 1) return;
       if (frameBytes(event.data) > maxFrameBytes) {
         try { source.close(1009, "Message too large"); } catch {}
@@ -815,8 +820,37 @@ function bridgeWebSockets(left, right) {
       }
     });
   };
-  relay(left, right);
-  relay(right, left);
+  relay(left, right, onClientMessage);
+  relay(right, left, onServerMessage);
+}
+
+function auditMemohToolDecision(stub, direction, data) {
+  if (typeof data !== "string" || data.length > 64 * 1024) return;
+  let message;
+  try { message = JSON.parse(data); }
+  catch { return; }
+  let event = null;
+  let entityId = null;
+  let status = null;
+  if (direction === "server" && message?.type === "tool" &&
+      message.approval?.status === "pending" &&
+      typeof message.approval.approval_id === "string") {
+    event = "memoh.tool_approval_requested";
+    entityId = message.approval.approval_id;
+    status = "pending";
+  } else if (direction === "client" && message?.type === "tool_approval_response" &&
+      typeof message.decision_id === "string" &&
+      (message.decision === "approve" || message.decision === "reject")) {
+    event = message.decision === "approve" ? "memoh.tool_approved" : "memoh.tool_rejected";
+    entityId = message.decision_id;
+    status = message.decision;
+  }
+  if (!event) return;
+  return stub.fetch(new Request("https://state/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ event, entityId, status })
+  }));
 }
 
 async function handleMemohWebSocket(request, env, botId) {
@@ -910,7 +944,10 @@ async function handleMemohWebSocket(request, env, botId) {
     const server = pair[1];
     server.accept();
     upstream.webSocket.accept();
-    bridgeWebSockets(server, upstream.webSocket);
+    bridgeWebSockets(server, upstream.webSocket, {
+      onClientMessage: data => auditMemohToolDecision(stub, "client", data),
+      onServerMessage: data => auditMemohToolDecision(stub, "server", data)
+    });
     try {
       await stub.fetch(new Request("https://state/audit", {
         method: "POST",
