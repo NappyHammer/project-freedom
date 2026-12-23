@@ -36,7 +36,7 @@ jobs:
           if [ -n "$FIREBASE_PROJECT_ID" ]; then
             node -e 'if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(process.env.FIREBASE_PROJECT_ID)) { console.error("FIREBASE_PROJECT_ID is invalid"); process.exit(1); }'
             test -n "$FIREBASE_ALLOWED_EMAILS" || (echo "Missing FIREBASE_ALLOWED_EMAILS repository variable" && exit 1)
-            node -e 'const list = process.env.FIREBASE_ALLOWED_EMAILS.split(",").map(x => x.trim()); if (!list.length || list.some(x => !/^[^\\s@,]+@[^\\s@,]+\\.[^\\s@,]+$/.test(x))) { console.error("FIREBASE_ALLOWED_EMAILS must be a comma-separated list of valid email addresses"); process.exit(1); }'
+            node -e 'const list = process.env.FIREBASE_ALLOWED_EMAILS.split(",").map(x => x.trim()); if (!list.length || list.some(x => !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x))) { console.error("FIREBASE_ALLOWED_EMAILS must be a comma-separated list of valid email addresses"); process.exit(1); }'
           else
             test -n "$CF_ACCESS_TEAM_DOMAIN" || (echo "Set FIREBASE_PROJECT_ID or both Cloudflare Access variables" && exit 1)
             test -n "$CF_ACCESS_AUD" || (echo "Set FIREBASE_PROJECT_ID or both Cloudflare Access variables" && exit 1)
