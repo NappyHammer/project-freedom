@@ -92,9 +92,11 @@ export class FreedomState {
         return json({ error: "Audit event is invalid." }, 400);
       }
       const [entityType, eventName] = body.event.split(".");
-      await appendAuditEvent(this.state.storage, {
-        entityType, entityId: body.entityId, event: eventName,
-        status: typeof body.status === "string" ? body.status.slice(0, 64) : "recorded"
+      await this.state.storage.transaction(async storage => {
+        await appendAuditEvent(storage, {
+          entityType, entityId: body.entityId, event: eventName,
+          status: typeof body.status === "string" ? body.status.slice(0, 64) : "recorded"
+        });
       });
       return json({ ok: true });
     }
