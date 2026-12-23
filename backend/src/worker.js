@@ -474,7 +474,11 @@ export default {
     if (url.pathname === "/memoh/session" && request.method === "GET") {
       if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
       const stored = await (await stub.fetch(new Request("https://state/memoh/credential"))).json();
-      return respond(json({ connected: Boolean(stored.credential), connectedAt: stored.credential?.connectedAt || null }));
+      return respond(json({
+        connected: Boolean(stored.credential),
+        connectedAt: stored.credential?.connectedAt || null,
+        baseUrl: stored.credential ? env.MEMOH_API_BASE_URL : null
+      }));
     }
     if (url.pathname === "/memoh/session" && request.method === "DELETE") {
       if (!accessConfigured) return respond(json({ error: "Memoh server-side sessions require Cloudflare Access mode." }, 403));
