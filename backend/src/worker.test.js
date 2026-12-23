@@ -2108,3 +2108,16 @@ test("automation queue consumes each GitHub OIDC token identifier only once", as
   }));
   assert.equal(replay.status, 409);
 });
+
+
+test("isolated candidate queue rejects multiline pull request titles", async () => {
+  const env = environment();
+  const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
+  const patch = ["diff --git a/app.js b/app.js", "index 1111111..2222222 100644", "--- a/app.js", "+++ b/app.js", "@@ -1 +1 @@", "-const answer = 1;", "+const answer = 2;", ""].join("\n");
+  const response = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace: "user-" + "c".repeat(64),
+      title: "Unsafe\nworkflow title", summary: "Safe summary.", patch, paths: ["app.js"] })
+  }));
+  assert.equal(response.status, 400);
+});
