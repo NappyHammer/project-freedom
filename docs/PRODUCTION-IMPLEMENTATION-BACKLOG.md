@@ -136,7 +136,8 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - Action proposals use the strict allowlist/schema in `action-policy.js`, must expire within 24 hours, and are stored separately from mutable execution state so the approved payload remains immutable.
 - Approval binds a canonical SHA-256 digest to the exact action, owner, target, parameters, scopes, and expiry. Consequential actions are rejected unless the approval request includes `explicitConfirmation: true`.
 - The Durable Object has internal-only claim/complete/fail operations. Claim checks owner, digest, scopes, action/approval expiry, explicit confirmation, and replay state, then consumes approval and creates a short execution lease in one storage transaction. Claim/complete/fail are not exposed through the public Worker API.
-- Regression coverage verifies approval confirmation, exact proposal binding, one-time claim/replay rejection, lease-bound completion, and public redaction of internal owner/lease fields.
+- Regression coverage verifies approval confirmation, exact proposal binding, one-time claim/replay rejection, lease-bound completion, public redaction of internal owner/lease fields, and an audit trail for proposal/approval/claim/completion that omits proposal parameters and recipient data.
+- Hardened proposal validation to reject prototype-sensitive JSON keys, control characters in targets, duplicate scopes, and scopes that do not match the allowlisted tool.
 - This is the approval boundary foundation only. There is still no planner, executor, sandbox, or external side-effect implementation; the Worker reports `executorConfigured: false`. No action can currently send email, write files, browse, or perform other external actions.
 
 
