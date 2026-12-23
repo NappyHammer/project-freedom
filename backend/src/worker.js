@@ -359,13 +359,24 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
+function memohRouteMethods(path) {
+  if (path === "/memoh/session") return ["GET", "POST", "DELETE"];
+  if (path === "/memoh/bots") return ["GET"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/sessions$/.test(path)) return ["GET", "POST"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/messages$/.test(path)) return ["GET"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/connectors$/.test(path)) return ["GET"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/connectors\/[A-Za-z0-9_-]+\/reauth$/.test(path)) return ["POST"];
+  if (/^\/memoh\/bots\/[A-Za-z0-9_-]+\/connectors\/[A-Za-z0-9_-]+$/.test(path)) return ["PATCH", "DELETE"];
+  return null;
+}
+
 function withCors(response, request, env) {
   const origin = request.headers.get("origin");
   if (!origin || !env.FREEDOM_APP_ORIGIN || origin !== env.FREEDOM_APP_ORIGIN) return response;
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", env.FREEDOM_APP_ORIGIN);
   headers.set("access-control-allow-credentials", "true");
-  headers.set("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
+  headers.set("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
   headers.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key");
   headers.set("access-control-max-age", "600");
   headers.append("vary", "Origin");
@@ -380,17 +391,15 @@ export default {
       if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
         return respond(json({ error: "Origin is not allowed." }, 403));
       }
+      const memohMethods = memohRouteMethods(url.pathname);
       const routeMethods = url.pathname === "/tasks"
         ? ["GET", "POST"]
         : url.pathname === "/heartbeat"
           ? ["GET"]
           : url.pathname === "/account/data"
             ? ["DELETE"]
-            : url.pathname === "/memoh/session"
-              ? ["GET", "POST", "DELETE"]
-            : url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 && (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname))
-              ? ["POST"]
-              : [];
+            : memohMethods || (url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 &&
+              (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname)) ? ["POST"] : []);
       if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
       const requestedMethod = (request.headers.get("access-control-request-method") || "").toUpperCase();
       if (!routeMethods.includes(requestedMethod)) {
