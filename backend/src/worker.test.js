@@ -1630,6 +1630,7 @@ test("Firebase identities partition tasks per verified email user", async () => 
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
     delete env.FREEDOM_API_TOKEN;
     env.FIREBASE_PROJECT_ID = "freedom-test-12345";
+    env.FIREBASE_ALLOWED_EMAILS = "firebase-alice@example.test,firebase-bob@example.test";
     const now = Math.floor(Date.now() / 1000);
     const firebaseToken = async uid => createAccessToken(keys.privateKey, {
       iss: "https://securetoken.google.com/freedom-test-12345",
