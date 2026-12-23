@@ -236,6 +236,8 @@ export class FreedomState {
     if (url.pathname === "/automation/code-patches/claim" && request.method === "POST") {
       const claim = await this.state.storage.transaction(async storage => {
         const now = Date.now();
+        const runnerRunId = typeof body?.runnerRunId === "string" ? body.runnerRunId : "";
+        if (!runnerRunId || runnerRunId.length > 64) return null;
         const queue = (await storage.get("automationCodePatches")) || [];
         const candidate = queue.find(item => item.status === "queued_for_validation" ||
           (item.status === "validating" && item.leaseExpiresAt <= now));
@@ -243,6 +245,7 @@ export class FreedomState {
         candidate.status = "validating";
         candidate.leaseToken = crypto.randomUUID();
         candidate.leaseExpiresAt = now + 10 * 60 * 1000;
+        candidate.leaseRunId = runnerRunId;
         candidate.attempts = (candidate.attempts || 0) + 1;
         await storage.put("automationCodePatches", queue);
         return { ...candidate };
