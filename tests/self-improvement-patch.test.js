@@ -12,7 +12,7 @@ test("allows isolated application, documentation, and test changes", () => {
 });
 
 test("rejects changes to authentication, worker, and deployment configuration", () => {
-  for (const path of ["backend/src/worker.js", "backend/src/access-auth.js", "backend/src/firebase-auth.js", "backend/src/worker.test.js", "backend/src/auth.test.js", "tests/safety-policy.test.js", "backend/wrangler.toml", ".github/workflows/test.yml", "package.json"]) {
+  for (const path of ["backend/src/worker.js", "backend/src/access-auth.js", "backend/src/firebase-auth.js", "backend/src/worker.test.js", "backend/src/auth.test.js", "backend/src/github-actions-auth.test.js", "backend/src/secret-vault.test.js", "tests/safety-policy.test.js", "backend/wrangler.toml", ".github/workflows/test.yml", "package.json"]) {
     assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
   }
 });
