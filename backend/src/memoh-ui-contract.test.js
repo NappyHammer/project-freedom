@@ -318,3 +318,11 @@ test("saved local chat history is restored safely after an app reload", () => {
   assert.ok(app.includes("restoreChat();"));
   assert.ok(app.includes("addBubble(message.role, message.content, false)"));
 });
+
+
+test("task creation reuses its idempotency key when retrying the same payload", () => {
+  assert.ok(app.includes("let freedomPendingCreate = null;"));
+  assert.ok(app.includes("JSON.stringify(freedomPendingCreate.payload) !== JSON.stringify(payload)"));
+  assert.ok(app.includes("idempotencyKey: freedomPendingCreate.key"));
+  assert.ok(app.includes("freedomPendingCreate = null;"));
+});
