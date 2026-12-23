@@ -808,7 +808,7 @@ test("Memoh REST bridge refreshes encrypted sessions before expiry without expos
     assert.equal((await cleared.json()).credential, null);
     const audit = await ownerStub.fetch(new Request("https://state/audit"));
     const auditData = await audit.json();
-    assert.ok(auditData.events.some(event => event.entityType === "memoh" && event.event === "disconnected" && event.status === "expired"));
+    assert.ok(auditData.events.some(event => event.entityType === "memoh" && event.event === "disconnected" && event.status === "expired"), JSON.stringify(auditData.events));
   } finally {
     globalThis.fetch = originalFetch;
   }
