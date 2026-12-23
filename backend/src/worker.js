@@ -1042,7 +1042,12 @@ export default {
         "vary": "Origin"
       } });
     }
-    const firebaseConfigured = typeof env.FIREBASE_PROJECT_ID === "string" && /^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(env.FIREBASE_PROJECT_ID);
+    const firebaseProjectConfigured = typeof env.FIREBASE_PROJECT_ID === "string" && /^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(env.FIREBASE_PROJECT_ID);
+    const firebaseAllowedEmails = typeof env.FIREBASE_ALLOWED_EMAILS === "string"
+      ? env.FIREBASE_ALLOWED_EMAILS.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const firebaseConfigured = firebaseProjectConfigured && firebaseAllowedEmails.length > 0;
+    const firebasePartiallyConfigured = firebaseProjectConfigured && !firebaseAllowedEmails.length;
     const accessDomainConfigured = typeof env.CF_ACCESS_TEAM_DOMAIN === "string" && env.CF_ACCESS_TEAM_DOMAIN.length > 0;
     const accessAudienceConfigured = typeof env.CF_ACCESS_AUD === "string" && env.CF_ACCESS_AUD.length > 0;
     const accessConfigured = accessDomainConfigured && accessAudienceConfigured;
@@ -1053,7 +1058,7 @@ export default {
         ok: true,
         service: "project-freedom-agent",
         executorConfigured: false,
-        deploymentMode: firebaseConfigured ? "firebase-per-user" : accessConfigured ? "cloudflare-access-per-user" :
+        deploymentMode: firebaseConfigured ? "firebase-per-user" : firebasePartiallyConfigured ? "firebase-auth-incomplete" : accessConfigured ? "cloudflare-access-per-user" :
           env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
         taskApiUserIsolationConfigured: perUserAuthConfigured,
         multiUserReady: false
@@ -1076,6 +1081,9 @@ export default {
       const match = authorization.match(/^Bearer (.+)$/);
       const principal = await verifyFirebaseIdToken(match?.[1], { projectId: env.FIREBASE_PROJECT_ID });
       if (!principal) return respond(json({ error: "A valid Firebase sign-in is required." }, 401));
+      if (!principal.email || !firebaseAllowedEmails.includes(principal.email.toLowerCase())) {
+        return respond(json({ error: "This verified Firebase account is not on the Project Freedom access list." }, 403));
+      }
       const userBytes = new TextEncoder().encode(principal.userId);
       const userDigest = await crypto.subtle.digest("SHA-256", userBytes);
       const userKey = [...new Uint8Array(userDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -1096,6 +1104,9 @@ export default {
       const userKey = [...new Uint8Array(userDigest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
       namespaceName = "user-" + userKey;
     } else {
+      if (firebasePartiallyConfigured) {
+        return respond(json({ error: "Firebase authentication is incomplete. Configure FIREBASE_ALLOWED_EMAILS with the verified email address(es) allowed to use this Worker." }, 503));
+      }
       if (accessPartiallyConfigured) {
         return respond(json({ error: "Cloudflare Access configuration is incomplete; both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required." }, 503));
       }
