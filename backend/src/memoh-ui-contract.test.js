@@ -184,7 +184,7 @@ test("local model prompt bounds saved notes and recent conversation to its small
 test("Memoh browser bootstrap displays its development-only credential warning", () => {
   assert.match(html, /Direct browser mode is development-only/);
   assert.match(html, /secure server-side mode below encrypts the Memoh token per Access user/);
-  assert.match(html, /Live chat streaming remains disabled in secure mode/);
+  assert.match(html, /secure WebSocket bridge uses one-time tickets/);
 });
 
 
@@ -376,15 +376,16 @@ test("secure Memoh mode uses the Access-authenticated Worker and never stores a 
   assert.match(app, /freedomWorkerRequest\("\/memoh\/session"/);
   assert.match(app, /memohSecureConnected = true/);
   assert.match(app, /sessionStorage\.removeItem\(memohTokenKey\)/);
-  assert.match(app, /Live chat sending is disabled in secure bridge mode/);
+  assert.match(app, /freedomWorkerRequest\("\/memoh\/ws-ticket"/);
   assert.match(app, /Disconnect the server-side Memoh session before switching/);
 });
 
-test("secure Memoh REST bridge keeps chat input disabled until token-safe streaming exists", () => {
-  assert.match(app, /memohSecureBridge\?\.checked/);
-  assert.match(app, /memohMessage\.disabled = true/);
-  assert.match(app, /memohSend\.disabled = true/);
-  assert.match(app, /memohReconnect\.disabled = true/);
+test("secure Memoh chat uses a one-time ticket and never puts the provider token in the browser URL", () => {
+  assert.match(app, /freedomWorkerRequest\("\/memoh\/ws-ticket"/);
+  assert.match(app, /freedom-chat-v1/);
+  assert.match(app, /freedom-auth\." \+ ticket\.ticket/);
+  assert.match(app, /freedomWorkerBase\(\)\.replace/);
+  assert.doesNotMatch(app, /Live chat sending is disabled in secure bridge mode/);
   assert.match(app, /restoreMemohSecureBridge\(\)/);
 });
 
