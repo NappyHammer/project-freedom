@@ -123,7 +123,7 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.match(app, /const compileIntent =/);
   assert.match(app, /const videoIntent =/);
   assert.match(app, /cloudAgentForm.requestSubmit()/);
-  assert.match(app, /watchResult("generated-image"/);
-  assert.match(app, /watchResult("generated-video"/);
-  assert.match(app, /watchResult("compiled-video"/);
+  assert.ok(app.includes('watchResult("generated-image"'));
+  assert.ok(app.includes('watchResult("generated-video"'));
+  assert.ok(app.includes('watchResult("compiled-video"'));
 });
