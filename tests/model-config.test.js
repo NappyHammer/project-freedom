@@ -141,3 +141,14 @@ test("self-improvement foundation schedules safe dependency update proposals", a
   assert.match(design, /isolated patch runner/);
   assert.match(design, /does \*\*not\*\* yet have an in-app AI coding agent/);
 });
+
+
+test("agent runtime includes structured capability-upgrade proposals with guarded storage", async () => {
+  const runtime = await readFile(new URL("../backend/src/agent-runtime.js", import.meta.url), "utf8");
+  const worker = await readFile(new URL("../backend/src/worker.js", import.meta.url), "utf8");
+  assert.match(runtime, /name: "propose_capability_upgrade"/);
+  assert.match(runtime, /No code was changed and nothing was deployed/);
+  assert.ok(worker.includes('url.pathname === "/improvements"'));
+  assert.match(worker, /approvalRequired/);
+  assert.match(worker, /status: "proposed"/);
+});
