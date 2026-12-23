@@ -317,6 +317,17 @@ test("Cloudflare Access mode has a user-clicked login path and credentialed requ
   assert.match(app, /freedomTokenInput\.disabled = Boolean\(freedomUseAccess\?\.checked\)/);
 });
 
+test("typed action proposals are reviewable and cancellation is available before execution", () => {
+  assert.match(html, /id="freedom-load-actions"/);
+  assert.match(html, /id="freedom-action-list"/);
+  assert.match(app, /freedomWorkerRequest\("\/actions"/);
+  assert.match(app, /Review and approve/);
+  assert.match(app, /window\.confirm\(/);
+  assert.match(app, /does not execute the action/);
+  assert.match(app, /\/actions\/" \+ encodeURIComponent\(action\.id\) \+ "\/cancel/);
+  assert.match(app, /Approved and waiting for an executor/);
+});
+
 test("background task queue UI is explicit about its prototype-only approval semantics", () => {
   assert.match(html, /freedom-task-list/);
   assert.match(app, /Run locally on this iPhone/);
