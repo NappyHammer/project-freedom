@@ -1666,6 +1666,20 @@ test("Firebase identities partition tasks per verified email user", async () => 
     assert.deepEqual((await request("/tasks", alice)).data.tasks.map(task => task.title), ["Alice Firebase task"]);
     assert.deepEqual((await request("/tasks", bob)).data.tasks.map(task => task.title), ["Bob Firebase task"]);
 
+    const unlisted = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "unlisted-user",
+      user_id: "unlisted-user",
+      email: "outsider@example.test",
+      email_verified: true,
+      iat: now - 10, auth_time: now - 20, exp: now + 3500,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-worker-key");
+    const denied = await request("/tasks", unlisted);
+    assert.equal(denied.response.status, 403);
+    assert.match(denied.data.error, /access list/);
+
     const unverified = await createAccessToken(keys.privateKey, {
       iss: "https://securetoken.google.com/freedom-test-12345",
       aud: "freedom-test-12345",
