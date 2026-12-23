@@ -118,7 +118,7 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.match(html, /id="unified-form"/);
   assert.match(html, /id="unified-input"/);
   assert.match(html, /id="unified-messages"/);
-  assert.match(html, /Advanced controls and connection settings/);
+  assert.ok(app.includes("Advanced controls and connection settings"));
   assert.match(app, /const imageIntent =/);
   assert.match(app, /const compileIntent =/);
   assert.match(app, /const videoIntent =/);
