@@ -4,8 +4,9 @@ import { actionApprovalDigest, checkActionExecution, validateActionProposal } fr
 
 /**
  * Project Freedom background-agent foundation.
- * Durable task storage and scheduled heartbeat. No external action is executed
- * until a separately configured executor and approval policy are added.
+ * Durable per-user task/action state, approval checks, audit events, and scheduled
+ * heartbeat. No external action runs until a separately configured executor is
+ * implemented and its side-effect adapters are independently validated.
  */
 // Bind approval to the exact immutable task payload. The executor re-checks
 // this digest immediately before issuing a lease; a changed task fails closed.
