@@ -73,6 +73,7 @@ const memohBots = document.querySelector("#memoh-bots");
 const memohConnectors = document.querySelector("#memoh-connectors");
 const memohConnectorStatus = document.querySelector("#memoh-connector-status");
 const memohRefreshConnectors = document.querySelector("#memoh-refresh-connectors");
+const memohAppsLink = document.querySelector("#memoh-apps-link");
 let memohConnectorSelection = 0;
 let memohSessionSelection = 0;
 let memohBotSelection = 0;
@@ -152,6 +153,7 @@ async function loadMemohConnectors(botId = memohBots.value) {
       const detail = document.createElement("span");
       detail.textContent = "Status: " + String(item.status || "unknown") + " · " + (item.enabled ? "enabled" : "disabled");
       card.append(title, detail);
+      if (typeof item.tool_discovery_error === "string" && item.tool_discovery_error) { const warning = document.createElement("span"); warning.className = "tiny muted"; warning.textContent = "Tool discovery warning: " + item.tool_discovery_error; card.append(warning); }
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "secondary";
@@ -246,6 +248,7 @@ async function loadMemohBots(epoch = memohConnectionEpoch) {
     memohBots.append(option);
   }
   memohStatus.textContent = "Connected. Found " + validBots.length + " accessible bot(s).";
+  if (memohAppsLink) { memohAppsLink.href = new URL("/", memohBaseUrl()).href; memohAppsLink.removeAttribute("aria-disabled"); }
   if (validBots.length) {
     try { await loadMemohSessions(validBots[0].id); }
     catch (error) { if (epoch === memohConnectionEpoch) memohStatus.textContent = "Connected, but sessions could not be loaded: " + (error.message || error); }
@@ -257,6 +260,7 @@ function clearMemohConnection(message = "Disconnected.") {
   memohConnectorSelection++;
   memohConnectors?.replaceChildren();
   if (memohConnectorStatus) memohConnectorStatus.textContent = "Not connected.";
+  if (memohAppsLink) { memohAppsLink.removeAttribute("href"); memohAppsLink.setAttribute("aria-disabled", "true"); }
   if (memohRefreshConnectors) memohRefreshConnectors.disabled = true;
   memohBotSelection++;
   memohSessionSelection++;
