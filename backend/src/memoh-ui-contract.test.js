@@ -287,10 +287,12 @@ test("background task queue UI is explicit about its prototype-only approval sem
   assert.match(app, /Run locally on this iPhone/);
   assert.match(app, /runFreedomTask\(task\.id, run\)/);
   assert.match(app, /No external tools are available to the local runner/);
-  assert.match(app, /credentials: "omit"/);
+  assert.match(app, /credentials: useAccess \? "include" : "omit"/);
+  assert.match(app, /headers\.Authorization = "Bearer " \+ freedomApiToken/);
   assert.match(app, /cache: "no-store"/);
   assert.match(app, /freedomApiToken = ""/);
-  assert.match(html, /one shared single-user token/);
+  assert.match(html, /id="freedom-use-access"/);
+  assert.match(html, /shared-token mode is isolated prototype testing only/);
 });
 
 
