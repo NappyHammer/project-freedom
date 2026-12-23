@@ -500,6 +500,36 @@ function configuredMemohBase(env) {
   return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
+async function recordMemohRestAudit(stub, method, path, data) {
+  let event = null;
+  let entityId = path;
+  const connector = path.match(/^\/bots\/([A-Za-z0-9_-]+)\/connectors\/([A-Za-z0-9_-]+)(?:\/reauth)?$/);
+  const session = path.match(/^\/bots\/([A-Za-z0-9_-]+)\/sessions$/);
+  if (method === "PATCH" && connector) {
+    event = "connector.updated";
+    entityId = connector[1] + ":" + connector[2];
+  } else if (method === "DELETE" && connector) {
+    event = "connector.disconnected";
+    entityId = connector[1] + ":" + connector[2];
+  } else if (method === "POST" && connector && path.endsWith("/reauth")) {
+    event = "connector.reauth_requested";
+    entityId = connector[1] + ":" + connector[2];
+  } else if (method === "POST" && session) {
+    event = "session.created";
+    entityId = typeof data?.id === "string" ? data.id : session[1] + ":session";
+  }
+  if (!event) return;
+  try {
+    await stub.fetch(new Request("https://state/audit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event, entityId, status: "success" })
+    }));
+  } catch {
+    // The upstream operation has already succeeded; do not misreport it as failed.
+  }
+}
+
 async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET", body } = {}) {
   if (!env.FREEDOM_ENCRYPTION_KEY) return json({ error: "Server-side credential encryption is not configured." }, 503);
   let base;
@@ -531,7 +561,10 @@ async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET
       redirect: "error",
       cache: "no-store"
     });
-    if (upstream.status === 204) return json({ ok: true });
+    if (upstream.status === 204) {
+      await recordMemohRestAudit(stub, method, path, null);
+      return json({ ok: true });
+    }
     if (!upstream.ok) {
       if (upstream.status === 401) {
         await stub.fetch(new Request("https://state/memoh/credential", { method: "DELETE" }));
@@ -543,6 +576,7 @@ async function proxyMemohRequest(env, stub, namespaceName, path, { method = "GET
     let data;
     try { data = JSON.parse(raw); }
     catch { return json({ error: "Memoh returned an invalid response." }, 502); }
+    await recordMemohRestAudit(stub, method, path, data);
     return json(data, upstream.status);
   } catch {
     return json({ error: "Memoh could not be reached safely." }, 502);
