@@ -10,6 +10,7 @@ This service is the first cloud foundation for Project Freedom. It is a task-rec
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
 - A local-device runner can execute approved text-only tasks with the already-loaded model while the page stays foregrounded. It cannot browse, use email/files, or perform external actions.
 - A separate action-policy module defines a strict typed proposal allowlist, canonical action digests, expiry/owner/scope checks, and explicit confirmation for consequential actions. It is not yet connected to Memoh or a live executor.
+- An Access-only Memoh login bridge sends credentials to one server-configured HTTPS Memoh API endpoint, stores the returned access token as an AES-256-GCM envelope in the authenticated user's Durable Object, applies a per-user login attempt limit, and never returns the Memoh bearer token to the browser. This is a backend session-storage foundation, not yet the complete REST/WebSocket proxy.
 
 ## Authentication modes
 
@@ -22,6 +23,8 @@ Configure these non-secret Worker variables:
 - `FREEDOM_APP_ORIGIN`: exact HTTPS origin of the PWA, no path or trailing slash.
 - `CF_ACCESS_TEAM_DOMAIN`: hostname only, for example `your-team.cloudflareaccess.com`.
 - `CF_ACCESS_AUD`: the audience tag for the Cloudflare Access application protecting the API hostname.
+- `MEMOH_API_BASE_URL`: the one HTTPS Memoh API base URL configured by the operator; the browser cannot choose an upstream host.
+- Secret `FREEDOM_ENCRYPTION_KEY`: canonical base64 encoding of 32 random bytes used for AES-256-GCM session-token envelopes. Keep a protected backup; rotating it without re-encrypting stored envelopes will invalidate existing Memoh sessions.
 
 In Cloudflare Zero Trust, create a self-hosted Access application for the API hostname and require identity for every protected route. Apply an allow policy only to the intended users. The API must receive Cloudflare's verified `Cf-Access-Jwt-Assertion` header. Use a same-site custom domain for the PWA and API where possible; Safari cross-site cookie restrictions and Access preflight behavior must be validated on the actual iPhone.
 
@@ -66,11 +69,14 @@ It validates the exact HTTPS PWA origin and Access team hostname, then deploys w
 - `POST /tasks/:id/complete` — store text output with the current lease token.
 - `POST /tasks/:id/fail` — release a failed run for retry.
 - `POST /tasks/:id/cancel` — cancel an open task.
-- `DELETE /account/data` — Access-only deletion of the current user's task Durable Object storage; disabled in shared-token prototype mode.
+- `DELETE /account/data` — Access-only deletion of the current user's entire Freedom Durable Object storage, including task records, idempotency records, login throttle state, and the encrypted Memoh session; disabled in shared-token prototype mode.
+- `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
+- `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope. Five login attempts per user per 15 minutes are allowed.
+- `DELETE /memoh/session` — delete the current user's encrypted Memoh session.
 
 ## Remaining production blockers
 
-- Secure server-side Memoh authentication and WebSocket bridge; the current browser token/query-token flow is development-only.
+- Complete the server-side Memoh REST/WebSocket bridge and migrate the PWA off its current browser-held Memoh token/query-token flow. The new encrypted login endpoint is only the first step; it does not yet issue proxied bot/session/chat operations.
 - Per-user Memoh bots, sessions, connector ownership, memory, quotas, deletion, and audit retention.
 - Durable server-side planner/executor that consumes action approvals atomically before side effects.
 - Real integrations and sandboxed browser execution with restricted egress.
