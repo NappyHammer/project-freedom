@@ -100,3 +100,16 @@ test("mature video mode is age-confirmed and limited to non-explicit adult story
   assert.match(app, /all characters are clearly adults/);
   assert.match(app, /no nudity or explicit sexual activity/);
 });
+
+
+test("optional ComfyUI local image backend is configurable and uses its API", () => {
+  assert.match(html, /id="comfy-image-enabled"/);
+  assert.match(html, /id="comfy-image-endpoint"/);
+  assert.match(html, /id="comfy-image-checkpoint"/);
+  assert.match(app, /function generateWithComfy\(prompt, settings\)/);
+  assert.match(app, /base \+ "\/prompt"/);
+  assert.match(app, /base \+ "\/history\/"/);
+  assert.match(app, /base \+ "\/view\?"/);
+  assert.match(app, /Use HTTPS for a remote ComfyUI server/);
+  assert.match(app, /settings\.enabled\s*\?\s*await generateWithComfy/);
+});
