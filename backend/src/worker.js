@@ -499,12 +499,8 @@ export default {
         return respond(json({ error: "A valid username and password are required." }, 400));
       }
       let memohBase;
-      try {
-        const configured = new URL(env.MEMOH_API_BASE_URL || "");
-        if (configured.protocol !== "https:" || configured.username || configured.password ||
-            configured.search || configured.hash) throw new Error("invalid");
-        memohBase = configured.origin + configured.pathname.replace(/\/+$/, "");
-      } catch {
+      try { memohBase = configuredMemohBase(env); }
+      catch {
         return respond(json({ error: "Server Memoh API base URL is not configured as a valid HTTPS URL." }, 503));
       }
       const attempt = await stub.fetch(new Request("https://state/memoh/login-attempt", { method: "POST" }));
