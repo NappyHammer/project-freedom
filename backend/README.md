@@ -76,6 +76,8 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `POST /tasks/:id/fail` — release a failed run for retry.
 - `POST /tasks/:id/cancel` — cancel an open task.
 - `DELETE /account/data` — Access-only deletion of the current user's entire Freedom Durable Object storage, including task records, idempotency records, login throttle state, and the encrypted Memoh session; disabled in shared-token prototype mode.
+- `POST /memoh/ws-ticket` — issue a 30-second encrypted, bot-bound, single-use WebSocket ticket for the current Access user; ticket issuance is rate-limited.
+- `GET /memoh/bots/:botId/web/ws` — upgrade through the Worker, consume the ticket nonce transactionally, decrypt the user's Memoh token server-side, and connect upstream using `Authorization: Bearer`; the upstream token is never included in either WebSocket URL or the browser subprotocol.
 - `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
 - `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope. Five login attempts per user per 15 minutes are allowed.
 - `DELETE /memoh/session` — delete the current user's encrypted Memoh session from Freedom storage; it does not revoke the upstream Memoh token.
