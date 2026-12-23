@@ -335,7 +335,7 @@ test("Memoh connected services use bot-scoped APIs and safe DOM rendering", () =
   assert.match(html, /id="memoh-connectors"/);
   assert.ok(app.includes('"/bots/" + encodeURIComponent(botId) + "/connectors"'));
   assert.ok(app.includes('method: "PATCH", body: JSON.stringify({ enabled: !item.enabled })'));
-  assert.ok(app.includes('method: "DELETE" });'));
+  assert.ok(app.includes('{ method: "DELETE" }'));
   assert.ok(app.includes('"/reauth", { method: "POST" }'));
   assert.ok(app.includes("url.protocol !== \"https:\""));
   assert.ok(app.includes("title.textContent = item.alias || item.connector_type"));
