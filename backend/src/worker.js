@@ -770,6 +770,7 @@ async function handleMemohWebSocket(request, env, botId) {
         authorization: "Bearer " + token,
         origin: new URL(base).origin
       },
+      credentials: "omit",
       redirect: "error",
       cache: "no-store"
     });
