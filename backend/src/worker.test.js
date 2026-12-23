@@ -2013,3 +2013,77 @@ test("code patch candidates are private to each authenticated user and CORS allo
     globalThis.fetch = originalFetch;
   }
 });
+
+
+
+test("isolated code patch queue validates, leases once, and completes candidates", async () => {
+  const env = environment();
+  const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const ownerNamespace = "user-" + "a".repeat(64);
+  const patch = [
+    "diff --git a/app.js b/app.js",
+    "index 1111111..2222222 100644",
+    "--- a/app.js",
+    "+++ b/app.js",
+    "@@ -1 +1 @@",
+    "-const answer = 1;",
+    "+const answer = 2;",
+    ""
+  ].join("\n");
+  const enqueue = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, ownerNamespace, title: "Test candidate", summary: "A safe test candidate.", patch, paths: ["app.js"] })
+  }));
+  assert.equal(enqueue.status, 201);
+  const claim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST" }));
+  const claimed = await claim.json();
+  assert.equal(claimed.candidate.id, id);
+  assert.equal(claimed.candidate.status, "validating");
+  assert.equal(claimed.candidate.patch, patch);
+  const secondClaim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST" }));
+  assert.equal((await secondClaim.json()).candidate, null);
+  const complete = await queue.fetch(new Request("https://state/automation/code-patches/complete", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, leaseToken: claimed.candidate.leaseToken, status: "pull_request_opened",
+      message: "Checks passed.", pullRequestUrl: "https://github.com/NappyHammer/project-freedom/pull/99" })
+  }));
+  const outcome = await complete.json();
+  assert.equal(complete.status, 200);
+  assert.equal(outcome.status, "pull_request_opened");
+  assert.equal(outcome.ownerNamespace, ownerNamespace);
+});
+
+test("isolated code patch queue rejects protected paths and rate-limits each account", async () => {
+  const env = environment();
+  const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
+  const ownerNamespace = "user-" + "b".repeat(64);
+  const makePatch = path => [
+    `diff --git a/${path} b/${path}`, "--- /dev/null", `+++ b/${path}`, "@@ -0,0 +1 @@", "+content", ""
+  ].join("\n");
+  const bad = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Protected", summary: "Must fail.", patch: makePatch("backend/src/worker.js"), paths: ["backend/src/worker.js"] })
+  }));
+  assert.equal(bad.status, 400);
+  for (let index = 0; index < 3; index++) {
+    const response = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Allowed", summary: "Safe.", patch: makePatch("app.js"), paths: ["app.js"] })
+    }));
+    assert.equal(response.status, 201);
+  }
+  const limited = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Rate limited", summary: "Safe.", patch: makePatch("app.js"), paths: ["app.js"] })
+  }));
+  assert.equal(limited.status, 429);
+});
+
+test("automation queue endpoints reject callers without GitHub Actions OIDC", async () => {
+  const env = environment();
+  const response = await worker.fetch(new Request("https://freedom.test/automation/code-patches/claim", {
+    method: "POST", headers: { authorization: "Bearer forged-token" }
+  }), env);
+  assert.equal(response.status, 401);
+});
