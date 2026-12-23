@@ -4,7 +4,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 1. Secure Memoh bridge
 
-**Current state:** secure mode now sends login credentials only to the operator-configured HTTPS Memoh host, encrypts the resulting bearer token with AES-256-GCM in the user's Access-partitioned Durable Object, and proxies typed REST operations. Live chat is relayed by the Worker using a 30-second encrypted, single-use ticket bound to the Access user's namespace, selected bot, and credential connection generation. The Worker consumes the nonce transactionally and authenticates to the pinned Memoh v1.0.3 WebSocket handler with an Authorization header; the provider token never enters the browser or either WebSocket URL. The separate direct-browser mode remains development-only.
+**Current state:** secure mode uses Cloudflare Access as the identity layer. Login credentials are sent only to the operator-configured HTTPS Memoh host; the resulting bearer token is AES-256-GCM encrypted in the verified Access user's Durable Object. Typed REST operations and live chat WebSockets are proxied server-side. WebSocket tickets are encrypted, single-use, short-lived, rate-limited, bound to the selected bot and exact encrypted credential version, and consumed transactionally. The pinned Memoh v1.0.3 JWT middleware accepts the upstream Authorization header, so the provider token never enters the browser, WebSocket URL, or subprotocol. Proactive token refresh is implemented. The direct-browser mode remains development-only. Still outstanding: upstream revocation, live staging validation, and review of real infrastructure logs.
 
 **Implementation contract**
 - Put a Freedom API/BFF between the PWA and Memoh. The PWA receives only an opaque, short-lived Freedom session cookie (HttpOnly, Secure, SameSite=Lax or stricter); never return Memoh credentials or bearer tokens to JavaScript.
@@ -19,7 +19,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 2. Multi-user isolation
 
-The current Worker uses one shared bearer token and one Durable Object named primary; it is explicitly single-user prototype code.
+**Current state:** the Worker verifies Cloudflare Access RS256 JWTs and derives a per-user Durable Object namespace from the verified immutable subject. Tasks, idempotency records, action proposals/approvals, audit events, and encrypted Memoh sessions are partitioned by user. Cross-user list/ID access and idempotency collisions are covered by regression tests. The legacy shared-token mode is disabled by default and explicitly single-user only. Still outstanding: per-user quotas, complete cross-product data export/deletion, and live Access/iPhone validation.
 
 - Establish a real identity provider or supported account system before exposing the Worker to multiple users. A shared static API token is not a user identity.
 - Derive userId only from a verified server-side session, never from request JSON, query parameters, or a client-supplied header.
@@ -32,7 +32,7 @@ The current Worker uses one shared bearer token and one Durable Object named pri
 
 ## 3. Autonomous planner and executor
 
-**Current state:** the local iPhone runner generates text for approved tasks while the page remains open. It is not a durable cloud agent and has no external tools. The Cloudflare Worker stores queue state; it does not plan or execute tasks.
+**Current state:** the PWA can create and review typed action proposals. The server binds approval to an immutable proposal digest, requires explicit confirmation for consequential actions, supports cancellation before claim, and has internal-only single-use transactional claim/lease/complete/fail primitives. The existing local iPhone task runner still only generates text while the page remains open. There is no planner connected to Memoh, no durable cloud executor, and no external side-effect implementation. The approval boundary exists; execution does not.
 
 - Keep Memoh as the single agent runtime. Build a durable task adapter around its supported APIs rather than adding a second general-purpose orchestrator.
 - Separate planner, policy engine, and executor. The planner proposes typed actions; it never directly invokes tools.
@@ -47,6 +47,7 @@ The current Worker uses one shared bearer token and one Durable Object named pri
 
 ## 4. Real integrations
 
+**Current state:** the secure Memoh bridge proxies bot discovery, chat session listing/creation, message history, and connector list/enable/disable/reauthorize/disconnect operations. Provider OAuth remains in the Memoh Apps/Connect-It lifecycle; Freedom does not collect provider credentials. These connector routes are mocked in CI but have not been exercised against a live Memoh/Connect-It deployment.
 - First integration boundary: Memoh Apps + Connect-It. Verify the exact pinned Memoh/Connect-It API and supported deployment before enabling a provider.
 - Add web research as read-only first, with source URLs and retrieval timestamps. Restrict network destinations and block private/link-local metadata ranges.
 - Add files as list/read first, with explicit folder scopes. Add create/update only with preview and approval; delete requires a separate confirmation.
@@ -59,7 +60,7 @@ The current Worker uses one shared bearer token and one Durable Object named pri
 
 ## 5. Real iPhone and end-to-end validation
 
-A desktop CI pass is not an iPhone test. The manual checklist must be run on actual supported devices before a production claim.
+**Current state:** browser syntax, Worker unit/contract tests, and non-deploying Wrangler validation pass in CI. No physical iPhone test, live Cloudflare Access handshake, live Memoh login, or real connector OAuth test has been performed. A desktop CI pass is not an iPhone test. The manual checklist must be run on actual supported devices before a production claim.
 
 - Verify Add to Home Screen, standalone launch, icons/manifest, safe areas, keyboard behavior, VoiceOver labels, focus order, and touch target sizes.
 - Verify service-worker update and recovery from stale caches; offline shell behavior; reconnect after sleep/network changes; session expiry and sign-out.
@@ -71,6 +72,7 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 
 ## 6. Deployment and operations
 
+**Current state:** the deployment workflow is manual and validates the exact PWA origin, Cloudflare Access team/audience, operator-configured Memoh HTTPS base URL, Cloudflare account credentials, and a 32-byte encryption secret. No Cloudflare secrets or account configuration have been provided, no Access application/allow policy has been created or live-tested, and no deployment has been performed.
 - Keep deployment manual and gated until all security and live-device acceptance tests pass.
 - Provision separate staging and production accounts/projects. Set the exact HTTPS PWA origin and secrets using the provider's secret manager; never commit credentials or put them in client config.
 - Require separate secrets for session signing/encryption, Memoh server-to-server auth, Connect-It, and provider integrations. Rotate and revoke credentials with a documented runbook.
@@ -84,7 +86,8 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 ## Repository safeguards already in place
 
 - Task approval is now cryptographically bound to the exact task title/details payload. The Worker checks the digest again when a task is claimed and fails closed if the payload changed. This is an integrity guard for the current task record, not a substitute for per-action approval in the future planner/executor.
-- The Worker remains single-user and the local executor remains foreground-only. Neither limitation is changed by this backlog.
+- The task/Memoh/action data stores now have Access-subject per-user isolation, but the whole product is not yet production-ready; quotas, full export/deletion, live Access validation, and external integrations remain incomplete.
+- The local task executor remains foreground-only. No durable cloud executor is connected.
 - Protected Worker routes now require `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true`; the default is HTTP 503. This opt-in is for isolated testing only and does not make the service multi-user or production-safe.
 - No deployment, live account authorization, paid service, or production credential has been configured by this change.
 
