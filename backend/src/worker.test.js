@@ -1917,3 +1917,53 @@ test("failed background tasks record an error and do not retry in a loop", async
   assert.match(data.tasks[0].lastError, /quota/);
   assert.equal(await state.state.storage.getAlarm(), null);
 });
+
+
+test("improvement proposals are exposed only through per-user authenticated namespaces", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "improvement-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    env.CF_ACCESS_TEAM_DOMAIN = "freedom-improvements.cloudflareaccess.com";
+    env.CF_ACCESS_AUD = "freedom-improvements-audience";
+    const now = Math.floor(Date.now() / 1000);
+    const makeToken = userId => createAccessToken(keys.privateKey, {
+      iss: "https://freedom-improvements.cloudflareaccess.com",
+      aud: ["freedom-improvements-audience"],
+      sub: userId,
+      exp: now + 300
+    }, "improvement-key");
+    const alice = await makeToken("improvement-user-alice");
+    const bob = await makeToken("improvement-user-bob");
+    const missing = await worker.fetch(new Request("https://freedom.test/improvements", {
+      headers: { origin: env.FREEDOM_APP_ORIGIN }
+    }), env);
+    assert.equal(missing.status, 401);
+    const aliceList = await accessRequest(env, "/improvements", alice);
+    const bobList = await accessRequest(env, "/improvements", bob);
+    assert.equal(aliceList.response.status, 200);
+    assert.equal(bobList.response.status, 200);
+    assert.deepEqual(aliceList.data.improvements, []);
+    assert.deepEqual(bobList.data.improvements, []);
+    const preflight = await worker.fetch(new Request("https://freedom.test/improvements", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get("access-control-allow-methods"), /GET/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
