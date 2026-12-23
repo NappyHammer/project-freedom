@@ -352,7 +352,8 @@ export class FreedomState {
           if (Date.parse(task.leaseExpiresAt || "") <= now) {
             return { status: 409, error: "Execution lease has expired." };
           }
-          task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+          const previousExpiry = Date.parse(task.leaseExpiresAt || "");
+          task.leaseExpiresAt = new Date(Math.max(now + 5 * 60 * 1000, previousExpiry + 1)).toISOString();
           await storage.put("tasks", tasks);
           return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
         } else {
