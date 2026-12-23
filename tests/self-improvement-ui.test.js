@@ -15,7 +15,7 @@ test("self-improvement panel exposes a one-click candidate request", () => {
 
 test("candidate refresh prevents overlapping authenticated requests", () => {
   assert.match(app, /let codePatchRefreshInFlight = false/);
-  assert.match(app, /if \\(!codePatchLoadButton \\|\\| codePatchRefreshInFlight\\) return/);
+  assert.ok(app.includes("if (!codePatchLoadButton || codePatchRefreshInFlight) return;"));
   assert.match(app, /codePatchRefreshInFlight = true/);
   assert.match(app, /codePatchRefreshInFlight = false/);
 });
