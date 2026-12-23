@@ -544,6 +544,52 @@ test("one-click candidate workflow forces inspection and submission tools", asyn
     assert.equal(stub.codePatches.length, 1);
     assert.deepEqual(stub.codePatches[0].paths, ["docs/AUTONOMOUS-CODING.md"]);
     assert.match(result.reply, /submitted for isolated validation/i);
+    assert.equal(result.workflow?.type, "code_candidate");
+    assert.equal(result.workflow?.submitted, true);
+    assert.equal(result.workflow?.queuedForValidation, false);
+    assert.deepEqual(result.workflow.steps.map(step => step.tool), expectedTools);
+    assert.ok(result.workflow.steps.every(step => step.status === "succeeded"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("manual repository patch requests also enter the forced candidate workflow", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("export const safe = true;\\n", { status: 200 });
+  const stub = mockStub();
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\\nindex 1111111..2222222 100644\\n--- a/docs/AUTONOMOUS-CODING.md\\n+++ b/docs/AUTONOMOUS-CODING.md\\n@@ -1 +1 @@\\n-# Old title\\n+# New title\\n";
+  let calls = 0;
+  try {
+    const result = await runAgentTurn({
+      env: { AI: { async run(_model, options) {
+        calls++;
+        if (calls === 1) {
+          assert.deepEqual(options.tool_choice, { type: "function", function: { name: "inspect_project_file" } });
+          return toolCall("inspect_project_file", { path: "app.js", startLine: 1, endLine: 1 }, "manual-source");
+        }
+        if (calls === 2) {
+          assert.deepEqual(options.tool_choice, { type: "function", function: { name: "inspect_project_file" } });
+          return toolCall("inspect_project_file", { path: "tests/self-improvement-ui.test.js", startLine: 1, endLine: 1 }, "manual-test");
+        }
+        if (calls === 3) {
+          assert.deepEqual(options.tool_choice, { type: "function", function: { name: "submit_code_patch" } });
+          return toolCall("submit_code_patch", {
+            title: "Improve candidate workflow",
+            summary: "A bounded documentation-only improvement.",
+            patch
+          }, "manual-submit");
+        }
+        return finalMessage("Submitted.");
+      } } },
+      stub,
+      message: "Inspect the Project Freedom repository, identify one safe improvement, write a bounded code patch, and submit it for isolated testing."
+    });
+    assert.equal(calls, 4);
+    assert.equal(result.workflow?.submitted, true);
+    assert.deepEqual(result.workflow.steps.map(step => step.tool), [
+      "inspect_project_file", "inspect_project_file", "submit_code_patch"
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }
