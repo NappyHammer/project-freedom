@@ -28,7 +28,6 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN secret" && exit 1)
           test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID secret" && exit 1)
-          test -n "$FREEDOM_ENCRYPTION_KEY" || (echo "Missing FREEDOM_ENCRYPTION_KEY secret" && exit 1)
           if [ -n "$MEMOH_API_BASE_URL" ]; then
             test -n "$FREEDOM_ENCRYPTION_KEY" || (echo "Memoh bridge is enabled: missing FREEDOM_ENCRYPTION_KEY secret" && exit 1)
             node -e 'const b = Buffer.from(process.env.FREEDOM_ENCRYPTION_KEY, "base64"); if (b.length !== 32 || b.toString("base64") !== process.env.FREEDOM_ENCRYPTION_KEY) { console.error("FREEDOM_ENCRYPTION_KEY must be canonical base64 for exactly 32 random bytes"); process.exit(1); }'
@@ -66,7 +65,7 @@ jobs:
           FIREBASE_ALLOWED_EMAILS: ${{ vars.FIREBASE_ALLOWED_EMAILS }}
         run: |
           deploy_args=(--config backend/wrangler.toml deploy
-            --var "FREEDOM_APP_ORIGIN:$FREEDOM_APP_ORIGIN"
+            --var "FREEDOM_APP_ORIGIN:$FREEDOM_APP_ORIGIN")
           if [ -n "$MEMOH_API_BASE_URL" ]; then
             deploy_args+=(--var "MEMOH_API_BASE_URL:$MEMOH_API_BASE_URL")
           fi
