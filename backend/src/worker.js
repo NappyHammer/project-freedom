@@ -873,7 +873,7 @@ export default {
         return respond(json({ error: "Origin is not allowed." }, 403));
       }
       const memohMethods = memohRouteMethods(url.pathname);
-      const actionApprovalRoute = /^\/actions\/[\w-]+\/approve$/.test(url.pathname);
+      const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
       const routeMethods = url.pathname === "/actions"
         ? ["GET", "POST"]
         : url.pathname === "/audit"
@@ -1231,6 +1231,14 @@ export default {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body)
+      })));
+    }
+    const actionCancelMatch = url.pathname.match(/^\/actions\/([\w-]+)\/cancel$/);
+    if (actionCancelMatch && request.method === "POST") {
+      return respond(await stub.fetch(new Request("https://state/actions/" + actionCancelMatch[1] + "/cancel", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}"
       })));
     }
     if (url.pathname === "/heartbeat" && request.method === "GET") {
