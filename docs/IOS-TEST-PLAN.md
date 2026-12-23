@@ -79,3 +79,6 @@ This test requires a staging API hostname protected by a Cloudflare Access self-
 9. Test on iPhone Safari and the installed PWA. Record whether Access cookies are sent, whether preflight succeeds, and whether cross-site cookie restrictions interfere.
 10. Confirm the health endpoint reports `taskApiUserIsolationConfigured: true` but `multiUserReady: false`; this is task-level isolation, not proof that all of Project Freedom is production-ready.
 
+
+
+11. In Cloudflare Access mode, use the account-data deletion endpoint from a test client and confirm only that user's task records are cleared; verify a second test user's task list is unchanged. This is not a full Freedom/Memoh account deletion flow.
