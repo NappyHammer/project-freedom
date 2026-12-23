@@ -727,7 +727,7 @@ async function handleMemohWebSocket(request, env, botId) {
   const now = Date.now();
   if (!payload || payload.botId !== botId ||
       typeof payload.namespaceName !== "string" || !/^user-[a-f0-9]{64}$/.test(payload.namespaceName) ||
-      typeof payload.connectedAt !== "string" ||
+      typeof payload.credentialVersion !== "string" ||
       typeof payload.nonce !== "string" || !/^[0-9a-f-]{36}$/i.test(payload.nonce) ||
       !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now || payload.expiresAt > now + 30_000) {
     return json({ error: "WebSocket ticket is invalid or expired." }, 401);
@@ -744,7 +744,7 @@ async function handleMemohWebSocket(request, env, botId) {
 
   const stored = await stub.fetch(new Request("https://state/memoh/credential"));
   const data = await stored.json();
-  if (!data.credential?.envelope || data.credential.connectedAt !== payload.connectedAt) {
+  if (!data.credential?.envelope || data.credential.envelope.iv !== payload.credentialVersion) {
     return json({ error: "Memoh account changed after this WebSocket ticket was issued." }, 409);
   }
 
@@ -947,7 +947,7 @@ export default {
       const payload = {
         namespaceName,
         botId: body.botId,
-        connectedAt: credential.credential.connectedAt,
+        credentialVersion: credential.credential.envelope.iv,
         expiresAt,
         nonce: crypto.randomUUID()
       };
