@@ -1815,3 +1815,29 @@ test("approved tasks execute in the background through a Durable Object alarm", 
   assert.equal(tasks.tasks[0].output, "Background research is complete.");
   assert.equal(await state.state.storage.getAlarm(), null);
 });
+
+
+test("failed background tasks record an error and do not retry in a loop", async () => {
+  let modelCalls = 0;
+  const namespace = new MemoryNamespace({
+    AI: { async run() {
+      modelCalls++;
+      throw new Error("Daily free AI quota reached.");
+    } }
+  });
+  const state = namespace.instance;
+  const created = await state.fetch(new Request("https://state/tasks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Research a topic", details: "Search for current information." })
+  }));
+  const { task } = await created.json();
+  await state.fetch(new Request("https://state/tasks/" + task.id + "/approve", { method: "POST" }));
+  await state.alarm();
+  const response = await state.fetch(new Request("https://state/tasks"));
+  const data = await response.json();
+  assert.equal(modelCalls, 1);
+  assert.equal(data.tasks[0].status, "approved_waiting_for_executor");
+  assert.match(data.tasks[0].lastError, /quota/);
+  assert.equal(await state.state.storage.getAlarm(), null);
+});
