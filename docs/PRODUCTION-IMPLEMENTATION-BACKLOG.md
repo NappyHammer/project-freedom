@@ -4,7 +4,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 1. Secure Memoh bridge
 
-**Current state:** the PWA's direct Memoh login is a development bootstrap. It keeps a bearer token in tab storage and the upstream WebSocket protocol places the token in a URL query parameter. It is not an acceptable production credential boundary.
+**Current state:** secure mode now sends login credentials only to the operator-configured HTTPS Memoh host, encrypts the resulting bearer token with AES-256-GCM in the user's Access-partitioned Durable Object, and proxies typed REST operations. Live chat is relayed by the Worker using a 30-second encrypted, single-use ticket bound to the Access user's namespace, selected bot, and credential connection generation. The Worker consumes the nonce transactionally and authenticates to the pinned Memoh v1.0.3 WebSocket handler with an Authorization header; the provider token never enters the browser or either WebSocket URL. The separate direct-browser mode remains development-only.
 
 **Implementation contract**
 - Put a Freedom API/BFF between the PWA and Memoh. The PWA receives only an opaque, short-lived Freedom session cookie (HttpOnly, Secure, SameSite=Lax or stricter); never return Memoh credentials or bearer tokens to JavaScript.
@@ -12,10 +12,10 @@ This is the engineering contract for the six production workstreams. It distingu
 - Store Memoh credentials encrypted server-side, keyed by immutable Freedom user ID. Encryption keys and service credentials belong in platform secret storage, not source, committed Worker variables, browser storage, or logs.
 - Expose explicit, typed routes for required bot/session/chat/connector operations. Do not expose a generic URL fetch, arbitrary path proxy, or Connect-It administration API.
 - Enforce session expiry/revocation, CSRF protection for cookie-authenticated mutations, strict configured origins, rate limits, response-size limits, and redaction of Authorization, cookies, OAuth codes, and query strings from logs.
-- [x] Confirm the pinned Memoh WebSocket handler accepts a bearer token in the Authorization header, in addition to its legacy query-token option. The secure Worker adapter uses the header.
+- [x] Confirm the pinned Memoh v1.0.3 JWT middleware accepts `Authorization: Bearer` and the WebSocket handler runs behind that middleware; the secure Worker adapter uses the header.
 - Connector authorization must remain in the Memoh Apps/Connect-It OAuth lifecycle. Provider credentials and the Connect-It service token must never transit the PWA.
 
-**Acceptance tests:** cross-user session isolation; expired/revoked session; CSRF rejection; origin rejection; redirect rejection; credential redaction; no token in browser-visible responses, URLs, or logs; connector operations scoped to the owning user and bot.
+**Acceptance tests:** cross-user session isolation; expired/revoked session; CSRF rejection; origin rejection; redirect rejection; credential redaction; no provider token in browser-visible responses, URLs, WebSocket subprotocols, or logs; connector operations scoped to the owning user and bot. Current mocked Worker tests cover Access identity, ticket expiry/replay/bot/origin binding, upstream Authorization-header use, and bidirectional socket relay. Still required: live staging validation, review of actual Cloudflare/Memoh/reverse-proxy log configuration, session refresh/revocation behavior, and iPhone handshake/reconnect testing.
 
 ## 2. Multi-user isolation
 
