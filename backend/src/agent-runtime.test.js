@@ -94,6 +94,7 @@ test("uses the free Workers AI model and returns a normal assistant response", a
     message: "Hello"
   });
   assert.equal(calls, 1);
+  assert.equal(result.inferenceFailed, false, result.inferenceError || "Unexpected inference failure");
   assert.equal(result.reply, "Hello from the cloud agent.");
   assert.equal(result.model, "@cf/zai-org/glm-4.7-flash");
 });
