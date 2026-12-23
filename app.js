@@ -4,6 +4,21 @@ $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[d
 const notesKey="freedom-notes-v1",chatKey="freedom-chat-v1";let engine=null,modelWorker=null,history=[];
 function read(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}}
 function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save){history.push({role:role==="user"?"user":"assistant",content:text});localStorage.setItem(chatKey,JSON.stringify(history.slice(-30)))}return el}
+function restoreChat() {
+  const saved = read(chatKey);
+  history = Array.isArray(saved)
+    ? saved.filter(message => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string").slice(-30)
+    : [];
+  const messages = $("#messages");
+  if (!messages) return;
+  messages.replaceChildren();
+  if (history.length) {
+    for (const message of history) addBubble(message.role, message.content, false);
+  } else {
+    addBubble("assistant", "Hello. I'm Project Freedom. Load the local AI model to start chatting. Your notes can be used as memory.", false);
+  }
+}
+restoreChat();
 function renderNotes(){const a=read(notesKey);$("#notes").innerHTML=a.map((n,i)=>'<div class="tile"><span>'+String(n).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+i+'">Delete</button></div>').join("");$("#notes").querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{const n=read(notesKey);n.splice(+b.dataset.delete,1);localStorage.setItem(notesKey,JSON.stringify(n));renderNotes()})}
 let localGenerationActive=false,localStopRequested=false,localTaskActive=false;
 function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#unload-model").disabled=false;$("#load-model").disabled=true;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
