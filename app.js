@@ -1275,7 +1275,7 @@ freedomDeleteTaskData?.addEventListener("click", async () => {
   if (!freedomUseAccess?.checked) return;
   if (!window.confirm("Delete all Project Freedom data for this Cloudflare Access account, including tasks, actions, audit history, and the saved encrypted Memoh session? This does not delete your Memoh account or revoke provider credentials.")) return;
   freedomDeleteTaskData.disabled = true;
-  if (freedomTaskStatus) freedomTaskStatus.textContent = "Deleting your task data…";
+  if (freedomTaskStatus) freedomTaskStatus.textContent = "Deleting your Freedom account data…";
   try {
     await freedomWorkerRequest("/account/data", { method: "DELETE" });
     renderFreedomTasks([]);
