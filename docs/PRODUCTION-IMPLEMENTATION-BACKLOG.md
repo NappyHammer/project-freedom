@@ -157,3 +157,6 @@ A desktop CI pass is not an iPhone test. The manual checklist must be run on act
 - Audit records contain event type, entity type/ID, status, and timestamp only; they do not contain task titles/details, message content, passwords, or provider tokens. Retention is bounded to 90 days and 2,000 events per user; the API returns the newest 100.
 - Account-data deletion clears the user's audit events together with tasks, actions, idempotency records, and encrypted Memoh session.
 - Remaining: decide export/retention policy, provide a user export path, make audit storage tamper-evident/externally durable if required, and verify that every sensitive state transition across the full product emits an event. This is not a compliance-grade audit log.
+
+
+- Added a cancellation path for proposals that are still awaiting approval or approved-but-unclaimed. Cancellation and approval revocation are committed in one Durable Object transaction; an internal executor claim after cancellation is rejected. The PWA now shows typed action proposals, their targets/parameters, explicit confirmation for consequential approvals, and a cancel button. It clearly states that approval does not execute the action because the executor is not yet connected.
