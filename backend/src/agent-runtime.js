@@ -303,7 +303,7 @@ async function webSearch(query) {
 }
 function extractExplicitSearchQuery(message) {
   const patterns = [
-    /^\s*(?:(?:please|can you|could you|would you)\s+)?search(?:\s+(?:the\s+)?(?:web|internet))?\s+for\s+([\s\S]+?)\s*[?.!]*\s*$/i,
+    /^\s*(?:(?:please|can you|could you|would you)\s+)?search(?:\s+(?:the\s+)?(?:(?:whole|entire)\s+)?(?:web|internet))?\s+for\s+([\s\S]+?)\s*[?.!]*\s*$/i,
     /^\s*(?:(?:please|can you|could you|would you)\s+)?look\s+up\s+([\s\S]+?)\s*[?.!]*\s*$/i,
     /^\s*(?:(?:please|can you|could you|would you)\s+)?find(?:\s+me)?\s+([\s\S]+?)\s*[?.!]*\s*$/i,
     /^\s*(?:(?:please|can you|could you|would you)\s+)?google\s+([\s\S]+?)\s*[?.!]*\s*$/i
