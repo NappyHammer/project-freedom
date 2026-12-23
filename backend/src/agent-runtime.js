@@ -593,7 +593,7 @@ export async function executeToolBatch(toolCalls, execute) {
 
 export async function runAgentTurn({ env, stub, history = [], message, userId = "", allowTaskCreation = true }) {
   const userMessage = String(message || "").trim();
-  if (!userMessage || userMessage.length > 4000) throw new Error("Message must be 1–4,000 characters.");
+  if (!userMessage || userMessage.length > 12_000) throw new Error("Message must be 1–12,000 characters.");
   // Explicit searches run independently of the language model, so model refusals
   // or exhausted free inference quotas cannot prevent a requested web search.
   const directSearchQuery = extractExplicitSearchQuery(userMessage);
