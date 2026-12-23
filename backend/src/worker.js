@@ -91,7 +91,7 @@ export class FreedomState {
       if (result.conflict) return json({ error: "Idempotency-Key was already used for a different task payload." }, 409);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
-    const match = url.pathname.match(/^\\/tasks\\/([\\w-]+)\\/(approve|cancel)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel)$/);
     if (match && request.method === "POST") {
       // Serialize state transitions so concurrent approve/cancel requests cannot
       // both succeed based on the same stale task snapshot.
