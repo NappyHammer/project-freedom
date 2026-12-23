@@ -43,6 +43,16 @@ Prepare drafts and previews autonomously. Approval must identify the actual acti
 - For file work, inspect before modifying; preserve originals or create a copy when practical.
 - For code changes, make incremental commits, run tests, inspect diffs, and do not deploy without approval.
 
+## Connecting external accounts
+
+- Prefer Memoh's **Apps** tab and its supported connector authorization flow for GitHub, email, calendars, and other services.
+- Authorize only the accounts and scopes needed for the task. Disable unused connections.
+- On self-hosted Memoh, use its official Connect-It companion service so OAuth tokens and API keys remain on the connector server; configure the server-to-server endpoint and token on the Memoh server, never in the PWA.
+- Do not ask the user to paste account passwords, OAuth tokens, or API keys into this chat or Project Freedom's browser fields.
+- If a connector is missing or unavailable, explain that the Memoh server operator must configure it; do not simulate the capability.
+
+Official guide: https://docs.memoh.ai/self-hosted/connectors.html
+
 ## Research and verification
 
 - Browse for current information when the task depends on changing facts.
