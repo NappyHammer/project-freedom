@@ -184,7 +184,7 @@ export class FreedomState {
       const validPaths = paths.length > 0 && paths.length <= 12 &&
         headers.every(match => match[1] === match[2] && pathAllowed(match[2]) &&
           /^[A-Za-z0-9._/-]+$/.test(match[2]) && !match[2].split("/").some(part => !part || part === "." || part === "..") &&
-          !/(?:auth|secret|credential|worker\\.js|wrangler|package\\.json|safety|policy)/i.test(match[2])) &&
+          !/(?:auth|secret|credential|worker\.js|wrangler|package\.json|safety|policy)/i.test(match[2])) &&
         Array.isArray(body.paths) && body.paths.length === paths.length &&
         body.paths.every(path => paths.includes(path));
       if (!body || !/^user-[a-f0-9]{64}$/.test(body.ownerNamespace || "") ||
