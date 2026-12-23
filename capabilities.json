@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-23",
+  "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
+  "statusDefinitions": {
+    "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
+    "hosted": "Uses a Project Freedom backend or hosted provider and requires network access.",
+    "optional": "Available only when the user connects or installs an external component.",
+    "limited": "A partial implementation exists; documented constraints prevent treating it as full capability.",
+    "planned": "Not implemented as an integrated Project Freedom capability."
+  },
+  "capabilities": [
+    {
+      "id": "unified-assistant",
+      "name": "Unified assistant interface",
+      "status": "local",
+      "runtime": "browser PWA",
+      "providers": [
+        "Project Freedom app"
+      ],
+      "evidence": [
+        "index.html",
+        "app.js"
+      ],
+      "limits": [
+        "The interface routes to existing specialist tools; it does not make unavailable tools available."
+      ]
+    },
+    {
+      "id": "local-text-inference",
+      "name": "On-device text inference",
+      "status": "local",
+      "runtime": "WebLLM + WebGPU worker",
+      "providers": [
+        "WebLLM"
+      ],
+      "evidence": [
+        "app.js",
+        "model-worker.js",
+        "README.md"
+      ],
+      "limits": [
+        "Supported models are small; WebGPU support and device memory vary.",
+        "Initial model weights must be downloaded."
+      ]
+    },
+    {
+      "id": "cloud-text-agent",
+      "name": "Cloud text agent",
+      "status": "hosted",
+      "runtime": "Cloudflare Worker AI",
+      "providers": [
+        "Cloudflare Workers AI"
+      ],
+      "evidence": [
+        "backend/src/agent-runtime.js",
+        "backend/src/worker.js",
+        "backend/wrangler.toml"
+      ],
+      "limits": [
+        "Requires configured backend and verified sign-in.",
+        "Free inference allowance can be exhausted; no paid fallback is enabled."
+      ]
+    },
+    {
+      "id": "web-research",
+      "name": "Read-only web research",
+      "status": "hosted",
+      "runtime": "Cloud agent search and public page fetch",
+      "providers": [
+        "Tavily keyless endpoint",
+        "Hacker News Algolia",
+        "DuckDuckGo HTML",
+        "Bing HTML",
+        "Google News RSS",
+        "GDELT"
+      ],
+      "evidence": [
+        "backend/src/agent-runtime.js"
+      ],
+      "limits": [
+        "Requires network access; providers may rate-limit, block, or change their response formats.",
+        "Page reading is limited to eligible public HTTPS content."
+      ]
+    },
+    {
+      "id": "private-memory",
+      "name": "Private cloud notes and history",
+      "status": "hosted",
+      "runtime": "Cloudflare Durable Objects",
+      "providers": [
+        "Cloudflare Durable Objects"
+      ],
+      "evidence": [
+        "backend/src/worker.js",
+        "backend/wrangler.toml"
+      ],
+      "limits": [
+        "Requires authenticated cloud access and network connectivity."
+      ]
+    },
+    {
+      "id": "local-memory",
+      "name": "On-device notes and recent chat history",
+      "status": "local",
+      "runtime": "Browser storage",
+      "providers": [
+        "Browser local storage"
+      ],
+      "evidence": [
+        "app.js",
+        "index.html"
+      ],
+      "limits": [
+        "Stored on this browser/device; not automatically synchronized across devices."
+      ]
+    },
+    {
+      "id": "image-generation",
+      "name": "Prompt-based image generation",
+      "status": "hosted",
+      "runtime": "Cloudflare Workers AI",
+      "providers": [
+        "Cloudflare Workers AI image model"
+      ],
+      "evidence": [
+        "backend/src/agent-runtime.js",
+        "README.md"
+      ],
+      "limits": [
+        "Requires backend sign-in and available free inference quota.",
+        "Model capability, license, and provider content rules still apply."
+      ]
+    },
+    {
+      "id": "local-image-generation",
+      "name": "User-hosted image generation",
+      "status": "optional",
+      "runtime": "ComfyUI adapter",
+      "providers": [
+        "User-installed ComfyUI",
+        "User-selected compatible checkpoint"
+      ],
+      "evidence": [
+        "app.js",
+        "index.html",
+        "README.md"
+      ],
+      "limits": [
+        "Requires a separately installed and reachable ComfyUI host and compatible model.",
+        "Device hardware, CORS, and network configuration affect availability."
+      ]
+    },
+    {
+      "id": "scene-video",
+      "name": "Scene-based video studio",
+      "status": "limited",
+      "runtime": "Browser image animation and rendering",
+      "providers": [
+        "Project Freedom image generation",
+        "Browser MediaRecorder"
+      ],
+      "evidence": [
+        "index.html",
+        "app.js",
+        "README.md"
+      ],
+      "limits": [
+        "Creates short image-story videos with camera movement, not native continuous frame-by-frame AI video."
+      ]
+    },
+    {
+      "id": "video-compilation",
+      "name": "Long-form video compilation",
+      "status": "local",
+      "runtime": "Browser media pipeline",
+      "providers": [
+        "Browser MediaRecorder",
+        "Web Audio",
+        "Local files or direct HTTPS media URLs"
+      ],
+      "evidence": [
+        "index.html",
+        "app.js",
+        "README.md"
+      ],
+      "limits": [
+        "Depends on browser codecs, CORS for remote media, device resources, and keeping the page open.",
+        "Does not bypass DRM, paywalls, or access controls."
+      ]
+    },
+    {
+      "id": "memoh-agent",
+      "name": "External agent and connector integration",
+      "status": "optional",
+      "runtime": "Memoh bridge",
+      "providers": [
+        "Memoh"
+      ],
+      "evidence": [
+        "app.js",
+        "backend/src/worker.js",
+        "README.md"
+      ],
+      "limits": [
+        "Requires a separately configured Memoh server/account and connected services.",
+        "Connector availability and pricing depend on that service."
+      ]
+    },
+    {
+      "id": "email-calendar-files",
+      "name": "Direct email, calendar, and file-provider integrations",
+      "status": "planned",
+      "runtime": "Not integrated into core app",
+      "providers": [],
+      "evidence": [
+        "README.md"
+      ],
+      "limits": [
+        "No direct core-app provider adapters are currently integrated."
+      ]
+    },
+    {
+      "id": "native-iphone-actions",
+      "name": "Native iPhone app and device actions",
+      "status": "planned",
+      "runtime": "Not integrated into core app",
+      "providers": [],
+      "evidence": [
+        "README.md"
+      ],
+      "limits": [
+        "A PWA cannot freely control other iPhone apps or private app data; supported Apple APIs and explicit permissions are required."
+      ]
+    },
+    {
+      "id": "autonomous-code-generation",
+      "name": "Autonomous model-to-code improvement loop",
+      "status": "planned",
+      "runtime": "Research and isolated patch validation foundations only",
+      "providers": [
+        "GitHub Actions",
+        "Project Freedom model planner"
+      ],
+      "evidence": [
+        "docs/SELF-IMPROVEMENT.md",
+        "scripts/validate-self-improvement-patch.js"
+      ],
+      "limits": [
+        "Model-generated patches are not automatically handed to the isolated runner.",
+        "No automatic source-code merge or production deployment by the model."
+      ]
+    },
+    {
+      "id": "capability-audit",
+      "name": "Recurring source-level capability audit",
+      "status": "optional",
+      "runtime": "GitHub Actions",
+      "providers": [
+        "GitHub Actions"
+      ],
+      "evidence": [
+        "docs/SELF-IMPROVEMENT.md",
+        ".github/workflows/background-improvement.yml"
+      ],
+      "limits": [
+        "Source-level inventory is not end-to-end runtime certification."
+      ]
+    }
+  ]
+}
