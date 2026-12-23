@@ -816,6 +816,7 @@ memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.va
 /* Background task queue UI. The API token is deliberately memory-only. */
 let freedomApiToken = "";
 let freedomPendingCreate = null;
+const freedomUseAccess = document.querySelector("#freedom-use-access");
 let freedomLeaseRenewalTimer = null;
 let activeLocalTaskId = null;
 let localTaskCancelled = false;
@@ -833,17 +834,23 @@ function freedomWorkerBase() {
 }
 async function freedomWorkerRequest(path, options = {}) {
   const base = freedomWorkerBase();
-  if (!freedomApiToken) freedomApiToken = freedomTokenInput?.value.trim() || "";
-  if (!freedomApiToken) throw new Error("Enter the Worker API token.");
+  const useAccess = Boolean(freedomUseAccess?.checked);
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {})
+  };
+  if (useAccess) {
+    freedomApiToken = "";
+  } else {
+    if (!freedomApiToken) freedomApiToken = freedomTokenInput?.value.trim() || "";
+    if (!freedomApiToken) throw new Error("Enter the Worker API token or enable Cloudflare Access sign-in.");
+    headers.Authorization = "Bearer " + freedomApiToken;
+  }
   const response = await fetch(base + path, {
     method: options.method || "GET",
-    headers: {
-      Authorization: "Bearer " + freedomApiToken,
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {})
-    },
+    headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
-    credentials: "omit",
+    credentials: useAccess ? "include" : "omit",
     cache: "no-store",
     redirect: "error"
   });
@@ -963,6 +970,15 @@ async function loadFreedomTasks() {
   } catch (error) { freedomTaskStatus.textContent = error.message || String(error); }
 }
 document.querySelector("#freedom-load-tasks")?.addEventListener("click", loadFreedomTasks);
+freedomUseAccess?.addEventListener("change", () => {
+  freedomApiToken = "";
+  if (freedomTokenInput) freedomTokenInput.value = "";
+  if (freedomTaskStatus) {
+    freedomTaskStatus.textContent = freedomUseAccess.checked
+      ? "Cloudflare Access mode selected. The API must be protected by an Access application and use the same-site cookie/session configuration."
+      : "Single-user prototype token mode selected. Do not share this API across users.";
+  }
+});
 document.querySelector("#freedom-clear-token")?.addEventListener("click", () => {
   freedomApiToken = "";
   if (freedomTokenInput) freedomTokenInput.value = "";
