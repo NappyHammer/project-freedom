@@ -298,3 +298,21 @@ test("CORS allows only the explicitly configured app origin", async () => {
   const foreignHealth = await call(env, "/health", { token: null, origin: "https://attacker.example" });
   assert.equal(foreignHealth.response.headers.get("access-control-allow-origin"), null);
 });
+
+
+test("concurrent approvals are serialized and only one request succeeds", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST",
+    body: { title: "Approve exactly once" }
+  });
+  const approve = () => call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const [first, second] = await Promise.all([approve(), approve()]);
+  assert.deepEqual(
+    [first.response.status, second.response.status].sort(),
+    [200, 409]
+  );
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
+  assert.ok(listed.data.tasks[0].approvedAt);
+});
