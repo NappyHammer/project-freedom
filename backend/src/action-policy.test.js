@@ -53,6 +53,14 @@ test("rejects non-JSON parameters and unknown proposal fields", () => {
   assert.equal(validateActionProposal(action({ parameters: { values: sparse } })).ok, false);
 });
 
+test("rejects prototype-sensitive keys, control characters, duplicate scopes, and cross-tool scopes", () => {
+  const dangerous = JSON.parse('{"__proto__":{"polluted":true}}');
+  assert.equal(validateActionProposal(action({ parameters: dangerous })).ok, false);
+  assert.equal(validateActionProposal(action({ target: "message:\\nrecipient@example.test" })).ok, false);
+  assert.equal(validateActionProposal(action({ scopes: ["email.send:recipient@example.test", "email.send:recipient@example.test"] })).ok, false);
+  assert.equal(validateActionProposal(action({ scopes: ["web.search"] })).ok, false);
+});
+
 test("canonical action digest is independent of object key insertion order", async () => {
   const original = action();
   const reordered = {
