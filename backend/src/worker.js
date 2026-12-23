@@ -141,6 +141,17 @@ export class FreedomState {
           await storage.put("tasks", tasks);
           const { leaseToken, ...publicTask } = task;
           return { status: 200, task: publicTask, leaseToken };
+        } else if (action === "renew") {
+          if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
+            return { status: 409, error: "Execution lease is invalid or expired." };
+          }
+          if (Date.parse(task.leaseExpiresAt || "") <= now) {
+            return { status: 409, error: "Execution lease has expired." };
+          }
+          task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+          await storage.put("tasks", tasks);
+          const { leaseToken, ...publicTask } = task;
+          return { status: 200, task: publicTask, leaseToken };
         } else {
           if (task.status !== "running" || task.leaseToken !== body.leaseToken) {
             return { status: 409, error: "Execution lease is invalid or expired." };
