@@ -221,3 +221,14 @@ test("CI checks the dedicated module worker and declares JavaScript modules expl
   assert.equal(packageJson.type, "module");
   assert.match(packageJson.scripts.test, /node --check model-worker\.js/);
 });
+
+
+test("local inference offers a lower-memory phone model and a higher-capability alternative", () => {
+  assert.match(html, /id="local-model-choice"/);
+  assert.match(html, /SmolLM2-360M-Instruct-q4f16_1-MLC/);
+  assert.match(html, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
+  assert.match(app, /vram:376\.06/);
+  assert.match(app, /vram:944\.62/);
+  assert.match(app, /adapter\.features\.has\(model\.feature\)/);
+  assert.match(app, /browser may have run out of memory/);
+});
