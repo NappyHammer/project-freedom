@@ -165,6 +165,13 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
       "." + (tokenSignature[0] === "A" ? "B" : "A") + tokenSignature.slice(1);
     assert.equal((await accessRequest(env, "/tasks", tamperedToken)).response.status, 401);
 
+    const aliceAudit = await accessRequest(env, "/audit", alice);
+    const bobAudit = await accessRequest(env, "/audit", bob);
+    assert.equal(aliceAudit.data.events.length, 2);
+    assert.equal(bobAudit.data.events.length, 2);
+    assert.ok(aliceAudit.data.events.every(event => event.entityId !== bobCreated.data.task.id));
+    assert.ok(bobAudit.data.events.every(event => event.entityId !== created.data.task.id));
+
     const aliceTasks = await accessRequest(env, "/tasks", alice);
     const bobTasks = await accessRequest(env, "/tasks", bob);
     assert.deepEqual(aliceTasks.data.tasks.map(task => task.title), ["Alice idempotent task", "Alice private task"]);
@@ -182,9 +189,11 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
     assert.equal(aliceDelete.response.status, 200);
     assert.equal(aliceDelete.data.deleted, true);
     assert.deepEqual((await accessRequest(env, "/tasks", alice)).data.tasks, []);
+    assert.deepEqual((await accessRequest(env, "/audit", alice)).data.events, []);
     assert.deepEqual((await accessRequest(env, "/tasks", bob)).data.tasks.map(task => task.title), [
       "Bob idempotent task", "Bob private task"
     ]);
+    assert.equal((await accessRequest(env, "/audit", bob)).data.events.length, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -646,6 +655,23 @@ test("Memoh credential storage rejects plaintext or malformed credential records
     body: JSON.stringify({ baseUrl: "http://memoh.example", access_token: "plaintext-token" })
   }));
   assert.equal(invalid.status, 400);
+});
+
+test("task audit events are written atomically without storing task details", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", {
+    method: "POST", body: { title: "Private task title", details: "Sensitive task details must not enter the audit trail." }
+  });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Completed." }
+  });
+  const audit = await call(env, "/audit");
+  assert.deepEqual(audit.data.events.map(event => event.event), ["completed", "claimed", "approved", "created"]);
+  assert.equal(JSON.stringify(audit.data.events).includes("Sensitive task details"), false);
+  assert.equal(JSON.stringify(audit.data.events).includes("Private task title"), false);
+  assert.ok(audit.data.events.every(event => event.entityType === "task" && event.entityId === created.data.task.id));
 });
 
 test("account data deletion is unavailable in shared-token prototype mode", async () => {
