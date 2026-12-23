@@ -677,7 +677,7 @@ memohSessionSelect?.addEventListener("change", () => selectMemohSession(memohSes
 memohNewSession?.addEventListener("click", () => createMemohSession(memohBots.value, memohBotSelection).catch(error => memohStatus.textContent = error.message || String(error)));
 
 /* Background task queue UI. The API token is deliberately memory-only. */
-let freedomApiToken = "";
+let freedomApiToken = "";\nlet freedomLeaseRenewalTimer = null;
 const freedomApiUrl = document.querySelector("#freedom-api-url");
 const freedomTokenInput = document.querySelector("#freedom-api-token");
 const freedomTaskStatus = document.querySelector("#freedom-task-status");
@@ -769,7 +769,7 @@ async function runFreedomTask(taskId, button) {
     leaseToken = claim.leaseToken;
     if (!leaseToken) throw new Error("Worker did not return an execution lease.");
     freedomTaskStatus.textContent = "Running approved task on this device. Keep Project Freedom open…";
-    const prompt = "Complete this task using your own knowledge and reasoning only. You do not have web access, external tools, or permission to claim external actions. Be explicit about uncertainty and limitations.\n\nTask: " + claim.task.title + "\n\nDetails: " + (claim.task.details || "(none)");
+    freedomLeaseRenewalTimer = setInterval(() => {\n      if (!leaseToken) return;\n      freedomWorkerRequest("/tasks/" + encodeURIComponent(taskId) + "/renew", { method: "POST", body: { leaseToken } })\n        .catch(error => { freedomTaskStatus.textContent = "Task lease renewal failed: " + (error.message || error) + ". The run may not be able to save its result."; });\n    }, 60_000);\n    const prompt = "Complete this task using your own knowledge and reasoning only. You do not have web access, external tools, or permission to claim external actions. Be explicit about uncertainty and limitations.\n\nTask: " + claim.task.title + "\n\nDetails: " + (claim.task.details || "(none)");
     const result = await engine.chat.completions.create({
       messages: [
         { role: "system", content: "You are Project Freedom's on-device task worker. Produce a useful, self-contained result. Do not claim to browse, access accounts, send messages, edit remote files, or perform actions. This run is limited to local text generation." },
