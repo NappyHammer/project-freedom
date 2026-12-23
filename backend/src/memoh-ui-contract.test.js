@@ -175,6 +175,7 @@ test("local chat streams tokens and exposes a stop-generation control", () => {
 test("local model prompt bounds saved notes and recent conversation to its small context window", () => {
   assert.match(app, /noteContext=notes\.map\(n=>"- "\+n\)\.join\("\\n"\)\.slice\(0,1600\)/);
   assert.match(app, /recentHistory=history\.slice\(-8\)/);
+  assert.match(app, /\.\.\.recentHistory\],temperature/);
   assert.match(app, /String\(m\.content\)\.slice\(0,1000\)/);
 });
 
