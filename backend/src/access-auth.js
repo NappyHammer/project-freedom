@@ -68,7 +68,7 @@ export async function verifyCloudflareAccessJwt(
     if (!jwk && now - lastUnknownKidRefresh >= UNKNOWN_KID_REFRESH_COOLDOWN_MS) {
       lastUnknownKidRefresh = now;
       keys = await getJwks(teamDomain, fetcher, now, true);
-      jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc");
+      jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA" && key.use !== "enc" && (key.alg === undefined || key.alg === "RS256") && (!Array.isArray(key.key_ops) || key.key_ops.includes("verify")));
     }
     if (!jwk) return null;
     const publicKey = await crypto.subtle.importKey(
