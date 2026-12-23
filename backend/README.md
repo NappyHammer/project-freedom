@@ -63,16 +63,16 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 The GitHub Actions workflow is manual only. It now requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the Cloudflare account on the Workers Free plan; deployment is not authorized by this documentation update.
-- Repository variables: `FREEDOM_APP_ORIGIN` and `MEMOH_API_BASE_URL`, plus either `FIREBASE_PROJECT_ID` (recommended no-card path) or both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (Cloudflare Access path).
-- Secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
+- Repository variables: `FIREBASE_PROJECT_ID` and `FIREBASE_ALLOWED_EMAILS` (recommended no-card path), or both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (Cloudflare Access path). `MEMOH_API_BASE_URL` is optional and only enables the Memoh bridge.
+- Optional secret: `FREEDOM_ENCRYPTION_KEY`, canonical base64 for 32 random bytes; required only when `MEMOH_API_BASE_URL` is configured. Keep a protected backup because rotating it without re-encrypting stored envelopes invalidates existing Memoh sessions.
 
-It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base URL, and encryption-key size, stores the encryption key with Wrangler secret storage, then deploys with Access and Memoh configuration. It no longer provisions a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately when Access is selected. For Firebase mode, verify the Firebase project ID and email/password provider instead. Do not run the workflow until the selected identity provider, account, app origin, Memoh endpoint, encryption key, and deployment authorization are ready.
+The PWA origin (`https://nappyhammer.github.io`) and `workers.dev` route are pinned in `backend/wrangler.toml`. The workflow validates the selected Firebase identity and email allowlist or the Cloudflare Access team/audience pair. If Memoh is configured, it also validates the HTTPS base URL and encryption-key size, stores the key with Wrangler secret storage, and deploys the optional Memoh bridge. It does not require a Memoh subscription and does not provision a shared API bearer token. The workflow does not create the Cloudflare Access application or its allow policy; those must be configured and verified separately when Access is selected. For Firebase mode, verify the Firebase project ID and email/password provider instead. Do not run the workflow until the selected identity provider and allowlist, Cloudflare deployment credentials, and separate explicit deployment authorization are ready. Memoh endpoint and encryption key are needed only if you choose to enable that optional bridge.
 
 ## API
 
 - `GET /health` — public health metadata; `multiUserReady` remains false until the entire product, including Memoh, is isolated and validated.
 - `GET /heartbeat` — authenticated scheduled heartbeat.
-- `GET /audit` — Access-authenticated latest 100 metadata-only lifecycle events for the current user. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
+- `GET /audit` — per-user-authenticated latest 100 metadata-only lifecycle events for the current user. Events are retained for up to 90 days (maximum 2,000 per user) and contain IDs/statuses only, not task details, message bodies, passwords, or bearer tokens.
 - `GET /actions` — authenticated list of the current user's typed action proposals, with internal owner/lease fields redacted.
 - `POST /actions` — create an allowlisted action proposal requiring approval. The server assigns its ID and owner; clients cannot choose another user.
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
@@ -85,7 +85,7 @@ It validates the exact HTTPS PWA origin, Access team hostname, Memoh HTTPS base 
 - `POST /tasks/:id/complete` — store text output with the current lease token.
 - `POST /tasks/:id/fail` — release a failed run for retry.
 - `POST /tasks/:id/cancel` — cancel an open task.
-- `GET /account/export` — Access-only JSON export of all retained server-side tasks (up to 200), action proposals (up to 200), audit events (up to 2,000), and Memoh connection metadata. Internal lease/digest fields, provider credentials, bearer tokens, local browser chat/notes, and Memoh chat history are excluded.
+- `GET /account/export` — Per-user JSON export of retained server-side tasks, action proposals, audit events, cloud-agent chat history, saved notes, and Memoh connection metadata. Internal lease/digest fields, provider credentials, bearer tokens, and Memoh chat history are excluded.
 - `DELETE /account/data` — Access-only deletion of the current user's entire Freedom Durable Object storage, including task/action records, idempotency records, audit events, login and WebSocket-ticket throttle state, consumed ticket nonces, and the encrypted Memoh session; disabled in shared-token prototype mode.
 - `GET /memoh/session` — report whether the current Access user's encrypted Memoh session exists; never returns the token.
 - `POST /memoh/session` — send username/password to the operator-configured Memoh HTTPS host, encrypt its access token server-side, and store only the envelope plus a non-secret session generation/expiry. Five login attempts per user per 15 minutes are allowed. The Worker refreshes an expiring token when it is within two minutes of expiry.
