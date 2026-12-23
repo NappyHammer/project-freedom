@@ -66,6 +66,7 @@ It validates the exact HTTPS PWA origin and Access team hostname, then deploys w
 - `POST /tasks/:id/complete` — store text output with the current lease token.
 - `POST /tasks/:id/fail` — release a failed run for retry.
 - `POST /tasks/:id/cancel` — cancel an open task.
+- `DELETE /account/data` — Access-only deletion of the current user's task Durable Object storage; disabled in shared-token prototype mode.
 
 ## Remaining production blockers
 
