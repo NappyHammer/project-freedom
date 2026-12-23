@@ -327,11 +327,17 @@ memohConnect?.addEventListener("click", async () => {
         syncFreedomAuthMode();
       }
       if (memohBaseInput) memohBaseInput.disabled = true;
-      await freedomWorkerRequest("/memoh/session", {
-        method: "POST",
-        body: { username: memohUserInput.value.trim(), password: memohPasswordInput.value }
-      });
-      const status = await freedomWorkerRequest("/memoh/session");
+      let status;
+      if (memohUserInput.value.trim() && memohPasswordInput.value) {
+        await freedomWorkerRequest("/memoh/session", {
+          method: "POST",
+          body: { username: memohUserInput.value.trim(), password: memohPasswordInput.value }
+        });
+        status = await freedomWorkerRequest("/memoh/session");
+      } else {
+        status = await freedomWorkerRequest("/memoh/session");
+        if (!status.connected) throw new Error("Enter your Memoh username and password to connect this account.");
+      }
       if (!status.connected || typeof status.baseUrl !== "string") {
         throw new Error("The secure Memoh session could not be confirmed.");
       }
