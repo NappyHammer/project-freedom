@@ -176,3 +176,15 @@ test("PocketPal provider is available in the UI and cached for offline app loadi
   assert.match(provider, /\/v1\/models/);
   assert.match(provider, /\/v1\/chat\/completions/);
 });
+
+
+test("PocketPal credentials remain tab-scoped and requests have a bounded timeout", () => {
+  const provider = readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
+  return provider.then(source => {
+    assert.match(source, /REQUEST_TIMEOUT_MS = 180_000/);
+    assert.match(source, /controller\.abort\(\)/);
+    assert.match(app, /sessionStorage\.setItem\(POCKETPAL_KEY_SESSION/);
+    assert.match(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY,JSON\.stringify\(\{baseUrl,enabled\}\)\)/);
+    assert.doesNotMatch(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY[^;]*apiKey/);
+  });
+});
