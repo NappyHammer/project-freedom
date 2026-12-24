@@ -20,7 +20,13 @@ targets:
     sources:
       - path: App
     info:
+      path: App/Info.plist
       properties:
+        CFBundleDisplayName: Project Freedom
+        LSApplicationCategoryType: public.app-category.productivity
+        UILaunchScreen: {}
+        FIREBASE_API_KEY: $(FIREBASE_API_KEY)
+        FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Project Freedom connects to your PocketPal local AI server when you choose a local network endpoint.
@@ -33,10 +39,6 @@ targets:
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Project Freedom
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        INFOPLIST_KEY_FIREBASE_API_KEY: $(FIREBASE_API_KEY)
-        INFOPLIST_KEY_FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
         CODE_SIGN_ENTITLEMENTS: App/ProjectFreedom.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""

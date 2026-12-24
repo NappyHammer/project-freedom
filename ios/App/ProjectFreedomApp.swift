@@ -573,6 +573,12 @@ private struct SettingsView: View {
 
     private let keyStore = KeychainPocketPalAPIKeyStore()
 
+    // Private stored properties make the synthesized memberwise initializer
+    // inaccessible to ConversationView, so declare it explicitly.
+    init(onClearLocalHistory: @escaping () -> Void) {
+        self.onClearLocalHistory = onClearLocalHistory
+    }
+
     var body: some View {
         Form {
             Section("PocketPal local model") {

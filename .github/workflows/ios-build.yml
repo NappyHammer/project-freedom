@@ -42,7 +42,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: xcodegen generate --spec ios/project.yml --project ios/ProjectFreedom.xcodeproj
+        run: xcodegen generate --spec ios/project.yml
       - name: Build for iOS Simulator
         run: >-
           xcodebuild
