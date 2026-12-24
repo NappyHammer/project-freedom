@@ -64,7 +64,7 @@ Keep external messages, public posts, purchases, destructive file changes, produ
 - [ ] Sync task status and approvals between Project Freedom and Memoh.
 - [ ] Validate the live iPhone workflow and connected tools.
 
-The legacy Cloudflare task scaffold remains separate and is not the Memoh runtime. Do not represent it as deployed or executing tasks.
+The legacy Cloudflare task scaffold remains separate and is not the Memoh runtime. Do not represent it as deployed or executing tasks. The task-creation API accepts an optional `Idempotency-Key` header limited to 1–128 printable ASCII characters without spaces; matching retries return the original task, while reusing a key for a different payload returns HTTP 409. Replay records are retained for 24 hours with a bounded storage cap.
 
 
 ## Optional free local image generation
