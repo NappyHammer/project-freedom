@@ -160,3 +160,31 @@ test("agent runtime includes structured capability-upgrade proposals with guarde
   assert.match(worker, /approvalRequired/);
   assert.match(worker, /status: "proposed"/);
 });
+
+
+test("PocketPal provider is available in the UI and cached for offline app loading", async () => {
+  const provider = await readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
+  assert.match(app, /createPocketPalChatCompletion/);
+  assert.match(app, /pocketPalActive\(\)/);
+  assert.match(html, /id="pocketpal-url"/);
+  assert.match(html, /id="pocketpal-key"/);
+  assert.match(html, /id="pocketpal-enabled"/);
+  assert.match(html, /id="pocketpal-test"/);
+  assert.match(app, /syncLocalChatAvailability\(\)/);
+  assert.match(app, /POCKETPAL READY/);
+  assert.match(serviceWorker, /pocketpal-provider\.js/);
+  assert.match(provider, /\/v1\/models/);
+  assert.match(provider, /\/v1\/chat\/completions/);
+});
+
+
+test("PocketPal credentials remain tab-scoped and requests have a bounded timeout", () => {
+  const provider = readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
+  return provider.then(source => {
+    assert.match(source, /REQUEST_TIMEOUT_MS = 180_000/);
+    assert.match(source, /controller\.abort\(\)/);
+    assert.match(app, /sessionStorage\.setItem\(POCKETPAL_KEY_SESSION/);
+    assert.match(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY,JSON\.stringify\(\{baseUrl,enabled\}\)\)/);
+    assert.doesNotMatch(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY[^;]*apiKey/);
+  });
+});

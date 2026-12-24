@@ -44,6 +44,21 @@ Use only a Memoh server you trust. Direct browser sign-in is development-only an
 
 The approval checkbox is only a user attestation. It does not enforce Memoh's server-side tool policy. Do not use the bootstrap for sensitive accounts or production work.
 
+## PocketPal local API provider (optional)
+
+This test requires PocketPal AI on the iPhone with its Local API server enabled. The app's local API feature or network access options may vary by PocketPal version and plan.
+
+1. In PocketPal, load a small compatible model and start **Local API server**.
+2. Keep the server bound to the device when using it from Safari on the same iPhone. If PocketPal requires **Allow web apps**, enable it only for the local testing session and understand that this permits browser-origin requests.
+3. In Project Freedom, open **Tools → PocketPal** and use the displayed loopback endpoint when PocketPal is running on the same iPhone.
+4. Tap **Test connection**. Confirm that model discovery succeeds and the available model is shown.
+5. Enable PocketPal, save settings, return to Chat, and send a harmless prompt. Confirm a response is returned from the PocketPal model.
+6. Disable PocketPal and confirm local chat returns to the built-in WebLLM provider when that model is loaded.
+7. Disconnect PocketPal and confirm the API key field is cleared. Refresh the page and confirm the key was not persisted.
+8. If testing from another device, use HTTPS and a trusted private network path. Do not expose PocketPal's unauthenticated HTTP port to the public internet.
+
+Do not paste PocketPal API keys into chat, screenshots, issue reports, or repository files. A successful model-list check alone does not prove reliable long-running chat on iPhone; record the exact error and repeat with a short prompt if needed.
+
 ## Approved local tasks
 
 1. Create a harmless text-only task and confirm it starts in the approval-required state.
