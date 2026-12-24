@@ -23,4 +23,13 @@ final class FreedomCoreTests: XCTestCase {
         XCTAssertEqual(message.role, .user)
         XCTAssertEqual(message.text, "Hello, Freedom")
     }
+    func testFirebaseAuthConfigurationRejectsBlankAPIKey() {
+        XCTAssertThrowsError(try FirebaseAuthConfiguration(apiKey: "  "))
+    }
+
+    func testFirebaseAuthConfigurationTrimsAPIKey() throws {
+        let configuration = try FirebaseAuthConfiguration(apiKey: "  public-firebase-web-api-key  ")
+        XCTAssertEqual(configuration.apiKey, "public-firebase-web-api-key")
+    }
+
 }
