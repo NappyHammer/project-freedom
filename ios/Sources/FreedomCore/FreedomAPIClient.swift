@@ -17,6 +17,24 @@ public struct FreedomTask: Decodable, Equatable, Identifiable, Sendable {
     public let output: String?
     public let lastError: String?
     public let attempts: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, details, status, createdAt, approvedAt, completedAt, output, lastError, attempts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        title = try values.decode(String.self, forKey: .title)
+        details = try values.decodeIfPresent(String.self, forKey: .details) ?? ""
+        status = try values.decode(String.self, forKey: .status)
+        createdAt = try values.decode(String.self, forKey: .createdAt)
+        approvedAt = try values.decodeIfPresent(String.self, forKey: .approvedAt)
+        completedAt = try values.decodeIfPresent(String.self, forKey: .completedAt)
+        output = try values.decodeIfPresent(String.self, forKey: .output)
+        lastError = try values.decodeIfPresent(String.self, forKey: .lastError)
+        attempts = try values.decodeIfPresent(Int.self, forKey: .attempts)
+    }
 }
 
 public enum FreedomTaskAction: String, Sendable {
