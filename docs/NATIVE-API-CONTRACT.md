@@ -4,11 +4,11 @@ The native Swift client targets the existing Cloudflare Worker API. The contract
 
 ## Identity
 
-- The app obtains a Firebase Authentication ID token through the configured Firebase sign-in flow.
-- Every protected request sends `Authorization: Bearer <Firebase ID token>`.
+- The native iOS app obtains its Firebase Authentication session through **Sign in with Apple**; the existing PWA retains its separately configured sign-in flow.
+- Every protected native request sends `Authorization: Bearer <Firebase ID token>`.
 - The Worker verifies the token, checks the verified email against `FIREBASE_ALLOWED_EMAILS`, and derives a per-user Durable Object namespace from the Firebase UID.
 - The app must never bundle Cloudflare, Workers AI, Memoh, or other provider secrets.
-- ID tokens are short-lived. A later authentication milestone must implement refresh-token handling and Keychain storage; this API client intentionally accepts the token at call time and does not persist it.
+- The native app stores only the Firebase refresh token in iOS Keychain (`WhenUnlockedThisDeviceOnly`); short-lived ID tokens remain in memory and are refreshed when needed.
 
 ## Request origin for native clients
 
