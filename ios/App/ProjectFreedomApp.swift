@@ -332,7 +332,10 @@ private struct TasksView: View {
                 ProgressView().padding().background(.regularMaterial, in: Capsule())
             }
         }
-        .task { await loadTasks() }
+        .task {
+            await loadTasks()
+            await monitorTasks()
+        }
         .confirmationDialog(
             "Approve this task?",
             isPresented: Binding(
@@ -427,6 +430,22 @@ private struct TasksView: View {
         let refreshed = try await firebaseClient.refreshIDToken()
         currentSession = refreshed
         return refreshed.idToken
+    }
+
+    @MainActor
+    private func monitorTasks() async {
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+            } catch {
+                return
+            }
+            guard !isWorking,
+                  tasks.contains(where: { ["approved_waiting_for_executor", "running"].contains($0.status) }) else {
+                continue
+            }
+            await loadTasks()
+        }
     }
 
     @MainActor
