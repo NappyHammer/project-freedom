@@ -31,7 +31,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 
 ## Verification status
 
-- `swift test --package-path ios` passed on Linux with Swift 6.1.2: 22 XCTest cases are now included; the latest run after adding native PocketPal coverage is pending. The verified run is [Native iOS build #51667975112](https://github.com/NappyHammer/project-freedom/actions/runs/51667975112).
+- The previous Linux Swift 6.1.2 run passed 16 XCTest cases ([run #51667975112](https://github.com/NappyHammer/project-freedom/actions/runs/51667975112)). The expanded 22-case suite now also covers the native PocketPal provider and its Keychain/request contracts; its latest CI run is pending.
 - The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
 - The native UI now presents Sign in with Apple, cloud chat/history, a Tasks tab, and an optional PocketPal local-chat provider in Settings. Task creation is queued for approval; approving a task explicitly starts background AI work, while consequential external actions remain separately gated. Firebase Console / Apple Developer provider configuration and the `FIREBASE_API_KEY`, `FREEDOM_API_BASE_URL`, and `FIREBASE_ALLOWED_EMAILS` values are external prerequisites; they are not committed to the repository.
 - The unsigned simulator build remains unverified: the latest hosted macOS jobs are queued, so the XcodeGen project and SwiftUI target have not yet been compiled by a successful macOS run.
