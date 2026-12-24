@@ -132,7 +132,7 @@ public struct FreedomAPIClient: Sendable {
 
     public func makeTaskActionRequest(taskID: String, action: FreedomTaskAction, firebaseIDToken: String) throws -> URLRequest {
         guard !taskID.isEmpty, taskID.count <= 128,
-              taskID.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_" }) else {
+              taskID.unicodeScalars.allSatisfy({ (48...57).contains($0.value) || (65...90).contains($0.value) || (97...122).contains($0.value) || $0.value == 45 || $0.value == 95 }) else {
             throw RequestError.invalidInput
         }
         let token = try validatedToken(firebaseIDToken)
@@ -164,7 +164,7 @@ public struct FreedomAPIClient: Sendable {
     }
 
     private func validatedToken(_ token: String) throws -> String {
-        guard !token.isEmpty, !token.contains("\\n"), !token.contains("\\r") else {
+        guard !token.isEmpty, token.unicodeScalars.allSatisfy({ $0.value >= 33 && $0.value <= 126 }) else {
             throw RequestError.invalidInput
         }
         return token
