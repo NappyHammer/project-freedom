@@ -4,6 +4,26 @@ import Foundation
 import FoundationNetworking
 #endif
 
+
+/// A user-owned background task. The server strips internal lease and approval data.
+public struct FreedomTask: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let details: String
+    public let status: String
+    public let createdAt: String
+    public let approvedAt: String?
+    public let completedAt: String?
+    public let output: String?
+    public let lastError: String?
+    public let attempts: Int?
+}
+
+public enum FreedomTaskAction: String, Sendable {
+    case approve
+    case cancel
+}
+
 public struct AgentHistoryMessage: Codable, Equatable, Sendable {
     public let role: ChatMessage.Role
     public let content: String
@@ -85,6 +105,71 @@ public struct FreedomAPIClient: Sendable {
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
     }
 
+    public func makeTasksRequest(firebaseIDToken: String) throws -> URLRequest {
+        let token = try validatedToken(firebaseIDToken)
+        let url = configuration.baseURL.appendingPathComponent("tasks")
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    public func makeCreateTaskRequest(title: String, details: String = "", firebaseIDToken: String, idempotencyKey: String) throws -> URLRequest {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let validKey = !idempotencyKey.isEmpty && idempotencyKey.count <= 128 &&
+            idempotencyKey.unicodeScalars.allSatisfy { $0.value >= 33 && $0.value <= 126 }
+        guard !trimmedTitle.isEmpty, trimmedTitle.count <= 200,
+              details.count <= 5_000, validKey else { throw RequestError.invalidInput }
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("tasks"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+        request.httpBody = try JSONEncoder().encode(CreateTaskBody(title: trimmedTitle, details: details))
+        return request
+    }
+
+    public func makeTaskActionRequest(taskID: String, action: FreedomTaskAction, firebaseIDToken: String) throws -> URLRequest {
+        guard !taskID.isEmpty, taskID.count <= 128,
+              taskID.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_" }) else {
+            throw RequestError.invalidInput
+        }
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("tasks").appendingPathComponent(taskID).appendingPathComponent(action.rawValue))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    public func loadTasks(firebaseIDToken: String) async throws -> [FreedomTask] {
+        let request = try makeTasksRequest(firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(TasksResponse.self, from: data).tasks
+    }
+
+    public func createTask(title: String, details: String = "", firebaseIDToken: String, idempotencyKey: String = UUID().uuidString) async throws -> FreedomTask {
+        let request = try makeCreateTaskRequest(title: title, details: details, firebaseIDToken: firebaseIDToken, idempotencyKey: idempotencyKey)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(TaskResponse.self, from: data).task
+    }
+
+    public func performTaskAction(taskID: String, action: FreedomTaskAction, firebaseIDToken: String) async throws -> FreedomTask {
+        let request = try makeTaskActionRequest(taskID: taskID, action: action, firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(TaskResponse.self, from: data).task
+    }
+
+    private func validatedToken(_ token: String) throws -> String {
+        guard !token.isEmpty, !token.contains("\\n"), !token.contains("\\r") else {
+            throw RequestError.invalidInput
+        }
+        return token
+    }
+
     private static func validate(response: URLResponse, data: Data) throws {
         guard let http = response as? HTTPURLResponse else {
             throw FreedomAPIError.invalidResponse
@@ -96,7 +181,10 @@ public struct FreedomAPIClient: Sendable {
     }
 
     private struct ChatRequest: Encodable { let message: String }
+    private struct CreateTaskBody: Encodable { let title: String; let details: String }
     private struct HistoryResponse: Decodable { let messages: [AgentHistoryMessage] }
+    private struct TasksResponse: Decodable { let tasks: [FreedomTask] }
+    private struct TaskResponse: Decodable { let task: FreedomTask }
     private struct ErrorResponse: Decodable { let error: String? }
 
     public enum RequestError: Error, Equatable {
