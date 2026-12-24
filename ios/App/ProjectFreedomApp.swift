@@ -53,7 +53,7 @@ private struct ConversationView: View {
                             TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Tasks", systemImage: "checklist") }
                         }
-                        SettingsView()
+                        SettingsView(onClearLocalHistory: clearLocalHistory)
                             .tabItem { Label("Settings", systemImage: "gearshape") }
                     }
                 }
@@ -296,6 +296,18 @@ private struct ConversationView: View {
 
     private static func sha256(_ input: String) -> String {
         SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    @MainActor
+    private func clearLocalHistory() {
+        Task {
+            do {
+                try await localConversationStore.clear()
+                if isLocalOnlyMode { messages = [] }
+            } catch {
+                errorMessage = "Could not clear local chat history: \(error.localizedDescription)"
+            }
+        }
     }
 }
 
@@ -545,12 +557,15 @@ private struct TasksView: View {
 
 
 private struct SettingsView: View {
+    let onClearLocalHistory: () -> Void
+
     @AppStorage("pocketPalBaseURL") private var baseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
     @State private var apiKey = ""
     @State private var hasSavedKey = false
     @State private var isWorking = false
     @State private var statusMessage: String?
+    @State private var isConfirmingHistoryDeletion = false
 
     private let keyStore = KeychainPocketPalAPIKeyStore()
 
@@ -586,6 +601,14 @@ private struct SettingsView: View {
                 }
             }
 
+            Section("Local conversation data") {
+                Text("Local-only conversations are stored on this iPhone and are not uploaded to the Freedom Worker.")
+                Button("Clear local chat history", role: .destructive) {
+                    isConfirmingHistoryDeletion = true
+                }
+                .disabled(isWorking)
+            }
+
             Section("Privacy and requirements") {
                 Text("PocketPal runs the model locally on this iPhone. Keep its Local API server enabled while using Freedom. The API key is stored in iOS Keychain, not UserDefaults or chat history.")
                 Text("Use the loopback URL PocketPal displays for same-device access (HTTP is allowed only for localhost/127.0.0.1). Other hosts must use HTTPS. Do not expose PocketPal over your LAN unless you understand and secure that network access.")
@@ -594,6 +617,16 @@ private struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .task { refreshKeyStatus() }
+        .confirmationDialog(
+            "Clear local chat history?",
+            isPresented: $isConfirmingHistoryDeletion,
+            titleVisibility: .visible
+        ) {
+            Button("Clear local history", role: .destructive, action: onClearLocalHistory)
+            Button("Keep history", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes the conversations stored on this iPhone. Cloud chat history is not affected.")
+        }
         .onChange(of: baseURL) { _, value in
             if usePocketPalForChat {
                 guard let url = URL(string: value), (try? PocketPalConfiguration(baseURL: url)) != nil else {
