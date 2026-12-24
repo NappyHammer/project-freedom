@@ -36,4 +36,14 @@ final class FreedomCoreTests: XCTestCase {
         XCTAssertThrowsError(try FirebaseAuthConfiguration(apiKey: "$(FIREBASE_API_KEY)"))
     }
 
+    func testLocalOnlyModeAllowsLocalProviderButNotCloudFeatures() {
+        XCTAssertTrue(FreedomAccessMode.localOnly.canUseLocalProvider)
+        XCTAssertFalse(FreedomAccessMode.localOnly.canUseCloudFeatures)
+    }
+
+    func testAuthenticatedModeAllowsCloudAndLocalProviders() {
+        XCTAssertTrue(FreedomAccessMode.authenticated.canUseCloudFeatures)
+        XCTAssertTrue(FreedomAccessMode.authenticated.canUseLocalProvider)
+    }
+
 }
