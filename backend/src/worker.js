@@ -680,7 +680,7 @@ export class FreedomState {
       const title = body.title.trim();
       const idempotencyKey = request.headers.get("idempotency-key");
       // Validate client-controlled replay keys before using them as storage keys.
-      if (idempotencyKey !== null && !/^[\\x21-\\x7E]{1,128}$/.test(idempotencyKey)) {
+      if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
         return json({ error: "Idempotency-Key must contain 1 to 128 printable ASCII characters without spaces." }, 400);
       }
       const create = async storage => {
