@@ -12,7 +12,7 @@ An iPhone-first personal AI assistant prototype.
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device. iPhone browser memory limits can still terminate even a small model; this has not yet been validated on the target phone.
 
-See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone checklist and expected results.
+See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone checklist and expected results. For the optional iPhone-hosted PocketPal local API provider, see [`docs/POCKETPAL-SETUP.md`](docs/POCKETPAL-SETUP.md).
 
 ## Automated tests
 
