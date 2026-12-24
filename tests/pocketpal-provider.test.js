@@ -46,3 +46,12 @@ test("aborts stalled PocketPal requests with a clear timeout message", async () 
       reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true })
     ), 5), /took too long to respond/);
 });
+
+
+test("keeps the timeout active while PocketPal response JSON is being read", async () => {
+  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async (_url, options) => ({
+    ok: true,
+    json: () => new Promise((_resolve, reject) => options.signal.addEventListener("abort", () =>
+      reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true }))
+  }), 5), /took too long to respond/);
+});
