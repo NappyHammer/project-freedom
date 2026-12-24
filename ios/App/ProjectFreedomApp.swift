@@ -300,6 +300,10 @@ private struct ConversationView: View {
 
     @MainActor
     private func clearLocalHistory() {
+        guard !isWorking else {
+            errorMessage = "Wait for the current message to finish before clearing local chat history."
+            return
+        }
         Task {
             do {
                 try await localConversationStore.clear()
