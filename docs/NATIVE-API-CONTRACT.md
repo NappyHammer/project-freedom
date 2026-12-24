@@ -98,7 +98,7 @@ The native app uses **Sign in with Apple**. The SwiftUI sign-in button requests 
 ### Required one-time provider setup
 
 1. In Firebase Console, enable **Apple** under Authentication → Sign-in method.
-2. In the Apple Developer account, enable the Sign in with Apple capability for bundle ID `com.projectfreedom.ios`. For an Apple-platform-only app, Firebase's iOS setup guidance allows the Apple provider's Service ID, Team ID, private key, and Key ID fields to remain empty; configure them only if adding web or other platform flows requires them.
+2. In the Apple Developer Program account, enable Sign in with Apple for bundle ID `com.projectfreedom.ios`, create a Services ID and Sign in with Apple private key, and configure the Firebase Apple provider with the Services ID, Team ID, Key ID, and private key. Register Firebase's `https://FIREBASE_PROJECT_ID.firebaseapp.com/__/auth/handler` return URL for the Services ID.
 3. In the iOS build configuration, set `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL`.
 4. Ensure the Firebase account's email claim is included in the Worker's `FIREBASE_ALLOWED_EMAILS`. If the user chooses Apple's private email relay, allowlist the relay address associated with that Firebase account.
 5. Verify the Firebase project ID in `FIREBASE_PROJECT_ID` matches the project that issues the ID tokens.
