@@ -24,7 +24,7 @@ function headers(apiKey) {
 }
 
 async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS) {
-  let response;
+  let response, data;
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timeout = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
@@ -35,7 +35,15 @@ async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_
       credentials: "omit",
       redirect: "error"
     });
+    try { data = await response.json(); }
+    catch {
+      if (controller?.signal.aborted) {
+        throw new Error("PocketPal took too long to respond. Check that its model is loaded and retry with a shorter prompt.");
+      }
+      throw new Error("PocketPal returned an invalid response.");
+    }
   } catch (error) {
+    if (error?.message?.startsWith("PocketPal took too long") || error?.message === "PocketPal returned an invalid response.") throw error;
     if (controller?.signal.aborted) {
       throw new Error("PocketPal took too long to respond. Check that its model is loaded and retry with a shorter prompt.");
     }
@@ -43,8 +51,6 @@ async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_
   } finally {
     if (timeout !== null) clearTimeout(timeout);
   }
-  let data;
-  try { data = await response.json(); } catch { throw new Error("PocketPal returned an invalid response."); }
   if (!response.ok) {
     if (response.status === 401) throw new Error("PocketPal rejected the API key. Check the key in both apps.");
     if (response.status === 403) throw new Error("PocketPal refused browser access. Enable Allow web apps in its Local API server settings.");
