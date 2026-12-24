@@ -85,4 +85,24 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(cancel.url?.absoluteString, "https://freedom.example/tasks/task-123/cancel")
         XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "../account", action: .approve, firebaseIDToken: "token"))
     }
+
+    func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
+        let json = """
+        {
+          "id": "task-123",
+          "title": "Research",
+          "details": "Compare sources",
+          "status": "awaiting_approval",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "approvedAt": null,
+          "completedAt": null
+        }
+        """.data(using: .utf8)!
+        let task = try JSONDecoder().decode(FreedomTask.self, from: json)
+        XCTAssertEqual(task.id, "task-123")
+        XCTAssertEqual(task.title, "Research")
+        XCTAssertEqual(task.details, "Compare sources")
+        XCTAssertEqual(task.status, "awaiting_approval")
+        XCTAssertNil(task.output)
+    }
 }
