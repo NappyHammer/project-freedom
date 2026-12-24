@@ -72,10 +72,8 @@ public struct FreedomAPIClient: Sendable {
 
     public func makeChatRequest(message: String, firebaseIDToken: String) throws -> URLRequest {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 12_000,
-              !firebaseIDToken.isEmpty, !firebaseIDToken.contains("\n") else {
-            throw RequestError.invalidInput
-        }
+        guard !trimmed.isEmpty, trimmed.count <= 12_000 else { throw RequestError.invalidInput }
+        let token = try validatedToken(firebaseIDToken)
         let url = configuration.baseURL.appendingPathComponent("agent/chat")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -93,9 +91,7 @@ public struct FreedomAPIClient: Sendable {
     }
 
     public func loadHistory(firebaseIDToken: String) async throws -> [AgentHistoryMessage] {
-        guard !firebaseIDToken.isEmpty, !firebaseIDToken.contains("\n") else {
-            throw RequestError.invalidInput
-        }
+        let token = try validatedToken(firebaseIDToken)
         let url = configuration.baseURL.appendingPathComponent("agent/history")
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
