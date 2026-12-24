@@ -251,8 +251,7 @@ private struct TasksView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
                 Section("Create a task") {
                     TextField("What should Freedom work on?", text: $title)
                         .textInputAutocapitalization(.sentences)
@@ -340,9 +339,7 @@ private struct TasksView: View {
                 Button("OK", role: .cancel) { errorMessage = nil }
             } message: {
                 Text(errorMessage ?? "")
-            }
         }
-    }
 
     private func taskRow(_ task: FreedomTask) -> some View {
         VStack(alignment: .leading, spacing: 8) {
