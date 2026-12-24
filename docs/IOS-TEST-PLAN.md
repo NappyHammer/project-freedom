@@ -27,7 +27,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 3. Force-quit and relaunch. Confirm the Keychain refresh token restores the session.
 4. Send a harmless cloud-chat message and confirm the response appears.
 5. Create a harmless task. Confirm it is shown as awaiting approval and is not started automatically.
-6. Tap **Approve & run**, then confirm the second confirmation step is required before the task starts.
+6. Tap **Approve & run** and confirm the task transitions into the approved/running state. This approval authorizes only the task's built-in text-only AI work; any consequential external action must have its own separate approval.
 7. Confirm status and output update after the task runs. Cancel another pending task and confirm its status changes.
 8. Sign out. Confirm the app returns to the Apple sign-in screen and the local refresh token is removed.
 
