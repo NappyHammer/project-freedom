@@ -28,6 +28,7 @@ test("discovers the loaded model and sends an authenticated non-streaming comple
   assert.equal(completion.options.headers.Authorization, "Bearer secret");
   assert.equal(JSON.parse(completion.options.body).stream, false);
   assert.equal(completion.options.credentials, "omit");
+  assert.ok(completion.options.signal instanceof AbortSignal, "requests should be cancellable on timeout");
 });
 
 test("explains PocketPal browser permission and authentication failures", async () => {
@@ -35,4 +36,14 @@ test("explains PocketPal browser permission and authentication failures", async 
     new Response(JSON.stringify({ error: "web_apps_off" }), { status: 403 })), /Allow web apps/);
   await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "bad", async () =>
     new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })), /API key/);
+});
+
+
+test("reports a clear timeout when PocketPal aborts a stalled request", async () => {
+  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async (_url, options) => {
+    const controller = new AbortController();
+    controller.abort();
+    assert.ok(options.signal instanceof AbortSignal);
+    throw Object.assign(new Error("aborted"), { name: "AbortError" });
+  }), /Could not reach PocketPal/);
 });
