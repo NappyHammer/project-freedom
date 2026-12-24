@@ -35,7 +35,16 @@ private struct ConversationView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if authSession == nil { signInView } else { conversation }
+                if authSession == nil {
+                    signInView
+                } else {
+                    TabView {
+                        conversation
+                            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                        TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
+                            .tabItem { Label("Tasks", systemImage: "checklist") }
+                    }
+                }
             }
             .navigationTitle("Project Freedom")
             .navigationBarTitleDisplayMode(.inline)
@@ -218,5 +227,226 @@ private struct ConversationView: View {
 
     private static func sha256(_ input: String) -> String {
         SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+
+private struct TasksView: View {
+    @State private var currentSession: FirebaseAuthSession?
+    @State private var tasks: [FreedomTask] = []
+    @State private var title = ""
+    @State private var details = ""
+    @State private var isWorking = false
+    @State private var errorMessage: String?
+    @State private var taskToApprove: FreedomTask?
+    @State private var taskToCancel: FreedomTask?
+
+    private let firebaseClient: FirebaseAuthenticationClient?
+    private let apiClient: FreedomAPIClient?
+
+    init(authSession: FirebaseAuthSession?, firebaseClient: FirebaseAuthenticationClient?, apiClient: FreedomAPIClient?) {
+        _currentSession = State(initialValue: authSession)
+        self.firebaseClient = firebaseClient
+        self.apiClient = apiClient
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Create a task") {
+                    TextField("What should Freedom work on?", text: $title)
+                        .textInputAutocapitalization(.sentences)
+                    TextEditor(text: $details)
+                        .frame(minHeight: 72)
+                        .overlay(alignment: .topLeading) {
+                            if details.isEmpty {
+                                Text("Optional details or constraints")
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.top, 8)
+                                    .padding(.leading, 5)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    Button(action: createTask) {
+                        Label("Add task for approval", systemImage: "plus.circle.fill")
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
+                }
+
+                Section {
+                    if tasks.isEmpty && !isWorking {
+                        ContentUnavailableView("No tasks yet", systemImage: "checklist", description: Text("Add a task above and approve it when you're ready for Freedom to work on it."))
+                    }
+                    ForEach(tasks) { task in
+                        taskRow(task)
+                    }
+                } header: {
+                    HStack {
+                        Text("Your tasks")
+                        Spacer()
+                        Button(action: { Task { await loadTasks() } }) {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("Refresh tasks")
+                    }
+                } footer: {
+                    Text("Approving a task starts background AI work. It does not grant blanket permission for external actions; consequential actions still require their own approval.")
+                }
+            }
+            .navigationTitle("Tasks")
+            .refreshable { await loadTasks() }
+            .overlay {
+                if isWorking { ProgressView().padding().background(.regularMaterial, in: Capsule()) }
+            }
+            .task { await loadTasks() }
+            .confirmationDialog(
+                "Approve this task?",
+                isPresented: Binding(
+                    get: { taskToApprove != nil },
+                    set: { if !$0 { taskToApprove = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Approve & run") {
+                    guard let task = taskToApprove else { return }
+                    taskToApprove = nil
+                    Task { await perform(.approve, for: task) }
+                }
+                Button("Not now", role: .cancel) { taskToApprove = nil }
+            } message: {
+                Text(taskToApprove?.title ?? "This will queue the task for background AI work.")
+            }
+            .confirmationDialog(
+                "Cancel this task?",
+                isPresented: Binding(
+                    get: { taskToCancel != nil },
+                    set: { if !$0 { taskToCancel = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Cancel task", role: .destructive) {
+                    guard let task = taskToCancel else { return }
+                    taskToCancel = nil
+                    Task { await perform(.cancel, for: task) }
+                }
+                Button("Keep task", role: .cancel) { taskToCancel = nil }
+            } message: {
+                Text(taskToCancel?.title ?? "This task will be cancelled.")
+            }
+            .alert("Project Freedom", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private func taskRow(_ task: FreedomTask) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                Text(task.title).font(.headline)
+                Spacer()
+                Text(task.status.replacingOccurrences(of: "_", with: " ").capitalized)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(statusColor(task.status))
+            }
+            if !task.details.isEmpty {
+                Text(task.details).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if let output = task.output, !output.isEmpty {
+                Text(output).font(.subheadline).textSelection(.enabled)
+            }
+            if let error = task.lastError, !error.isEmpty {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+            HStack {
+                if task.status == "awaiting_approval" {
+                    Button("Approve & run") { taskToApprove = task }
+                        .buttonStyle(.borderedProminent)
+                }
+                if !["completed", "cancelled"].contains(task.status) {
+                    Button("Cancel", role: .destructive) { taskToCancel = task }
+                        .buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func statusColor(_ status: String) -> Color {
+        switch status {
+        case "completed": return .green
+        case "failed": return .red
+        case "awaiting_approval": return .orange
+        case "running": return .blue
+        default: return .secondary
+        }
+    }
+
+    @MainActor
+    private func freshToken() async throws -> String {
+        guard let currentSession else { throw FirebaseAuthenticationError.noStoredSession }
+        if currentSession.expiresAt.timeIntervalSinceNow > 300 { return currentSession.idToken }
+        guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
+        let refreshed = try await firebaseClient.refreshIDToken()
+        currentSession = refreshed
+        return refreshed.idToken
+    }
+
+    @MainActor
+    private func loadTasks() async {
+        guard let apiClient else {
+            errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
+            return
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let token = try await freshToken()
+            tasks = try await apiClient.loadTasks(firebaseIDToken: token)
+        } catch {
+            errorMessage = "Could not load tasks: \\(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func createTask() {
+        let taskTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !taskTitle.isEmpty, let apiClient else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                let token = try await freshToken()
+                _ = try await apiClient.createTask(
+                    title: taskTitle,
+                    details: details,
+                    firebaseIDToken: token,
+                    idempotencyKey: UUID().uuidString
+                )
+                title = ""
+                details = ""
+                tasks = try await apiClient.loadTasks(firebaseIDToken: try await freshToken())
+            } catch {
+                errorMessage = "Could not create task: \\(error.localizedDescription)"
+            }
+        }
+    }
+
+    @MainActor
+    private func perform(_ action: FreedomTaskAction, for task: FreedomTask) async {
+        guard let apiClient else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let token = try await freshToken()
+            _ = try await apiClient.performTaskAction(taskID: task.id, action: action, firebaseIDToken: token)
+            tasks = try await apiClient.loadTasks(firebaseIDToken: try await freshToken())
+        } catch {
+            errorMessage = "Task update failed: \\(error.localizedDescription)"
+        }
     }
 }
