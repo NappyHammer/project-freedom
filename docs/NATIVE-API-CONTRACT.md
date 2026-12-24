@@ -62,23 +62,30 @@ History is limited to the most recent 40 messages in the user's isolated Durable
 
 ## Firebase authentication implementation
 
-The native core now includes a Firebase Authentication REST client for email/password sign-in, email-verification checking, refresh-token exchange, and sign-out. The Firebase Web API key is public app configuration, not a provider secret; it must be supplied through the app's build configuration and must never be confused with a server credential.
+The native app uses **Sign in with Apple**. The SwiftUI sign-in button requests an Apple identity token with a SHA-256 nonce; the native core exchanges that token with Firebase Authentication's `accounts:signInWithIdp` endpoint using provider `apple.com`.
 
+- Firebase's short-lived ID token is held in memory and sent as a bearer token to the Worker.
 - The Firebase refresh token is stored through `KeychainFirebaseRefreshTokenStore` using the iOS Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
-- Short-lived Firebase ID tokens are returned in memory to the caller and are not written to disk by the native core.
-- Refresh exchanges the stored refresh token and saves the rotated refresh token.
-- Sign-in rejects accounts whose Firebase email is not verified. The Worker independently enforces its configured email allowlist.
-- The authentication client is injectable with a `FirebaseRefreshTokenStore` and `URLSession` for testing.
+- On launch, the app exchanges the stored refresh token for a fresh ID token. Sign-out deletes the local Keychain refresh token; it does not claim to revoke the Firebase session server-side.
+- The Apple sign-in entitlement is declared in `ios/App/ProjectFreedom.entitlements`.
 - On platforms without Apple's Security framework, the Keychain store fails closed with `secureStorageUnavailable`; it does not fall back to plaintext storage.
+- The Firebase Web API key is public app configuration, not a provider secret. Supply it as the `FIREBASE_API_KEY` build setting; supply the HTTPS Worker origin as `FREEDOM_API_BASE_URL`. Neither value is committed to the repository.
 
-The SwiftUI shell still needs to be wired to a sign-in screen and the authenticated API client. Before device validation, configure the Firebase Web API key and HTTPS Worker base URL, then verify the Firebase project's enabled sign-in provider and the Worker's `FIREBASE_ALLOWED_EMAILS` setting. No Firebase project configuration or live credentials are assumed by this repository change.
+### Required one-time provider setup
+
+1. In Firebase Console, enable **Apple** under Authentication → Sign-in method.
+2. In the Apple Developer account, enable the Sign in with Apple capability for bundle ID `com.projectfreedom.ios` and configure the associated Services ID / key details required by Firebase.
+3. In the iOS build configuration, set `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL`.
+4. Ensure the Firebase account's email claim is included in the Worker's `FIREBASE_ALLOWED_EMAILS`. If the user chooses Apple's private email relay, allowlist the relay address associated with that Firebase account.
+5. Verify the Firebase project ID in `FIREBASE_PROJECT_ID` matches the project that issues the ID tokens.
+
+The Apple provider configuration and Firebase project settings are external prerequisites; repository CI cannot prove they are configured correctly.
 
 ## Remaining native integration gates
 
-1. Implement Firebase sign-in, email-verification handling, token refresh, and Keychain storage.
-2. Load history after authentication and map server messages into the SwiftUI conversation.
-3. Connect send/retry/loading/error states to `FreedomAPIClient`.
+1. Verify the Apple provider configuration and allowed email against the actual Firebase project.
+2. Obtain a successful macOS unsigned simulator build and validate the Apple sign-in UI.
+3. Test sign-in, refresh, chat, history, and sign-out against the deployed Worker on a physical iPhone.
 4. Add streaming only after the Worker contract is deliberately extended and tested.
-5. Verify the deployed Worker health/auth configuration and test the full flow on a physical iPhone.
 
 Do not infer that the live Worker is correctly configured from a successful local build or repository test.
