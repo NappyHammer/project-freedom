@@ -14,6 +14,7 @@ struct ProjectFreedomApp: App {
 private struct ConversationView: View {
     @State private var draft = ""
     @State private var messages: [ChatMessage] = []
+    private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
     @State private var rawNonce = ""
@@ -100,7 +101,7 @@ private struct ConversationView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 52)
             .disabled(isWorking || firebaseClient == nil)
-            Button("Continue with local AI") { isLocalOnlyMode = true }
+            Button("Continue with local AI", action: enterLocalMode)
                 .buttonStyle(.bordered)
                 .disabled(isWorking)
             if firebaseClient == nil {
@@ -110,6 +111,18 @@ private struct ConversationView: View {
             if isWorking { ProgressView() }
         }
         .padding(28)
+    }
+
+    @MainActor
+    private func enterLocalMode() {
+        isLocalOnlyMode = true
+        Task {
+            do {
+                messages = try await localConversationStore.load()
+            } catch {
+                errorMessage = "Could not restore local chat history: \\(error.localizedDescription)"
+            }
+        }
     }
 
     private var conversation: some View {
@@ -223,6 +236,9 @@ private struct ConversationView: View {
         Task {
             defer { isWorking = false }
             do {
+                if isLocalOnlyMode {
+                    try await localConversationStore.save(messages)
+                }
                 if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
                     let configuration = try PocketPalConfiguration(baseURL: url)
@@ -236,6 +252,9 @@ private struct ConversationView: View {
                         apiKey: apiKey
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
+                    if isLocalOnlyMode {
+                        try await localConversationStore.save(messages)
+                    }
                 } else {
                     guard let freshSession = try await ensureFreshSession(),
                           let client = freedomClient else { return }
