@@ -1143,6 +1143,42 @@ test("task creation validates its title and creates an approval-required task", 
   assert.equal(listed.data.tasks[0].id, created.data.task.id);
 });
 
+test("task idempotency keys are bounded and printable before storage", async () => {
+  const env = environment();
+  for (const key of ["", "two words", "x".repeat(129)]) {
+    const invalid = await call(env, "/tasks", {
+      method: "POST",
+      body: { title: "Invalid key task" },
+      extraHeaders: { "idempotency-key": key }
+    });
+    assert.equal(invalid.response.status, 400);
+    assert.match(invalid.data.error, /Idempotency-Key must contain 1 to 128 printable ASCII characters/);
+  }
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 0);
+});
+
+test("task idempotency keys replay only the exact original payload", async () => {
+  const env = environment();
+  const headers = { "idempotency-key": "freedom-task-123" };
+  const first = await call(env, "/tasks", {
+    method: "POST", body: { title: "Prepare notes", details: "Read-only research." }, extraHeaders: headers
+  });
+  assert.equal(first.response.status, 201);
+  const replay = await call(env, "/tasks", {
+    method: "POST", body: { title: "Prepare notes", details: "Read-only research." }, extraHeaders: headers
+  });
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.data.idempotentReplay, true);
+  assert.equal(replay.data.task.id, first.data.task.id);
+  const conflict = await call(env, "/tasks", {
+    method: "POST", body: { title: "Different task" }, extraHeaders: headers
+  });
+  assert.equal(conflict.response.status, 409);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 1);
+});
+
 test("approval changes state but does not claim execution", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Approved task" } });
