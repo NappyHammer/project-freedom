@@ -25,7 +25,7 @@ final class FreedomAPIClientTests: XCTestCase {
 
         XCTAssertThrowsError(try client.makeChatRequest(message: "  ", firebaseIDToken: "token"))
         XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: ""))
-        XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: "token\\rforged"))
+        XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: "token\rforged"))
         XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: "token with spaces"))
     }
 
