@@ -1,4 +1,5 @@
 const MAX_BASE_URL_LENGTH = 2048;
+const REQUEST_TIMEOUT_MS = 180_000;
 
 export function normalizePocketPalBaseUrl(value) {
   if (typeof value !== "string" || !value.trim() || value.length > MAX_BASE_URL_LENGTH) {
@@ -24,8 +25,24 @@ function headers(apiKey) {
 
 async function requestJson(url, options, fetchImpl) {
   let response;
-  try { response = await fetchImpl(url, { ...options, cache: "no-store", credentials: "omit", redirect: "error" }); }
-  catch { throw new Error("Could not reach PocketPal. Check that its Local API server is running, the URL is correct, and Allow web apps is enabled."); }
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
+  try {
+    response = await fetchImpl(url, {
+      ...options,
+      ...(controller ? { signal: controller.signal } : {}),
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error"
+    });
+  } catch (error) {
+    if (controller?.signal.aborted) {
+      throw new Error("PocketPal took too long to respond. Check that its model is loaded and retry with a shorter prompt.");
+    }
+    throw new Error("Could not reach PocketPal. Check that its Local API server is running, the URL is correct, and Allow web apps is enabled.");
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+  }
   let data;
   try { data = await response.json(); } catch { throw new Error("PocketPal returned an invalid response."); }
   if (!response.ok) {
