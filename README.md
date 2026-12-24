@@ -10,6 +10,12 @@ An iPhone-first personal AI assistant prototype.
 - Optional PocketPal AI integration lets the iPhone app use a model loaded in PocketPal through its OpenAI-compatible local API. The API key is tab-scoped in the browser, requests are non-streaming with a three-minute timeout, and the PocketPal server must be enabled on the device. See [`docs/POCKETPAL-SETUP.md`](docs/POCKETPAL-SETUP.md).
 - The selected model's catalogued GPU-memory requirement is approximately 376 MB, 580 MB, or 945 MB; initial weight downloads are separate. The app checks that each selected model ID exists in WebLLM's bundled catalog before starting the worker. The smaller model is the default, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
 
+## Native iOS app status
+
+A separate SwiftUI iPhone app is under development in [PR #64](https://github.com/NappyHammer/project-freedom/pull/64). Its current feature set includes Sign in with Apple through Firebase, authenticated cloud chat and history, and a native Tasks tab for creating, reviewing, approving, and cancelling background AI work. The task UI asks for confirmation before starting a task; this does not authorize unrelated consequential external actions.
+
+The native app is not yet a downloadable or TestFlight-ready build. Its Swift core tests and unsigned simulator build are running through GitHub Actions; the latest simulator build has not yet been verified. Live Firebase/Apple provider configuration, build settings, and a physical iPhone acceptance test remain required. PocketPal's local API integration currently belongs to the browser/PWA client and has not yet been ported to the native SwiftUI app. See [the native iOS roadmap](docs/NATIVE-IOS-ROADMAP.md) and [native API contract](docs/NATIVE-API-CONTRACT.md).
+
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device. iPhone browser memory limits can still terminate even a small model; this has not yet been validated on the target phone.
 
