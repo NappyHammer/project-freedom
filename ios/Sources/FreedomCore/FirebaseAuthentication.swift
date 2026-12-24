@@ -273,4 +273,12 @@ public enum FirebaseAuthenticationError: Error, Equatable {
     case noStoredSession
     case secureStorageUnavailable
     case httpStatus(Int, message: String?)
+
+    /// True only when Firebase says the stored refresh token can never work again.
+    /// Network, server, and configuration failures must keep the saved session.
+    public var invalidatesStoredSession: Bool {
+        guard case .httpStatus(400, let message?) = self else { return false }
+        let terminal = ["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"]
+        return terminal.contains { message.hasPrefix($0) }
+    }
 }

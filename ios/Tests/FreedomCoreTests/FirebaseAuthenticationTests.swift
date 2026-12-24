@@ -40,6 +40,22 @@ final class FirebaseAuthenticationTests: XCTestCase {
         XCTAssertEqual(fields["nonce"], rawNonce)
     }
 
+    func testOnlyTerminalRefreshErrorsInvalidateStoredSession() {
+        for message in ["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"] {
+            XCTAssertTrue(FirebaseAuthenticationError.httpStatus(400, message: message).invalidatesStoredSession, message)
+        }
+        let transient: [FirebaseAuthenticationError] = [
+            .httpStatus(500, message: nil),
+            .httpStatus(429, message: "TOO_MANY_ATTEMPTS_TRY_LATER"),
+            .httpStatus(400, message: "API key not valid. Please pass a valid API key."),
+            .invalidResponse,
+            .secureStorageUnavailable
+        ]
+        for error in transient {
+            XCTAssertFalse(error.invalidatesStoredSession, "\(error)")
+        }
+    }
+
     func testAppleSignInRequestRejectsEmptyOrNewlineCredentials() throws {
         let client = FirebaseAuthenticationClient(
             configuration: try FirebaseAuthConfiguration(apiKey: "firebase-public-key")

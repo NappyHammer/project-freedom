@@ -200,7 +200,11 @@ private struct ConversationView: View {
         } catch FirebaseAuthenticationError.noStoredSession {
             // First launch or signed out: show the Apple sign-in button.
         } catch {
-            try? client.signOut()
+            if (error as? FirebaseAuthenticationError)?.invalidatesStoredSession == true {
+                try? client.signOut()
+            } else {
+                errorMessage = "Could not restore your session. Your sign-in is saved; reopen the app to try again."
+            }
         }
     }
 
