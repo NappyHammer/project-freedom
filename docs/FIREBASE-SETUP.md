@@ -41,6 +41,19 @@ In GitHub, open the Project Freedom repository's **Settings → Secrets and vari
 
 The deployment workflow can now use Firebase identity instead of requiring a Cloudflare Access team or audience. It requires Cloudflare deployment credentials, the exact app origin, and the Firebase project ID/email allowlist. You do not need to configure Memoh or create an encryption key to use the initial cloud agent. Those are optional if you later add the Memoh bridge.
 
+## Native iOS app: Sign in with Apple
+
+The native SwiftUI app uses **Sign in with Apple** through Firebase Authentication. This is separate from the PWA's email/password setup above; enabling Apple for iOS does not change the PWA's current sign-in UI.
+
+1. In Firebase Console, open **Authentication → Sign-in method** and enable **Apple**.
+2. In the Apple Developer account, enable the **Sign in with Apple** capability for the app identifier `com.projectfreedom.ios`.
+3. Configure the Services ID, Team ID, Key ID, and Apple private key in Firebase's Apple provider settings as required by Firebase. Keep the private key in Firebase/provider configuration only; never put it in the app or repository.
+4. Add the Firebase Web API key and the deployed HTTPS Worker origin to the iOS Xcode build settings as `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL`.
+5. Ensure the Firebase project ID matches the Worker variable `FIREBASE_PROJECT_ID`. Add the email claim issued for the Apple-linked Firebase account to `FIREBASE_ALLOWED_EMAILS`. If the user selects Apple's private email relay, allowlist that relay address.
+6. Build and test on a physical iPhone. Simulator/CI success alone does not verify Apple provider configuration or the live Worker.
+
+The Apple Developer account must have the capabilities needed to configure Sign in with Apple. No Apple private key, signing certificate, or Firebase service-account credential belongs in this repository.
+
 ## Cost and safety
 
 - Keep Firebase on Spark. Do not link Cloud Billing or upgrade to Blaze.
