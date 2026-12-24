@@ -23,10 +23,10 @@ function headers(apiKey) {
   return result;
 }
 
-async function requestJson(url, options, fetchImpl) {
+async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS) {
   let response;
   const controller = typeof AbortController === "function" ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     response = await fetchImpl(url, {
       ...options,
@@ -53,22 +53,22 @@ async function requestJson(url, options, fetchImpl) {
   return data;
 }
 
-export async function fetchPocketPalModels(baseUrl, apiKey = "", fetchImpl = fetch) {
+export async function fetchPocketPalModels(baseUrl, apiKey = "", fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
   const base = normalizePocketPalBaseUrl(baseUrl);
-  const data = await requestJson(base + "/v1/models", { method: "GET", headers: headers(apiKey) }, fetchImpl);
+  const data = await requestJson(base + "/v1/models", { method: "GET", headers: headers(apiKey) }, fetchImpl, timeoutMs);
   if (!Array.isArray(data?.data) || !data.data.length || typeof data.data[0]?.id !== "string") {
     throw new Error("PocketPal is reachable, but no model is currently loaded. Load a model in PocketPal first.");
   }
   return { models: data.data };
 }
 
-export async function createPocketPalChatCompletion(baseUrl, apiKey, messages, options = {}, fetchImpl = fetch) {
+export async function createPocketPalChatCompletion(baseUrl, apiKey, messages, options = {}, fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
   if (!Array.isArray(messages) || !messages.length || messages.some(message =>
     !message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string")) {
     throw new Error("PocketPal chat messages are invalid.");
   }
   const base = normalizePocketPalBaseUrl(baseUrl);
-  const models = await fetchPocketPalModels(base, apiKey, fetchImpl);
+  const models = await fetchPocketPalModels(base, apiKey, fetchImpl, timeoutMs);
   const data = await requestJson(base + "/v1/chat/completions", {
     method: "POST",
     headers: { ...headers(apiKey), "Content-Type": "application/json" },
@@ -79,7 +79,7 @@ export async function createPocketPalChatCompletion(baseUrl, apiKey, messages, o
       max_tokens: Number.isInteger(options.max_tokens) ? Math.max(1, Math.min(2048, options.max_tokens)) : 450,
       stream: false
     })
-  }, fetchImpl);
+  }, fetchImpl, timeoutMs);
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new Error("PocketPal returned no assistant message.");
   return { content, model: data.model || models.models[0].id };
