@@ -78,7 +78,7 @@ public struct FreedomAPIClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(firebaseIDToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(ChatRequest(message: trimmed))
         return request
     }
@@ -95,7 +95,7 @@ public struct FreedomAPIClient: Sendable {
         let url = configuration.baseURL.appendingPathComponent("agent/history")
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        request.setValue("Bearer \(firebaseIDToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
