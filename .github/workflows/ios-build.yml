@@ -16,6 +16,17 @@ permissions:
   contents: read
 
 jobs:
+  # FreedomCore is Foundation-only, so the same tests run on a Linux container.
+  # This keeps the Swift core verified even when macOS runners are unavailable.
+  swift-core-tests-linux:
+    name: Swift core tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.1.2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Run Swift package tests
+        run: swift test --package-path ios
+
   swift-tests:
     name: Swift core tests
     runs-on: macos-15

@@ -6,6 +6,13 @@ options:
 packages:
   FreedomCore:
     path: .
+schemes:
+  ProjectFreedom:
+    build:
+      targets:
+        ProjectFreedom: all
+    run:
+      config: Debug
 targets:
   ProjectFreedom:
     type: application

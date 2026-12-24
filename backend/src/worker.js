@@ -1326,6 +1326,17 @@ function memohRouteMethods(path) {
   return null;
 }
 
+// Browsers attach Origin to cross-origin requests, so the PWA always sends one.
+// A missing Origin therefore identifies a non-browser client such as the native
+// iOS app. Those requests authenticate with a bearer ID token rather than an
+// ambient cookie, so a missing Origin is not a CSRF vector; a mismatched Origin
+// is still rejected so a web page can never drive the API with a foreign origin.
+function isAllowedRequestOrigin(request, env) {
+  const origin = request.headers.get("origin");
+  if (origin === null) return true;
+  return Boolean(env.FREEDOM_APP_ORIGIN) && origin === env.FREEDOM_APP_ORIGIN;
+}
+
 function withCors(response, request, env) {
   const origin = request.headers.get("origin");
   if (!origin || !env.FREEDOM_APP_ORIGIN || origin !== env.FREEDOM_APP_ORIGIN) return response;
@@ -1471,7 +1482,7 @@ export default {
 
     let namespaceName;
     if (firebaseConfigured) {
-      if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+      if (!isAllowedRequestOrigin(request, env)) {
         return respond(json({ error: "Request origin is not allowed." }, 403));
       }
       const authorization = request.headers.get("authorization") || "";

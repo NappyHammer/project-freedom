@@ -2161,3 +2161,81 @@ test("isolated candidate queue rejects mismatched diff file markers", async () =
   }));
   assert.equal(response.status, 400);
 });
+
+
+test("native clients without a browser Origin reach the Firebase-authenticated API", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "firebase-native-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  // Earlier tests in this file warm the shared JWKS cache with other keys. Shift
+  // the clock past the unknown-kid refresh cooldown so this test fetches its own.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 120_000;
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    delete env.FREEDOM_API_TOKEN;
+    env.FIREBASE_PROJECT_ID = "freedom-test-12345";
+    env.FIREBASE_ALLOWED_EMAILS = "native-user@example.test";
+    env.AI = { async run() {
+      return { choices: [{ message: { role: "assistant", content: "Hello from the native client." } }] };
+    } };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "native-user",
+      user_id: "native-user",
+      email: "native-user@example.test",
+      email_verified: true,
+      iat: now - 10,
+      auth_time: now - 20,
+      exp: now + 3500,
+      firebase: { sign_in_provider: "apple.com" }
+    }, "firebase-native-key");
+    // A native URLSession request carries no Origin header.
+    const nativeCall = async (path, { method = "GET", body, headers = {} } = {}) => {
+      const requestHeaders = { authorization: "Bearer " + token, ...headers };
+      if (body !== undefined) requestHeaders["content-type"] = "application/json";
+      const response = await worker.fetch(new Request("https://freedom.test" + path, {
+        method, headers: requestHeaders, body: body === undefined ? undefined : JSON.stringify(body)
+      }), env);
+      return { response, data: await response.json() };
+    };
+
+    const chat = await nativeCall("/agent/chat", { method: "POST", body: { message: "Hello from iPhone" } });
+    assert.equal(chat.response.status, 200);
+    assert.equal(chat.data.reply, "Hello from the native client.");
+    assert.equal(chat.response.headers.get("access-control-allow-origin"), null);
+
+    const history = await nativeCall("/agent/history");
+    assert.equal(history.response.status, 200);
+    assert.deepEqual(history.data.messages, [
+      { role: "user", content: "Hello from iPhone" },
+      { role: "assistant", content: "Hello from the native client." }
+    ]);
+
+    const rejectedOrigin = await nativeCall("/agent/chat", {
+      method: "POST",
+      body: { message: "Hello" },
+      headers: { origin: "https://attacker.example" }
+    });
+    assert.equal(rejectedOrigin.response.status, 403);
+    assert.match(rejectedOrigin.data.error, /origin/i);
+
+    const noToken = await worker.fetch(new Request("https://freedom.test/agent/history"), env);
+    assert.equal(noToken.status, 401);
+
+    const emptyOrigin = await nativeCall("/agent/history", { headers: { origin: "" } });
+    assert.equal(emptyOrigin.response.status, 403);
+  } finally {
+    Date.now = realNow;
+    globalThis.fetch = originalFetch;
+  }
+});

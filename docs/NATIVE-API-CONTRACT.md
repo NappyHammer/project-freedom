@@ -10,6 +10,18 @@ The native Swift client targets the existing Cloudflare Worker API. The contract
 - The app must never bundle Cloudflare, Workers AI, Memoh, or other provider secrets.
 - ID tokens are short-lived. A later authentication milestone must implement refresh-token handling and Keychain storage; this API client intentionally accepts the token at call time and does not persist it.
 
+## Request origin for native clients
+
+Browsers attach an `Origin` header to cross-origin requests, so the PWA always sends one. A native `URLSession` request sends none. The Worker therefore allows a request with no `Origin` header, and rejects any request whose `Origin` is present but does not match `FREEDOM_APP_ORIGIN`.
+
+This does not relax the browser posture:
+
+- Authentication is a bearer ID token in the `Authorization` header, not an ambient cookie, so a request without `Origin` cannot ride an existing browser session.
+- A browser page cannot attach `Authorization` to a cross-origin request without a CORS preflight, and the preflight handler requires the exact app origin.
+- Requests that do carry a foreign `Origin` are still rejected with `403`, and CORS response headers are only emitted for the configured origin.
+
+Native access applies to Firebase Authentication mode. Cloudflare Access mode relies on the `Cf-Access-Jwt-Assertion` header that the Access proxy injects for a browser session, so it stays browser-only.
+
 ## Implemented native client routes
 
 ### Chat

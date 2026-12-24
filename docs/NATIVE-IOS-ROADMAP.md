@@ -29,6 +29,12 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 5. **On-device inference** — benchmark supported runtimes on actual target iPhones before selecting a model format, quantization, and memory budget. Keep local inference optional and do not assume PocketPal's local server is a stable app-to-app interface.
 6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
 
+## Verification status
+
+- `swift test --package-path ios` passes on Linux with Swift 6.1.2 (7 XCTest cases covering configuration validation and the chat request contract). The same command is the Linux CI job.
+- The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
+- The unsigned simulator build has not been reproduced locally: the macOS CI jobs for this branch were cancelled before any step ran, so the XcodeGen project and SwiftUI target remain unverified. Do not treat the simulator build as passing until a macOS run completes.
+
 ## Current limitations
 
 - This is a foundation, not a connected assistant yet. The chat shell intentionally does not fabricate assistant replies.
