@@ -60,6 +60,19 @@ Response:
 
 History is limited to the most recent 40 messages in the user's isolated Durable Object.
 
+## Task queue
+
+The native Tasks tab uses the authenticated Firebase bearer token and the existing per-user Worker routes.
+
+- `GET /tasks` returns `{ "tasks": [...] }`.
+- `POST /tasks` accepts `{ "title": "...", "details": "..." }` and an `Idempotency-Key` header. Titles are limited to 200 characters; details to 5,000 characters.
+- `POST /tasks/{id}/approve` explicitly approves a task and schedules background AI work.
+- `POST /tasks/{id}/cancel` cancels an open task.
+- The app asks for confirmation before approval or cancellation. The Tasks tab displays status, output, and errors.
+- Task approval does not authorize unrelated consequential actions. The separate action-approval boundary remains in force.
+
+The native client does not expose internal claim, lease, renewal, completion, or failure routes to the user interface; those are executor operations.
+
 ## Firebase authentication implementation
 
 The native app uses **Sign in with Apple**. The SwiftUI sign-in button requests an Apple identity token with a SHA-256 nonce; the native core exchanges that token with Firebase Authentication's `accounts:signInWithIdp` endpoint using provider `apple.com`.
