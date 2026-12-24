@@ -25,6 +25,8 @@ final class FreedomAPIClientTests: XCTestCase {
 
         XCTAssertThrowsError(try client.makeChatRequest(message: "  ", firebaseIDToken: "token"))
         XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: ""))
+        XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: "token\\rforged"))
+        XCTAssertThrowsError(try client.makeChatRequest(message: "hello", firebaseIDToken: "token with spaces"))
     }
 
     func testChatRequestRejectsMessageOverWorkerLimit() throws {
@@ -84,6 +86,7 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(approve.value(forHTTPHeaderField: "Authorization"), "Bearer token")
         XCTAssertEqual(cancel.url?.absoluteString, "https://freedom.example/tasks/task-123/cancel")
         XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "../account", action: .approve, firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "task/123", action: .approve, firebaseIDToken: "token"))
     }
 
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
