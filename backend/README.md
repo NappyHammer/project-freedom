@@ -142,3 +142,8 @@ This is an initial cloud chat runtime, not yet a full autonomous background agen
 ## Cloud AI agent
 
 The Worker uses Cloudflare Workers AI through the `AI` binding and the free-tier `@cf/zai-org/glm-4.7-flash` model. The authenticated `POST /agent/chat` and `GET /agent/history` routes keep a bounded chat history in the user's isolated Durable Object. The runtime exposes only public web search/page reading, explicitly requested private-note storage, and approval-gated task draft creation. It does not send email or write to third-party services. See [`docs/CLOUD-AGENT.md`](../docs/CLOUD-AGENT.md) for free limits and capabilities.
+
+
+## Action approval expiry validation
+
+Typed action proposals and their approvals must use canonical UTC timestamps in the exact JavaScript ISO form produced by `Date.prototype.toISOString()` (for example, `2026-12-23T20:00:00.000Z`). Ambiguous local-time and non-canonical date strings are rejected. The execution-policy check also fails closed if its supplied clock value is not a finite millisecond timestamp. This pure validation is defense in depth; the future executor must still consume approval atomically with its durable claim before any external side effect.

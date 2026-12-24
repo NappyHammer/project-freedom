@@ -50,6 +50,12 @@ function isJsonValue(value, seen = new Set(), depth = 0) {
   return valid;
 }
 
+function isCanonicalUtcTimestamp(value) {
+  if (typeof value !== "string") return false;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
+}
+
 function canonicalize(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
@@ -83,7 +89,9 @@ export function validateActionProposal(action) {
       action.scopes.some(scope => scope !== action.tool && !scope.startsWith(action.tool + ":"))) {
     return { ok: false, error: "Action scopes are invalid or do not match the requested tool." };
   }
-  if (typeof action.expiresAt !== "string" || !Number.isFinite(Date.parse(action.expiresAt))) return { ok: false, error: "Action expiry is invalid." };
+  if (!isCanonicalUtcTimestamp(action.expiresAt)) {
+    return { ok: false, error: "Action expiry must be a canonical UTC ISO timestamp." };
+  }
   if (action.risk !== "read_only" && action.risk !== "consequential") {
     return { ok: false, error: "Action risk classification is invalid." };
   }
@@ -121,12 +129,13 @@ export async function actionApprovalDigest(action) {
 export async function checkActionExecution({ action, approval, now = Date.now(), grantedScopes = [] }) {
   const validation = validateActionProposal(action);
   if (!validation.ok) return { allowed: false, reason: validation.error };
+  if (!Number.isFinite(now)) return { allowed: false, reason: "Execution clock is invalid." };
   if (!approval || typeof approval !== "object") return { allowed: false, reason: "Approval is required." };
   if (approval.userId !== action.userId) return { allowed: false, reason: "Approval owner does not match action owner." };
   if (approval.actionId !== action.id) return { allowed: false, reason: "Approval is for a different action." };
   if (approval.usedAt) return { allowed: false, reason: "Approval has already been used." };
-  if (typeof approval.expiresAt !== "string" || !Number.isFinite(Date.parse(approval.expiresAt)) || Date.parse(approval.expiresAt) <= now) {
-    return { allowed: false, reason: "Approval has expired." };
+  if (!isCanonicalUtcTimestamp(approval.expiresAt) || Date.parse(approval.expiresAt) <= now) {
+    return { allowed: false, reason: "Approval expiry is invalid or expired." };
   }
   if (Date.parse(action.expiresAt) <= now) return { allowed: false, reason: "Action has expired." };
   if (!Array.isArray(grantedScopes) || action.scopes.some(scope => !grantedScopes.includes(scope))) {
