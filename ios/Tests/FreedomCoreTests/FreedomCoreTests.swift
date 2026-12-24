@@ -72,7 +72,7 @@ final class FreedomCoreTests: XCTestCase {
         let fileURL = directory.appendingPathComponent("history.json")
         let store = LocalConversationStore(fileURL: fileURL)
         let messages = (0..<205).map { index in
-            ChatMessage(role: index.isMultiple(of: 2) ? .user : .assistant, text: "Message \\(index)")
+            ChatMessage(role: index.isMultiple(of: 2) ? .user : .assistant, text: "Message \(index)")
         }
 
         try await store.save(messages)
