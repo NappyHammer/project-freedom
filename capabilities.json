@@ -223,14 +223,26 @@
     {
       "id": "native-iphone-actions",
       "name": "Native iPhone app and device actions",
-      "status": "planned",
-      "runtime": "Not integrated into core app",
-      "providers": [],
+      "status": "limited",
+      "runtime": "Native SwiftUI iOS app with authenticated Freedom Worker chat/task APIs and optional on-device PocketPal local chat.",
+      "providers": [
+        "SwiftUI",
+        "Apple Sign In via Firebase Authentication",
+        "Freedom Worker API",
+        "PocketPal OpenAI-compatible local API"
+      ],
       "evidence": [
-        "README.md"
+        "ios/App/ProjectFreedomApp.swift",
+        "ios/Sources/FreedomCore/FreedomAPIClient.swift",
+        "ios/Sources/FreedomCore/FreedomAccessMode.swift",
+        "ios/Sources/FreedomCore/LocalConversationStore.swift",
+        "docs/NATIVE-IOS-ROADMAP.md"
       ],
       "limits": [
-        "A PWA cannot freely control other iPhone apps or private app data; supported Apple APIs and explicit permissions are required."
+        "The native app foundation and local-only PocketPal mode are implemented in review branches; the unsigned iOS Simulator build has not yet completed successfully, so the SwiftUI target remains unverified.",
+        "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
+        "Cloud chat and background tasks require Apple/Firebase provider configuration, build settings, and the deployed Worker; local-only chat requires PocketPal installed and configured on the same iPhone.",
+        "Shortcuts/App Intents, notifications, and broader native device integrations are not implemented."
       ]
     },
     {
