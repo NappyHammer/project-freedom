@@ -66,4 +66,10 @@ final class PocketPalClientTests: XCTestCase {
         XCTAssertThrowsError(try store.delete()) { XCTAssertEqual($0 as? PocketPalError, .secureStorageUnavailable) }
         #endif
     }
+
+    func testPocketPalErrorsExplainConfigurationAndServerFailures() {
+        XCTAssertTrue(PocketPalError.noModelLoaded.localizedDescription.contains("no model is loaded"))
+        XCTAssertTrue(PocketPalError.httpStatus(401, message: nil).localizedDescription.contains("API key"))
+        XCTAssertTrue(PocketPalError.httpStatus(403, message: nil).localizedDescription.contains("Local API server"))
+    }
 }
