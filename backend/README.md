@@ -22,7 +22,7 @@ This service includes an authenticated Workers AI cloud-chat runtime, Durable Ob
 
 ### Firebase Authentication mode (no-card path)
 
-The Worker verifies Firebase Secure Token JWTs, requires verified email/password sign-in, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). The Firebase Spark plan is intended for this email/password path; do not attach billing or upgrade to Blaze.
+The Worker verifies Firebase Secure Token JWTs, requires a verified email claim, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. The PWA currently signs in with email/password; the native iOS app signs in with Apple through Firebase. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). The Firebase Spark plan is intended for this email/password path; do not attach billing or upgrade to Blaze.
 
 ### Cloudflare Access mode (per-user task isolation)
 
@@ -79,7 +79,7 @@ The workflow validates the selected identity configuration, then deploys the Wor
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
 - `POST /actions/:id/cancel` — atomically cancel an unclaimed proposal and revoke any unused approval.
 - `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
-- `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
+- `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` must be 1–128 printable ASCII characters without spaces, is scoped to the current user namespace, and replays only an exact payload for 24 hours (500-record cap).
 - `POST /tasks/:id/approve` — approve the task record for background text execution; a Durable Object alarm claims and runs it using Workers AI. The local-device runner remains available as a fallback.
 - `POST /tasks/:id/claim` — claim an approved task and receive a short-lived lease token.
 - `POST /tasks/:id/renew` — renew a currently valid lease.
