@@ -32,6 +32,7 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_FIREBASE_API_KEY: $(FIREBASE_API_KEY)
         INFOPLIST_KEY_FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
         CODE_SIGN_ENTITLEMENTS: App/ProjectFreedom.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
