@@ -24,6 +24,7 @@ final class PocketPalClientTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer local-key")
         XCTAssertEqual(request.timeoutInterval, 180)
+        XCTAssertEqual(request.httpShouldHandleCookies, false)
     }
 
     func testCompletionRequestUsesLoadedModelAndNonStreamingContract() throws {
@@ -38,6 +39,7 @@ final class PocketPalClientTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:8080/v1/chat/completions")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer local-key")
+        XCTAssertEqual(request.httpShouldHandleCookies, false)
         let body = try XCTUnwrap(request.httpBody)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(object["model"] as? String, "loaded-model")
