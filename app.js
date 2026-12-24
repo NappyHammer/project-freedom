@@ -1383,9 +1383,23 @@ cloudAgentForm?.addEventListener("submit", async event => {
   try {
     const data = await freedomWorkerRequest("/agent/chat", { method: "POST", body: { message } });
     pending.textContent = data.reply || "The cloud agent returned an empty response.";
+    if (data.workflow?.type === "code_candidate") {
+      const steps = Array.isArray(data.workflow.steps) ? data.workflow.steps : [];
+      const trace = steps.map((step, index) =>
+        (index + 1) + ". " + String(step.step || "tool") + " — " + String(step.status || "unknown") +
+        (step.message ? ": " + String(step.message).slice(0, 240) : "")
+      ).join("\n");
+      addCloudAgentBubble("assistant",
+        "Code-candidate execution trace:\n" + (trace || "No repository tool calls were recorded.") +
+        "\nCandidate submitted: " + (data.workflow.submitted ? "yes" : "no") +
+        "\nQueued for isolated validation: " + (data.workflow.queuedForValidation ? "yes" : "no"));
+    }
     addCloudAgentSources(data.sources);
     await refreshCodePatchCandidates();
-    setCloudAgentStatus("Answered by " + (data.model || "Cloudflare Workers AI") + ". Daily free usage limits apply.");
+    setCloudAgentStatus("Answered by " + (data.model || "Cloudflare Workers AI") +
+      (data.workflow?.type === "code_candidate"
+        ? (data.workflow.submitted ? " · code candidate submitted" : " · candidate workflow did not complete")
+        : "") + ". Daily free usage limits apply.");
   } catch (error) {
     pending.textContent = "I couldn't complete that request: " + (error.message || String(error));
     setCloudAgentStatus("Check sign-in and the Worker connection, then try again.");
