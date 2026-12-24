@@ -124,7 +124,7 @@ public struct FirebaseAuthenticationClient: Sendable {
     /// Pass the original nonce; the Apple request must contain its SHA-256 hash.
     public func signInWithApple(identityToken: String, rawNonce: String) async throws -> FirebaseAuthSession {
         guard !identityToken.isEmpty, !rawNonce.isEmpty,
-              !identityToken.contains("\\n"), !rawNonce.contains("\\n") else {
+              !identityToken.contains("\n"), !rawNonce.contains("\n") else {
             throw FirebaseAuthenticationError.invalidCredentials
         }
         var components = URLComponents(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp")!
