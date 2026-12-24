@@ -681,7 +681,7 @@ export class FreedomState {
       const idempotencyKey = request.headers.get("idempotency-key");
       // Bound client-controlled replay keys before using them as Durable Object
       // storage keys. UUIDs and other printable ASCII tokens remain supported.
-      if (idempotencyKey !== null && !/^[\\x21-\\x7E]{1,128}$/.test(idempotencyKey)) {
+      if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
         return json({ error: "Idempotency-Key must contain 1 to 128 printable ASCII characters without spaces." }, 400);
       }
       const create = async storage => {
