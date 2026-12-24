@@ -32,4 +32,8 @@ final class FreedomCoreTests: XCTestCase {
         XCTAssertEqual(configuration.apiKey, "public-firebase-web-api-key")
     }
 
+    func testFirebaseAuthConfigurationRejectsUnexpandedBuildSetting() {
+        XCTAssertThrowsError(try FirebaseAuthConfiguration(apiKey: "$(FIREBASE_API_KEY)"))
+    }
+
 }
