@@ -57,10 +57,12 @@ final class FreedomCoreTests: XCTestCase {
         ]
 
         try await store.save(messages)
-        XCTAssertEqual(try await store.load(), messages)
+        let savedMessages = try await store.load()
+        XCTAssertEqual(savedMessages, messages)
 
         try await store.clear()
-        XCTAssertEqual(try await store.load(), [])
+        let clearedMessages = try await store.load()
+        XCTAssertEqual(clearedMessages, [])
         try? FileManager.default.removeItem(at: directory)
     }
 
