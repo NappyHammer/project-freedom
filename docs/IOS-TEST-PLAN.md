@@ -9,6 +9,47 @@ This is a manual test checklist for the current draft branch. It is not evidence
 - Use Wi-Fi and keep the page in the foreground during the first model download.
 - Confirm that Safari has enough free device storage. The default SmolLM2 360M model has a catalogued GPU-memory requirement of about 376 MB; Qwen2.5 0.5B is about 945 MB. These are model estimates, not guarantees of iPhone compatibility.
 
+## Native SwiftUI app (draft; physical-device validation pending)
+
+The native app is developed separately from the Safari/PWA checklist below. It currently includes Apple sign-in, cloud chat/history, task management, and an optional PocketPal local provider. The unsigned simulator build and a signed physical-device install are separate gates.
+
+### Before installing
+
+- Confirm Firebase Authentication has the Apple provider enabled and the Apple Developer app identifier `com.projectfreedom.ios` has the Sign in with Apple capability.
+- Set `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL` in the native Xcode build configuration. Configure the Worker `FIREBASE_PROJECT_ID` and `FIREBASE_ALLOWED_EMAILS` for the Firebase project and the email claim issued for the Apple-linked account.
+- If Apple private relay is selected, allowlist the exact relay address in the Worker configuration.
+- Generate the Xcode project from `ios/project.yml`, sign it with the correct Apple Developer team, and install on a physical iPhone. Do not treat Linux Swift tests or an unsigned simulator build as a physical-device pass.
+
+### Sign-in, chat, and task queue
+
+1. Launch Project Freedom and sign in using **Sign in with Apple**.
+2. Confirm a Firebase session is created and the app loads chat/history.
+3. Force-quit and relaunch. Confirm the Keychain refresh token restores the session.
+4. Send a harmless cloud-chat message and confirm the response appears.
+5. Create a harmless task. Confirm it is shown as awaiting approval and is not started automatically.
+6. Tap **Approve & run**, then confirm the second confirmation step is required before the task starts.
+7. Confirm status and output update after the task runs. Cancel another pending task and confirm its status changes.
+8. Sign out. Confirm the app returns to the Apple sign-in screen and the local refresh token is removed.
+
+### Native PocketPal provider
+
+1. In PocketPal, load a small model and enable its Local API server. Keep PocketPal active during testing.
+2. In Project Freedom's **Settings** tab, enter PocketPal's same-device loopback URL and API key.
+3. Save the key and confirm the UI reports that it is stored securely in iOS Keychain.
+4. Tap **Test PocketPal connection** and confirm the loaded model is discovered.
+5. Enable **Use PocketPal for chat**. Confirm the Chat tab shows the local-provider indicator and a harmless prompt receives a response.
+6. Stop PocketPal's Local API server and send another prompt. Confirm the app reports the PocketPal failure and does **not** silently send the message to cloud chat.
+7. Restart PocketPal and confirm local chat works again.
+8. Remove the saved API key. Confirm local chat is disabled and the key is no longer available.
+9. If using a private HTTPS LAN endpoint rather than loopback, confirm the iOS Local Network permission prompt is clear and access is limited to the trusted network.
+
+### Native security checks
+
+- Confirm the PocketPal key is never stored in UserDefaults, chat history, logs, or screenshots.
+- Confirm the local PocketPal HTTP exception applies only to loopback; non-loopback endpoints must use HTTPS.
+- Confirm PocketPal requests do not include cookies, do not follow redirects, and do not fall back to cloud automatically.
+- Confirm Firebase ID tokens are sent only in Authorization headers and the refresh token remains in Keychain.
+
 ## Local model
 
 1. Open the Chat view and try the default **SmolLM2 360M · lowest memory** first. It requires WebGPU `shader-f16` support. If the browser reports that feature is unavailable, select **SmolLM2 360M · broader GPU compatibility** (q4f32, approximately 580 MB) and retry. The Qwen2.5 0.5B option is stronger but needs approximately 945 MB.
