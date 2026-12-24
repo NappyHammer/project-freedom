@@ -1,0 +1,28 @@
+name: ProjectFreedom
+options:
+  bundleIdPrefix: com.projectfreedom
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  FreedomCore:
+    path: .
+targets:
+  ProjectFreedom:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: FreedomCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.projectfreedom.ios
+        PRODUCT_NAME: Project Freedom
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Project Freedom
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        SWIFT_STRICT_CONCURRENCY: targeted
