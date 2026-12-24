@@ -20,6 +20,6 @@ PocketPal's Local API server may require PocketPal Plus. This is a PocketPal pro
 - Do not enable LAN exposure unless required. If enabled, PocketPal can be reachable over Wi-Fi, mobile data, hotspot, and VPN; use an API key.
 - Freedom stores the server URL and enabled preference in this browser's local storage. The API key is held in session storage only and is cleared when the browser tab/session storage is cleared or the user disconnects.
 - Browser access requires PocketPal's **Allow web apps** option. If a request fails with 403, check that setting.
-- This first integration uses non-streaming completions. The Stop button cannot cancel an in-flight PocketPal response.
+- This first integration uses non-streaming completions. The Stop button cannot cancel an in-flight PocketPal response; requests are bounded by a three-minute timeout and report a retryable timeout message.
 - PocketPal may stop serving when backgrounded or suspended by iOS. Keep it open while chatting; real device behavior must be validated.
 - This is a local inference provider only. It does not grant Freedom additional browsing, email, file, or device-control capabilities.
