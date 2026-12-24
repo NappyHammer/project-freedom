@@ -1,0 +1,37 @@
+# Native iOS roadmap
+
+## Direction
+
+The native SwiftUI app is the primary long-term iPhone experience. The existing PWA remains available as a fallback and development surface while native capabilities are added incrementally.
+
+## Current foundation
+
+- Swift Package Manager module for platform-independent native domain code.
+- SwiftUI conversation shell.
+- XcodeGen project specification, so the Xcode project can be generated consistently in CI.
+- GitHub Actions jobs for Swift unit tests and an unsigned iOS Simulator build.
+- No signing certificates, provisioning profiles, provider credentials, or paid services are required for these checks.
+
+## Security boundaries
+
+- The iOS bundle must contain no provider API keys, Memoh bearer tokens, Cloudflare secrets, or other long-lived service credentials.
+- The app should authenticate a user to the Freedom backend and receive only scoped, revocable sessions.
+- The backend remains responsible for provider credentials, agent orchestration, authorization, approval policy, and audit events.
+- Require HTTPS for production service endpoints. Local HTTP is permitted only in Debug builds for controlled development.
+- Do not silently execute consequential actions. Preserve the project's explicit approval policy for sending messages, purchases, destructive file operations, account changes, publishing, and similar side effects.
+
+## Delivery sequence
+
+1. **Native shell and CI** — establish a reproducible SwiftUI app, core package, tests, and unsigned simulator build.
+2. **Authenticated API client** — define and verify the deployed Freedom API contract, add login/session lifecycle, secure token storage in Keychain, logout, expiry, and revocation.
+3. **Conversation integration** — connect message history and streaming to the server-side agent runtime; handle offline, retry, and reconnect states.
+4. **Native capabilities** — add share sheet, Shortcuts/App Intents, notifications, and selected device integrations using explicit iOS permissions.
+5. **On-device inference** — benchmark supported runtimes on actual target iPhones before selecting a model format, quantization, and memory budget. Keep local inference optional and do not assume PocketPal's local server is a stable app-to-app interface.
+6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
+
+## Current limitations
+
+- This is a foundation, not a connected assistant yet. The chat shell intentionally does not fabricate assistant replies.
+- The live backend deployment and authentication contract have not yet been verified, so the native app does not guess at endpoints or embed credentials.
+- CI builds are unsigned simulator builds. They do not install an app on a physical iPhone or produce a TestFlight-ready package.
+- No Mac is required for the planned GitHub-hosted macOS CI build, but a physical iPhone test and distribution setup remain separate gates.
