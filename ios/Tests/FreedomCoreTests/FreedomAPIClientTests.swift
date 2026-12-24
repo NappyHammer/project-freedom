@@ -111,4 +111,17 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(task.status, "awaiting_approval")
         XCTAssertNil(task.output)
     }
+
+    func testFreedomTaskDefaultsMissingLegacyDetailsToEmptyString() throws {
+        let json = """
+        {
+          "id": "legacy-task",
+          "title": "Older task",
+          "status": "awaiting_approval",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        }
+        """.data(using: .utf8)!
+        let task = try JSONDecoder().decode(FreedomTask.self, from: json)
+        XCTAssertEqual(task.details, "")
+    }
 }
