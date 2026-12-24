@@ -15,11 +15,16 @@ private struct ConversationView: View {
     @State private var draft = ""
     @State private var messages: [ChatMessage] = []
     @State private var authSession: FirebaseAuthSession?
+    @State private var isLocalOnlyMode = false
     @State private var rawNonce = ""
     @State private var isWorking = false
     @State private var errorMessage: String?
     @AppStorage("pocketPalBaseURL") private var pocketPalBaseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
+
+    private var accessMode: FreedomAccessMode {
+        authSession == nil ? .localOnly : .authenticated
+    }
 
     private var firebaseClient: FirebaseAuthenticationClient? {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String,
@@ -37,14 +42,16 @@ private struct ConversationView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if authSession == nil {
+                if authSession == nil && !isLocalOnlyMode {
                     signInView
                 } else {
                     TabView {
                         conversation
                             .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                            .tabItem { Label("Tasks", systemImage: "checklist") }
+                        if accessMode.canUseCloudFeatures {
+                            TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
+                                .tabItem { Label("Tasks", systemImage: "checklist") }
+                        }
                         SettingsView()
                             .tabItem { Label("Settings", systemImage: "gearshape") }
                     }
@@ -56,6 +63,10 @@ private struct ConversationView: View {
                 if authSession != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Sign Out", action: signOut)
+                    }
+                } else if isLocalOnlyMode {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Exit local mode") { isLocalOnlyMode = false }
                     }
                 }
             }
@@ -73,7 +84,7 @@ private struct ConversationView: View {
         VStack(spacing: 20) {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(.tint)
             Text("Your personal AI assistant").font(.title2.bold())
-            Text("Sign in securely with your Apple Account to continue.")
+            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using PocketPal on this device.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             SignInWithAppleButton(.signIn) { request in
                 guard let nonce = try? Self.makeNonce() else {
@@ -89,6 +100,9 @@ private struct ConversationView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 52)
             .disabled(isWorking || firebaseClient == nil)
+            Button("Continue with local AI") { isLocalOnlyMode = true }
+                .buttonStyle(.bordered)
+                .disabled(isWorking)
             if firebaseClient == nil {
                 Text("Firebase app configuration is missing. Add FIREBASE_API_KEY to the iOS build settings.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -193,9 +207,15 @@ private struct ConversationView: View {
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        guard freedomClient != nil else {
-            errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
-            return
+        if !usePocketPalForChat {
+            guard accessMode.canUseCloudFeatures else {
+                errorMessage = "Local-only mode uses PocketPal. Open Settings to configure it, or sign in for cloud chat."
+                return
+            }
+            guard freedomClient != nil else {
+                errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
+                return
+            }
         }
         draft = ""
         messages.append(ChatMessage(role: .user, text: text))
@@ -242,6 +262,7 @@ private struct ConversationView: View {
         do { try firebaseClient?.signOut() }
         catch { errorMessage = "Local sign-out failed: \(error.localizedDescription)" }
         authSession = nil
+        isLocalOnlyMode = false
         messages = []
     }
 
