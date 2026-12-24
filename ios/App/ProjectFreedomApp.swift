@@ -535,6 +535,15 @@ private struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .task { refreshKeyStatus() }
+        .onChange(of: baseURL) { _, value in
+            if usePocketPalForChat {
+                guard let url = URL(string: value), (try? PocketPalConfiguration(baseURL: url)) != nil else {
+                    usePocketPalForChat = false
+                    statusMessage = "PocketPal URL changed to an invalid value; local chat has been turned off."
+                    return
+                }
+            }
+        }
         .onChange(of: usePocketPalForChat) { _, enabled in
             if enabled {
                 guard let url = URL(string: baseURL), (try? PocketPalConfiguration(baseURL: url)) != nil else {
