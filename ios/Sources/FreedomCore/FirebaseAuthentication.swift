@@ -123,6 +123,23 @@ public struct FirebaseAuthenticationClient: Sendable {
     /// Exchanges an Apple identity token for a Firebase ID/refresh-token pair.
     /// Pass the original nonce; the Apple request must contain its SHA-256 hash.
     public func signInWithApple(identityToken: String, rawNonce: String) async throws -> FirebaseAuthSession {
+        let request = try makeAppleSignInRequest(identityToken: identityToken, rawNonce: rawNonce)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let result = try JSONDecoder().decode(AppleSignInResponse.self, from: data)
+        guard !result.idToken.isEmpty, !result.refreshToken.isEmpty, !result.localID.isEmpty else {
+            throw FirebaseAuthenticationError.invalidTokenResponse
+        }
+        try tokenStore.save(result.refreshToken)
+        return FirebaseAuthSession(
+            userID: result.localID,
+            email: result.email ?? "",
+            idToken: result.idToken,
+            expiresAt: Date().addingTimeInterval(TimeInterval(result.expiresIn) ?? 3600)
+        )
+    }
+
+    func makeAppleSignInRequest(identityToken: String, rawNonce: String) throws -> URLRequest {
         guard !identityToken.isEmpty, !rawNonce.isEmpty,
               !identityToken.contains("\n"), !rawNonce.contains("\n") else {
             throw FirebaseAuthenticationError.invalidCredentials
@@ -143,19 +160,7 @@ public struct FirebaseAuthenticationClient: Sendable {
             returnSecureToken: true,
             returnIdpCredential: true
         ))
-        let (data, response) = try await session.data(for: request)
-        try Self.validate(response: response, data: data)
-        let result = try JSONDecoder().decode(AppleSignInResponse.self, from: data)
-        guard !result.idToken.isEmpty, !result.refreshToken.isEmpty, !result.localID.isEmpty else {
-            throw FirebaseAuthenticationError.invalidTokenResponse
-        }
-        try tokenStore.save(result.refreshToken)
-        return FirebaseAuthSession(
-            userID: result.localID,
-            email: result.email ?? "",
-            idToken: result.idToken,
-            expiresAt: Date().addingTimeInterval(TimeInterval(result.expiresIn) ?? 3600)
-        )
+        return request
     }
 
     private static func formEncode(_ value: String) -> String {
