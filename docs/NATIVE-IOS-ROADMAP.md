@@ -23,7 +23,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 ## Delivery sequence
 
 1. **Native shell and CI** — establish a reproducible SwiftUI app, core package, tests, and unsigned simulator build.
-2. **Authenticated API client** — define and verify the deployed Freedom API contract, add login/session lifecycle, secure token storage in Keychain, logout, expiry, and revocation.
+2. **Authenticated API client** — native Sign in with Apple via Firebase Authentication, nonce validation, Keychain refresh-token storage, ID-token refresh, and logout. The UI now loads history and sends messages through the authenticated Worker client when build configuration is supplied.
 3. **Conversation integration** — connect message history and streaming to the server-side agent runtime; handle offline, retry, and reconnect states.
 4. **Native capabilities** — add share sheet, Shortcuts/App Intents, notifications, and selected device integrations using explicit iOS permissions.
 5. **On-device inference** — benchmark supported runtimes on actual target iPhones before selecting a model format, quantization, and memory budget. Keep local inference optional and do not assume PocketPal's local server is a stable app-to-app interface.
@@ -33,11 +33,12 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 
 - `swift test --package-path ios` passes on Linux with Swift 6.1.2 (7 XCTest cases covering configuration validation and the chat request contract). The same command is the Linux CI job.
 - The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
-- The unsigned simulator build has not been reproduced locally: the macOS CI jobs for this branch were cancelled before any step ran, so the XcodeGen project and SwiftUI target remain unverified. Do not treat the simulator build as passing until a macOS run completes.
+- The native UI now presents Sign in with Apple and uses the Firebase Apple provider REST exchange. Firebase Console / Apple Developer provider configuration and the `FIREBASE_API_KEY`, `FREEDOM_API_BASE_URL`, and `FIREBASE_ALLOWED_EMAILS` values are external prerequisites; they are not committed to the repository.
+- The unsigned simulator build has not been reproduced locally: the macOS CI jobs for this branch were previously cancelled before any step ran, so the XcodeGen project and SwiftUI target remain unverified until a macOS run completes.
 
 ## Current limitations
 
-- This is a foundation, not a connected assistant yet. The chat shell intentionally does not fabricate assistant replies.
+- The app's sign-in and chat/history UI are wired to the native clients, but end-to-end operation still depends on Firebase/Apple provider setup, build settings, and a reachable deployed Worker.
 - The live backend deployment and authentication contract have not yet been verified, so the native app does not guess at endpoints or embed credentials.
 - CI builds are unsigned simulator builds. They do not install an app on a physical iPhone or produce a TestFlight-ready package.
 - No Mac is required for the planned GitHub-hosted macOS CI build, but a physical iPhone test and distribution setup remain separate gates.
