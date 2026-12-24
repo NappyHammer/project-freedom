@@ -233,7 +233,10 @@ public struct FirebaseAuthenticationClient: Sendable {
         let userID: String
         let email: String?
         enum CodingKeys: String, CodingKey {
-            case idToken, refreshToken, expiresIn, email
+            case idToken = "id_token"
+            case refreshToken = "refresh_token"
+            case expiresIn = "expires_in"
+            case email
             case userID = "user_id"
         }
     }
