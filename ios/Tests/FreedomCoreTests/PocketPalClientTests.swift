@@ -59,9 +59,9 @@ final class PocketPalClientTests: XCTestCase {
     func testPocketPalKeychainStoreFailsClosedWithoutSecurityFramework() throws {
         #if !canImport(Security)
         let store = KeychainPocketPalAPIKeyStore()
-        XCTAssertThrowsError(try store.save("local-key"))
-        XCTAssertThrowsError(try store.load())
-        XCTAssertThrowsError(try store.delete())
+        XCTAssertThrowsError(try store.save("local-key")) { XCTAssertEqual($0 as? PocketPalError, .secureStorageUnavailable) }
+        XCTAssertThrowsError(try store.load()) { XCTAssertEqual($0 as? PocketPalError, .secureStorageUnavailable) }
+        XCTAssertThrowsError(try store.delete()) { XCTAssertEqual($0 as? PocketPalError, .secureStorageUnavailable) }
         #endif
     }
 }
