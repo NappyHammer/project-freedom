@@ -39,7 +39,7 @@ public struct PocketPalConfiguration: Equatable, Sendable {
     }
 }
 
-public enum PocketPalError: Error, Equatable {
+public enum PocketPalError: Error, Equatable, LocalizedError {
     case invalidConfiguration
     case insecureEndpoint
     case invalidAPIKey
@@ -49,6 +49,31 @@ public enum PocketPalError: Error, Equatable {
     case invalidResponse
     case noAssistantMessage
     case httpStatus(Int, message: String?)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidConfiguration:
+            return "Enter the PocketPal server URL shown in PocketPal."
+        case .insecureEndpoint:
+            return "Use HTTPS, or HTTP only for a same-device loopback address such as localhost or 127.0.0.1."
+        case .invalidAPIKey:
+            return "PocketPal rejected or could not use the API key. Check the key in both apps."
+        case .secureStorageUnavailable:
+            return "iOS Keychain is unavailable. The PocketPal key was not stored insecurely."
+        case .invalidMessages:
+            return "The local chat request is invalid or too large."
+        case .noModelLoaded:
+            return "PocketPal is reachable, but no model is loaded. Load a model in PocketPal and try again."
+        case .invalidResponse:
+            return "PocketPal returned an invalid response."
+        case .noAssistantMessage:
+            return "PocketPal returned no assistant message."
+        case .httpStatus(let status, let message):
+            if status == 401 { return "PocketPal rejected the API key. Check the key in both apps." }
+            if status == 403 { return "PocketPal refused the request. Check that its Local API server is enabled." }
+            return message ?? "PocketPal request failed (HTTP \(status))."
+        }
+    }
 }
 
 public struct PocketPalChatMessage: Codable, Equatable, Sendable {
