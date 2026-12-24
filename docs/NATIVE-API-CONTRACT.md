@@ -60,6 +60,17 @@ Response:
 
 History is limited to the most recent 40 messages in the user's isolated Durable Object.
 
+## PocketPal local provider
+
+The native app can optionally route chat to a PocketPal Local API server on the same iPhone.
+
+- It discovers the loaded model with `GET /v1/models` and sends non-streaming completions to `POST /v1/chat/completions`.
+- The API key is stored in iOS Keychain with device-only accessibility; it is not written to chat history or app preferences.
+- The server URL and provider selection are stored as non-secret app preferences.
+- HTTP is accepted only for loopback hosts; other hosts require HTTPS. The XcodeGen app configuration enables the ATS local-network exception needed for same-device loopback.
+- Selecting PocketPal does not silently fall back to cloud chat if the local server is unavailable. The user must switch providers explicitly.
+- The native PocketPal connection still needs physical-iPhone validation with PocketPal running.
+
 ## Task queue
 
 The native Tasks tab uses the authenticated Firebase bearer token and the existing per-user Worker routes.
