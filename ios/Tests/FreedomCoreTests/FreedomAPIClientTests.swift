@@ -33,4 +33,56 @@ final class FreedomAPIClientTests: XCTestCase {
 
         XCTAssertThrowsError(try client.makeChatRequest(message: String(repeating: "x", count: 12_001), firebaseIDToken: "token"))
     }
+
+    func testTaskListUsesAuthenticatedWorkerContract() throws {
+        let baseURL = try XCTUnwrap(URL(string: "https://freedom.example"))
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
+        let request = try client.makeTasksRequest(firebaseIDToken: "firebase-id-token")
+
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/tasks")
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-id-token")
+    }
+
+    func testCreateTaskUsesIdempotencyKeyAndExpectedPayload() throws {
+        let baseURL = try XCTUnwrap(URL(string: "https://freedom.example"))
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
+        let request = try client.makeCreateTaskRequest(
+            title: "  Research this  ",
+            details: "Compare reliable sources.",
+            firebaseIDToken: "firebase-id-token",
+            idempotencyKey: "request-123"
+        )
+
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/tasks")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-id-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Idempotency-Key"), "request-123")
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+        XCTAssertEqual(object, ["title": "Research this", "details": "Compare reliable sources."])
+    }
+
+    func testCreateTaskRejectsInvalidInputAndIdempotencyKey() throws {
+        let baseURL = try XCTUnwrap(URL(string: "https://freedom.example"))
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: " ", firebaseIDToken: "token", idempotencyKey: "key"))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: String(repeating: "x", count: 201), firebaseIDToken: "token", idempotencyKey: "key"))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", details: String(repeating: "x", count: 5_001), firebaseIDToken: "token", idempotencyKey: "key"))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", firebaseIDToken: "token", idempotencyKey: "bad key"))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", firebaseIDToken: "token", idempotencyKey: String(repeating: "x", count: 129)))
+    }
+
+    func testTaskActionsAreAuthenticatedAndRestrictTaskIDs() throws {
+        let baseURL = try XCTUnwrap(URL(string: "https://freedom.example"))
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
+        let approve = try client.makeTaskActionRequest(taskID: "task-123", action: .approve, firebaseIDToken: "token")
+        let cancel = try client.makeTaskActionRequest(taskID: "task-123", action: .cancel, firebaseIDToken: "token")
+
+        XCTAssertEqual(approve.url?.absoluteString, "https://freedom.example/tasks/task-123/approve")
+        XCTAssertEqual(approve.httpMethod, "POST")
+        XCTAssertEqual(approve.value(forHTTPHeaderField: "Authorization"), "Bearer token")
+        XCTAssertEqual(cancel.url?.absoluteString, "https://freedom.example/tasks/task-123/cancel")
+        XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "../account", action: .approve, firebaseIDToken: "token"))
+    }
 }
