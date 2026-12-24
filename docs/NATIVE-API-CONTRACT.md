@@ -60,6 +60,19 @@ Response:
 
 History is limited to the most recent 40 messages in the user's isolated Durable Object.
 
+## Firebase authentication implementation
+
+The native core now includes a Firebase Authentication REST client for email/password sign-in, email-verification checking, refresh-token exchange, and sign-out. The Firebase Web API key is public app configuration, not a provider secret; it must be supplied through the app's build configuration and must never be confused with a server credential.
+
+- The Firebase refresh token is stored through `KeychainFirebaseRefreshTokenStore` using the iOS Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
+- Short-lived Firebase ID tokens are returned in memory to the caller and are not written to disk by the native core.
+- Refresh exchanges the stored refresh token and saves the rotated refresh token.
+- Sign-in rejects accounts whose Firebase email is not verified. The Worker independently enforces its configured email allowlist.
+- The authentication client is injectable with a `FirebaseRefreshTokenStore` and `URLSession` for testing.
+- On platforms without Apple's Security framework, the Keychain store fails closed with `secureStorageUnavailable`; it does not fall back to plaintext storage.
+
+The SwiftUI shell still needs to be wired to a sign-in screen and the authenticated API client. Before device validation, configure the Firebase Web API key and HTTPS Worker base URL, then verify the Firebase project's enabled sign-in provider and the Worker's `FIREBASE_ALLOWED_EMAILS` setting. No Firebase project configuration or live credentials are assumed by this repository change.
+
 ## Remaining native integration gates
 
 1. Implement Firebase sign-in, email-verification handling, token refresh, and Keychain storage.
