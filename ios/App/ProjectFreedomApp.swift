@@ -18,6 +18,8 @@ private struct ConversationView: View {
     @State private var rawNonce = ""
     @State private var isWorking = false
     @State private var errorMessage: String?
+    @AppStorage("pocketPalBaseURL") private var pocketPalBaseURL = ""
+    @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
 
     private var firebaseClient: FirebaseAuthenticationClient? {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String,
@@ -43,6 +45,8 @@ private struct ConversationView: View {
                             .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                         TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                             .tabItem { Label("Tasks", systemImage: "checklist") }
+                        SettingsView()
+                            .tabItem { Label("Settings", systemImage: "gearshape") }
                     }
                 }
             }
@@ -96,6 +100,14 @@ private struct ConversationView: View {
 
     private var conversation: some View {
         VStack(spacing: 0) {
+            if usePocketPalForChat {
+                Label("Local chat via PocketPal", systemImage: "iphone")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(messages) { message in messageBubble(message) }
@@ -191,11 +203,28 @@ private struct ConversationView: View {
         Task {
             defer { isWorking = false }
             do {
-                guard let freshSession = try await ensureFreshSession(),
-                      let client = freedomClient else { return }
-                let response = try await client.sendMessage(text, firebaseIDToken: freshSession.idToken)
-                messages.append(ChatMessage(role: .assistant, text: response.reply))
-            } catch { errorMessage = "Message could not be sent: \(error.localizedDescription)" }
+                if usePocketPalForChat {
+                    guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
+                    let configuration = try PocketPalConfiguration(baseURL: url)
+                    let keyStore = KeychainPocketPalAPIKeyStore()
+                    guard let apiKey = try keyStore.load(), !apiKey.isEmpty else { throw PocketPalError.invalidAPIKey }
+                    let localMessages = messages.suffix(40).map {
+                        PocketPalChatMessage(role: $0.role.rawValue, content: $0.text)
+                    }
+                    let response = try await PocketPalClient(configuration: configuration).sendMessage(
+                        messages: localMessages,
+                        apiKey: apiKey
+                    )
+                    messages.append(ChatMessage(role: .assistant, text: response.reply))
+                } else {
+                    guard let freshSession = try await ensureFreshSession(),
+                          let client = freedomClient else { return }
+                    let response = try await client.sendMessage(text, firebaseIDToken: freshSession.idToken)
+                    messages.append(ChatMessage(role: .assistant, text: response.reply))
+                }
+            } catch {
+                errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+            }
         }
     }
 
@@ -451,6 +480,113 @@ private struct TasksView: View {
             tasks = try await apiClient.loadTasks(firebaseIDToken: try await freshToken())
         } catch {
             errorMessage = "Task update failed: \(error.localizedDescription)"
+        }
+    }
+}
+
+
+private struct SettingsView: View {
+    @AppStorage("pocketPalBaseURL") private var baseURL = ""
+    @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
+    @State private var apiKey = ""
+    @State private var hasSavedKey = false
+    @State private var isWorking = false
+    @State private var statusMessage: String?
+
+    private let keyStore = KeychainPocketPalAPIKeyStore()
+
+    var body: some View {
+        Form {
+            Section("PocketPal local model") {
+                TextField("PocketPal server URL", text: $baseURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("PocketPal API key", text: $apiKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Save API key securely") { saveKey() }
+                    .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
+                if hasSavedKey {
+                    Button("Remove saved API key", role: .destructive) { removeKey() }
+                        .disabled(isWorking)
+                }
+                Toggle("Use PocketPal for chat", isOn: $usePocketPalForChat)
+                    .disabled(!hasSavedKey || baseURL.isEmpty || isWorking)
+                Button {
+                    Task { await testConnection() }
+                } label: {
+                    if isWorking { ProgressView() } else { Text("Test PocketPal connection") }
+                }
+                .disabled(baseURL.isEmpty || !hasSavedKey || isWorking)
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+
+            Section("Privacy and requirements") {
+                Text("PocketPal runs the model locally on this iPhone. Keep its Local API server enabled while using Freedom. The API key is stored in iOS Keychain, not UserDefaults or chat history.")
+                Text("Use the loopback URL PocketPal displays for same-device access (HTTP is allowed only for localhost/127.0.0.1). Other hosts must use HTTPS. Do not expose PocketPal over your LAN unless you understand and secure that network access.")
+                Text("When PocketPal is selected, messages stay on the local provider. Freedom does not silently fall back to cloud chat if PocketPal is unavailable.")
+            }
+        }
+        .navigationTitle("Settings")
+        .task { refreshKeyStatus() }
+        .onChange(of: usePocketPalForChat) { _, enabled in
+            if enabled {
+                guard let url = URL(string: baseURL), (try? PocketPalConfiguration(baseURL: url)) != nil else {
+                    usePocketPalForChat = false
+                    statusMessage = "Enter a valid HTTPS or same-device loopback PocketPal URL first."
+                    return
+                }
+            }
+        }
+    }
+
+    private func refreshKeyStatus() {
+        hasSavedKey = (try? keyStore.load()) != nil
+    }
+
+    private func saveKey() {
+        do {
+            try keyStore.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
+            apiKey = ""
+            hasSavedKey = true
+            statusMessage = "PocketPal API key saved securely in iOS Keychain."
+        } catch {
+            statusMessage = "Could not save the API key: \(error.localizedDescription)"
+        }
+    }
+
+    private func removeKey() {
+        do {
+            try keyStore.delete()
+            hasSavedKey = false
+            usePocketPalForChat = false
+            statusMessage = "Saved PocketPal API key removed."
+        } catch {
+            statusMessage = "Could not remove the API key: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func testConnection() async {
+        guard let url = URL(string: baseURL) else {
+            statusMessage = "Enter a valid PocketPal server URL."
+            return
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let configuration = try PocketPalConfiguration(baseURL: url)
+            let key = try keyStore.load() ?? ""
+            let model = try await PocketPalClient(configuration: configuration).discoverModel(apiKey: key)
+            statusMessage = "Connected. Loaded model: \(model)"
+        } catch {
+            statusMessage = "PocketPal connection failed: \(error.localizedDescription)"
         }
     }
 }
