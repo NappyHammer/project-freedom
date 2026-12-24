@@ -167,17 +167,32 @@ private struct ConversationView: View {
     @MainActor
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let authSession, let client = freedomClient else { return }
+        guard !text.isEmpty else { return }
+        guard freedomClient != nil else {
+            errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
+            return
+        }
         draft = ""
         messages.append(ChatMessage(role: .user, text: text))
         isWorking = true
         Task {
             defer { isWorking = false }
             do {
-                let response = try await client.sendMessage(text, firebaseIDToken: authSession.idToken)
+                guard let freshSession = try await ensureFreshSession(),
+                      let client = freedomClient else { return }
+                let response = try await client.sendMessage(text, firebaseIDToken: freshSession.idToken)
                 messages.append(ChatMessage(role: .assistant, text: response.reply))
             } catch { errorMessage = "Message could not be sent: \(error.localizedDescription)" }
         }
+    }
+
+    @MainActor
+    private func ensureFreshSession() async throws -> FirebaseAuthSession? {
+        guard let current = authSession, let client = firebaseClient else { return nil }
+        if current.expiresAt.timeIntervalSinceNow > 300 { return current }
+        let refreshed = try await client.refreshIDToken()
+        authSession = refreshed
+        return refreshed
     }
 
     @MainActor
