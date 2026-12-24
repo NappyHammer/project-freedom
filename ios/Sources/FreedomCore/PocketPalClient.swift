@@ -137,19 +137,47 @@ public struct KeychainPocketPalAPIKeyStore: Sendable {
     #endif
 }
 
+private final class PocketPalRedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 public struct PocketPalClient: Sendable {
     private let configuration: PocketPalConfiguration
     private let session: URLSession
 
-    public init(configuration: PocketPalConfiguration, session: URLSession = .shared) {
+    public init(configuration: PocketPalConfiguration, session: URLSession? = nil) {
         self.configuration = configuration
-        self.session = session
+        self.session = session ?? Self.makeSession()
+    }
+
+    private static func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 180
+        configuration.timeoutIntervalForResource = 180
+        return URLSession(
+            configuration: configuration,
+            delegate: PocketPalRedirectBlocker(),
+            delegateQueue: nil
+        )
     }
 
     public func makeModelsRequest(apiKey: String = "") throws -> URLRequest {
         var request = URLRequest(url: configuration.endpoint("v1", "models"), timeoutInterval: 180)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpShouldHandleCookies = false
         try addAuthorization(apiKey, to: &request)
         return request
     }
@@ -169,6 +197,7 @@ public struct PocketPalClient: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpShouldHandleCookies = false
         try addAuthorization(apiKey, to: &request)
         request.httpBody = try JSONEncoder().encode(CompletionRequest(
             model: model,
