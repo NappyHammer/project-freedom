@@ -39,11 +39,10 @@ test("explains PocketPal browser permission and authentication failures", async 
 });
 
 
-test("reports a clear timeout when PocketPal aborts a stalled request", async () => {
-  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async (_url, options) => {
-    const controller = new AbortController();
-    controller.abort();
-    assert.ok(options.signal instanceof AbortSignal);
-    throw Object.assign(new Error("aborted"), { name: "AbortError" });
-  }), /Could not reach PocketPal/);
+
+test("aborts stalled PocketPal requests with a clear timeout message", async () => {
+  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async (_url, options) =>
+    new Promise((_resolve, reject) => options.signal.addEventListener("abort", () =>
+      reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true })
+    ), 5), /took too long to respond/);
 });
