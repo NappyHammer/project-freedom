@@ -22,7 +22,7 @@ This service includes an authenticated Workers AI cloud-chat runtime, Durable Ob
 
 ### Firebase Authentication mode (no-card path)
 
-The Worker verifies Firebase Secure Token JWTs, requires a verified email claim, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. The PWA currently signs in with email/password; the native iOS app signs in with Apple through Firebase. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). The Firebase Spark plan is intended for this email/password path; do not attach billing or upgrade to Blaze.
+The Worker verifies Firebase Secure Token JWTs, requires a verified email claim, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. The PWA currently signs in with email/password; the native iOS app signs in with Apple through Firebase. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). Keep Firebase on Spark and do not attach billing or upgrade to Blaze without a separate decision.
 
 ### Cloudflare Access mode (per-user task isolation)
 
