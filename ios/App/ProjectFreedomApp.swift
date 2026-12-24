@@ -252,94 +252,101 @@ private struct TasksView: View {
 
     var body: some View {
         List {
-                Section("Create a task") {
-                    TextField("What should Freedom work on?", text: $title)
-                        .textInputAutocapitalization(.sentences)
-                    TextEditor(text: $details)
-                        .frame(minHeight: 72)
-                        .overlay(alignment: .topLeading) {
-                            if details.isEmpty {
-                                Text("Optional details or constraints")
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.top, 8)
-                                    .padding(.leading, 5)
-                                    .allowsHitTesting(false)
-                            }
+            Section("Create a task") {
+                TextField("What should Freedom work on?", text: $title)
+                    .textInputAutocapitalization(.sentences)
+                TextEditor(text: $details)
+                    .frame(minHeight: 72)
+                    .overlay(alignment: .topLeading) {
+                        if details.isEmpty {
+                            Text("Optional details or constraints")
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
                         }
-                    Button(action: createTask) {
-                        Label("Add task for approval", systemImage: "plus.circle.fill")
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
+                Button(action: createTask) {
+                    Label("Add task for approval", systemImage: "plus.circle.fill")
                 }
+                .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
+            }
 
-                Section {
-                    if tasks.isEmpty && !isWorking {
-                        ContentUnavailableView("No tasks yet", systemImage: "checklist", description: Text("Add a task above and approve it when you're ready for Freedom to work on it."))
-                    }
-                    ForEach(tasks) { task in
-                        taskRow(task)
-                    }
-                } header: {
-                    HStack {
-                        Text("Your tasks")
-                        Spacer()
-                        Button(action: { Task { await loadTasks() } }) {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        .accessibilityLabel("Refresh tasks")
-                    }
-                } footer: {
-                    Text("Approving a task starts background AI work. It does not grant blanket permission for external actions; consequential actions still require their own approval.")
+            Section {
+                if tasks.isEmpty && !isWorking {
+                    ContentUnavailableView(
+                        "No tasks yet",
+                        systemImage: "checklist",
+                        description: Text("Add a task above and approve it when you're ready for Freedom to work on it.")
+                    )
                 }
-            }
-            .navigationTitle("Tasks")
-            .refreshable { await loadTasks() }
-            .overlay {
-                if isWorking { ProgressView().padding().background(.regularMaterial, in: Capsule()) }
-            }
-            .task { await loadTasks() }
-            .confirmationDialog(
-                "Approve this task?",
-                isPresented: Binding(
-                    get: { taskToApprove != nil },
-                    set: { if !$0 { taskToApprove = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Approve & run") {
-                    guard let task = taskToApprove else { return }
-                    taskToApprove = nil
-                    Task { await perform(.approve, for: task) }
+                ForEach(tasks) { task in
+                    taskRow(task)
                 }
-                Button("Not now", role: .cancel) { taskToApprove = nil }
-            } message: {
-                Text(taskToApprove?.title ?? "This will queue the task for background AI work.")
-            }
-            .confirmationDialog(
-                "Cancel this task?",
-                isPresented: Binding(
-                    get: { taskToCancel != nil },
-                    set: { if !$0 { taskToCancel = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Cancel task", role: .destructive) {
-                    guard let task = taskToCancel else { return }
-                    taskToCancel = nil
-                    Task { await perform(.cancel, for: task) }
+            } header: {
+                HStack {
+                    Text("Your tasks")
+                    Spacer()
+                    Button(action: { Task { await loadTasks() } }) {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("Refresh tasks")
                 }
-                Button("Keep task", role: .cancel) { taskToCancel = nil }
-            } message: {
-                Text(taskToCancel?.title ?? "This task will be cancelled.")
+            } footer: {
+                Text("Approving a task starts background AI work. It does not grant blanket permission for external actions; consequential actions still require their own approval.")
             }
-            .alert("Project Freedom", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "")
         }
+        .navigationTitle("Tasks")
+        .refreshable { await loadTasks() }
+        .overlay {
+            if isWorking {
+                ProgressView().padding().background(.regularMaterial, in: Capsule())
+            }
+        }
+        .task { await loadTasks() }
+        .confirmationDialog(
+            "Approve this task?",
+            isPresented: Binding(
+                get: { taskToApprove != nil },
+                set: { if !$0 { taskToApprove = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Approve & run") {
+                guard let task = taskToApprove else { return }
+                taskToApprove = nil
+                Task { await perform(.approve, for: task) }
+            }
+            Button("Not now", role: .cancel) { taskToApprove = nil }
+        } message: {
+            Text(taskToApprove?.title ?? "This will queue the task for background AI work.")
+        }
+        .confirmationDialog(
+            "Cancel this task?",
+            isPresented: Binding(
+                get: { taskToCancel != nil },
+                set: { if !$0 { taskToCancel = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Cancel task", role: .destructive) {
+                guard let task = taskToCancel else { return }
+                taskToCancel = nil
+                Task { await perform(.cancel, for: task) }
+            }
+            Button("Keep task", role: .cancel) { taskToCancel = nil }
+        } message: {
+            Text(taskToCancel?.title ?? "This task will be cancelled.")
+        }
+        .alert("Project Freedom", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
 
     private func taskRow(_ task: FreedomTask) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -405,7 +412,7 @@ private struct TasksView: View {
             let token = try await freshToken()
             tasks = try await apiClient.loadTasks(firebaseIDToken: token)
         } catch {
-            errorMessage = "Could not load tasks: \\(error.localizedDescription)"
+            errorMessage = "Could not load tasks: \(error.localizedDescription)"
         }
     }
 
@@ -428,7 +435,7 @@ private struct TasksView: View {
                 details = ""
                 tasks = try await apiClient.loadTasks(firebaseIDToken: try await freshToken())
             } catch {
-                errorMessage = "Could not create task: \\(error.localizedDescription)"
+                errorMessage = "Could not create task: \(error.localizedDescription)"
             }
         }
     }
@@ -443,7 +450,7 @@ private struct TasksView: View {
             _ = try await apiClient.performTaskAction(taskID: task.id, action: action, firebaseIDToken: token)
             tasks = try await apiClient.loadTasks(firebaseIDToken: try await freshToken())
         } catch {
-            errorMessage = "Task update failed: \\(error.localizedDescription)"
+            errorMessage = "Task update failed: \(error.localizedDescription)"
         }
     }
 }
