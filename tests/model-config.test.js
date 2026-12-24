@@ -169,7 +169,7 @@ test("PocketPal provider is available in the UI and cached for offline app loadi
   assert.match(html, /id="pocketpal-url"/);
   assert.match(html, /id="pocketpal-key"/);
   assert.match(html, /id="pocketpal-enabled"/);
-  assert.match(html, /id="pocketpal-test"/);
+  assert.match(html, /id="pocketpal-test"/);\n  assert.match(app, /syncLocalChatAvailability\(\)/);\n  assert.match(app, /POCKETPAL READY/);
   assert.match(serviceWorker, /pocketpal-provider\.js/);
   assert.match(provider, /\/v1\/models/);
   assert.match(provider, /\/v1\/chat\/completions/);
