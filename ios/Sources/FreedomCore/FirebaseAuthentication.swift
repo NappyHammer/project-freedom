@@ -147,6 +147,50 @@ public struct FirebaseAuthenticationClient: Sendable {
         )
     }
 
+    /// Exchanges an Apple identity token for a Firebase ID/refresh-token pair.
+    /// Pass the original nonce; the Apple request must contain its SHA-256 hash.
+    public func signInWithApple(identityToken: String, rawNonce: String) async throws -> FirebaseAuthSession {
+        guard !identityToken.isEmpty, !rawNonce.isEmpty,
+              !identityToken.contains("\\n"), !rawNonce.contains("\\n") else {
+            throw FirebaseAuthenticationError.invalidCredentials
+        }
+        var components = URLComponents(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp")!
+        components.queryItems = [URLQueryItem(name: "key", value: configuration.apiKey)]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let postBody = [
+            "id_token=" + Self.formEncode(identityToken),
+            "providerId=apple.com",
+            "nonce=" + Self.formEncode(rawNonce)
+        ].joined(separator: "&")
+        request.httpBody = try JSONEncoder().encode(AppleSignInRequest(
+            postBody: postBody,
+            requestUri: "https://localhost",
+            returnSecureToken: true,
+            returnIdpCredential: true
+        ))
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let result = try JSONDecoder().decode(AppleSignInResponse.self, from: data)
+        guard !result.idToken.isEmpty, !result.refreshToken.isEmpty, !result.localID.isEmpty else {
+            throw FirebaseAuthenticationError.invalidTokenResponse
+        }
+        try tokenStore.save(result.refreshToken)
+        return FirebaseAuthSession(
+            userID: result.localID,
+            email: result.email ?? "",
+            idToken: result.idToken,
+            expiresAt: Date().addingTimeInterval(TimeInterval(result.expiresIn) ?? 3600)
+        )
+    }
+
+    private static func formEncode(_ value: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
     /// Exchanges the stored Firebase refresh token for a fresh ID token.
     public func refreshIDToken() async throws -> FirebaseAuthSession {
         guard let refreshToken = try tokenStore.load(), !refreshToken.isEmpty else {
@@ -205,6 +249,23 @@ public struct FirebaseAuthenticationClient: Sendable {
         }
     }
 
+    private struct AppleSignInRequest: Encodable {
+        let postBody: String
+        let requestUri: String
+        let returnSecureToken: Bool
+        let returnIdpCredential: Bool
+    }
+    private struct AppleSignInResponse: Decodable {
+        let idToken: String
+        let refreshToken: String
+        let expiresIn: String
+        let localID: String
+        let email: String?
+        enum CodingKeys: String, CodingKey {
+            case idToken, refreshToken, expiresIn, email
+            case localID = "localId"
+        }
+    }
     private struct SignInRequest: Encodable {
         let email: String
         let password: String
