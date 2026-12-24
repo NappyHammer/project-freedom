@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizePocketPalBaseUrl, fetchPocketPalModels, createPocketPalChatCompletion } from "../pocketpal-provider.js";
+
+test("accepts same-device loopback HTTP and secure HTTPS PocketPal endpoints", () => {
+  assert.equal(normalizePocketPalBaseUrl("http://127.0.0.1:8080/"), "http://127.0.0.1:8080");
+  assert.equal(normalizePocketPalBaseUrl("https://pocketpal.example/api"), "https://pocketpal.example/api");
+});
+
+test("rejects insecure non-loopback hosts and URLs containing credentials or query data", () => {
+  assert.throws(() => normalizePocketPalBaseUrl("http://192.168.1.10:8080"), /HTTPS/);
+  assert.throws(() => normalizePocketPalBaseUrl("http://user:pass@127.0.0.1:8080"), /credentials/);
+  assert.throws(() => normalizePocketPalBaseUrl("http://127.0.0.1:8080?token=x"), /credentials/);
+});
+
+test("discovers the loaded model and sends an authenticated non-streaming completion", async () => {
+  const calls = [];
+  const fakeFetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith("/v1/models")) return new Response(JSON.stringify({ data: [{ id: "loaded-model" }] }), { status: 200 });
+    return new Response(JSON.stringify({ model: "loaded-model", choices: [{ message: { content: "Hello from PocketPal" } }] }), { status: 200 });
+  };
+  const models = await fetchPocketPalModels("http://127.0.0.1:8080", "secret", fakeFetch);
+  assert.equal(models.models[0].id, "loaded-model");
+  const result = await createPocketPalChatCompletion("http://127.0.0.1:8080", "secret", [{ role: "user", content: "Hi" }], {}, fakeFetch);
+  assert.equal(result.content, "Hello from PocketPal");
+  const completion = calls.find(call => call.url.endsWith("/v1/chat/completions"));
+  assert.equal(completion.options.headers.Authorization, "Bearer secret");
+  assert.equal(JSON.parse(completion.options.body).stream, false);
+  assert.equal(completion.options.credentials, "omit");
+});
+
+test("explains PocketPal browser permission and authentication failures", async () => {
+  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async () =>
+    new Response(JSON.stringify({ error: "web_apps_off" }), { status: 403 })), /Allow web apps/);
+  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "bad", async () =>
+    new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })), /API key/);
+});
