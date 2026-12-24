@@ -26,14 +26,14 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 2. **Authenticated API client** — native Sign in with Apple via Firebase Authentication, nonce validation, Keychain refresh-token storage, ID-token refresh, and logout. The UI now loads history, sends messages, and exposes a native task queue with explicit approve/cancel confirmations through the authenticated Worker client when build configuration is supplied.
 3. **Conversation and task integration** — chat/history and task creation, review, approval, and cancellation are connected to the Worker. Streaming, offline retry, and reconnect states remain.
 4. **Native capabilities** — add share sheet, Shortcuts/App Intents, notifications, and selected device integrations using explicit iOS permissions.
-5. **On-device inference** — benchmark supported runtimes on actual target iPhones before selecting a model format, quantization, and memory budget. Keep local inference optional and do not assume PocketPal's local server is a stable app-to-app interface.
+5. **On-device inference** — the native app now has an optional PocketPal OpenAI-compatible local provider with Keychain API-key storage and no silent cloud fallback. Physical-device connectivity, background suspension, and model-memory behavior still require testing.
 6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
 
 ## Verification status
 
 - `swift test --package-path ios` passed on Linux with Swift 6.1.2: 16 XCTest cases, 0 failures. The verified run is [Native iOS build #51667975112](https://github.com/NappyHammer/project-freedom/actions/runs/51667975112).
 - The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
-- The native UI now presents Sign in with Apple, chat/history, and a Tasks tab. Task creation is queued for approval; approving a task explicitly starts background AI work, while consequential external actions remain separately gated. Firebase Console / Apple Developer provider configuration and the `FIREBASE_API_KEY`, `FREEDOM_API_BASE_URL`, and `FIREBASE_ALLOWED_EMAILS` values are external prerequisites; they are not committed to the repository.
+- The native UI now presents Sign in with Apple, cloud chat/history, a Tasks tab, and an optional PocketPal local-chat provider in Settings. Task creation is queued for approval; approving a task explicitly starts background AI work, while consequential external actions remain separately gated. Firebase Console / Apple Developer provider configuration and the `FIREBASE_API_KEY`, `FREEDOM_API_BASE_URL`, and `FIREBASE_ALLOWED_EMAILS` values are external prerequisites; they are not committed to the repository.
 - The unsigned simulator build remains unverified: the latest hosted macOS jobs are queued, so the XcodeGen project and SwiftUI target have not yet been compiled by a successful macOS run.
 
 ## Current limitations
