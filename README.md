@@ -7,6 +7,7 @@ An iPhone-first personal AI assistant prototype.
 - Browser downloads model weights and runs inference locally with WebGPU where supported; compute runs in a dedicated module worker so the chat UI remains responsive.
 - Local notes are included as chat context; recent chat history is stored in browser storage.
 - Local inference does not require a hosted AI account or API key. The optional Memoh agent connection requires a Memoh account and a configured server.
+- Optional PocketPal AI integration lets the iPhone app use a model loaded in PocketPal through its OpenAI-compatible local API. The API key is tab-scoped in the browser, requests are non-streaming with a three-minute timeout, and the PocketPal server must be enabled on the device. See [`docs/POCKETPAL-SETUP.md`](docs/POCKETPAL-SETUP.md).
 - The selected model's catalogued GPU-memory requirement is approximately 376 MB, 580 MB, or 945 MB; initial weight downloads are separate. The app checks that each selected model ID exists in WebLLM's bundled catalog before starting the worker. The smaller model is the default, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
 
 ## Try it
