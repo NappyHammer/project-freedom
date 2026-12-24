@@ -31,7 +31,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 
 ## Verification status
 
-- `swift test --package-path ios` passes on Linux with Swift 6.1.2 (7 XCTest cases covering configuration validation and the chat request contract). The same command is the Linux CI job.
+- `swift test --package-path ios` passes on Linux with Swift 6.1.2 (10 XCTest cases covering configuration validation and the chat request contract). The same command is the Linux CI job.
 - The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
 - The native UI now presents Sign in with Apple and uses the Firebase Apple provider REST exchange. Firebase Console / Apple Developer provider configuration and the `FIREBASE_API_KEY`, `FREEDOM_API_BASE_URL`, and `FIREBASE_ALLOWED_EMAILS` values are external prerequisites; they are not committed to the repository.
 - The unsigned simulator build has not been reproduced locally: the macOS CI jobs for this branch were previously cancelled before any step ran, so the XcodeGen project and SwiftUI target remain unverified until a macOS run completes.
