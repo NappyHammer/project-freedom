@@ -120,7 +120,7 @@ private struct ConversationView: View {
             do {
                 messages = try await localConversationStore.load()
             } catch {
-                errorMessage = "Could not restore local chat history: \\(error.localizedDescription)"
+                errorMessage = "Could not restore local chat history: \(error.localizedDescription)"
             }
         }
     }
