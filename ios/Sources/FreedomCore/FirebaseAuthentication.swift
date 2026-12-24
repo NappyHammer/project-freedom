@@ -89,7 +89,7 @@ public struct FirebaseAuthConfiguration: Equatable, Sendable {
 
     public init(apiKey: String) throws {
         let value = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, !value.contains("\n") else {
+        guard !value.isEmpty, !value.contains("\n"), !value.contains("$("), !value.contains(")") else {
             throw FirebaseAuthenticationError.invalidConfiguration
         }
         self.apiKey = value
