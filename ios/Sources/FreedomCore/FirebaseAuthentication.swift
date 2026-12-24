@@ -120,33 +120,6 @@ public struct FirebaseAuthenticationClient: Sendable {
         self.session = session
     }
 
-    public func signIn(email: String, password: String) async throws -> FirebaseAuthSession {
-        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanEmail.isEmpty, !password.isEmpty else {
-            throw FirebaseAuthenticationError.invalidCredentials
-        }
-        let signIn: SignInResponse = try await post(
-            path: "accounts:signInWithPassword",
-            body: SignInRequest(email: cleanEmail, password: password, returnSecureToken: true),
-            as: SignInResponse.self
-        )
-        let account: LookupResponse = try await post(
-            path: "accounts:lookup",
-            body: LookupRequest(idToken: signIn.idToken),
-            as: LookupResponse.self
-        )
-        guard account.users.first?.emailVerified == true else {
-            throw FirebaseAuthenticationError.emailNotVerified
-        }
-        try tokenStore.save(signIn.refreshToken)
-        return FirebaseAuthSession(
-            userID: signIn.localID,
-            email: signIn.email,
-            idToken: signIn.idToken,
-            expiresAt: Date().addingTimeInterval(TimeInterval(signIn.expiresIn) ?? 3600)
-        )
-    }
-
     /// Exchanges an Apple identity token for a Firebase ID/refresh-token pair.
     /// Pass the original nonce; the Apple request must contain its SHA-256 hash.
     public func signInWithApple(identityToken: String, rawNonce: String) async throws -> FirebaseAuthSession {
@@ -265,27 +238,6 @@ public struct FirebaseAuthenticationClient: Sendable {
             case idToken, refreshToken, expiresIn, email
             case localID = "localId"
         }
-    }
-    private struct SignInRequest: Encodable {
-        let email: String
-        let password: String
-        let returnSecureToken: Bool
-    }
-    private struct SignInResponse: Decodable {
-        let idToken: String
-        let refreshToken: String
-        let expiresIn: String
-        let localID: String
-        let email: String
-        enum CodingKeys: String, CodingKey {
-            case idToken, refreshToken, expiresIn, email
-            case localID = "localId"
-        }
-    }
-    private struct LookupRequest: Encodable { let idToken: String }
-    private struct LookupResponse: Decodable {
-        let users: [User]
-        struct User: Decodable { let emailVerified: Bool }
     }
     private struct RefreshResponse: Decodable {
         let idToken: String
