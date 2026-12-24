@@ -24,11 +24,13 @@ public struct PocketPalConfiguration: Equatable, Sendable {
         guard scheme == "https" || (scheme == "http" && loopbackHosts.contains(host)) else {
             throw PocketPalError.insecureEndpoint
         }
-        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
-        while components?.path.hasSuffix("/") == true {
-            components?.path.removeLast()
+        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+            throw PocketPalError.invalidConfiguration
         }
-        guard let normalized = components?.url else { throw PocketPalError.invalidConfiguration }
+        while components.path.hasSuffix("/") {
+            components.path.removeLast()
+        }
+        guard let normalized = components.url else { throw PocketPalError.invalidConfiguration }
         self.baseURL = normalized
     }
 
@@ -41,6 +43,7 @@ public enum PocketPalError: Error, Equatable {
     case invalidConfiguration
     case insecureEndpoint
     case invalidAPIKey
+    case secureStorageUnavailable
     case invalidMessages
     case noModelLoaded
     case invalidResponse
@@ -83,10 +86,10 @@ public struct KeychainPocketPalAPIKeyStore: Sendable {
             insert[kSecValueData as String] = data
             insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else {
-                throw PocketPalError.invalidConfiguration
+                throw PocketPalError.secureStorageUnavailable
             }
         } else if update != errSecSuccess {
-            throw PocketPalError.invalidConfiguration
+            throw PocketPalError.secureStorageUnavailable
         }
         #else
         throw PocketPalError.invalidConfiguration
@@ -104,7 +107,7 @@ public struct KeychainPocketPalAPIKeyStore: Sendable {
         guard status == errSecSuccess,
               let data = result as? Data,
               let key = String(data: data, encoding: .utf8) else {
-            throw PocketPalError.invalidConfiguration
+            throw PocketPalError.secureStorageUnavailable
         }
         return key
         #else
@@ -116,10 +119,10 @@ public struct KeychainPocketPalAPIKeyStore: Sendable {
         #if canImport(Security)
         let status = SecItemDelete(keychainQuery as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw PocketPalError.invalidConfiguration
+            throw PocketPalError.secureStorageUnavailable
         }
         #else
-        throw PocketPalError.invalidConfiguration
+        throw PocketPalError.secureStorageUnavailable
         #endif
     }
 
@@ -216,7 +219,7 @@ public struct PocketPalClient: Sendable {
         guard let http = response as? HTTPURLResponse else { throw PocketPalError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             let payload = try? JSONDecoder().decode(ErrorResponse.self, from: data)
-            throw PocketPalError.httpStatus(http.statusCode, message: payload?.error?.message ?? payload?.errorString)
+            throw PocketPalError.httpStatus(http.statusCode, message: payload?.message)
         }
     }
 
@@ -244,12 +247,19 @@ public struct PocketPalClient: Sendable {
         }
     }
     private struct ErrorResponse: Decodable {
-        let error: ErrorMessage?
-        let errorString: String?
-        enum CodingKeys: String, CodingKey {
-            case error
-            case errorString = "message"
+        let message: String?
+        private enum CodingKeys: String, CodingKey { case error, message }
+        private struct ErrorMessage: Decodable { let message: String? }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            if let text = try? values.decode(String.self, forKey: .error) {
+                message = text
+            } else if let object = try? values.decode(ErrorMessage.self, forKey: .error) {
+                message = object.message
+            } else {
+                message = try values.decodeIfPresent(String.self, forKey: .message)
+            }
         }
-        struct ErrorMessage: Decodable { let message: String? }
     }
 }
