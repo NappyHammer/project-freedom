@@ -20,7 +20,7 @@ jobs:
     name: Swift core tests
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests
         run: swift test --package-path ios
 
@@ -28,7 +28,7 @@ jobs:
     name: Unsigned iOS simulator build
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
