@@ -34,6 +34,7 @@ final class FreedomAPIClientTests: XCTestCase {
         let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
 
         XCTAssertThrowsError(try client.makeChatRequest(message: String(repeating: "x", count: 12_001), firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeChatRequest(message: String(repeating: "😀", count: 6_001), firebaseIDToken: "token"))
     }
 
     func testTaskListUsesAuthenticatedWorkerContract() throws {
@@ -70,7 +71,9 @@ final class FreedomAPIClientTests: XCTestCase {
         let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
         XCTAssertThrowsError(try client.makeCreateTaskRequest(title: " ", firebaseIDToken: "token", idempotencyKey: "key"))
         XCTAssertThrowsError(try client.makeCreateTaskRequest(title: String(repeating: "x", count: 201), firebaseIDToken: "token", idempotencyKey: "key"))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: String(repeating: "😀", count: 101), firebaseIDToken: "token", idempotencyKey: "key"))
         XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", details: String(repeating: "x", count: 5_001), firebaseIDToken: "token", idempotencyKey: "key"))
+        XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", details: String(repeating: "😀", count: 2_501), firebaseIDToken: "token", idempotencyKey: "key"))
         XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", firebaseIDToken: "token", idempotencyKey: "bad key"))
         XCTAssertThrowsError(try client.makeCreateTaskRequest(title: "valid", firebaseIDToken: "token", idempotencyKey: String(repeating: "x", count: 129)))
     }
