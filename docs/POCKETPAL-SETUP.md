@@ -23,3 +23,17 @@ PocketPal's Local API server may require PocketPal Plus. This is a PocketPal pro
 - This first integration uses non-streaming completions. The Stop button cannot cancel an in-flight PocketPal response; requests are bounded by a three-minute timeout and report a retryable timeout message.
 - PocketPal may stop serving when backgrounded or suspended by iOS. Keep it open while chatting; real device behavior must be validated.
 - This is a local inference provider only. It does not grant Freedom additional browsing, email, file, or device-control capabilities.
+
+## Configure PocketPal in the native iOS app
+
+The native SwiftUI app now supports the same OpenAI-compatible local API:
+
+1. In PocketPal, enable **Serve the loaded model** and set a strong API key.
+2. Keep PocketPal's Local API server running on the same iPhone.
+3. In Project Freedom, open **Settings**, enter the server URL shown by PocketPal, and enter the API key.
+4. Choose **Save API key securely**, then **Test PocketPal connection**. Freedom should report the loaded model.
+5. Enable **Use PocketPal for chat**. The Chat tab shows when it is using the local provider.
+
+The native app stores the API key in iOS Keychain with device-only accessibility. The server URL and provider preference are stored as app preferences. HTTP is allowed only for loopback addresses such as `127.0.0.1` or `localhost`; other hosts must use HTTPS. The app does not silently send chat to the cloud if PocketPal is unavailable. Turn off the local-provider toggle to return to the authenticated cloud chat.
+
+The native provider has not yet been tested against a running PocketPal server on a physical iPhone. PocketPal may stop serving when iOS suspends it, so keep it active while using local chat.

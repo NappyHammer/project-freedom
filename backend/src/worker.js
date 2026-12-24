@@ -679,6 +679,10 @@ export class FreedomState {
       }
       const title = body.title.trim();
       const idempotencyKey = request.headers.get("idempotency-key");
+      // Validate client-controlled replay keys before using them as storage keys.
+      if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
+        return json({ error: "Idempotency-Key must contain 1 to 128 printable ASCII characters without spaces." }, 400);
+      }
       const create = async storage => {
         const now = Date.now();
         const tasks = (await storage.get("tasks")) || [];
@@ -1326,6 +1330,17 @@ function memohRouteMethods(path) {
   return null;
 }
 
+// Browsers attach Origin to cross-origin requests, so the PWA always sends one.
+// A missing Origin therefore identifies a non-browser client such as the native
+// iOS app. Those requests authenticate with a bearer ID token rather than an
+// ambient cookie, so a missing Origin is not a CSRF vector; a mismatched Origin
+// is still rejected so a web page can never drive the API with a foreign origin.
+function isAllowedRequestOrigin(request, env) {
+  const origin = request.headers.get("origin");
+  if (origin === null) return true;
+  return Boolean(env.FREEDOM_APP_ORIGIN) && origin === env.FREEDOM_APP_ORIGIN;
+}
+
 function withCors(response, request, env) {
   const origin = request.headers.get("origin");
   if (!origin || !env.FREEDOM_APP_ORIGIN || origin !== env.FREEDOM_APP_ORIGIN) return response;
@@ -1471,7 +1486,7 @@ export default {
 
     let namespaceName;
     if (firebaseConfigured) {
-      if (!env.FREEDOM_APP_ORIGIN || request.headers.get("origin") !== env.FREEDOM_APP_ORIGIN) {
+      if (!isAllowedRequestOrigin(request, env)) {
         return respond(json({ error: "Request origin is not allowed." }, 403));
       }
       const authorization = request.headers.get("authorization") || "";
@@ -1907,7 +1922,7 @@ export default {
       }
       const idempotencyKey = request.headers.get("idempotency-key");
       if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
-        return respond(json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400));
+        return respond(json({ error: "Idempotency-Key must contain 1 to 128 printable ASCII characters without spaces." }, 400));
       }
       const declaredLength = Number(request.headers.get("content-length"));
       if (Number.isFinite(declaredLength) && declaredLength > 16_384) {

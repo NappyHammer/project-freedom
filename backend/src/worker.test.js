@@ -1143,6 +1143,42 @@ test("task creation validates its title and creates an approval-required task", 
   assert.equal(listed.data.tasks[0].id, created.data.task.id);
 });
 
+test("task idempotency keys are bounded and printable before storage", async () => {
+  const env = environment();
+  for (const key of ["", "two words", "x".repeat(129)]) {
+    const invalid = await call(env, "/tasks", {
+      method: "POST",
+      body: { title: "Invalid key task" },
+      extraHeaders: { "idempotency-key": key }
+    });
+    assert.equal(invalid.response.status, 400);
+    assert.match(invalid.data.error, /Idempotency-Key must contain 1 to 128 printable ASCII characters/);
+  }
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 0);
+});
+
+test("task idempotency keys replay only the exact original payload", async () => {
+  const env = environment();
+  const headers = { "idempotency-key": "freedom-task-123" };
+  const first = await call(env, "/tasks", {
+    method: "POST", body: { title: "Prepare notes", details: "Read-only research." }, extraHeaders: headers
+  });
+  assert.equal(first.response.status, 201);
+  const replay = await call(env, "/tasks", {
+    method: "POST", body: { title: "Prepare notes", details: "Read-only research." }, extraHeaders: headers
+  });
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.data.idempotentReplay, true);
+  assert.equal(replay.data.task.id, first.data.task.id);
+  const conflict = await call(env, "/tasks", {
+    method: "POST", body: { title: "Different task" }, extraHeaders: headers
+  });
+  assert.equal(conflict.response.status, 409);
+  const listed = await call(env, "/tasks");
+  assert.equal(listed.data.tasks.length, 1);
+});
+
 test("approval changes state but does not claim execution", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Approved task" } });
@@ -2160,4 +2196,82 @@ test("isolated candidate queue rejects mismatched diff file markers", async () =
       title: "Redirected path", summary: "Must fail.", patch, paths: ["app.js"] })
   }));
   assert.equal(response.status, 400);
+});
+
+
+test("native clients without a browser Origin reach the Firebase-authenticated API", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "firebase-native-key", use: "sig", alg: "RS256" });
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+  // Earlier tests in this file warm the shared JWKS cache with other keys. Shift
+  // the clock past the unknown-kid refresh cooldown so this test fetches its own.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 120_000;
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    delete env.FREEDOM_API_TOKEN;
+    env.FIREBASE_PROJECT_ID = "freedom-test-12345";
+    env.FIREBASE_ALLOWED_EMAILS = "native-user@example.test";
+    env.AI = { async run() {
+      return { choices: [{ message: { role: "assistant", content: "Hello from the native client." } }] };
+    } };
+    const now = Math.floor(Date.now() / 1000);
+    const token = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "native-user",
+      user_id: "native-user",
+      email: "native-user@example.test",
+      email_verified: true,
+      iat: now - 10,
+      auth_time: now - 20,
+      exp: now + 3500,
+      firebase: { sign_in_provider: "apple.com" }
+    }, "firebase-native-key");
+    // A native URLSession request carries no Origin header.
+    const nativeCall = async (path, { method = "GET", body, headers = {} } = {}) => {
+      const requestHeaders = { authorization: "Bearer " + token, ...headers };
+      if (body !== undefined) requestHeaders["content-type"] = "application/json";
+      const response = await worker.fetch(new Request("https://freedom.test" + path, {
+        method, headers: requestHeaders, body: body === undefined ? undefined : JSON.stringify(body)
+      }), env);
+      return { response, data: await response.json() };
+    };
+
+    const chat = await nativeCall("/agent/chat", { method: "POST", body: { message: "Hello from iPhone" } });
+    assert.equal(chat.response.status, 200);
+    assert.equal(chat.data.reply, "Hello from the native client.");
+    assert.equal(chat.response.headers.get("access-control-allow-origin"), null);
+
+    const history = await nativeCall("/agent/history");
+    assert.equal(history.response.status, 200);
+    assert.deepEqual(history.data.messages, [
+      { role: "user", content: "Hello from iPhone" },
+      { role: "assistant", content: "Hello from the native client." }
+    ]);
+
+    const rejectedOrigin = await nativeCall("/agent/chat", {
+      method: "POST",
+      body: { message: "Hello" },
+      headers: { origin: "https://attacker.example" }
+    });
+    assert.equal(rejectedOrigin.response.status, 403);
+    assert.match(rejectedOrigin.data.error, /origin/i);
+
+    const noToken = await worker.fetch(new Request("https://freedom.test/agent/history"), env);
+    assert.equal(noToken.status, 401);
+
+    const emptyOrigin = await nativeCall("/agent/history", { headers: { origin: "" } });
+    assert.equal(emptyOrigin.response.status, 403);
+  } finally {
+    Date.now = realNow;
+    globalThis.fetch = originalFetch;
+  }
 });

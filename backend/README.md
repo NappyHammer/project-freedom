@@ -10,7 +10,7 @@ This service includes an authenticated Workers AI cloud-chat runtime, Durable Ob
 
 - Cloudflare Worker entry point, Durable Object-backed task records, and Cloudflare Workers AI binding for the cloud chat runtime.
 - Task creation/listing, approval/cancellation, five-minute execution leases, lease renewal/recovery, and bounded text result storage. Task and action proposal creation are each capped at 20 per user per minute; Memoh login is capped at five per 15 minutes and WebSocket tickets at 30 per minute.
-- Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys.
+- Strict JSON validation, streamed 16 KB body limit, exact-origin CORS, no-store responses, and transactional idempotency keys. In Firebase Authentication mode the Worker also accepts requests that send no `Origin` header at all, so the native iOS client can authenticate with a bearer ID token; any request that does send an `Origin` must still match `FREEDOM_APP_ORIGIN` exactly.
 - Approval digests bound to task ID, title, and details. The digest stays server-side and is checked again before a claim; a changed task requires fresh approval.
 - Cloud chat uses `@cf/zai-org/glm-4.7-flash`, with multi-provider read-only web search, public HTTPS page reading, per-user conversation history, and private notes. Explicit search commands bypass model inference. The Workers AI free allowance is quota-limited.
 - Approved text-only tasks can run in the background through a Durable Object alarm using Workers AI, even when the PWA is closed. The PWA also has a local-device runner for users who prefer local inference; that runner requires the page to stay foregrounded. Neither runner can send email, change files, purchase items, post externally, or operate arbitrary apps.
@@ -22,7 +22,7 @@ This service includes an authenticated Workers AI cloud-chat runtime, Durable Ob
 
 ### Firebase Authentication mode (no-card path)
 
-The Worker verifies Firebase Secure Token JWTs, requires verified email/password sign-in, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). The Firebase Spark plan is intended for this email/password path; do not attach billing or upgrade to Blaze.
+The Worker verifies Firebase Secure Token JWTs, requires a verified email claim, and checks the `FIREBASE_ALLOWED_EMAILS` allowlist before deriving a per-user Durable Object namespace. The PWA currently signs in with email/password; the native iOS app signs in with Apple through Firebase. See [the Firebase setup guide](../docs/FIREBASE-SETUP.md). Keep Firebase on Spark and do not attach billing or upgrade to Blaze without a separate decision.
 
 ### Cloudflare Access mode (per-user task isolation)
 
@@ -79,7 +79,7 @@ The workflow validates the selected identity configuration, then deploys the Wor
 - `POST /actions/:id/approve` — approve the exact proposal; consequential actions require `explicitConfirmation: true`. Approval expires within 15 minutes or at the action expiry, whichever comes first.
 - `POST /actions/:id/cancel` — atomically cancel an unclaimed proposal and revoke any unused approval.
 - `GET /tasks` — authenticated task list for the current Access identity or prototype namespace.
-- `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` is scoped to the current user namespace.
+- `POST /tasks` — create an approval-required task with JSON `{"title":"...","details":"..."}`; optional `Idempotency-Key` must be 1–128 printable ASCII characters without spaces, is scoped to the current user namespace, and replays only an exact payload for 24 hours (500-record cap).
 - `POST /tasks/:id/approve` — approve the task record for background text execution; a Durable Object alarm claims and runs it using Workers AI. The local-device runner remains available as a fallback.
 - `POST /tasks/:id/claim` — claim an approved task and receive a short-lived lease token.
 - `POST /tasks/:id/renew` — renew a currently valid lease.

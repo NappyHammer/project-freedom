@@ -1,0 +1,45 @@
+# Native iOS roadmap
+
+## Direction
+
+The native SwiftUI app is the primary long-term iPhone experience. The existing PWA remains available as a fallback and development surface while native capabilities are added incrementally.
+
+## Current foundation
+
+- Swift Package Manager module for platform-independent native domain code.
+- SwiftUI conversation shell.
+- XcodeGen project specification, so the Xcode project can be generated consistently in CI.
+- GitHub Actions jobs for Swift unit tests and an unsigned iOS Simulator build.
+- No signing certificates, provisioning profiles, provider credentials, or paid services are required for these checks.
+
+## Security boundaries
+
+- The iOS bundle must contain no provider API keys, Memoh bearer tokens, Cloudflare secrets, or other long-lived service credentials.
+- The app should authenticate a user to the Freedom backend and receive only scoped, revocable sessions.
+- The backend remains responsible for provider credentials, agent orchestration, authorization, approval policy, and audit events.
+- Require HTTPS for production service endpoints. Local HTTP is permitted only in Debug builds for controlled development.
+- Do not silently execute consequential actions. Preserve the project's explicit approval policy for sending messages, purchases, destructive file operations, account changes, publishing, and similar side effects.
+
+## Delivery sequence
+
+1. **Native shell and CI** — establish a reproducible SwiftUI app, core package, tests, and unsigned simulator build.
+2. **Authenticated API client** — native Sign in with Apple via Firebase Authentication, nonce validation, Keychain refresh-token storage, ID-token refresh, and logout. The UI now loads history, sends messages, and exposes a native task queue with explicit approve/cancel confirmations through the authenticated Worker client when build configuration is supplied.
+3. **Conversation and task integration** — chat/history and task creation, review, approval, and cancellation are connected to the Worker. Streaming, offline retry, and reconnect states remain.
+4. **Native capabilities** — add share sheet, Shortcuts/App Intents, notifications, and selected device integrations using explicit iOS permissions.
+5. **On-device inference** — the native app now has an optional PocketPal OpenAI-compatible local provider with Keychain API-key storage and no silent cloud fallback. Physical-device connectivity, background suspension, and model-memory behavior still require testing.
+6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
+
+## Verification status
+
+- The Linux Swift 6.1.2 suite passed all 25 XCTest cases, including Firebase Apple sign-in request construction, PocketPal configuration, Keychain, request contracts, and actionable error-description coverage ([run #51670397202](https://github.com/NappyHammer/project-freedom/actions/runs/51670397202)).
+- The combined backend/browser regression suite passed 213/213 tests after the native branch incorporated bounded task idempotency-key validation and exact-payload replay/conflict tests ([run #51669994244](https://github.com/NappyHammer/project-freedom/actions/runs/51669994244)).
+- The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
+- The native UI now presents Sign in with Apple, cloud chat/history, a Tasks tab, and an optional PocketPal local-chat provider in Settings. Task creation is queued for approval; approving a task explicitly starts background AI work, while consequential external actions remain separately gated. Firebase Console / Apple Developer provider configuration and the `FIREBASE_API_KEY`, `FREEDOM_API_BASE_URL`, and `FIREBASE_ALLOWED_EMAILS` values are external prerequisites; they are not committed to the repository.
+- The unsigned simulator build remains unverified: the latest hosted macOS jobs are queued, so the XcodeGen project and SwiftUI target have not yet been compiled by a successful macOS run.
+
+## Current limitations
+
+- The app's sign-in, chat/history, and task-queue UI are wired to the native clients, but end-to-end operation still depends on Firebase/Apple provider setup, build settings, and a reachable deployed Worker.
+- The live backend deployment and authentication contract have not yet been verified, so the native app does not guess at endpoints or embed credentials.
+- CI builds are unsigned simulator builds. They do not install an app on a physical iPhone or produce a TestFlight-ready package.
+- No Mac is required for the planned GitHub-hosted macOS CI build, but a physical iPhone test and distribution setup remain separate gates.

@@ -1,0 +1,55 @@
+name: Native iOS build
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep only the newest native build for a PR/ref in the queue.
+concurrency:
+  group: native-ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # FreedomCore is Foundation-only, so the same tests run on a Linux container.
+  # This keeps the Swift core verified even when macOS runners are unavailable.
+  swift-core-tests-linux:
+    name: Swift core tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.1.2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Run Swift package tests
+        run: swift test --package-path ios
+
+  ios-simulator-build:
+    name: Unsigned iOS simulator build
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Run Swift package tests on macOS
+        run: swift test --package-path ios
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/project.yml --project ios/ProjectFreedom.xcodeproj
+      - name: Build for iOS Simulator
+        run: >-
+          xcodebuild
+          -project ios/ProjectFreedom.xcodeproj
+          -scheme ProjectFreedom
+          -sdk iphonesimulator
+          -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
+          build
