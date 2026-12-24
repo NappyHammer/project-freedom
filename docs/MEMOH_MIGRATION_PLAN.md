@@ -4,7 +4,7 @@
 
 Use the upstream [Memoh](https://github.com/felinics/Memoh) project as the agent-runtime foundation, while keeping Project Freedom as the iPhone-first personal-assistant product and user experience.
 
-Do not blindly paste the entire Memoh monorepo into the existing PWA. Memoh is a substantial Go/Vue monorepo with a Server service, Channel service, web management UI, PostgreSQL, Qdrant, and isolated workspace runtimes. Project Freedom is currently a small browser PWA with a local WebLLM prototype and a separate Cloudflare Durable Object task scaffold. A wholesale copy would add major infrastructure and operational requirements without creating a safe iPhone integration by itself.
+Do not blindly paste the entire Memoh monorepo into the existing PWA. Memoh is a substantial Go/Vue monorepo with a Server service, Channel service, web management UI, PostgreSQL, Qdrant, and isolated workspace runtimes. Project Freedom now has a browser PWA, a deployed Cloudflare Worker/Durable Object backend, a SwiftUI native iOS foundation, and an optional secure Memoh bridge. A wholesale copy would add major infrastructure and operational requirements without creating a safe iPhone integration by itself.
 
 ## What to reuse from Memoh
 
@@ -52,9 +52,9 @@ Keep the Freedom PWA focused on chat, task inbox, approvals, settings, and statu
 
 - [ ] Confirm the intended Memoh upstream revision and review its local AGENTS.md guidance for every source area touched.
 - [ ] Complete a license/compliance review before copying or modifying upstream source.
-- [ ] Build a thin authenticated backend adapter and contract tests; do not expose Memoh internals to the PWA.
-- [ ] Connect a read-only health/status endpoint and verify it end-to-end.
-- [ ] Add chat/session streaming through the supported interface.
+- [x] Implement a thin authenticated backend adapter and contract tests; do not expose Memoh internals to the PWA. The existing Worker bridge supports per-user token encryption, typed REST operations, and one-time-ticket WebSocket relay.
+- [ ] Validate the existing Memoh bridge against the intended live Memoh deployment and a real iPhone; its Worker health check alone does not prove upstream Memoh connectivity.
+- [ ] Verify live chat/session streaming and reconnect behavior through the supported interface.
 - [ ] Add task synchronization and the Freedom approval gate.
 - [ ] Port model-provider, memory, MCP, and workspace capabilities behind explicit permission checks.
 - [ ] Add mobile task inbox and approval UX, then test on a real iPhone.
@@ -66,11 +66,12 @@ The upstream Memoh repository declares **GNU Affero General Public License v3.0 
 
 ## Current verified baseline
 
-- Project Freedom is an iPhone-first PWA prototype using browser-local WebLLM inference and local browser storage.
-- A separate Cloudflare Worker/Durable Object task scaffold exists, but the README says it is not deployed and has no AI planner/executor.
-- The Memoh integration documented in the README is a launch-point/bootstrap only; it is not an authenticated in-app integration.
-- The upstream Memoh repository is a Go/Vue monorepo and declares AGPL-3.0.
-- No production deployment, paid service, credential setup, or third-party merge is part of this plan.
+- Project Freedom has an iPhone-first PWA with browser-local WebLLM inference, a deployed Cloudflare Worker/Durable Object backend, and a native SwiftUI app foundation. The native app's unsigned iOS Simulator build and physical-device acceptance test remain unverified.
+- The Worker supports authenticated cloud chat, private per-user data, read-only web tools, and approval-gated background text research/writing tasks. The approval framework does not currently execute third-party email, file, calendar, purchase, or posting side effects.
+- The Worker includes a secure Memoh REST/WebSocket bridge, but live upstream Memoh and iPhone end-to-end verification remain outstanding. The direct browser token flow is development-only.
+- The autonomous code-candidate runner is implemented with OIDC-bound isolated validation and reviewable PR creation; a real authenticated app-submitted candidate through final in-app status remains unverified.
+- The upstream Memoh repository is a Go/Vue monorepo and declares AGPL-3.0. A pinned upstream source submodule is proposed separately and remains unmerged pending license/provenance review and runtime evaluation.
+- The Cloudflare Worker and GitHub Pages deployments are already live and their latest deployment workflows have passed. This migration plan does not authorize additional deployment, paid services, credential changes, or third-party merges.
 
 ## Completion standard
 
