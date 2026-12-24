@@ -92,7 +92,7 @@ public struct KeychainPocketPalAPIKeyStore: Sendable {
             throw PocketPalError.secureStorageUnavailable
         }
         #else
-        throw PocketPalError.invalidConfiguration
+        throw PocketPalError.secureStorageUnavailable
         #endif
     }
 
@@ -111,7 +111,7 @@ public struct KeychainPocketPalAPIKeyStore: Sendable {
         }
         return key
         #else
-        throw PocketPalError.invalidConfiguration
+        throw PocketPalError.secureStorageUnavailable
         #endif
     }
 
