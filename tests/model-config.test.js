@@ -160,3 +160,17 @@ test("agent runtime includes structured capability-upgrade proposals with guarde
   assert.match(worker, /approvalRequired/);
   assert.match(worker, /status: "proposed"/);
 });
+
+
+test("PocketPal provider is available in the UI and cached for offline app loading", async () => {
+  const provider = await readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
+  assert.match(app, /createPocketPalChatCompletion/);
+  assert.match(app, /pocketPalActive\(\)/);
+  assert.match(html, /id="pocketpal-url"/);
+  assert.match(html, /id="pocketpal-key"/);
+  assert.match(html, /id="pocketpal-enabled"/);
+  assert.match(html, /id="pocketpal-test"/);
+  assert.match(serviceWorker, /pocketpal-provider\.js/);
+  assert.match(provider, /\/v1\/models/);
+  assert.match(provider, /\/v1\/chat\/completions/);
+});
