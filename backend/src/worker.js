@@ -679,6 +679,10 @@ export class FreedomState {
       }
       const title = body.title.trim();
       const idempotencyKey = request.headers.get("idempotency-key");
+      // Validate client-controlled replay keys before using them as storage keys.
+      if (idempotencyKey !== null && !/^[\\x21-\\x7E]{1,128}$/.test(idempotencyKey)) {
+        return json({ error: "Idempotency-Key must contain 1 to 128 printable ASCII characters without spaces." }, 400);
+      }
       const create = async storage => {
         const now = Date.now();
         const tasks = (await storage.get("tasks")) || [];
@@ -1918,7 +1922,7 @@ export default {
       }
       const idempotencyKey = request.headers.get("idempotency-key");
       if (idempotencyKey !== null && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
-        return respond(json({ error: "Idempotency-Key must be 1–128 visible ASCII characters." }, 400));
+        return respond(json({ error: "Idempotency-Key must contain 1 to 128 printable ASCII characters without spaces." }, 400));
       }
       const declaredLength = Number(request.headers.get("content-length"));
       if (Number.isFinite(declaredLength) && declaredLength > 16_384) {
