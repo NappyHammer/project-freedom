@@ -72,7 +72,7 @@ public struct FreedomAPIClient: Sendable {
 
     public func makeChatRequest(message: String, firebaseIDToken: String) throws -> URLRequest {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 12_000 else { throw RequestError.invalidInput }
+        guard !trimmed.isEmpty, trimmed.utf16.count <= 12_000 else { throw RequestError.invalidInput }
         let token = try validatedToken(firebaseIDToken)
         let url = configuration.baseURL.appendingPathComponent("agent/chat")
         var request = URLRequest(url: url)
@@ -114,8 +114,8 @@ public struct FreedomAPIClient: Sendable {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let validKey = !idempotencyKey.isEmpty && idempotencyKey.count <= 128 &&
             idempotencyKey.unicodeScalars.allSatisfy { $0.value >= 33 && $0.value <= 126 }
-        guard !trimmedTitle.isEmpty, trimmedTitle.count <= 200,
-              details.count <= 5_000, validKey else { throw RequestError.invalidInput }
+        guard !trimmedTitle.isEmpty, trimmedTitle.utf16.count <= 200,
+              details.utf16.count <= 5_000, validKey else { throw RequestError.invalidInput }
         let token = try validatedToken(firebaseIDToken)
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("tasks"))
         request.httpMethod = "POST"
