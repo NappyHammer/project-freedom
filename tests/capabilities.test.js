@@ -53,7 +53,7 @@ test("known incomplete capabilities are not labelled fully local or hosted", () 
   assert.equal(byId["scene-video"].status, "limited");
   assert.equal(byId["autonomous-code-generation"].status, "limited");
   assert.equal(byId["email-calendar-files"].status, "planned");
-  assert.equal(byId["native-iphone-actions"].status, "planned");
+  assert.equal(byId["native-iphone-actions"].status, "limited");
   assert.equal(byId["local-image-generation"].status, "optional");
 });
 
