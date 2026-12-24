@@ -1,6 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 import CryptoKit
+import Security
 import FreedomCore
 
 @main
@@ -62,7 +63,10 @@ private struct ConversationView: View {
             Text("Sign in securely with your Apple Account to continue.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             SignInWithAppleButton(.signIn) { request in
-                let nonce = Self.makeNonce()
+                guard let nonce = try? Self.makeNonce() else {
+                    errorMessage = "Could not create a secure sign-in request. Please try again."
+                    return
+                }
                 rawNonce = nonce
                 request.nonce = Self.sha256(nonce)
                 request.requestedScopes = [.email, .fullName]
@@ -203,9 +207,13 @@ private struct ConversationView: View {
         messages = []
     }
 
-    private static func makeNonce() -> String {
-        UUID().uuidString.replacingOccurrences(of: "-", with: "") +
-        UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    private static func makeNonce() throws -> String {
+        var randomBytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
+        guard status == errSecSuccess else {
+            throw FirebaseAuthenticationError.invalidCredentials
+        }
+        return randomBytes.map { String(format: "%02x", $0) }.joined()
     }
 
     private static func sha256(_ input: String) -> String {
