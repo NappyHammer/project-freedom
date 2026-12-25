@@ -640,7 +640,11 @@ private struct ConversationView: View {
             // First launch or signed out: show the Apple sign-in button.
         } catch {
             if (error as? FirebaseAuthenticationError)?.invalidatesStoredSession == true {
-                try? client.signOut()
+                do {
+                    try client.signOut()
+                } catch {
+                    errorMessage = "Your saved sign-in is no longer valid, but iOS could not remove its Keychain credential. Please retry sign-out after unlocking this device. " + error.localizedDescription
+                }
             } else {
                 errorMessage = "Could not restore your session. Your sign-in is saved; reopen the app to try again."
             }
