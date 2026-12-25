@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#212121"><title>Connect desktop · Project Freedom</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#17191d;color:#f3f4f6}*{box-sizing:border-box}body{margin:0;padding:24px;max-width:760px;margin-inline:auto}h1{font-size:2rem;margin:.2rem 0}.muted{color:#aab1bd;line-height:1.5}.panel{background:#22262d;border:1px solid #3b424d;border-radius:14px;padding:20px;margin:18px 0}label{display:block;margin:12px 0 6px}input,textarea{width:100%;padding:12px;border-radius:8px;border:1px solid #555e6b;background:#14171b;color:#fff;font:inherit}button{padding:11px 16px;border:0;border-radius:8px;background:#d7e4ff;color:#101722;font-weight:650;margin:10px 8px 0 0}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#14171b;padding:12px;border-radius:8px}.status{min-height:1.5em;color:#b8d5ff}#chat{min-height:180px;max-height:45vh;overflow:auto}.bubble{white-space:pre-wrap;padding:10px;border-radius:9px;margin:8px 0;background:#303743}.bubble.user{background:#35465e}.hidden{display:none}code{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<p class="muted">PROJECT FREEDOM · LOCAL DESKTOP</p><h1>Connect to your Windows desktop</h1>
+<p class="muted">This page connects the website to your own desktop runtime. Your desktop owner token is never entered here. Pairing creates a separate, limited device credential.</p>
+<section class="panel" id="setup">
+<h2>1. Desktop connection</h2>
+<label for="endpoint">Desktop HTTPS address</label><input id="endpoint" type="url" placeholder="https://192.168.1.20:8765" autocomplete="url">
+<label for="session">Pairing session ID</label><input id="session" autocomplete="off">
+<label for="code">One-time pairing code</label><input id="code" autocomplete="one-time-code">
+<p class="muted">Before continuing, install and trust the desktop certificate on this iPhone. On the desktop dashboard, compare its full SHA-256 fingerprint with the value shown here after the connection test. Never proceed if the fingerprints differ. Do not use an HTTP address.</p>
+<button id="inspect">Verify HTTPS identity</button><p id="fingerprint" class="status" role="status"></p>
+<button id="pair" disabled>Request pairing</button><p id="pair-status" class="status" role="status"></p>
+</section>
+<section class="panel hidden" id="connected">
+<h2>Desktop AI</h2><p id="device-status" class="status">Paired. Device credential held in this page's memory only.</p>
+<button id="models">Refresh models</button><p id="models-list" class="muted"></p>
+<div id="chat" aria-live="polite"></div><label for="prompt">Message your desktop model</label><textarea id="prompt" rows="3" maxlength="100000"></textarea><button id="send">Send</button><button id="disconnect">Disconnect this page</button>
+<p class="muted">Reloading or closing this page clears the device credential from memory. You can pair again from the desktop dashboard.</p>
+</section>
+<script type="module" src="desktop-connect.js"></script>
+</body></html>
