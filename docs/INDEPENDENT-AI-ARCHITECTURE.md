@@ -118,6 +118,21 @@ The repository now contains initial platform-neutral building blocks:
 
 These are tested foundations and a narrow first integration, not a completed end-to-end migration. The capability registry and task orchestrator do not yet govern all browser tools, the native iOS app, or the Cloudflare agent. The current cloud agent still has its own Worker-specific tool loop, and the current browser memory adapter is still Web Storage, not a cross-device synchronized database. The native iOS conversation-history store now persists through the shared Swift MemoryStore contract while retaining its existing file location, bounds, corruption behavior, and legacy single-conversation migration. The workstation adapter is ready for a future desktop runtime, which has not yet been built. These adapters are local-only and do not provide cross-device sync or encryption at rest. Next, move existing supported tools behind capability adapters and connect the shared contracts to the workstation runtime without making Cloudflare or Apple a core dependency.
 
+
+## First desktop runtime slice
+
+The repository now has an experimental, dependency-free Node.js host in `desktop/runtime.js`. It composes the shared `ModelRuntimeRegistry` with an HTTP interface for health, model discovery, and text generation. Its initial local inference adapter speaks the OpenAI-compatible chat-completions shape used by common self-hosted model servers, but only accepts loopback endpoints. This keeps model weights and inference on the user's own machine and prevents this adapter from becoming an arbitrary outbound HTTP proxy.
+
+Security defaults for this first slice:
+- HTTP listener binds to `127.0.0.1` unless a caller deliberately opts into a non-loopback bind.
+- Every model/chat endpoint requires a bearer token; the default token is generated with cryptographic randomness and is exposed only to the embedding application through the runtime object.
+- Remote binding requires explicit opt-in and a caller-supplied token of at least 32 characters.
+- CORS is deny-by-default for browser origins unless an exact origin is configured.
+- Request bodies are bounded, chat input is schema-checked, concurrent inference is capped, and hosted model execution is explicitly disabled.
+- The host does not start itself, run shell commands, or expose arbitrary file access.
+
+This is a tested runtime library, not a complete desktop product. There is no installer, tray UI, auto-start service, TLS termination, QR/device pairing, iPhone client transport, capability HTTP API, or memory-store wiring in this slice. LAN access should not be treated as production-ready until authenticated pairing and encrypted transport are implemented. The Node file-memory adapter remains a separate local persistence primitive.
+
 ## Current-state warning
 
 The existing project has a cloud Workers AI text agent and cloud image generation, a limited browser local-text path, optional user-hosted ComfyUI, and browser-based video editing/scene animation. Those are not equivalent to a complete independent local multimodal assistant. This document describes the target architecture, not features already delivered.
