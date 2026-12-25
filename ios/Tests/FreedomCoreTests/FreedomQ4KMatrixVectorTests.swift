@@ -12,7 +12,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         for index in 0..<4 { payload[4 + index] = 1 }
         for index in 8..<12 { payload[4 + index] = 1 }
         // Q4_K stores 32 low/high nibble pairs for each 64-value group.
-        for index in 0..<64 { payload[16 + index] = 0x11 }
+        for index in 0..<128 { payload[16 + index] = 0x11 }
 
         let tensor = GGUFTensorDescriptor(
             name: "q4k",
@@ -98,7 +98,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         payload[rowStart + 1] = 0x3c
         for index in 0..<4 { payload[rowStart + 4 + index] = 1 }
         for index in 8..<12 { payload[rowStart + 4 + index] = 1 }
-        for index in 0..<64 { payload[rowStart + 16 + index] = 0x11 }
+        for index in 0..<128 { payload[rowStart + 16 + index] = 0x11 }
 
         let tensor = GGUFTensorDescriptor(
             name: "token_embd.weight",
