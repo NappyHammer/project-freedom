@@ -84,6 +84,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case q3k(GGUFTensorDescriptor)
         case q4k(GGUFTensorDescriptor)
         case q5k(GGUFTensorDescriptor)
+        case q6k(GGUFTensorDescriptor)
     }
 
     private struct LayerWeights {
