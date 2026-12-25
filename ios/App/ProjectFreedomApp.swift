@@ -513,7 +513,7 @@ private struct ConversationView: View {
     }
 
     private var canSendMessage: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isWorking
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && !isWorking
     }
 
     @MainActor
@@ -694,7 +694,7 @@ private struct ConversationView: View {
     @MainActor
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !attachments.isEmpty else { return }
         let prompt: String
         do {
             prompt = text + (try TextFileAttachment.context(from: attachments))
