@@ -8,7 +8,7 @@ async function api(path,body,token=""){
  return data;
 }
 function secureEndpoint(){const u=new URL($("endpoint").value.trim());if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw new Error("Use a plain HTTPS desktop URL with no username, password, query, or fragment.");return u.origin;}
-$("endpoint").addEventListener("change",()=>{try{$("certificate-download").href=secureEndpoint()+"/desktop-certificate.cer";}catch{$("certificate-download").href="#";}});
+$("endpoint").addEventListener("change",()=>{try{$("certificate-download").href=secureEndpoint()+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";}});
 $("inspect").addEventListener("click",async()=>{
  $("pair").disabled=true;$("fingerprint").textContent="Checking the desktop's HTTPS identity…";
  try{
