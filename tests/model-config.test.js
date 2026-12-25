@@ -227,7 +227,7 @@ test("native iOS chat separates Photos and Files and performs photo OCR on-devic
   const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
   assert.match(nativeApp, /import PhotosUI/);
   assert.match(nativeApp, /import Vision/);
-  assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos, maxSelectionCount: 5, matching: \.images/);
+  assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos, maxSelectionCount: 4, matching: \.images/);
   assert.match(nativeApp, /\.fileImporter\([\s\S]*?isPresented: \$isImportingFiles/);
   assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
   assert.match(nativeApp, /VNImageRequestHandler\(cgImage: cgImage\)\.perform/);
