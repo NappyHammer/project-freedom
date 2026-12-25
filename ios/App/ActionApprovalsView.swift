@@ -108,7 +108,7 @@ struct ActionApprovalsView: View {
                 Spacer()
                 Text(action.status.replacingOccurrences(of: "_", with: " ").capitalized)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(action.status == "completed" ? .green : .secondary)
+                    .foregroundStyle(action.status == "completed" ? Color.green : Color.secondary)
             }
             Text(action.target).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
             Text("Risk: " + action.risk.replacingOccurrences(of: "_", with: " ") + " · Expires: " + action.expiresAt)
