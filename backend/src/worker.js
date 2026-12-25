@@ -1649,9 +1649,25 @@ export default {
     }
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
+    if (url.pathname === "/agent/conversations" && request.method === "GET") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud conversations require per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/agent/conversations")));
+    }
     if (url.pathname === "/agent/history" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
-      return respond(await stub.fetch(new Request("https://state/agent/history")));
+      const conversationId = url.searchParams.get("conversationId");
+      const suffix = conversationId ? "?conversationId=" + encodeURIComponent(conversationId) : "";
+      return respond(await stub.fetch(new Request("https://state/agent/history" + suffix)));
+    }
+    if (url.pathname === "/agent/history" && request.method === "POST") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
+      const raw = await readBodyLimited(request, 65_536);
+      if (raw === null) return respond(json({ error: "Cloud agent history exceeds the 64 KB limit." }, 413));
+      return respond(await stub.fetch(new Request("https://state/agent/history", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: raw
+      })));
     }
     if (url.pathname === "/code-patches" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Code candidates require per-user authentication." }, 403));
