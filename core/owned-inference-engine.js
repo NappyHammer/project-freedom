@@ -188,7 +188,9 @@ export function createOwnedInferenceEngine({
         );
         const tokenId = sampleToken(logits, { temperature, topK, topP, random });
         if (model.stopTokenIds.includes(tokenId)) {
-          return { text: await tokenizer.decode(generated), tokenIds: generated, finishReason: "stop" };
+          const text = await tokenizer.decode(generated);
+          if (typeof text !== "string") throw new TypeError("Tokenizer decode must return text.");
+          return { text, tokenIds: generated, finishReason: "stop" };
         }
         generated.push(tokenId);
         const text = await tokenizer.decode(generated);
@@ -205,11 +207,9 @@ export function createOwnedInferenceEngine({
           });
         }
       }
-      return {
-        text: await tokenizer.decode(generated),
-        tokenIds: generated,
-        finishReason: "length"
-      };
+      const text = await tokenizer.decode(generated);
+      if (typeof text !== "string") throw new TypeError("Tokenizer decode must return text.");
+      return { text, tokenIds: generated, finishReason: "length" };
     } finally {
       active = false;
     }
