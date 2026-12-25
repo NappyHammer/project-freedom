@@ -157,14 +157,14 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
-                  descriptor.ggmlType == 12,
+                  (descriptor.ggmlType == 12 || descriptor.ggmlType == 13),
                   descriptor.dimensions.reversed().elementsEqual(shape),
                   quantizedData != nil,
                   shape.count == 2,
                   shape[1].isMultiple(of: 256) else {
                 throw FreedomLlamaError.missingWeight(name)
             }
-            return .q4k(descriptor)
+            return descriptor.ggmlType == 12 ? .q4k(descriptor) : .q5k(descriptor)
         }
 
         self.embeddings = try loadEmbedding("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
