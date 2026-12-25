@@ -21,7 +21,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
         let tokenIDs: [Int]
     }
 
-    private let root = Node()
+    private let root: Node
     private let tokens: [String]
     private let scores: [Float]
     private let tokenTypes: [Int]
@@ -48,6 +48,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
         self.unknownTokenID = vocabulary.unknownTokenId
         self.addBosToken = vocabulary.addBosToken
 
+        let trieRoot = Node()
         var bytes: [UInt8: Int] = [:]
         for id in vocabulary.tokens.indices {
             let type = vocabulary.tokenTypes[id]
@@ -61,9 +62,10 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
                 continue
             }
             if (type == 1 || type == 4), !token.isEmpty {
-                Self.insert(token, id: id, into: root)
+                Self.insert(token, id: id, into: trieRoot)
             }
         }
+        self.root = trieRoot
         self.byteTokenIDs = bytes
     }
 
