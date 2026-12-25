@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { X509Certificate } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -285,7 +286,7 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     const trustProfile = await requestPinnedTestHttps(base + "/desktop-trust.mobileconfig");
     assert.equal(trustProfile.status, 200);
     assert.ok(trustProfile.text.includes("com.apple.security.root"));
-    assert.ok(trustProfile.text.includes(certificate.cert.toString("base64")));
+    assert.ok(trustProfile.text.includes(new X509Certificate(certificate.cert).raw.toString("base64")));
     assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);
 
     const sessionResponse = await requestPinnedTestHttps(base + "/v1/pairing/session", {
