@@ -241,6 +241,33 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(session.displayTitle, "My conversation")
     }
 
+    func testMemohWebSocketTicketUsesAuthenticatedWorkerEndpoint() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeMemohWebSocketTicketRequest(botID: "agent_123", firebaseIDToken: "firebase-token")
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/memoh/ws-ticket")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+        XCTAssertEqual(object, ["botId": "agent_123"])
+    }
+
+    func testMemohWebSocketRequestCarriesTicketOnlyInSubprotocol() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example/api"))))
+        let request = try client.makeMemohWebSocketRequest(botID: "agent_123", ticket: "ticket_abc-123", appOrigin: "https://app.example")
+        XCTAssertEqual(request.url?.absoluteString, "wss://freedom.example/api/memoh/bots/agent_123/web/ws")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://app.example")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"), "freedom-chat-v1, freedom-auth.ticket_abc-123")
+        XCTAssertFalse(request.url?.absoluteString.contains("ticket") ?? true)
+    }
+
+    func testMemohWebSocketRequestRejectsInvalidOriginAndTicket() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "agent", ticket: "ticket", appOrigin: "http://app.example"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "agent", ticket: "bad.ticket", appOrigin: "https://app.example"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "../other", ticket: "ticket", appOrigin: "https://app.example"))
+    }
+
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
         let json = """
         {
