@@ -179,3 +179,58 @@ public actor FileMemoryStorageAdapter: MemoryStorageAdapter {
         #endif
     }
 }
+
+
+/// Compatibility adapter that maps one namespaced memory record to an existing
+/// JSON file. It lets established app stores adopt MemoryStore without moving
+/// or rewriting their on-disk data during the first migration.
+public actor SingleFileMemoryStorageAdapter: MemoryStorageAdapter {
+    private let fileURL: URL
+    private let recordKey: String
+
+    public init(fileURL: URL, recordKey: String = "project-freedom:local-conversations") {
+        self.fileURL = fileURL
+        self.recordKey = recordKey
+    }
+
+    public func getItem(_ key: String) async throws -> String? {
+        guard key == recordKey else { throw MemoryStoreError.invalidKey }
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let data = try Data(contentsOf: fileURL)
+        guard let value = String(data: data, encoding: .utf8) else {
+            throw MemoryStoreError.invalidAdapterValue
+        }
+        return value
+    }
+
+    public func setItem(_ key: String, value: String) async throws {
+        guard key == recordKey else { throw MemoryStoreError.invalidKey }
+        guard let data = value.data(using: .utf8) else { throw MemoryStoreError.invalidAdapterValue }
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        try data.write(to: fileURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        #if os(iOS)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: fileURL.path
+        )
+        #endif
+    }
+
+    public func removeItem(_ key: String) async throws {
+        guard key == recordKey else { throw MemoryStoreError.invalidKey }
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            try FileManager.default.removeItem(at: fileURL)
+        }
+    }
+
+    public func listKeys(prefix: String) async throws -> [String] {
+        guard recordKey.hasPrefix(prefix),
+              FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        return [recordKey]
+    }
+}
