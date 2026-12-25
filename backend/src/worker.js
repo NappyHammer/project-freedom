@@ -106,8 +106,25 @@ export class FreedomState {
       });
       return json({ ok: true });
     }
+    if (url.pathname === "/agent/conversations" && request.method === "GET") {
+      const conversations = (await this.state.storage.get("agentConversations")) || [];
+      const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
+      const hasLegacy = legacyMessages.length > 0 && !conversations.some(item => item.id === "default");
+      const items = hasLegacy
+        ? [{ id: "default", title: "Previous conversation", createdAt: null,
+            updatedAt: legacyMessages.at(-1)?.createdAt || null, messageCount: legacyMessages.length }, ...conversations]
+        : conversations;
+      return json({ conversations: items.slice(0, 50).sort((a, b) =>
+        String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""))) });
+    }
     if (url.pathname === "/agent/history" && request.method === "GET") {
-      return json({ messages: ((await this.state.storage.get("agentMessages")) || []).slice(-40) });
+      const conversationId = url.searchParams.get("conversationId") || "default";
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(conversationId)) {
+        return json({ error: "Conversation ID is invalid." }, 400);
+      }
+      const stored = await this.state.storage.get("agentConversation:" + conversationId);
+      const legacy = conversationId === "default" ? (await this.state.storage.get("agentMessages")) || [] : [];
+      return json({ messages: (stored || legacy).slice(-40) });
     }
     if (url.pathname === "/agent/history" && request.method === "POST") {
       let body;
@@ -115,14 +132,33 @@ export class FreedomState {
       catch { return json({ error: "Agent history must be valid JSON." }, 400); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           !Array.isArray(body.messages) || body.messages.length > 40 ||
-          Object.keys(body).some(key => key !== "messages") ||
+          Object.keys(body).some(key => !["messages", "conversationId"].includes(key)) ||
+          (body.conversationId !== undefined &&
+            (typeof body.conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(body.conversationId))) ||
           body.messages.some(item => !item || typeof item !== "object" ||
             !["user", "assistant"].includes(item.role) ||
             typeof item.content !== "string" || item.content.length > 12_000)) {
         return json({ error: "Agent history is invalid." }, 400);
       }
-      await this.state.storage.put("agentMessages", body.messages);
-      return json({ ok: true, count: body.messages.length });
+      const conversationId = body.conversationId || "default";
+      const now = new Date().toISOString();
+      const current = (await this.state.storage.get("agentConversations")) || [];
+      const existing = current.find(item => item.id === conversationId);
+      const firstUserMessage = body.messages.find(item => item.role === "user")?.content || "";
+      const title = existing?.title || (firstUserMessage.trim().slice(0, 64) || "New chat");
+      const metadata = {
+        id: conversationId,
+        title,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+        messageCount: body.messages.length
+      };
+      const conversations = [metadata, ...current.filter(item => item.id !== conversationId)]
+        .slice(0, 50);
+      await this.state.storage.put("agentConversation:" + conversationId, body.messages);
+      await this.state.storage.put("agentConversations", conversations);
+      if (conversationId === "default") await this.state.storage.put("agentMessages", body.messages);
+      return json({ ok: true, count: body.messages.length, conversation: metadata });
     }
     if (url.pathname === "/agent/rate-limit" && request.method === "POST") {
       const allowed = await this.state.storage.transaction(async storage =>
@@ -1427,8 +1463,10 @@ export default {
       const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
       const routeMethods = url.pathname === "/agent/chat" || url.pathname === "/agent/image"
         ? ["POST"]
-        : url.pathname === "/agent/history"
+        : url.pathname === "/agent/conversations"
           ? ["GET"]
+          : url.pathname === "/agent/history"
+            ? ["GET", "POST"]
           : url.pathname === "/account/export" || url.pathname === "/improvements" || url.pathname === "/code-patches"
         ? ["GET"]
         : url.pathname === "/actions"
@@ -1654,12 +1692,15 @@ export default {
       catch { return respond(json({ error: "Cloud agent message must be valid JSON." }, 400)); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           typeof body.message !== "string" || !body.message.trim() || body.message.length > 12_000 ||
-          Object.keys(body).some(key => key !== "message")) {
-        return respond(json({ error: "Cloud agent message must contain only a message of 1–12,000 characters." }, 400));
+          Object.keys(body).some(key => !["message", "conversationId"].includes(key)) ||
+          (body.conversationId !== undefined &&
+            (typeof body.conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(body.conversationId)))) {
+        return respond(json({ error: "Cloud agent message must contain a message of 1–12,000 characters and an optional valid conversation ID." }, 400));
       }
+      const conversationId = body.conversationId || "default";
       const limited = await stub.fetch(new Request("https://state/agent/rate-limit", { method: "POST" }));
       if (limited.status === 429) return respond(json(await limited.json(), 429));
-      const historyResponse = await stub.fetch(new Request("https://state/agent/history"));
+      const historyResponse = await stub.fetch(new Request("https://state/agent/history?conversationId=" + encodeURIComponent(conversationId)));
       const historyData = await historyResponse.json();
       try {
         const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message, userId: namespaceName });
@@ -1671,7 +1712,7 @@ export default {
         await stub.fetch(new Request("https://state/agent/history", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ messages })
+          body: JSON.stringify({ conversationId, messages })
         }));
         await stub.fetch(new Request("https://state/audit", {
           method: "POST",
