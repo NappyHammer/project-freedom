@@ -101,7 +101,7 @@ test("activation removes only obsolete Project Freedom shell caches", async () =
 test("online fetch waits for the cache write before completing", async () => {
   let releaseWrite;
   const writeGate = new Promise(resolve => { releaseWrite = resolve; });
-  const harness = createHarness({ putImpl: () => writeGate });
+  const harness = createHarness({ fetchImpl: async () => network, putImpl: () => writeGate });
   const network = response("fresh");
   const result = triggerFetch(harness, { method: "GET", url: "https://freedom.test/app.js" });
   let settled = false;
