@@ -18,7 +18,7 @@ public enum FreedomMetalError: Error, Equatable {
 /// a small, auditable device boundary rather than depending on a third-party
 /// inference runtime. Higher-level transformer operations remain orchestrated
 /// by Project Freedom.
-public final class FreedomMetalTensorExecutor: @unchecked Sendable {
+public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, @unchecked Sendable {
     private static let maximumTensorElements = 64 * 1024 * 1024
     private let device: MTLDevice
     private let queue: MTLCommandQueue
