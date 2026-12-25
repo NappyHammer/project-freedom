@@ -42,6 +42,8 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /proxy\.scrollTo\("conversation-bottom", anchor: \.bottom\)/);
   assert.match(app, /accessibilityHint\("Adds text or code files to your next message\."\)/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
+  assert.match(app, /guard !text\.isEmpty \|\| !attachments\.isEmpty else \{ return \}/);
+  assert.match(app, /\(!draft\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\.isEmpty \|\| !attachments\.isEmpty\) && !isWorking/);
   assert.match(app, /AgentConversationSummary/);
   assert.match(app, /Conversation history/);
   assert.match(app, /accessibilityLabel\("Conversation history"\)\s+\.disabled\(isWorking\)/);
