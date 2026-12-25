@@ -44,7 +44,10 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /conversationID: activeCloudConversationID/);
   assert.match(app, /guard let freshSession = try await ensureFreshSession\(\) else \{\s+throw FirebaseAuthenticationError\.noStoredSession/);
   assert.match(app, /pendingCloudConversationDeletion/);
-  assert.match(app, /private func signOut\(\)[\\s\\S]*?messages = \[\][\\s\\S]*?draft = ""[\\s\\S]*?attachments = \[\]/);
+  const signOut = app.slice(app.indexOf('private func signOut()'), app.indexOf('private static func makeNonce()'));
+  assert.match(signOut, /messages = \[\]/);
+  assert.match(signOut, /draft = ""/);
+  assert.match(signOut, /attachments = \[\]/);
   assert.match(app, /deleteCloudConversation\(conversation\)/);
   assert.match(app, /permanently deleted/);
   assert.equal(app.includes('\\\\('), false, 'Swift interpolation must not be escaped into a literal backslash');
