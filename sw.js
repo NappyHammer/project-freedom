@@ -1,6 +1,6 @@
-const CACHE="project-freedom-shell-v96";
+const CACHE="project-freedom-shell-v97";
 const FILES=[
-  "./", "./index.html", "./styles.css", "./app.js?v=96", "./unified-intent.js",
+  "./", "./index.html", "./styles.css", "./app.js?v=97", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
   "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/legacy-memory.js", "./manifest.webmanifest",
