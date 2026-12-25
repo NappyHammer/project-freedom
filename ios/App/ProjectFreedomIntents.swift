@@ -132,9 +132,9 @@ private enum AddFreedomCalendarEventError: LocalizedError {
 }
 
 struct ProjectFreedomShortcuts: AppShortcutsProvider {
+    @AppShortcutsBuilder
     static var appShortcuts: [AppShortcut] {
-        [
-            AppShortcut(
+        AppShortcut(
                 intent: AddFreedomReminderIntent(),
                 phrases: [
                     "Add a reminder with \(.applicationName)",
@@ -142,8 +142,7 @@ struct ProjectFreedomShortcuts: AppShortcutsProvider {
                 ],
                 shortTitle: "Add Reminder",
                 systemImageName: "checklist"
-            ),
-            AppShortcut(
+        AppShortcut(
                 intent: AddFreedomCalendarEventIntent(),
                 phrases: [
                     "Add a calendar event with \(.applicationName)",
@@ -151,7 +150,6 @@ struct ProjectFreedomShortcuts: AppShortcutsProvider {
                 ],
                 shortTitle: "Add Event",
                 systemImageName: "calendar.badge.plus"
-            )
-        ]
+        )
     }
 }
