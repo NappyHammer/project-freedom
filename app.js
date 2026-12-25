@@ -59,13 +59,11 @@ $("#unload-model").addEventListener("click",async()=>{
   try{await engine.unload()}catch(error){unloadError=error}
   engine=null;
   if(modelWorker){modelWorker.terminate();modelWorker=null}
-  $("#message-input").disabled=true;
-  $("#send-button").disabled=true;
+  syncLocalChatAvailability();
   $("#stop-local-generation").disabled=true;
   $("#load-model").disabled=false;
   $("#local-model-choice").disabled=false;
   $("#load-model").textContent="Load local AI";
-  $("#connection-status").textContent="AI NOT LOADED";
   $("#model-progress").style.width="0%";
   status.textContent=unloadError?"Model worker was stopped after an unload error: "+(unloadError.message||unloadError):"Model unloaded. GPU memory has been released; load it again when you need it.";
 });
