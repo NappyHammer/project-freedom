@@ -81,7 +81,7 @@ modelRuntime.register({
       messages: request.messages || [{ role: "user", content: request.prompt }],
       temperature: Number.isFinite(options.temperature) ? options.temperature : 0.7,
       max_tokens: Number.isInteger(options.max_tokens) ? options.max_tokens : 450,
-      stream: true
+      stream:true
     });
     let text = "";
     for await (const chunk of stream) {
@@ -140,7 +140,7 @@ $("#chat-form").addEventListener("submit",async e=>{
   const pending=addBubble("assistant","Thinking…",false);
   try {
     const notes=read(notesKey);
-    const noteContext=notes.map(note=>"- "+note).join("\n").slice(0,1600);
+    const noteContext=notes.map(n=>"- "+n).join("\n").slice(0,1600);
     const recentHistory=history.slice(-8).map(message=>({
       role:message.role,content:String(message.content).slice(0,1000)
     }));
