@@ -26,8 +26,7 @@ private struct ConversationView: View {
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var selectedPhotoData: [Data] = []
-    @State private var selectedPhotoOCR: [String] = []
+    @State private var hasPhotoAnalysis = false
     private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
@@ -256,8 +255,7 @@ private struct ConversationView: View {
             messages = selected.messages
             draft = ""
             attachments = []
-            selectedPhotoData = []
-            selectedPhotoOCR = []
+            hasPhotoAnalysis = false
         } catch {
             errorMessage = "Could not open that local conversation: \(error.localizedDescription)"
         }
@@ -344,7 +342,7 @@ private struct ConversationView: View {
                     Text("Attached: " + attachments.map(\.name).joined(separator: ", "))
                         .lineLimit(2)
                     Spacer(minLength: 4)
-                    Button("Clear") { attachments = [] }
+                    Button("Clear") { attachments = []; hasPhotoAnalysis = false }
                         .font(.caption.weight(.medium))
                         .disabled(isWorking)
                 }
@@ -505,7 +503,7 @@ private struct ConversationView: View {
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Choose photos")
-                .accessibilityHint("Opens your iPhone photo library. Images are sent only to your configured PocketPal local vision model.")
+                .accessibilityHint("Opens your iPhone photo library. Photos are classified and read on-device, then only extracted text is sent to local PocketPal.")
 
                 Button {
                     isImportingFiles = true
@@ -552,8 +550,8 @@ private struct ConversationView: View {
                     .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.7)
             }
 
-            if !selectedPhotoData.isEmpty {
-                Text("\(selectedPhotoData.count) photo(s) ready for local vision analysis")
+            if hasPhotoAnalysis {
+                Text("On-device photo analysis is attached")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -606,12 +604,11 @@ private struct ConversationView: View {
     private func importPhotos(_ items: [PhotosPickerItem]) async {
         defer { selectedPhotos = [] }
         do {
-            guard attachments.count + selectedPhotoData.count + items.count <= TextFileAttachment.maximumFiles else {
+            guard attachments.count + items.count <= TextFileAttachment.maximumFiles else {
                 throw TextFileAttachmentError.tooManyFiles
             }
-            var imageData: [Data] = []
-            var ocrText: [String] = []
-            for item in items {
+            var imported: [TextFileAttachment] = []
+            for (index, item) in items.enumerated() {
                 guard let sourceData = try await item.loadTransferable(type: Data.self),
                       let sourceImage = UIImage(data: sourceData) else {
                     throw TextFileAttachmentError.invalidText("Selected photo")
@@ -627,18 +624,43 @@ private struct ConversationView: View {
                       jpegData.count <= 1_500_000 else {
                     throw TextFileAttachmentError.fileTooLarge("Selected photo")
                 }
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = true
-                try VNImageRequestHandler(data: jpegData).perform([request])
-                let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                imageData.append(jpegData)
-                ocrText.append(recognized.joined(separator: "\n"))
+                let classification = VNClassifyImageRequest()
+                let textRecognition = VNRecognizeTextRequest()
+                textRecognition.recognitionLevel = .accurate
+                textRecognition.usesLanguageCorrection = true
+                try VNImageRequestHandler(data: jpegData).perform([classification, textRecognition])
+                let labels = (classification.results ?? []).prefix(8).map {
+                    "\($0.identifier) (\(Int($0.confidence * 100))% confidence)"
+                }
+                let visibleText = (textRecognition.results ?? [])
+                    .compactMap { $0.topCandidates(1).first?.string }
+                    .joined(separator: "\n")
+                guard !labels.isEmpty || !visibleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw PhotoAnalysisError.noUsefulContent
+                }
+                let report = [
+                    "On-device photo analysis by Apple Vision. Classification labels are predictions, not guarantees.",
+                    labels.isEmpty ? "" : "Likely visual contents: " + labels.joined(separator: ", "),
+                    visibleText.isEmpty ? "" : "Text recognized in the photo:\n" + String(visibleText.prefix(1_200))
+                ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                imported.append(try TextFileAttachment(
+                    name: "Photo \(index + 1) (Vision analysis).txt",
+                    data: Data(report.utf8)
+                ))
             }
-            selectedPhotoData.append(contentsOf: imageData)
-            selectedPhotoOCR.append(contentsOf: ocrText)
+            let combined = attachments + imported
+            _ = try TextFileAttachment.context(from: combined)
+            attachments = combined
+            hasPhotoAnalysis = true
         } catch {
-            errorMessage = "Could not prepare selected photos: \(error.localizedDescription)"
+            errorMessage = "Could not analyze selected photos on this iPhone: \(error.localizedDescription)"
+        }
+    }
+
+    private enum PhotoAnalysisError: LocalizedError {
+        case noUsefulContent
+        var errorDescription: String? {
+            "Apple Vision could not identify useful visual labels or readable text in one of the selected photos."
         }
     }
 
@@ -815,8 +837,7 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
-            selectedPhotoData = []
-            selectedPhotoOCR = []
+            hasPhotoAnalysis = false
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
         } catch {
             errorMessage = "Could not create a new conversation: \(error.localizedDescription)"
@@ -826,12 +847,11 @@ private struct ConversationView: View {
     @MainActor
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !attachments.isEmpty || !selectedPhotoData.isEmpty else { return }
+        guard !text.isEmpty || !attachments.isEmpty else { return }
         let prompt: String
         do {
             let textContext = try TextFileAttachment.context(from: attachments)
-            let basePrompt = text + textContext
-            prompt = selectedPhotoData.isEmpty ? basePrompt : (basePrompt.isEmpty ? "Please analyze the attached photo(s)." : basePrompt)
+            prompt = text + textContext
         } catch {
             errorMessage = "Attached files could not be prepared: \(error.localizedDescription)"
             return
@@ -840,8 +860,8 @@ private struct ConversationView: View {
             errorMessage = "The message and attachments exceed the 12,000-character message limit."
             return
         }
-        if !usePocketPalForChat && !selectedPhotoData.isEmpty {
-            errorMessage = "Photo understanding is currently available through PocketPal local vision only. Switch to PocketPal in Settings; photos will not be uploaded to cloud chat."
+        if hasPhotoAnalysis && !usePocketPalForChat {
+            errorMessage = "Photo analysis is available only with local PocketPal chat. The extracted image information will not be sent to cloud chat."
             return
         }
         if !usePocketPalForChat {
@@ -855,12 +875,10 @@ private struct ConversationView: View {
             }
         }
         let pendingAttachments = attachments
-        let pendingPhotoData = selectedPhotoData
-        let pendingPhotoOCR = selectedPhotoOCR
+        let pendingHasPhotoAnalysis = hasPhotoAnalysis
         draft = ""
         attachments = []
-        selectedPhotoData = []
-        selectedPhotoOCR = []
+        hasPhotoAnalysis = false
         messages.append(ChatMessage(role: .user, text: prompt))
         beginWorking()
         Task {
@@ -874,26 +892,10 @@ private struct ConversationView: View {
                 if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
                     let configuration = try PocketPalConfiguration(baseURL: url)
-                    if !pendingPhotoData.isEmpty {
-                        let host = configuration.baseURL.host?.lowercased() ?? ""
-                        guard ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else {
-                            throw PocketPalError.imageEndpointMustBeLocal
-                        }
-                    }
                     let keyStore = KeychainPocketPalAPIKeyStore()
                     guard let apiKey = try keyStore.load(), !apiKey.isEmpty else { throw PocketPalError.invalidAPIKey }
-                    var localMessages = messages.suffix(40).map {
+                    let localMessages = messages.suffix(40).map {
                         PocketPalChatMessage(role: $0.role.rawValue, content: $0.text)
-                    }
-                    if !pendingPhotoData.isEmpty, let lastMessage = localMessages.popLast() {
-                        var parts = [PocketPalContentPart(text: prompt)]
-                        for (index, data) in pendingPhotoData.enumerated() {
-                            parts.append(PocketPalContentPart(imageDataURI: "data:image/jpeg;base64,\(data.base64EncodedString())"))
-                            if pendingPhotoOCR.indices.contains(index), !pendingPhotoOCR[index].isEmpty {
-                                parts.append(PocketPalContentPart(text: "Text detected in photo \(index + 1) (on-device OCR):\n\(pendingPhotoOCR[index])"))
-                            }
-                        }
-                        localMessages.append(PocketPalChatMessage(role: lastMessage.role, parts: parts))
                     }
                     let response = try await PocketPalClient(configuration: configuration).sendMessage(
                         messages: localMessages,
@@ -924,8 +926,7 @@ private struct ConversationView: View {
                     }
                     draft = text
                     attachments = pendingAttachments
-                    selectedPhotoData = pendingPhotoData
-                    selectedPhotoOCR = pendingPhotoOCR
+                    hasPhotoAnalysis = pendingHasPhotoAnalysis
                     if usePocketPalForChat, let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
@@ -1411,7 +1412,7 @@ private struct SettingsView: View {
             }
 
             Section("PocketPal local model") {
-                Text("Photo analysis sends compressed image data directly to PocketPal on this iPhone. It requires a vision-capable model; text-only models may reject image requests. Photos are never sent to the Freedom cloud service.")
+                Text("Apple Vision classifies images and reads visible text on this iPhone. Only the resulting text is attached to a local PocketPal chat; original photo pixels are not sent to PocketPal or cloud chat.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 TextField("PocketPal server URL", text: $baseURL)
