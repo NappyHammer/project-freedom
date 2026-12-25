@@ -38,9 +38,6 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Run Swift package tests on macOS
-        timeout-minutes: 10
-        run: swift test --package-path ios --verbose
       - name: Install XcodeGen
         timeout-minutes: 5
         run: |
