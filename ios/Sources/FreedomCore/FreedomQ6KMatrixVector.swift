@@ -1,5 +1,17 @@
 import Foundation
 
+/// Optional device execution boundary for compressed Q6_K matrix-vector projections.
+public protocol FreedomQ6KMatrixVectorExecuting: Sendable {
+    func multiplyQ6K(
+        _ tensor: GGUFTensorDescriptor,
+        from data: Data,
+        tensorDataStart: Int,
+        input: [Float],
+        rows: Int,
+        columns: Int
+    ) throws -> [Float]?
+}
+
 /// Direct CPU Q6_K projection and single-row embedding path.
 /// Block ordering and bit-plane unpacking follow GGML's reference dequantizer.
 public enum FreedomQ6KMatrixVector {
