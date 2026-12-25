@@ -14,10 +14,10 @@ The experimental browser client is `/desktop-connect.html`. It pairs the website
 Browsers cannot implement the native iOS client's certificate pinning. This browser flow therefore relies on iOS system certificate trust, with an explicit out-of-band fingerprint check:
 
 1. On the Windows desktop dashboard, record the complete **Certificate SHA-256** fingerprint.
-2. On the iPhone, open the browser pairing page and enter the desktop LAN HTTPS address. Download the desktop `.cer` file. If Safari displays a certificate warning for the first connection, stop unless you can independently compare the downloaded file before installing anything.
-3. On the pairing page, enter the fingerprint from the desktop dashboard and select the downloaded `.cer` file. Tap **Verify certificate fingerprint**. The page hashes the file locally with Web Crypto; it reveals the profile download link only on an exact 256-bit match.
-4. Download the verified `.mobileconfig` profile and install it from iPhone Settings → Profile Downloaded.
-5. Open **Settings → General → About → Certificate Trust Settings** and enable full trust for the Project Freedom Desktop root certificate. Return to Safari and reload the pairing page.
+2. On the iPhone, open the browser pairing page and enter the desktop LAN HTTPS address. Download both the desktop `.cer` file and `.mobileconfig` profile from the links. If Safari displays a certificate warning, use its **Show Details → Visit Website** option only to download these public certificate files; do not enter a pairing code or send any credentials during this temporary untrusted visit.
+3. On the pairing page, enter the fingerprint from the desktop dashboard and select both downloaded files. Tap **Verify certificate and profile**. The page hashes the certificate locally with Web Crypto and verifies that the profile embeds those exact DER certificate bytes. If either check fails, do not install the profile.
+4. After both checks pass, install the downloaded profile from iPhone Settings → Profile Downloaded.
+5. Open **Settings → General → About → Certificate Trust Settings** and enable full trust for the Project Freedom Desktop root certificate. Return to Safari and reload the pairing page. The browser will now perform normal system TLS validation before any pairing secret is sent.
 
 The desktop certificate is a locally generated root certificate with the server names/IP addresses in its SAN. It is renewed if it expires or no longer covers the machine's current addresses; renewal changes its fingerprint and requires repeating the trust setup. Remove the profile from iPhone Settings when you no longer trust that desktop.
 
