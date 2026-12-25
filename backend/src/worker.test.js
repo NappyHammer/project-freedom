@@ -1066,11 +1066,13 @@ test("Cloudflare Access mode rejects missing assertions and incomplete configura
   assert.equal(partial.status, 503);
 });
 
-test("health is public and reports that no executor is configured", async () => {
+test("health distinguishes the read-only web executor from disabled side-effect execution", async () => {
   const { response, data } = await call(environment(), "/health", { token: null });
   assert.equal(response.status, 200);
   assert.equal(data.ok, true);
-  assert.equal(data.executorConfigured, false);
+  assert.equal(data.executorConfigured, false); // legacy: no consequential side-effect executor
+  assert.equal(data.readOnlyActionExecutorConfigured, true);
+  assert.equal(data.externalSideEffectExecutorConfigured, false);
   assert.equal(data.deploymentMode, "single-user-prototype");
   assert.equal(data.multiUserReady, false);
 });
