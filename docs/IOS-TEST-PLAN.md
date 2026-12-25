@@ -79,7 +79,8 @@ The native app is developed separately from the Safari/PWA checklist below. It o
 1. Open Chat and tap the paperclip button.
 2. Select one or more TXT, Markdown, CSV, JSON, YAML, XML, or supported source/config text files from Files.
 3. Confirm the selected filenames appear above the message composer and can be cleared before sending.
-4. Send a question about the selected files. Confirm the attachment text is included in the user message for the selected chat provider.
+4. With a text file attached and the message field empty, confirm Send is enabled; send the file by itself and verify the provider receives its contents. Then attach a file with a question and confirm both are included.
+5. Send a question about the selected files. Confirm the attachment text is included in the user message for the selected chat provider.
 5. Try a binary image/PDF, unsupported extension, file larger than 200 KB, more than four files, and combined text over 6,000 characters. Confirm each is rejected before sending.
 6. Confirm imported files are read only: Project Freedom does not edit, delete, or upload them to a file-storage provider. When using cloud chat, the selected text is included in the chat request and stored as part of chat history; use local PocketPal if the content should remain on-device.
 7. Clear the attachment list before sending and confirm no file content is included.
