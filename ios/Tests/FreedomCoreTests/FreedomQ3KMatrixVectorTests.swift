@@ -31,8 +31,11 @@ final class FreedomQ3KMatrixVectorTests: XCTestCase {
         let data = fixture()
         let decoded = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
         XCTAssertEqual(decoded, [Float](repeating: 1, count: 256))
+        let matrixTensor = GGUFTensorDescriptor(
+            name: "q3_k", dimensions: [256, 1], ggmlType: 11, offset: 0
+        )
         let row = try FreedomQ3KMatrixVector.decodeRow(
-            tensor, from: data, tensorDataStart: 0, row: 0, rows: 1, columns: 256
+            matrixTensor, from: data, tensorDataStart: 0, row: 0, rows: 1, columns: 256
         )
         XCTAssertEqual(row, decoded)
     }
