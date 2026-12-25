@@ -47,3 +47,15 @@ test("rejects invalid operations and never reuses an old epoch", async () => {
   assert.deepEqual(await session.run(oldEpoch, async () => "must not run"), { current: false });
   await assert.rejects(session.run(session.capture(), null), /session operation/);
 });
+
+import { readFile } from "node:fs/promises";
+
+test("cloud Firebase account changes invalidate all pending account-bound UI work", async () => {
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /authSdk\.onAuthStateChanged\(auth, user => \{\s*const authEpoch = cloudAuthSession\.advance\(\);\s*clearCloudAgentHistory\(\);/);
+  assert.match(app, /function clearCloudAgentHistory\(\) \{\s*cloudConversationSelectionVersion \+= 1;/);
+  assert.match(app, /async function refreshCloudConversations\(authEpoch = cloudAuthSession\.capture\(\)\)/);
+  assert.match(app, /async function selectCloudConversation\(conversationId, authEpoch = cloudAuthSession\.capture\(\)\)/);
+  assert.match(app, /cloudAuthSession\.run\(authEpoch, \(\) => freedomWorkerRequest\("\/agent\/chat"/);
+  assert.match(app, /freedomFirebaseAuth\?\.currentUser !== firebaseUser/);
+});
