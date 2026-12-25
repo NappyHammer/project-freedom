@@ -157,8 +157,14 @@ private struct ConversationView: View {
             guard authSession != nil, !isLocalOnlyMode else { return }
             Task {
                 if enabled {
+                    selectedLocalConversationID = nil
+                    localConversations = []
+                    messages = []
                     await loadLocalChatHistoryIfNeeded()
                 } else {
+                    selectedLocalConversationID = nil
+                    localConversations = []
+                    messages = []
                     await loadHistory()
                 }
             }
