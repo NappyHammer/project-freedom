@@ -34,9 +34,9 @@ function networkAddresses() {
   for (const entries of Object.values(networkInterfaces())) {
     for (const entry of entries || []) {
       if (entry.internal) continue;
-      const address = entry.family === "IPv6" && !entry.address.includes("%")
-        ? "[" + entry.address + "]"
-        : entry.address;
+      const rawAddress = entry.address.split("%")[0];
+      const isIPv6 = entry.family === "IPv6" || entry.family === 6;
+      const address = isIPv6 ? "[" + rawAddress + "]" : rawAddress;
       values.push(address);
     }
   }
