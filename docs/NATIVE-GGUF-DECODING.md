@@ -1,6 +1,6 @@
 # Native GGUF Tensor Decoding
 
-Project Freedom's native Swift decoder converts selected GGUF tensors into bounded, row-major `Float32` arrays without a third-party inference runtime.
+Project Freedom's native Swift decoder converts selected GGUF tensors into bounded, row-major `Float32` arrays without a third-party inference runtime. The native inspector also extracts the Llama SentencePiece token strings, unigram scores, token types, and special-token metadata; `GGUFSentencePieceTokenizer` uses those local arrays for scored segmentation and decoding.
 
 ## Supported GGML tensor types
 
@@ -30,4 +30,4 @@ All multibyte values are read little-endian. Quantized blocks are expanded in GG
 
 ## Current limitations
 
-This is not yet a complete GGUF implementation. K-quant formats (including Q2_K through Q6_K), IQ formats, and other quantization types remain unsupported. The native model vault and decoder are not yet wired to the iOS chat generation path. Importing a model does not currently enable local chat.
+This is not yet a complete GGUF implementation. K-quant formats (including Q2_K through Q6_K), IQ formats, and other quantization types remain unsupported. The native SentencePiece implementation currently targets the GGUF `llama` tokenizer family and intentionally fails closed for other tokenizer families; full production normalization parity, broader byte fallback coverage, and model-specific special-token behavior still need validation. The native model vault, decoder, and tokenizer are not yet wired to the iOS chat generation path. Importing a model does not currently enable local chat.
