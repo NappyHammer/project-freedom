@@ -6,6 +6,7 @@
  * inference/model routes, and never enables hosted inference implicitly.
  */
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
@@ -149,14 +150,16 @@ export function createDesktopRuntime({
   token,
   allowRemote = false,
   allowedOrigins = [],
+  tlsOptions,
   maxConcurrentRequests = 4
 } = {}) {
   if (!modelRuntime || typeof modelRuntime.generate !== "function" ||
       typeof modelRuntime.list !== "function") {
     throw new TypeError("Desktop runtime requires a configured model runtime registry.");
   }
-  if (!isLoopback(host) && !(allowRemote === true && typeof token === "string" && token.length >= 32)) {
-    throw new TypeError("Non-loopback binding requires allowRemote and an explicit token of at least 32 characters.");
+  if (!isLoopback(host) && !(allowRemote === true && typeof token === "string" && token.length >= 32 &&
+      tlsOptions && typeof tlsOptions === "object" && tlsOptions.key && tlsOptions.cert)) {
+    throw new TypeError("Non-loopback binding requires allowRemote, HTTPS key/cert, and an explicit token of at least 32 characters.");
   }
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new TypeError("Invalid desktop runtime port.");
   if (!Array.isArray(allowedOrigins) || allowedOrigins.some(origin => typeof origin !== "string" || !/^https?:\/\//.test(origin))) {
@@ -174,7 +177,7 @@ export function createDesktopRuntime({
   let active = 0;
   let listening = false;
 
-  const server = createServer(async (request, response) => {
+  const handler = async (request, response) => {
     const origin = request.headers.origin;
     if (origin && !origins.has(origin)) {
       json(response, 403, { error: "Origin is not allowed." });
@@ -238,7 +241,10 @@ export function createDesktopRuntime({
       }
     }
     return json(response, 404, { error: "Route not found." }, corsOrigin);
-  });
+  };
+  const server = isLoopback(host)
+    ? createServer(handler)
+    : createHttpsServer({ key: tlsOptions.key, cert: tlsOptions.cert }, handler);
 
   return {
     get token() { return authToken; },
