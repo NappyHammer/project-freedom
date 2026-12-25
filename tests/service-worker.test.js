@@ -126,15 +126,7 @@ test("cache quota/write failures do not break a successful network response", as
 });
 
 test("offline fetch falls back to a cached response", async () => {
-  const harness = createHarness({ fetchImpl: async () => { throw new Error("offline"); } });
-  const cache = await harness.cacheStore.get(CACHE_NAME) || await harness.handlers.get("install");
-  const shell = await (async () => {
-    const cache = await harness.cacheStore.get(CACHE_NAME);
-    if (cache) return cache;
-    return null;
-  })();
-  assert.equal(shell, null);
-  const installed = createHarness();
+  const installed = createHarness({ fetchImpl: async () => { throw new Error("offline"); } });
   let install;
   installed.handlers.get("install")({ waitUntil(value) { install = value; } });
   await install;
