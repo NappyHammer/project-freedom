@@ -280,6 +280,42 @@ export function createDesktopRuntime({
       response.end(certificate.raw);
       return;
     }
+    if (request.method === "GET" && url.pathname === "/desktop-trust.mobileconfig") {
+      if (!tlsEnabled) return json(response, 404, { error: "HTTPS certificate is not configured." }, corsOrigin);
+      const certificate = new X509Certificate(tlsOptions.cert);
+      if (!certificate.ca) return json(response, 503, { error: "Desktop certificate is not a trusted-root certificate. Restart the desktop host to regenerate it." }, corsOrigin);
+      const id = createHash("sha256").update(certificate.raw).digest("hex").slice(0, 32);
+      const uuid = id.slice(0, 8) + "-" + id.slice(8, 12) + "-" + id.slice(12, 16) + "-" + id.slice(16, 20) + "-" + id.slice(20);
+      const encoded = certificate.raw.toString("base64");
+      const profile = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>PayloadContent</key><array><dict>
+<key>PayloadCertificateFileName</key><string>ProjectFreedomDesktop.cer</string>
+<key>PayloadContent</key><data>${encoded}</data>
+<key>PayloadDisplayName</key><string>Project Freedom Desktop Root</string>
+<key>PayloadIdentifier</key><string>com.projectfreedom.desktop.root</string>
+<key>PayloadType</key><string>com.apple.security.root</string>
+<key>PayloadUUID</key><string>${uuid}</string>
+<key>PayloadVersion</key><integer>1</integer>
+</dict></array>
+<key>PayloadDisplayName</key><string>Project Freedom Desktop Trust</string>
+<key>PayloadIdentifier</key><string>com.projectfreedom.desktop.trust</string>
+<key>PayloadOrganization</key><string>Project Freedom</string>
+<key>PayloadRemovalDisallowed</key><false/>
+<key>PayloadType</key><string>Configuration</string>
+<key>PayloadUUID</key><string>${uuid}</string>
+<key>PayloadVersion</key><integer>1</integer>
+</dict></plist>`;
+      response.writeHead(200, {
+        "content-type": "application/x-apple-aspen-config",
+        "content-disposition": "attachment; filename=project-freedom-desktop-trust.mobileconfig",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      });
+      response.end(profile);
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       return json(response, 200, { ok: true, runtime: "project-freedom-desktop" }, corsOrigin);
     }
