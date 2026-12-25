@@ -115,6 +115,7 @@ jobs:
           $env:FREEDOM_DESKTOP_PORT = "$port"
           $env:USERPROFILE = $env:RUNNER_TEMP
           $env:OPENSSL_CONF = Join-Path $PWD "dist/ProjectFreedom/openssl.cnf"
+          $env:FREEDOM_NO_OPEN_BROWSER = "1"
           $install = Start-Process -FilePath $installer -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir") -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
           $launcher = Join-Path $installDir "FreedomLauncher.exe"
@@ -141,6 +142,8 @@ jobs:
           } finally {
             if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
+          $launcherSmoke = Start-Process -FilePath $launcher -ArgumentList @("--smoke-test") -Wait -PassThru -NoNewWindow
+          if ($launcherSmoke.ExitCode -ne 0) { throw "Windows tray launcher smoke test failed with exit code $($launcherSmoke.ExitCode)." }
       - name: Upload installer artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
