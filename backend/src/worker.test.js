@@ -1356,6 +1356,29 @@ test("failed local task execution releases its lease for a retry", async () => {
   assert.equal(second.data.task.attempts, 2);
 });
 
+test("explicit task retry refuses payloads changed after the original approval", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Approved original task" } });
+  const taskID = created.data.task.id;
+  await call(env, `/tasks/${taskID}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${taskID}/claim`, { method: "POST" });
+  await call(env, `/tasks/${taskID}/fail`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, error: "Temporary provider outage." }
+  });
+
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const tasks = await storage.get("tasks");
+  tasks[0].title = "Changed task payload";
+  await storage.put("tasks", tasks);
+
+  const retry = await call(env, `/tasks/${taskID}/retry`, { method: "POST" });
+  assert.equal(retry.response.status, 409);
+  assert.match(retry.data.error, /changed after approval/i);
+  const stored = (await storage.get("tasks"))[0];
+  assert.equal(stored.lastError, "Temporary provider outage.");
+  assert.equal(stored.status, "approved_waiting_for_executor");
+});
+
 test("task execution endpoints validate result payloads", async () => {
   const env = environment();
   const created = await call(env, "/tasks", { method: "POST", body: { title: "Validate result" } });
