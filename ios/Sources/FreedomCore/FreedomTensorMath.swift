@@ -34,7 +34,7 @@ public enum FreedomTensorMath {
     public static func silu(_ input: [Float]) throws -> [Float] {
         guard !input.isEmpty else { throw FreedomTensorMathError.invalidShape }
         try validateFinite(input)
-        return input.map { value in
+        let output = input.map { value in
             let sigmoid: Float
             if value >= 0 {
                 sigmoid = 1 / (1 + exp(-value))
@@ -44,6 +44,8 @@ public enum FreedomTensorMath {
             }
             return value * sigmoid
         }
+        try validateFinite(output)
+        return output
     }
 
     public static func softmax(_ input: [Float]) throws -> [Float] {
@@ -55,7 +57,9 @@ public enum FreedomTensorMath {
         guard denominator.isFinite, denominator > 0 else {
             throw FreedomTensorMathError.nonFiniteInput
         }
-        return exponentials.map { $0 / denominator }
+        let output = exponentials.map { $0 / denominator }
+        try validateFinite(output)
+        return output
     }
 
     public static func rmsNorm(
@@ -75,7 +79,9 @@ public enum FreedomTensorMath {
         guard meanSquare.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
         let inverse = 1 / sqrt(meanSquare + epsilon)
         guard inverse.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
-        return zip(input, weights).map { $0 * inverse * $1 }
+        let output = zip(input, weights).map { $0 * inverse * $1 }
+        try validateFinite(output)
+        return output
     }
 
     /// Applies interleaved RoPE pairs to contiguous [headCount, headDimension] values.
