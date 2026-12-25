@@ -77,22 +77,28 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
   const parent = options.workspaceParent ? await fs.realpath(options.workspaceParent) : os.tmpdir();
   const parentStat = await fs.stat(parent);
   if (!parentStat.isDirectory()) throw new TypeError("Workspace parent must be a directory.");
+  const parentRelative = path.relative(sourceRoot, parent);
+  if (parentRelative === "" || (!parentRelative.startsWith("..") && !path.isAbsolute(parentRelative))) {
+    throw new TypeError("Workspace parent cannot be inside the selected project.");
+  }
 
   const root = await fs.mkdtemp(path.join(parent, "project-freedom-work-"));
   const baseline = new Map();
   let totalBytes = 0;
   let scanned = 0;
+  let visitedEntries = 0;
   let closed = false;
-  const limits = { maxFiles: 1000, maxDepth: 10, maxFileBytes: MAX_FILE_BYTES, maxTotalBytes: MAX_TOTAL_BYTES };
+  const limits = { maxFiles: 1000, maxEntries: 5000, maxDepth: 10, maxFileBytes: MAX_FILE_BYTES, maxTotalBytes: MAX_TOTAL_BYTES };
   const queue = [{ source: sourceRoot, relative: "", depth: 0 }];
 
   try {
-    while (queue.length && baseline.size < limits.maxFiles && totalBytes < limits.maxTotalBytes) {
+    while (queue.length && baseline.size < limits.maxFiles && totalBytes < limits.maxTotalBytes && visitedEntries < limits.maxEntries) {
       const current = queue.shift();
       const entries = await fs.readdir(current.source, { withFileTypes: true });
       entries.sort((a, b) => a.name.localeCompare(b.name));
       for (const entry of entries) {
-        if (baseline.size >= limits.maxFiles || totalBytes >= limits.maxTotalBytes) break;
+        if (baseline.size >= limits.maxFiles || totalBytes >= limits.maxTotalBytes || visitedEntries >= limits.maxEntries) break;
+        visitedEntries += 1;
         const relative = current.relative ? current.relative + "/" + entry.name : entry.name;
         if (!validPath(relative) || SECRET.test(relative) || entry.isSymbolicLink()) continue;
         const sourcePath = path.join(current.source, entry.name);
@@ -211,6 +217,7 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
     root,
     sourceLabel: path.basename(sourceRoot),
     scannedFiles: scanned,
+    scannedEntries: visitedEntries,
     async readFile(relative) { return readFile(relative); },
     async writeFile(relative, content) { return writeFile(relative, content); },
     async listChanges() { return listChanges(); },
