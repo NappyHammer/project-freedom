@@ -212,11 +212,23 @@ export function createDesktopRuntime({
 
   const handler = async (request, response) => {
     const origin = request.headers.origin;
-    if (origin && !origins.has(origin)) {
+    // The bundled dashboard is served by this same host. Browsers send an
+    // Origin header on its POST requests, so accept an exact same-origin
+    // match without requiring an external CORS allowlist entry. Cross-origin
+    // requests still require an explicit allowedOrigins entry.
+    let sameOrigin = false;
+    if (origin && request.headers.host) {
+      try {
+        sameOrigin = new URL(origin).origin === (tlsEnabled ? "https://" : "http://") + request.headers.host;
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    if (origin && !sameOrigin && !origins.has(origin)) {
       json(response, 403, { error: "Origin is not allowed." });
       return;
     }
-    const corsOrigin = origin && origins.has(origin) ? origin : undefined;
+    const corsOrigin = origin && origins.has(origin) ? origin : (sameOrigin ? origin : undefined);
     if (request.method === "OPTIONS") {
       if (!corsOrigin) return json(response, 403, { error: "Origin is not allowed." });
       response.writeHead(204, {
