@@ -924,6 +924,8 @@ private struct ConversationView: View {
                     }
                     draft = text
                     attachments = pendingAttachments
+                    selectedPhotoData = pendingPhotoData
+                    selectedPhotoOCR = pendingPhotoOCR
                     if usePocketPalForChat, let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
