@@ -193,3 +193,16 @@ test("PocketPal credentials remain tab-scoped and requests have a bounded timeou
     assert.doesNotMatch(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY[^;]*apiKey/);
   });
 });
+
+
+test("conversation history UI exposes real server-backed conversation switching", () => {
+  assert.match(html, /id="conversation-sidebar"/);
+  assert.match(html, /id="conversation-toggle"/);
+  assert.match(html, /id="new-conversation"/);
+  assert.match(html, /id="conversation-list"/);
+  assert.match(app, /freedomWorkerRequest\("\/agent\/conversations"\)/);
+  assert.match(app, /freedomWorkerRequest\("\/agent\/history\?conversationId="/);
+  assert.match(app, /body: \{ message, conversationId: activeConversationId \}/);
+  assert.match(app, /function createCloudConversation\(\)/);
+  assert.match(serviceWorker, /project-freedom-shell-v82/);
+});
