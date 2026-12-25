@@ -244,35 +244,48 @@ private struct ConversationView: View {
                     .padding(.top, 8)
             }
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
-                    if messages.isEmpty {
-                        welcomeView
-                    } else {
-                        ForEach(messages) { message in
-                            messageBubble(message)
-                        }
-                        if isWorking {
-                            HStack(spacing: 10) {
-                                Image(systemName: "sparkle")
-                                    .foregroundStyle(.secondary)
-                                ProgressView()
-                                Text("Freedom is thinking…")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 22) {
+                        if messages.isEmpty {
+                            welcomeView
+                        } else {
+                            ForEach(messages) { message in
+                                messageBubble(message)
                             }
-                            .padding(.vertical, 8)
+                            if isWorking {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "sparkle")
+                                        .foregroundStyle(.secondary)
+                                    ProgressView()
+                                    Text("Freedom is thinking…")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 8)
+                            }
                         }
+                        Color.clear
+                            .frame(height: 1)
+                            .id("conversation-bottom")
+                    }
+                    .frame(maxWidth: 720)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 18)
+                    .padding(.top, messages.isEmpty ? 30 : 20)
+                    .padding(.bottom, 24)
+                }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: messages) { _, _ in
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("conversation-bottom", anchor: .bottom)
                     }
                 }
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 18)
-                .padding(.top, messages.isEmpty ? 30 : 20)
-                .padding(.bottom, 24)
+                .onChange(of: isWorking) { _, _ in
+                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                }
             }
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
 
             if !attachments.isEmpty {
                 HStack(spacing: 8) {
