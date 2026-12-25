@@ -333,3 +333,23 @@ test("paired device credentials and revocations survive desktop runtime restarts
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("desktop runtime exposes an append-only structured development learning record", async () => {
+  await withRuntime({}, async ({ runtime }) => {
+    const record = await runtime.learning.append({
+      taskCategory: "testing",
+      patchSha256: "c".repeat(64),
+      changedFiles: 1,
+      testsPassed: 4,
+      testsFailed: 0,
+      baselineScore: 0.5,
+      candidateScore: 0.75,
+      outcome: "accepted_for_review",
+      reasonCode: "success"
+    });
+    assert.equal(record.outcome, "accepted_for_review");
+    assert.equal(record.applyAuthorized, undefined);
+    assert.equal((await runtime.learning.list()).length, 1);
+  });
+});
