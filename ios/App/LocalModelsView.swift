@@ -205,9 +205,16 @@ struct LocalModelsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            let engine = try localEngine ?? FreedomLocalLlamaEngine()
+            let engine: FreedomLocalLlamaEngine
+            if let existing = localEngine {
+                engine = existing
+            } else {
+                engine = try FreedomLocalLlamaEngine()
+            }
             if let activeModelID, activeModelID != model.modelId {
                 await engine.unload()
+                self.activeModelID = nil
+                localResponse = nil
             }
             let info = try await engine.load(manifest: model, from: vault)
             localEngine = engine
@@ -216,6 +223,9 @@ struct LocalModelsView: View {
             modelDetails[model.modelId] = "Ready · \(info.tensorCount) tensors · \(info.decodedWeightElements) decoded weights · local inference"
             statusMessage = "Loaded \(model.fileName) for experimental on-device generation."
         } catch {
+            if localEngine?.isLoaded == false {
+                activeModelID = nil
+            }
             errorMessage = "Could not load this model for local inference: \(error.localizedDescription)"
         }
     }
