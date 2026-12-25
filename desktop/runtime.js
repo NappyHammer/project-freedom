@@ -283,7 +283,8 @@ export function createDesktopRuntime({
       try {
         const body = await readJson(request);
         if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["approved", "scopes"].includes(key))) return json(response, 400, { error: "Unsupported decision fields." }, corsOrigin);
-        return json(response, 200, pairingManager.approveRequest({ requestId, ...body }), corsOrigin);
+        const decision = pairingManager.approveRequest({ requestId, ...body });
+        return json(response, 200, decision.approved ? { approved: true, device: decision.device } : decision, corsOrigin);
       } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing decision failed." }, corsOrigin); }
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
