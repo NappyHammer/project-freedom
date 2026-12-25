@@ -66,6 +66,29 @@ final class FreedomCoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testLocalConversationStoreRestoresHistoryFromNewInstance() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fileURL = directory.appendingPathComponent("conversations.json")
+        let firstStore = LocalConversationStore(fileURL: fileURL)
+        let conversation = try await firstStore.createConversation()
+        let messages = [
+            ChatMessage(role: .user, text: "Survive an app relaunch"),
+            ChatMessage(role: .assistant, text: "The saved thread is still here.")
+        ]
+        try await firstStore.save(messages, for: conversation.id)
+
+        // A new store instance reads only the persisted file, like a fresh app process.
+        let relaunchedStore = LocalConversationStore(fileURL: fileURL)
+        let restored = try await relaunchedStore.loadConversations()
+        XCTAssertEqual(restored.count, 1)
+        XCTAssertEqual(restored.first?.id, conversation.id)
+        XCTAssertEqual(restored.first?.messages, messages)
+
+        try await relaunchedStore.clear()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
     func testLocalConversationStoreBoundsStoredHistory() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
