@@ -9,7 +9,7 @@ public enum GGUFTensorDecodingError: Error, Equatable {
 }
 
 /// First-party decoder for common GGUF tensor encodings.
-/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K, Q3_K, Q4_K, and Q5_K GGML tensor blocks.
+/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K, and Q6_K GGML tensor blocks.
 public enum GGUFTensorDecoder {
     public static let maximumTensorElements = 64 * 1024 * 1024
 
@@ -62,11 +62,11 @@ public enum GGUFTensorDecoder {
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
-        case 12, 13:
+        case 12, 13, 14:
             guard elementCount % 256 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
             }
-            let blockBytes = tensor.ggmlType == 12 ? 144 : 176
+            let blockBytes = tensor.ggmlType == 12 ? 144 : (tensor.ggmlType == 13 ? 176 : 210)
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
@@ -136,6 +136,8 @@ public enum GGUFTensorDecoder {
                 payloadStart: payloadStart,
                 elementCount: elementCount
             )
+        case 14:
+            values = try decodeQ6K(data, payloadStart: payloadStart, elementCount: elementCount)
         case 2, 3, 6, 7, 8:
             values = [Float](repeating: 0, count: elementCount)
             let blockBytes: Int
@@ -262,6 +264,48 @@ public enum GGUFTensorDecoder {
 
     /// Q5_K uses the Q4_K scale/min layout plus 32 bytes of packed fifth bits.
     /// Each 176-byte super-block represents 256 values.
+    /// Q6_K: 128 low-nibble bytes, 64 two-bit high-plane bytes,
+    /// 16 signed subgroup scales, and one FP16 scale (210 bytes/block).
+    private static func decodeQ6K(
+        _ data: Data,
+        payloadStart: Int,
+        elementCount: Int
+    ) throws -> [Float] {
+        var output = [Float](repeating: 0, count: elementCount)
+        for block in 0..<(elementCount / 256) {
+            let base = payloadStart + block * 210
+            let dBits = UInt16(data[base + 208]) | (UInt16(data[base + 209]) << 8)
+            let d = Float(Float16(bitPattern: dBits))
+            guard d.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+            let out = block * 256
+            for half in 0..<2 {
+                for lane in 0..<32 {
+                    let ql0 = Int(data[base + half * 64 + lane])
+                    let ql1 = Int(data[base + half * 64 + lane + 32])
+                    let qh = Int(data[base + 128 + half * 32 + lane])
+                    let iscale = lane / 16
+                    let scaleBase = half * 8 + iscale
+                    let q1 = (ql0 & 0x0f) | ((qh & 0x03) << 4)
+                    let q2 = (ql1 & 0x0f) | (((qh >> 2) & 0x03) << 4)
+                    let q3 = (ql0 >> 4) | (((qh >> 4) & 0x03) << 4)
+                    let q4 = (ql1 >> 4) | (((qh >> 6) & 0x03) << 4)
+                    let s1 = Int(Int8(bitPattern: data[base + 192 + scaleBase]))
+                    let s2 = Int(Int8(bitPattern: data[base + 192 + scaleBase + 2]))
+                    let s3 = Int(Int8(bitPattern: data[base + 192 + scaleBase + 4]))
+                    let s4 = Int(Int8(bitPattern: data[base + 192 + scaleBase + 6]))
+                    output[out + half * 128 + lane] = d * Float(s1 * (q1 - 32))
+                    output[out + half * 128 + lane + 32] = d * Float(s2 * (q2 - 32))
+                    output[out + half * 128 + lane + 64] = d * Float(s3 * (q3 - 32))
+                    output[out + half * 128 + lane + 96] = d * Float(s4 * (q4 - 32))
+                }
+            }
+        }
+        guard output.allSatisfy(\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+        return output
+    }
+
     private static func decodeQ5K(
         _ data: Data,
         payloadStart: Int,
