@@ -33,20 +33,20 @@ test("isolates namespaces and only clears its own records", async () => {
   assert.deepEqual([...storage.values.keys()], ["other:profile"]);
 });
 
-test("rejects invalid keys, namespaces, adapters, and size limits", () => {
+test("rejects invalid keys, namespaces, adapters, and size limits", async () => {
   const adapter = createWebStorageMemoryAdapter(createStorage());
   assert.throws(() => new MemoryStore({ adapter, namespace: "Not Valid" }), /namespace/);
   assert.throws(() => new MemoryStore({ adapter: {} }), /adapter/);
   assert.throws(() => new MemoryStore({ adapter, maxBytes: 0 }), /maxBytes/);
   const store = new MemoryStore({ adapter });
-  assert.rejects(store.get("../secret"), /stable lowercase/);
+  await assert.rejects(store.get("../secret"), /stable lowercase/);
 });
 
 test("does not overwrite or silently hide corrupt persisted data", async () => {
   const storage = createStorage({ "project-freedom:notes": "{broken" });
   const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(storage) });
   await assert.rejects(store.get("notes"), error => error.code === "MEMORY_CORRUPT");
-  await assert.rejects(store.set("notes", ["replacement"]), /./).catch(() => {});
+  await assert.rejects(store.set("notes", ["replacement"]), error => error.code === "MEMORY_CORRUPT");
   assert.equal(storage.getItem("project-freedom:notes"), "{broken");
 });
 
