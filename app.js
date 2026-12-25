@@ -1200,7 +1200,10 @@ function renderCloudConversations(items) {
     button.className = "conversation-item" + (conversation.id === activeConversationId ? " active" : "");
     button.textContent = conversation.title || "New chat";
     button.setAttribute("aria-current", conversation.id === activeConversationId ? "page" : "false");
-    button.addEventListener("click", () => selectCloudConversation(conversation.id));
+    button.addEventListener("click", () => {
+      selectCloudConversation(conversation.id).catch(error =>
+        setCloudAgentStatus("Could not load that conversation: " + (error.message || String(error))));
+    });
     conversationList.append(button);
   }
 }
