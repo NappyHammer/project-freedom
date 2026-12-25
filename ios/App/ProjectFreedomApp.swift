@@ -58,33 +58,19 @@ private struct ConversationView: View {
                     TabView {
                         conversation
                             .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        LocalCalendarView()
-                            .tabItem { Label("Calendar", systemImage: "calendar") }
-                        if accessMode.canUseCloudFeatures {
-                            ImageGenerationView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Images", systemImage: "photo.badge.plus") }
-                        }
-                        if accessMode.canUseCloudFeatures {
-                            TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Tasks", systemImage: "checklist") }
-                            ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
-                            MemohChatView(
-                                authSession: authSession,
-                                firebaseClient: firebaseClient,
-                                apiClient: freedomClient,
-                                appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
-                            )
-                            .tabItem { Label("Agent Chat", systemImage: "bubble.left.and.bubble.right.fill") }
-                            MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Connectors", systemImage: "puzzlepiece.extension") }
-                        }
+                        ToolsHubView(
+                            authSession: authSession,
+                            firebaseClient: firebaseClient,
+                            apiClient: freedomClient,
+                            appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
+                        )
+                        .tabItem { Label("Explore", systemImage: "square.grid.2x2") }
                         SettingsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient, onClearLocalHistory: clearLocalHistory)
                             .tabItem { Label("Settings", systemImage: "gearshape") }
                     }
                 }
             }
-            .navigationTitle("Project Freedom")
+            .navigationTitle("Freedom")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if authSession != nil {
@@ -295,6 +281,9 @@ private struct ConversationView: View {
                     .font(.body)
                     .lineLimit(1...6)
                     .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.send)
+                    .onSubmit { if canSendMessage { sendMessage() } }
                     .padding(.vertical, 10)
                     .accessibilityLabel("Message Project Freedom")
 
@@ -547,6 +536,67 @@ private struct ConversationView: View {
                 errorMessage = "Could not clear local chat history: \(error.localizedDescription)"
             }
         }
+    }
+}
+
+
+private struct ToolsHubView: View {
+    let authSession: FirebaseAuthSession?
+    let firebaseClient: FirebaseAuthenticationClient?
+    let apiClient: FreedomAPIClient?
+    let appOrigin: String
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    LocalCalendarView()
+                } label: {
+                    Label("Calendar & Reminders", systemImage: "calendar")
+                }
+            } header: {
+                Text("On this iPhone")
+            } footer: {
+                Text("Calendar and reminders stay on your device and use Apple's system permissions.")
+            }
+
+            if authSession != nil {
+                Section("AI tools") {
+                    NavigationLink {
+                        ImageGenerationView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Image generation", systemImage: "photo.badge.plus")
+                    }
+                    NavigationLink {
+                        TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Background tasks", systemImage: "checklist")
+                    }
+                    NavigationLink {
+                        ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Approvals", systemImage: "checkmark.shield")
+                    }
+                    NavigationLink {
+                        MemohChatView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient, appOrigin: appOrigin)
+                    } label: {
+                        Label("Connected agent", systemImage: "bubble.left.and.bubble.right.fill")
+                    }
+                    NavigationLink {
+                        MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Connectors", systemImage: "puzzlepiece.extension")
+                    }
+                }
+            } else {
+                Section("Cloud tools") {
+                    Label("Sign in to unlock cloud tools", systemImage: "lock")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Explore")
     }
 }
 
