@@ -54,7 +54,7 @@ $("pair").addEventListener("click",async()=>{
   endpoint=secureEndpoint();
   const sessionId=$("session").value.trim(),code=$("code").value.trim();
   if(!sessionId||!code)throw new Error("Enter the session ID and one-time code from the desktop dashboard.");
-  deliverySecret=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+  const secretBytes=crypto.getRandomValues(new Uint8Array(32));deliverySecret=btoa(Array.from(secretBytes,b=>String.fromCharCode(b)).join("")).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
   const request=await api("/v1/pairing/request",{sessionId,code,deviceName:"Project Freedom iPhone browser",deliverySecret});
   requestId=request.requestId;$("pair-status").textContent="Request submitted. Approve this device in the Windows desktop dashboard. Waiting for approval…";
   const started=Date.now();
