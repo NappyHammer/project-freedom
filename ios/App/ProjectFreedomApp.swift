@@ -256,6 +256,8 @@ private struct ConversationView: View {
             messages = selected.messages
             draft = ""
             attachments = []
+            selectedPhotoData = []
+            selectedPhotoOCR = []
         } catch {
             errorMessage = "Could not open that local conversation: \(error.localizedDescription)"
         }
@@ -273,6 +275,8 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
+            selectedPhotoData = []
+            selectedPhotoOCR = []
         } catch LocalConversationStoreError.conversationLimitReached {
             errorMessage = "You have reached the 50-conversation local history limit. Clear old local history in Settings to make room."
         } catch {
@@ -549,7 +553,7 @@ private struct ConversationView: View {
             }
 
             if !selectedPhotoData.isEmpty {
-                Text("(selectedPhotoData.count) photo(s) ready for local vision analysis")
+                Text("\(selectedPhotoData.count) photo(s) ready for local vision analysis")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -566,7 +570,7 @@ private struct ConversationView: View {
     }
 
     private var canSendMessage: Bool {
-        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && !isWorking
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !selectedPhotoData.isEmpty) && !isWorking
     }
 
     @MainActor
@@ -811,6 +815,8 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
+            selectedPhotoData = []
+            selectedPhotoOCR = []
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
         } catch {
             errorMessage = "Could not create a new conversation: \(error.localizedDescription)"
