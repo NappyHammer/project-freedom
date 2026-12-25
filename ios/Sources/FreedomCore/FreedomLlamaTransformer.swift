@@ -182,8 +182,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
             let normalized = try FreedomTensorMath.rmsNorm(hidden, weights: layer.attentionNorm)
             let query = try linear(normalized, weights: layer.query, outputWidth: qWidth)
-            let key = try Self.linear(normalized, weights: layer.key, outputWidth: kvWidth)
-            let value = try Self.linear(normalized, weights: layer.value, outputWidth: kvWidth)
+            let key = try linear(normalized, weights: layer.key, outputWidth: kvWidth)
+            let value = try linear(normalized, weights: layer.value, outputWidth: kvWidth)
             let rotatedQuery = try FreedomTensorMath.applyRoPE(
                 query, headCount: c.attentionHeads, headDimension: c.headDimension,
                 position: position, theta: c.ropeTheta
@@ -203,18 +203,18 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 kvHeads: c.kvHeads,
                 headDimension: c.headDimension
             )
-            let projectedAttention = try Self.linear(
+            let projectedAttention = try linear(
                 attended, weights: layer.attentionOutput, outputWidth: c.hiddenSize
             )
             hidden = try FreedomTensorMath.add(hidden, projectedAttention)
 
             let ffnInput = try FreedomTensorMath.rmsNorm(hidden, weights: layer.ffnNorm)
             let gate = try FreedomTensorMath.silu(
-                Self.linear(ffnInput, weights: layer.gate, outputWidth: c.intermediateSize)
+                linear(ffnInput, weights: layer.gate, outputWidth: c.intermediateSize)
             )
-            let up = try Self.linear(ffnInput, weights: layer.up, outputWidth: c.intermediateSize)
+            let up = try linear(ffnInput, weights: layer.up, outputWidth: c.intermediateSize)
             let gated = try FreedomTensorMath.multiplyElementwise(gate, up)
-            let down = try Self.linear(gated, weights: layer.down, outputWidth: c.hiddenSize)
+            let down = try linear(gated, weights: layer.down, outputWidth: c.hiddenSize)
             hidden = try FreedomTensorMath.add(hidden, down)
 
             guard keys.count <= c.contextLength * kvWidth,
@@ -225,7 +225,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         }
 
         let finalHidden = try FreedomTensorMath.rmsNorm(hidden, weights: outputNorm)
-        let logits = try Self.linear(finalHidden, weights: output, outputWidth: c.vocabularySize)
+        let logits = try linear(finalHidden, weights: output, outputWidth: c.vocabularySize)
         return FreedomLlamaOutput(
             logits: logits,
             cache: FreedomLlamaKVCache(position: position + 1, layers: nextCache)
