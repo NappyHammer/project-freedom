@@ -23,6 +23,10 @@ public enum FreedomQ4KMatrixVector {
             throw GGUFTensorDecodingError.invalidShape
         }
 
+        guard input.allSatisfy(\\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+
         let blockCountPerRow = columns / 256
         let totalBlocks = rows.multipliedReportingOverflow(by: blockCountPerRow)
         guard !totalBlocks.overflow,
