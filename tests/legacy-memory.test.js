@@ -73,3 +73,15 @@ test("the app waits for migration before clear and removes all legacy copies", a
   assert.match(app, /localMemoryInitialization = initializeLocalMemory\(\)/);
   assert.match(app, /migrateLegacyMemory\(\{ storage: localStorage, memoryStore \}\)/);
 });
+
+test("conversation history writes are serialized and invalidated by clear", async () => {
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /let historyEpoch = 0, historyWriteChain = Promise\.resolve\(\), localDataClearing = false/);
+  assert.match(app, /historyWriteChain\.catch\(\(\) => \{\}\)\.then\(async\(\) => \{if\(epoch!==historyEpoch\)return false/);
+  assert.match(app, /localDataClearing=true;historyEpoch\+=1;try\{await localMemoryInitialization\.catch\(\(\)=>\{\}\);await historyWriteChain\.catch\(\(\)=>\{\}\);/);
+  assert.match(app, /if\(conversationEpoch!==historyEpoch\)\{pending\.remove\(\);return;\}/);
+  assert.match(app, /await persistHistory\(conversationEpoch\)/);
+  assert.match(app, /history=\[\];clearLegacyMemory\(localStorage\)/);
+  assert.match(app, /if\(!value\|\|localDataClearing\|\|\(!engine/);
+  assert.match(app, /finally\{localDataClearing=false;\}/);
+});
