@@ -512,10 +512,10 @@ struct MemohChatView: View {
     @MainActor
     private func submitUserInput(canceled: Bool) async {
         guard let pendingUserInput, let socket, socket.state == .running,
-              !activeRunID.isEmpty, !isSubmittingUserInput else { return }
+              !pendingUserInput.runID.isEmpty, !isSubmittingUserInput else { return }
         var payload: [String: Any] = [
             "type": "user_input_response",
-            "run_id": activeRunID,
+            "run_id": pendingUserInput.runID,
             "session_id": selectedSessionID,
             "decision_id": pendingUserInput.id,
             "control_id": UUID().uuidString
@@ -652,5 +652,10 @@ struct MemohChatView: View {
         isRunActive = false
         activeRunID = ""
         pendingApprovals = []
+        pendingUserInput = nil
+        userInputText = [:]
+        userInputSelections = [:]
+        userInputCustomText = [:]
+        isSubmittingUserInput = false
     }
 }
