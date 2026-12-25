@@ -871,7 +871,7 @@ private struct ConversationView: View {
                 try await localConversationStore.clear()
                 localConversations = []
                 selectedLocalConversationID = nil
-                if isLocalOnlyMode {
+                if isLocalOnlyMode || usePocketPalForChat {
                     messages = []
                     let conversation = try await localConversationStore.createConversation()
                     localConversations = [conversation]
