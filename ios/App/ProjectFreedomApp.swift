@@ -484,8 +484,8 @@ private struct TasksView: View {
 
     @MainActor
     private func freshToken() async throws -> String {
-        guard let currentSession else { throw FirebaseAuthenticationError.noStoredSession }
-        if currentSession.expiresAt.timeIntervalSinceNow > 300 { return currentSession.idToken }
+        guard let session = currentSession else { throw FirebaseAuthenticationError.noStoredSession }
+        if session.expiresAt.timeIntervalSinceNow > 300 { return session.idToken }
         guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
         let refreshed = try await firebaseClient.refreshIDToken()
         currentSession = refreshed
