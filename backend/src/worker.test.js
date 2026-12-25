@@ -1840,7 +1840,7 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
     delete env.FREEDOM_API_TOKEN;
     env.FIREBASE_PROJECT_ID = "freedom-test-12345";
-    env.FIREBASE_ALLOWED_EMAILS = "agent-user@example.test";
+    env.FIREBASE_ALLOWED_EMAILS = "agent-user@example.test,other-user@example.test";
     env.AI = { async run(model, options) {
       if (model === "@cf/black-forest-labs/flux-1-schnell") {
         assert.deepEqual(options, { prompt: "A red fox in a snowy forest", steps: 4 });
@@ -1925,6 +1925,29 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
       body: { message: "Bad ID", conversationId: "../other-user" }
     });
     assert.equal(invalidConversation.response.status, 400);
+
+    const otherUserToken = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "other-user",
+      user_id: "other-user",
+      email: "other-user@example.test",
+      email_verified: true,
+      iat: now - 10,
+      auth_time: now - 20,
+      exp: now + 3500,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-agent-key");
+    const otherUserHistoryResponse = await worker.fetch(new Request("https://freedom.test/agent/history?conversationId=thread_2", {
+      headers: { authorization: "Bearer " + otherUserToken, origin: env.FREEDOM_APP_ORIGIN }
+    }), env);
+    assert.equal(otherUserHistoryResponse.status, 200);
+    assert.deepEqual((await otherUserHistoryResponse.json()).messages, [],
+      "a different authenticated account must never see another user's conversation");
+    const otherUserListResponse = await worker.fetch(new Request("https://freedom.test/agent/conversations", {
+      headers: { authorization: "Bearer " + otherUserToken, origin: env.FREEDOM_APP_ORIGIN }
+    }), env);
+    assert.deepEqual((await otherUserListResponse.json()).conversations, []);
 
     const exported = await call("/account/export");
     assert.equal(exported.data.agentMessages.length, 2);
