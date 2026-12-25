@@ -676,8 +676,10 @@ private struct ConversationView: View {
                         localConversations = try await localConversationStore.loadConversations()
                     }
                 } else {
-                    guard let freshSession = try await ensureFreshSession(),
-                          let client = freedomClient else { return }
+                    guard let freshSession = try await ensureFreshSession() else {
+                        throw FirebaseAuthenticationError.noStoredSession
+                    }
+                    guard let client = freedomClient else { throw FreedomAPIError.invalidResponse }
                     let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken, conversationID: activeCloudConversationID)
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                     cloudConversations = try await client.loadConversations(firebaseIDToken: freshSession.idToken)
