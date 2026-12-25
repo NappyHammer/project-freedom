@@ -9,14 +9,16 @@ function validateAdapterInput(action) {
   }
   if (action.tool === "web.search") {
     const query = action.parameters?.query;
-    if (typeof query !== "string" || query.trim().length < 3 ||
+    if (Object.keys(action.parameters || {}).some(key => key !== "query") ||
+        typeof query !== "string" || query.trim().length < 3 ||
         query.length > 200 || query !== action.target) {
       throw new Error("Web search parameters must exactly match the approved target.");
     }
     return { query };
   }
   const url = action.parameters?.url;
-  if (typeof url !== "string" || url !== action.target || url.length > 2048) {
+  if (Object.keys(action.parameters || {}).some(key => key !== "url") ||
+      typeof url !== "string" || url !== action.target || url.length > 2048) {
     throw new Error("Web open URL must exactly match the approved target.");
   }
   let parsed;
@@ -24,7 +26,9 @@ function validateAdapterInput(action) {
   if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
       parsed.port && parsed.port !== "443" || parsed.hostname === "localhost" ||
       parsed.hostname.endsWith(".localhost") || parsed.hostname.endsWith(".local") ||
-      /^127\.|^10\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(parsed.hostname)) {
+      parsed.hostname.endsWith(".internal") || parsed.hostname.endsWith(".test") ||
+      parsed.hostname.includes(":") || parsed.hostname === "0.0.0.0" ||
+      /^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/.test(parsed.hostname)) {
     throw new Error("Web open requires a public HTTPS URL.");
   }
   return { url: parsed.href };
