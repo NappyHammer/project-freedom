@@ -38,7 +38,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 3. Autonomous planner and executor
 
-**Current state:** the on-device WebLLM model can draft up to eight typed action proposals from a user objective; it has no tools or network access during planning. Proposals are validated and stored in the user's Access namespace, then reviewed in the Approvals panel. The server binds approval to an immutable proposal digest, requires explicit confirmation for consequential actions, supports cancellation before claim, and has internal-only single-use transactional claim/lease/complete/fail primitives. The existing local iPhone task runner still only generates text while the page remains open. There is no cloud planner, no durable executor consuming action claims, and no external side-effect implementation. The approval boundary exists; execution does not.
+**Current state (verified in repository):** the cloud text-task executor is implemented in `backend/src/worker.js`. Approval schedules a Durable Object alarm; the alarm claims up to two approved tasks, checks the immutable task-approval digest, executes bounded text research/writing through Cloudflare Workers AI, records output or failure, and drains the queue. Leases, expiry checks, cancellation, per-user Durable Object isolation, idempotent task creation, and audit events are covered by Worker tests. This executor is text-only and read-only: it does not execute typed external-action proposals. The separate action system validates proposals, binds approval to exact parameters, supports explicit confirmation and cancellation, and has transactional claim/lease/complete/fail primitives, but no provider-side effect adapters are connected. There is no cloud planner that autonomously converts objectives into executable action sequences.
 
 - Keep Memoh as the single agent runtime. Build a durable task adapter around its supported APIs rather than adding a second general-purpose orchestrator.
 - Separate planner, policy engine, and executor. The planner proposes typed actions; it never directly invokes tools.
@@ -93,7 +93,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 - Task approval is now cryptographically bound to the exact task title/details payload. The Worker checks the digest again when a task is claimed and fails closed if the payload changed. This is an integrity guard for the current task record, not a substitute for per-action approval in the future planner/executor.
 - The task/Memoh/action data stores now have Access-subject per-user isolation, but the whole product is not yet production-ready; quotas, full export/deletion, live Access validation, and external integrations remain incomplete.
-- The local task executor remains foreground-only. No durable cloud executor is connected.
+- The cloud text-task executor runs through Durable Object alarms and Cloudflare Workers AI; it is not an external-action executor. Typed external-action proposals still cannot send email, modify provider files, publish, purchase, or change accounts.
 - Protected Worker routes now require `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true`; the default is HTTP 503. This opt-in is for isolated testing only and does not make the service multi-user or production-safe.
 - No deployment, live account authorization, paid service, or production credential has been configured by this change.
 
