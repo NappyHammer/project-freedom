@@ -169,8 +169,8 @@ final class GGUFTensorDecoderTests: XCTestCase {
         )
         let result = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
         XCTAssertEqual(result.count, 256)
-        XCTAssertEqual(Array(result.prefix(64)), Array(repeating: 1, count: 64))
-        XCTAssertEqual(Array(result.suffix(192)), Array(repeating: 0, count: 192))
+        XCTAssertEqual(Array(result.prefix(128)), Array(repeating: 1, count: 128))
+        XCTAssertEqual(Array(result.suffix(128)), Array(repeating: 0, count: 128))
     }
 
     func testRejectsIncompleteQ4KSuperBlock() {
