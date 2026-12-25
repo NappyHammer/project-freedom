@@ -21,6 +21,7 @@ function readConfig(config) {
   const kvHeads = positiveInteger(config.kvHeads, "KV head count");
   const intermediateSize = positiveInteger(config.intermediateSize, "intermediate size");
   const vocabSize = positiveInteger(config.vocabSize, "vocabulary size");
+  const contextLength = positiveInteger(config.contextLength ?? 4096, "context length", 1_000_000);
   const headDim = config.headDim ?? hiddenSize / attentionHeads;
   positiveInteger(headDim, "head dimension");
   const ropeTheta = config.ropeTheta ?? 10000;
@@ -30,7 +31,7 @@ function readConfig(config) {
   }
   return Object.freeze({
     hiddenSize, layerCount, attentionHeads, kvHeads, headDim,
-    intermediateSize, vocabSize, ropeTheta
+    intermediateSize, vocabSize, contextLength, ropeTheta
   });
 }
 
@@ -107,7 +108,7 @@ export function createLlamaTransformer({ config, weights } = {}) {
 
   function forward({ tokenId, position, cache = null } = {}) {
     if (!Number.isInteger(tokenId) || tokenId < 0 || tokenId >= vocabSize ||
-        !Number.isSafeInteger(position) || position < 0) {
+        !Number.isSafeInteger(position) || position < 0 || position >= model.contextLength) {
       throw new RangeError("Llama token ID or position is outside the supported range.");
     }
     if (cache !== null && (!cache || cache.position !== position ||
