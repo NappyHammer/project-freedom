@@ -244,6 +244,6 @@ The local planner only drafts proposals. It is not an autonomous executor and do
 4. Add a harmless test event. Confirm it is created in the default iPhone calendar for the displayed one-hour duration.
 5. Switch to Reminders, add a harmless test reminder, and confirm it appears in the Apple Reminders app.
 6. Mark the test reminder complete and confirm the completion state is reflected in Reminders.
-7. Deny access in iOS Settings and relaunch. Confirm the app shows the permission explanation and does not crash or display stale private data.
+7. Deny access in iOS Settings and relaunch. Confirm the app shows the permission explanation, offers an **Open iPhone Settings** action instead of repeatedly requesting a permission iOS will not prompt for again, and does not crash or display stale private data.
 8. Confirm the app does not upload event titles, dates, reminder titles, or reminder completion state to the Freedom Worker. No Calendar/Reminders operation should occur from an assistant-generated instruction without a direct user interaction in the native UI.
 9. Repeat on a physical iPhone and record iOS version, permission choices, event creation result, reminder creation result, and any error text.
