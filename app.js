@@ -2431,28 +2431,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       : defaultFileStatus;
   });
 
-  // Keep specialist controls available without making them the primary workflow.
-  const chatView = document.querySelector("#chat");
-  const advanced = document.createElement("details");
-  advanced.className = "advanced-tools";
-  const summary = document.createElement("summary");
-  summary.textContent = "Advanced controls and connection settings";
-  advanced.append(summary);
-  const oldPanels = Array.from(chatView.querySelectorAll(":scope > .model-panel"));
-  const oldMessages = chatView.querySelector("#messages");
-  const oldChatForm = chatView.querySelector("#chat-form");
-  for (const panel of oldPanels) advanced.append(panel);
-  if (oldMessages) advanced.append(oldMessages);
-  if (oldChatForm) advanced.append(oldChatForm);
-  chatView.append(advanced);
-
-  // Cloud-agent replies use the same visible conversation as the universal composer.
-  if (cloudAgentMessages && !thread.contains(cloudAgentMessages)) {
-    thread.append(cloudAgentMessages);
-    cloudAgentMessages.style.maxHeight = "none";
-    cloudAgentMessages.style.minHeight = "0";
-    cloudAgentMessages.style.margin = "0";
-  }
+  // Specialist controls and the dedicated cloud-agent transcript now remain in Explore.
 
   function say(role, message) {
     const bubble = document.createElement("div");
