@@ -2549,8 +2549,9 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const defaultFileStatus = "Up to 4 text files, 200 KB each, and 6,000 combined text characters. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
   fileInput?.addEventListener("change", () => {
     const selected = Array.from(fileInput.files || []);
+    form.classList.toggle("has-files", selected.length > 0);
     if (fileStatus) fileStatus.textContent = selected.length
-      ? "Selected: " + selected.map(file => file.name).join(", ")
+      ? "Attached: " + selected.map(file => file.name).join(", ")
       : defaultFileStatus;
   });
 
