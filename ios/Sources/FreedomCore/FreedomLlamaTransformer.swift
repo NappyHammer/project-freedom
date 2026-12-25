@@ -49,15 +49,40 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
     }
 }
 
-public struct FreedomLlamaLayerCache: Sendable {
-    public let keys: [Float]
-    public let values: [Float]
+public final class FreedomLlamaLayerCache: @unchecked Sendable {
+    public private(set) var keys: [Float]
+    public private(set) var values: [Float]
+
+    public init(keys: [Float], values: [Float]) {
+        self.keys = keys
+        self.values = values
+    }
+
+    fileprivate func append(key: [Float], value: [Float]) {
+        keys.append(contentsOf: key)
+        values.append(contentsOf: value)
+    }
+
+    fileprivate func keyValue(at index: Int) -> Float { keys[index] }
+    fileprivate func valueValue(at index: Int) -> Float { values[index] }
 }
 
-public struct FreedomLlamaKVCache: Sendable {
+public final class FreedomLlamaKVCache: @unchecked Sendable {
     /// Number of tokens already processed; also the next position to execute.
-    public let position: Int
+    public private(set) var position: Int
     public let layers: [FreedomLlamaLayerCache]
+
+    public init(position: Int, layers: [FreedomLlamaLayerCache]) {
+        self.position = position
+        self.layers = layers
+    }
+
+    fileprivate func append(_ entries: [(key: [Float], value: [Float])]) {
+        for (index, entry) in entries.enumerated() {
+            layers[index].append(key: entry.key, value: entry.value)
+        }
+        position += 1
+    }
 }
 
 public struct FreedomLlamaOutput: Sendable {
@@ -268,16 +293,20 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         }
         let kvWidth = c.kvHeads * c.headDimension
         let qWidth = c.attentionHeads * c.headDimension
-        var nextCache: [FreedomLlamaLayerCache] = []
-        nextCache.reserveCapacity(c.layerCount)
+        let nextCache = cache ?? FreedomLlamaKVCache(
+            position: 0,
+            layers: (0..<c.layerCount).map { _ in
+                FreedomLlamaLayerCache(keys: [], values: [])
+            }
+        )
+        var pendingCache: [(key: [Float], value: [Float])] = []
+        pendingCache.reserveCapacity(c.layerCount)
 
         for index in 0..<c.layerCount {
             let layer = layers[index]
-            let prior = cache?.layers[index]
-            let previousKeys = prior?.keys ?? []
-            let previousValues = prior?.values ?? []
-            guard previousKeys.count == position * kvWidth,
-                  previousValues.count == position * kvWidth else {
+            let prior = nextCache.layers[index]
+            guard prior.keys.count == position * kvWidth,
+                  prior.values.count == position * kvWidth else {
                 throw FreedomLlamaError.invalidCache
             }
 
@@ -293,12 +322,11 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 key, headCount: c.kvHeads, headDimension: c.headDimension,
                 position: position, theta: c.ropeTheta
             )
-            let keys = previousKeys + rotatedKey
-            let values = previousValues + value
             let attended = try Self.groupedQueryAttention(
                 query: rotatedQuery,
-                keys: keys,
-                values: values,
+                prior: prior,
+                currentKey: rotatedKey,
+                currentValue: value,
                 sequenceLength: position + 1,
                 queryHeads: c.attentionHeads,
                 kvHeads: c.kvHeads,
@@ -318,18 +346,19 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             let down = try linear(gated, weights: layer.down, outputWidth: c.hiddenSize)
             hidden = try FreedomTensorMath.add(hidden, down)
 
-            guard keys.count <= c.contextLength * kvWidth,
-                  values.count <= c.contextLength * kvWidth else {
+            guard position + 1 <= c.contextLength else {
                 throw FreedomLlamaError.resourceLimit
             }
-            nextCache.append(FreedomLlamaLayerCache(keys: keys, values: values))
+            pendingCache.append((key: rotatedKey, value: value))
         }
+
+        nextCache.append(pendingCache)
 
         let finalHidden = try FreedomTensorMath.rmsNorm(hidden, weights: outputNorm)
         let logits = try linear(finalHidden, weights: output, outputWidth: c.vocabularySize)
         return FreedomLlamaOutput(
             logits: logits,
-            cache: FreedomLlamaKVCache(position: position + 1, layers: nextCache)
+            cache: nextCache
         )
     }
 
@@ -448,8 +477,9 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
     private static func groupedQueryAttention(
         query: [Float],
-        keys: [Float],
-        values: [Float],
+        prior: FreedomLlamaLayerCache,
+        currentKey: [Float],
+        currentValue: [Float],
         sequenceLength: Int,
         queryHeads: Int,
         kvHeads: Int,
@@ -459,13 +489,15 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
               queryHeads % kvHeads == 0, headDimension > 0,
               query.count == queryHeads * headDimension,
               sequenceLength <= Int.max / (kvHeads * headDimension),
-              keys.count == sequenceLength * kvHeads * headDimension,
-              values.count == keys.count else {
+              currentKey.count == kvHeads * headDimension,
+              currentValue.count == currentKey.count,
+              prior.keys.count == (sequenceLength - 1) * currentKey.count,
+              prior.values.count == prior.keys.count else {
             throw FreedomTensorMathError.invalidShape
         }
         try Self.requireFinite(query)
-        try Self.requireFinite(keys)
-        try Self.requireFinite(values)
+        try Self.requireFinite(currentKey)
+        try Self.requireFinite(currentValue)
 
         let groupSize = queryHeads / kvHeads
         let scale = 1 / sqrt(Float(headDimension))
@@ -480,7 +512,10 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 let keyBase = (step * kvHeads + kvHead) * headDimension
                 var dot: Float = 0
                 for dimension in 0..<headDimension {
-                    dot += query[queryBase + dimension] * keys[keyBase + dimension]
+                    let keyValue = step == sequenceLength - 1
+                        ? currentKey[kvHead * headDimension + dimension]
+                        : prior.keyValue(at: keyBase + dimension)
+                    dot += query[queryBase + dimension] * keyValue
                 }
                 let score = dot * scale
                 guard score.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
@@ -499,7 +534,10 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 let probability = scores[step] / denominator
                 let valueBase = (step * kvHeads + kvHead) * headDimension
                 for dimension in 0..<headDimension {
-                    result[queryBase + dimension] += probability * values[valueBase + dimension]
+                    let valueValue = step == sequenceLength - 1
+                        ? currentValue[kvHead * headDimension + dimension]
+                        : prior.valueValue(at: valueBase + dimension)
+                    result[queryBase + dimension] += probability * valueValue
                 }
             }
         }
