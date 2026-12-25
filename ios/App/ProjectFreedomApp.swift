@@ -832,8 +832,12 @@ private struct ConversationView: View {
 
     @MainActor
     private func signOut() {
-        do { try firebaseClient?.signOut() }
-        catch { errorMessage = "Local sign-out failed: \(error.localizedDescription)" }
+        do {
+            try firebaseClient?.signOut()
+        } catch {
+            errorMessage = "Could not securely sign out because the saved session could not be removed. Please try again. \(error.localizedDescription)"
+            return
+        }
         authSession = nil
         isLocalOnlyMode = false
         messages = []
