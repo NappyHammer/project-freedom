@@ -9,6 +9,8 @@ struct DesktopPairingView: View {
     @State private var deviceName = UIDevice.current.name
     @State private var fingerprint: String?
     @State private var fingerprintConfirmed = false
+    @State private var inspectedEndpoint: URL?
+    @State private var identityCheckID = UUID()
     @State private var devices: [PairedDesktopDevice] = []
     @State private var isWorking = false
     @State private var statusMessage: String?
@@ -21,6 +23,7 @@ struct DesktopPairingView: View {
         Form {
             Section("Connect to your desktop") {
                 TextField("https://desktop-address:port", text: $endpointText)
+                    .disabled(isWorking)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .autocorrectionDisabled()
@@ -90,6 +93,8 @@ struct DesktopPairingView: View {
         .navigationTitle("Desktop pairing")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: endpointText) { _, _ in
+            identityCheckID = UUID()
+            inspectedEndpoint = nil
             fingerprint = nil
             fingerprintConfirmed = false
         }
@@ -104,23 +109,33 @@ struct DesktopPairingView: View {
 
     @MainActor
     private func inspectDesktop() async {
-        guard let endpointURL else { return }
+        guard let checkedEndpoint = endpointURL else { return }
+        let checkID = UUID()
+        identityCheckID = checkID
         isWorking = true
         errorMessage = nil
         statusMessage = nil
+        fingerprint = nil
         fingerprintConfirmed = false
+        inspectedEndpoint = nil
         defer { isWorking = false }
         do {
-            fingerprint = try await client.inspectIdentity(endpoint: endpointURL)
+            let result = try await client.inspectIdentity(endpoint: checkedEndpoint)
+            guard identityCheckID == checkID, endpointURL == checkedEndpoint else { return }
+            fingerprint = result
+            inspectedEndpoint = checkedEndpoint
         } catch {
+            guard identityCheckID == checkID, endpointURL == checkedEndpoint else { return }
             fingerprint = nil
+            inspectedEndpoint = nil
             errorMessage = "Could not inspect the desktop identity: " + error.localizedDescription
         }
     }
 
     @MainActor
     private func pairDesktop() async {
-        guard let endpointURL, let fingerprint, fingerprintConfirmed else { return }
+        guard let endpointURL, let fingerprint, fingerprintConfirmed,
+              inspectedEndpoint == endpointURL else { return }
         isWorking = true
         errorMessage = nil
         statusMessage = nil
