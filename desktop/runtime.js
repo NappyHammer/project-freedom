@@ -7,7 +7,7 @@
  */
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
 const MAX_BODY_BYTES = 1_048_576;
@@ -185,6 +185,10 @@ export function createDesktopRuntime({
     throw new TypeError("Runtime bearer token must contain at least 32 characters.");
   }
   const origins = new Set(allowedOrigins);
+  const tlsEnabled = !isLoopback(host);
+  const certificateFingerprint = tlsEnabled
+    ? createHash("sha256").update(Buffer.from(tlsOptions.cert.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64")).digest("hex")
+    : null;
   function authenticateRequest(request, requiredScope) {
     const header = request.headers.authorization || "";
     const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
@@ -223,6 +227,8 @@ export function createDesktopRuntime({
     if (request.method === "GET" && url.pathname === "/health") {
       return json(response, 200, { ok: true, runtime: "project-freedom-desktop" }, corsOrigin);
     }
+    const pairingRoute = url.pathname.startsWith("/v1/pairing/");
+    const isPairingRequest = request.method === "POST" && url.pathname === "/v1/pairing/request";
     const scopeByRoute = {
       "GET /v1/models": "models.list",
       "GET /v1/capabilities": "capabilities.list",
@@ -230,10 +236,38 @@ export function createDesktopRuntime({
       "POST /v1/chat": "chat.use"
     };
     const requiredScope = scopeByRoute[request.method + " " + url.pathname];
-    if (!authenticateRequest(request, requiredScope)) {
+    if (pairingRoute && !tlsEnabled) return json(response, 403, { error: "Pairing requires HTTPS transport." }, corsOrigin);
+    if (!isPairingRequest && !authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null))) {
       return json(response, 401, { error: "Bearer authentication required for this route and permission scope." }, corsOrigin);
     }
-    if (request.method === "GET" && url.pathname === "/v1/models") {
+
+    if (request.method === "GET" && url.pathname === "/v1/security/identity") {
+      if (!tlsEnabled) return json(response, 404, { error: "TLS identity is available only on HTTPS." }, corsOrigin);
+      return json(response, 200, { transport: "https", certificateFingerprint: "sha256:" + certificateFingerprint }, corsOrigin);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
+      if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
+      try {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["sessionId", "code", "deviceName"].includes(key))) return json(response, 400, { error: "Unsupported pairing fields." }, corsOrigin);
+        const result = pairingManager.requestPairing(body);
+        return json(response, 202, { requestId: result.requestId, deviceName: result.deviceName, status: "pending" }, corsOrigin);
+      } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing failed." }, corsOrigin); }
+    }
+    if (request.method === "GET" && url.pathname === "/v1/pairing/requests") {
+      if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
+      return json(response, 200, { requests: pairingManager.listPendingRequests() }, corsOrigin);
+    }
+    if (request.method === "POST" && url.pathname.startsWith("/v1/pairing/requests/") && url.pathname.endsWith("/decision")) {
+      if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
+      const requestId = url.pathname.slice("/v1/pairing/requests/".length, -"/decision".length);
+      try {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["approved", "scopes"].includes(key))) return json(response, 400, { error: "Unsupported decision fields." }, corsOrigin);
+        return json(response, 200, pairingManager.approveRequest({ requestId, ...body }), corsOrigin);
+      } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing decision failed." }, corsOrigin); }
+    }
+\n    if (request.method === "GET" && url.pathname === "/v1/models") {
       return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
     }
     if (request.method === "GET" && url.pathname === "/v1/capabilities") {
@@ -308,6 +342,8 @@ export function createDesktopRuntime({
 
   return {
     get token() { return authToken; },
+    get tlsEnabled() { return tlsEnabled; },
+    get certificateFingerprint() { return certificateFingerprint ? "sha256:" + certificateFingerprint : null; },
     get listening() { return listening; },
     async start() {
       if (listening) return server.address();
