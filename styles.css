@@ -56,7 +56,7 @@ h2{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:24px 0 12px}
 #chat.view.active{display:flex;flex-direction:column;min-height:calc(100dvh - 58px)}
 .unified-assistant{display:flex;flex-direction:column;flex:1;min-height:420px;background:transparent;border:0;border-radius:0;padding:0;margin:0}
 .unified-assistant>p.muted{display:none}
-.unified-assistant .messages{flex:1;min-height:180px;max-height:none;overflow-y:auto;margin:0 auto 18px;width:100%;max-width:760px;padding:8px 2px 24px;scroll-behavior:smooth}
+.unified-assistant > .messages{flex:1;min-height:180px;max-height:none;overflow-y:auto;margin:0 auto 18px;width:100%;max-width:760px;padding:8px 2px 24px;scroll-behavior:smooth}
 .unified-assistant .bubble{border:0;border-radius:20px;padding:13px 17px;max-width:min(88%,680px);white-space:pre-wrap;overflow-wrap:anywhere}
 .unified-assistant .bubble.assistant{align-self:flex-start;background:transparent;padding-left:2px}
 .unified-assistant .bubble.user{align-self:flex-end;background:#303030}
@@ -95,6 +95,6 @@ nav button.active{color:#fff;background:#3a3a3a}
   .chat-welcome{margin-top:clamp(54px,11vh,92px)}
   .unified-assistant{min-height:calc(100dvh - 230px)}
   .unified-assistant form{border-radius:22px;padding:10px 12px}
-  .unified-assistant .messages{max-height:none}
+  .unified-assistant > .messages{max-height:none}
   .status{max-width:116px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
