@@ -1,4 +1,4 @@
-const CACHE="project-freedom-shell-v98";
+const CACHE="project-freedom-shell-v99";
 const FILES=[
   "./", "./index.html", "./styles.css", "./app.js?v=98", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js", "./core/model-lifecycle.js",
@@ -7,6 +7,7 @@ const FILES=[
   "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./model-worker.js"
 ];
 const SHELL_PATHS=new Set(FILES.map(file=>new URL(file,self.location.href).pathname));
+const APP_SCOPE_PATH=new URL(self.registration.scope).pathname;
 
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
@@ -26,7 +27,8 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
   const isShellAsset = SHELL_PATHS.has(url.pathname);
-  if (request.method !== "GET" || url.origin !== self.location.origin ||
+  const isInAppScope = url.pathname.startsWith(APP_SCOPE_PATH);
+  if (request.method !== "GET" || url.origin !== self.location.origin || !isInAppScope ||
       (!isShellAsset && request.mode !== "navigate")) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
