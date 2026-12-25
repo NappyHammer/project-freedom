@@ -42,11 +42,13 @@ jobs:
           node --check desktop/certificate-manager.js
           node --check desktop/runtime.js
           node --check desktop/freedom-runtime.js
-      - name: Install packaging tools
+      - name: Verify runner packaging tools
         shell: pwsh
         run: |
-          choco install openssl --yes --no-progress
-          choco install innosetup --yes --no-progress
+          $openssl = "C:\Program Files\Git\usr\bin\openssl.exe"
+          $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $openssl)) { throw "The Windows runner image does not include its bundled OpenSSL executable." }
+          if (!(Test-Path $compiler)) { throw "The Windows runner image does not include Inno Setup 6." }
       - name: Stage self-contained desktop runtime
         shell: pwsh
         run: |
@@ -60,9 +62,9 @@ jobs:
           }
           Copy-Item "desktop" (Join-Path $stage "desktop") -Recurse
           Copy-Item "core" (Join-Path $stage "core") -Recurse
-          $opensslDir = "C:\Program Files\OpenSSL-Win64\bin"
+          $opensslDir = "C:\Program Files\Git\usr\bin"
           if (!(Test-Path (Join-Path $opensslDir "openssl.exe"))) {
-            throw "OpenSSL executable was not found after installation."
+            throw "Bundled OpenSSL executable was not found on the Windows runner."
           }
           Get-ChildItem $opensslDir -Filter "*.dll" | Copy-Item -Destination $stage
           Copy-Item (Join-Path $opensslDir "openssl.exe") (Join-Path $stage "openssl.exe")
