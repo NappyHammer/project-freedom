@@ -1,8 +1,8 @@
 name: Deploy background agent
 
+# Production Worker deployment is intentionally manual. Merging code must not
+# silently publish backend behavior; dispatch this workflow only after a release review.
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
