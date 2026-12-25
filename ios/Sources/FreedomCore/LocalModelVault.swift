@@ -62,10 +62,17 @@ public actor LocalModelVault {
         fileManager: FileManager = .default
     ) throws {
         guard maximumFileBytes > 0 else { throw LocalModelVaultError.fileTooLarge }
-        let base = rootURL ?? fileManager.urls(
+        let base: URL
+        if let rootURL {
+            base = rootURL
+        } else if let supportURL = fileManager.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
-        ).first!.appendingPathComponent("ProjectFreedom/Models", isDirectory: true)
+        ).first {
+            base = supportURL.appendingPathComponent("ProjectFreedom/Models", isDirectory: true)
+        } else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
         self.rootURL = base.standardizedFileURL
         self.maximumFileBytes = maximumFileBytes
         self.fileManager = fileManager
