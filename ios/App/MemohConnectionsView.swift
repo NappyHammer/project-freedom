@@ -211,7 +211,7 @@ struct MemohConnectionsView: View {
                 selectedBotID = bots.first?.id ?? ""
             }
             if !selectedBotID.isEmpty { await loadConnectors(for: selectedBotID) }
-            statusMessage = "Loaded \\(bots.count) Memoh agent(s)."
+            statusMessage = "Loaded \(bots.count) Memoh agent(s)."
         } catch {
             statusMessage = "Could not load Memoh agents: " + error.localizedDescription
         }
