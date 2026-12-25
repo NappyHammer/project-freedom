@@ -185,3 +185,35 @@ test("composed desktop runtime exposes explicit pairing with scoped, revocable d
     assert.equal(runtime.pairing.authenticate(paired.token), null);
   });
 });
+
+test("paired device credentials and revocations survive desktop runtime restarts", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "freedom-pairing-"));
+  try {
+    const first = createFreedomDesktopRuntime({ memoryDirectory: directory });
+    const session = first.pairing.createSession();
+    const request = first.pairing.requestPairing({
+      sessionId: session.sessionId,
+      code: session.code,
+      deviceName: "Persistent iPhone"
+    });
+    const paired = first.pairing.approveRequest({
+      requestId: request.requestId,
+      approved: true,
+      scopes: ["chat.use", "models.list"]
+    });
+    const storeText = await (await import("node:fs/promises")).readFile(
+      path.join(directory, "paired-devices.json"), "utf8"
+    );
+    assert.equal(storeText.includes(paired.token), false);
+
+    const restarted = createFreedomDesktopRuntime({ memoryDirectory: directory });
+    assert.equal(restarted.pairing.authenticate(paired.token, "chat.use").id, paired.device.id);
+    assert.equal(restarted.pairing.revoke(paired.device.id), true);
+
+    const afterRevocation = createFreedomDesktopRuntime({ memoryDirectory: directory });
+    assert.equal(afterRevocation.pairing.authenticate(paired.token), null);
+    assert.equal(afterRevocation.pairing.listDevices()[0].revokedAt !== null, true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
