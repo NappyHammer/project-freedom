@@ -339,6 +339,7 @@ private struct ConversationView: View {
             Image(systemName: "line.3.horizontal")
         }
         .accessibilityLabel("Conversation history")
+        .disabled(isWorking)
     }
 
     private var welcomeView: some View {
