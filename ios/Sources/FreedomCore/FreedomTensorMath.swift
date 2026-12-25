@@ -15,7 +15,9 @@ public enum FreedomTensorMath {
         }
         try validateFinite(lhs)
         try validateFinite(rhs)
-        return zip(lhs, rhs).map { $0 + $1 }
+        let output = zip(lhs, rhs).map { $0 + $1 }
+        try validateFinite(output)
+        return output
     }
 
     public static func multiplyElementwise(_ lhs: [Float], _ rhs: [Float]) throws -> [Float] {
@@ -24,7 +26,9 @@ public enum FreedomTensorMath {
         }
         try validateFinite(lhs)
         try validateFinite(rhs)
-        return zip(lhs, rhs).map { $0 * $1 }
+        let output = zip(lhs, rhs).map { $0 * $1 }
+        try validateFinite(output)
+        return output
     }
 
     public static func silu(_ input: [Float]) throws -> [Float] {
@@ -68,6 +72,7 @@ public enum FreedomTensorMath {
         try validateFinite(input)
         try validateFinite(weights)
         let meanSquare = input.reduce(Float.zero) { $0 + $1 * $1 } / Float(input.count)
+        guard meanSquare.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
         let inverse = 1 / sqrt(meanSquare + epsilon)
         guard inverse.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
         return zip(input, weights).map { $0 * inverse * $1 }
@@ -106,6 +111,7 @@ public enum FreedomTensorMath {
                 output[oddIndex] = even * sine + odd * cosine
             }
         }
+        try validateFinite(output)
         return output
     }
 
