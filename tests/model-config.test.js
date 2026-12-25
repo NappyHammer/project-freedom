@@ -214,5 +214,5 @@ test("conversation history UI exposes real server-backed conversation switching"
   assert.match(app, /selectionVersion !== cloudConversationSelectionVersion/);
   assert.match(app, /Ignore stale responses when the user has already selected or created another conversation/);
   assert.match(app, /\/agent\/conversations\//);
-  assert.match(serviceWorker, /project-freedom-shell-v86/);
+  assert.match(serviceWorker, /project-freedom-shell-v87/);
 });
