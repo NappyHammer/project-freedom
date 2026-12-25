@@ -301,7 +301,7 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.equal(submitted.status, 202);
     const pairingRequest = JSON.parse(submitted.text);
     const headers = { authorization: "Bearer " + ownerToken };
-    const pendingList = await requestPinnedTestHttps(base + "/v1/models", { headers });
+    const pendingList = await requestPinnedTestHttps(base + "/v1/pairing/requests", { headers });
     assert.equal(JSON.parse(pendingList.text).requests[0].id, pairingRequest.requestId);
     const decision = await requestPinnedTestHttps(base + "/v1/pairing/requests/" + pairingRequest.requestId + "/decision", {
       method: "POST",
