@@ -178,17 +178,17 @@ test("local chat streams through the provider-neutral runtime and exposes a stop
 
 
 test("local chat prepares bounded memory and history through registered capabilities", () => {
-  assert.match(app, /import \\{ CapabilityRegistry \\} from "\\.\\/core\\/capability-registry\\.js"/);
-  assert.match(app, /import \\{ TaskOrchestrator \\} from "\\.\\/core\\/task-orchestrator\\.js"/);
-  assert.match(app, /id: "memory\\.notes\\.read"/);
-  assert.match(app, /notes\\.map\\(note=>"- "\\+note\\)\\.join\\("\\\\n"\\)\\.slice\\(0,maxCharacters\\)/);
-  assert.match(app, /maxCharacters:1600/);
-  assert.match(app, /id: "conversation\\.history\\.read"/);
-  assert.match(app, /history\\.slice\\(-limit\\)/);
-  assert.match(app, /maxMessageCharacters:1000/);
-  assert.match(app, /taskOrchestrator\\.run\\(/);
-  assert.match(app, /messages:\\[\\{role:"system",content:system\\},\\.\\.\\.recentHistory\\]/);
-  assert.match(app, /preferredExecution:usePocketPal\\?\\["user-hosted"\\]:\\["local"\\]/);
+  assert.ok(app.includes('import { CapabilityRegistry } from "./core/capability-registry.js";'));
+  assert.ok(app.includes('import { TaskOrchestrator } from "./core/task-orchestrator.js";'));
+  assert.ok(app.includes('id: "memory.notes.read"'));
+  assert.ok(app.includes('notes.map(note => "- " + note).join("\\n").slice(0, maxCharacters)'));
+  assert.ok(app.includes('maxCharacters:1600'));
+  assert.ok(app.includes('id: "conversation.history.read"'));
+  assert.ok(app.includes('history.slice(-limit)'));
+  assert.ok(app.includes('maxMessageCharacters:1000'));
+  assert.ok(app.includes('taskOrchestrator.run({'));
+  assert.ok(app.includes('messages:[{role:"system",content:system},...recentHistory]'));
+  assert.ok(app.includes('preferredExecution:usePocketPal?["user-hosted"]:["local"]'));
 });
 
 
