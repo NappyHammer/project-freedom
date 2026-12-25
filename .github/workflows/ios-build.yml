@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-# Keep only the newest native build for a PR/ref in the queue.
-concurrency:
-  group: native-ios-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 jobs:
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
