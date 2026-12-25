@@ -183,4 +183,41 @@ final class GGUFTensorDecoderTests: XCTestCase {
             XCTAssertEqual($0 as? GGUFTensorDecodingError, .invalidShape)
         }
     }
+    func testQ4KMatrixVectorReadsCompressedBlocksWithoutFloatExpansion() throws {
+        var data = Data()
+        appendUInt16(Float16(1).bitPattern, to: &data)
+        appendUInt16(Float16(0).bitPattern, to: &data)
+        data.append(contentsOf: [1, 1, 1, 1, 0, 0, 0, 0])
+        data.append(contentsOf: repeatElement(UInt8(0), count: 4))
+        data.append(contentsOf: repeatElement(UInt8(0x11), count: 64))
+        data.append(contentsOf: repeatElement(UInt8(0), count: 64))
+
+        let tensor = GGUFTensorDescriptor(
+            name: "q4_k", dimensions: [256, 1], ggmlType: 12, offset: 0
+        )
+        let result = try FreedomQ4KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256),
+            rows: 1, columns: 256
+        )
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0], 128, accuracy: 0.001)
+    }
+
+    func testQ4KMatrixVectorRejectsTruncatedAndNonFiniteInput() {
+        let tensor = GGUFTensorDescriptor(
+            name: "q4_k", dimensions: [256, 1], ggmlType: 12, offset: 0
+        )
+        XCTAssertThrowsError(try FreedomQ4KMatrixVector.multiply(
+            tensor, from: Data(), tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        )) {
+            XCTAssertEqual($0 as? GGUFTensorDecodingError, .truncatedPayload)
+        }
+        XCTAssertThrowsError(try FreedomQ4KMatrixVector.multiply(
+            tensor, from: Data(repeating: 0, count: 144), tensorDataStart: 0,
+            input: [Float](repeating: .infinity, count: 256), rows: 1, columns: 256
+        ))
+    }
+
 }
