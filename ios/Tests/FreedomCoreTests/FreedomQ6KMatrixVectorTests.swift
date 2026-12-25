@@ -41,6 +41,37 @@ final class FreedomQ6KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(decoded[96], 25)
     }
 
+    func testMatchesGGMLReferenceForMixedQ6KPlanesAndSignedScales() throws {
+        var data = Data(repeating: 0, count: 210)
+        data[0] = 0xA5
+        data[32] = 0x3C
+        data[128] = 0xE4
+        data[192] = 2
+        data[193] = UInt8(bitPattern: -3)
+        data[194] = 4
+        data[195] = UInt8(bitPattern: -5)
+        data[196] = 6
+        data[197] = UInt8(bitPattern: -7)
+        data[198] = 8
+        data[199] = UInt8(bitPattern: -9)
+        data[208] = 0x00
+        data[209] = 0x38 // d = 0.5
+
+        let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256], ggmlType: 14, offset: 0)
+        let decoded = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
+
+        // Fixed expected values calculated from GGML's dequantize_row_q6_K
+        // indexing: four qh bit-pairs, two 16-value scale groups, signed scales.
+        XCTAssertEqual(decoded[0], -27)
+        XCTAssertEqual(decoded[32], -8)
+        XCTAssertEqual(decoded[64], 30)
+        XCTAssertEqual(decoded[96], 76)
+        XCTAssertEqual(decoded[16], 48)
+        XCTAssertEqual(decoded[48], 80)
+        XCTAssertEqual(decoded[80], 112)
+        XCTAssertEqual(decoded[112], 144)
+    }
+
     func testMultipliesCompressedQ6KRowsWithoutExpandingMatrix() throws {
         let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256, 2], ggmlType: 14, offset: 0)
         let result = try FreedomQ6KMatrixVector.multiply(
