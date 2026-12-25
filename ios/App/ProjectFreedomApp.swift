@@ -207,6 +207,8 @@ private struct ConversationView: View {
     @MainActor
     private func selectLocalConversation(_ id: UUID) async {
         guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
         do {
             let conversations = try await localConversationStore.loadConversations()
             guard let selected = conversations.first(where: { $0.id == id }) else { return }
@@ -221,6 +223,8 @@ private struct ConversationView: View {
     @MainActor
     private func createLocalConversation() async {
         guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
         do {
             let conversation = try await localConversationStore.createConversation()
             localConversations = try await localConversationStore.loadConversations()
@@ -619,6 +623,8 @@ private struct ConversationView: View {
     @MainActor
     private func selectCloudConversation(_ conversationID: String) async {
         guard let authSession, let client = freedomClient else { return }
+        isWorking = true
+        defer { isWorking = false }
         do {
             let history = try await client.loadHistory(firebaseIDToken: authSession.idToken, conversationID: conversationID)
             activeCloudConversationID = conversationID
@@ -631,6 +637,8 @@ private struct ConversationView: View {
     @MainActor
     private func deleteCloudConversation(_ conversation: AgentConversationSummary) async {
         guard let authSession, let client = freedomClient else { return }
+        isWorking = true
+        defer { isWorking = false }
         do {
             try await client.deleteConversation(conversationID: conversation.id, firebaseIDToken: authSession.idToken)
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
@@ -649,6 +657,8 @@ private struct ConversationView: View {
     @MainActor
     private func createCloudConversation() async {
         guard let authSession, let client = freedomClient else { return }
+        isWorking = true
+        defer { isWorking = false }
         let conversationID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         do {
             try await client.saveHistory([], conversationID: conversationID, firebaseIDToken: authSession.idToken)
