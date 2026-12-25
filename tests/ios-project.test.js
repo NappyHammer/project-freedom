@@ -33,7 +33,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /private var isWorking: Bool \{ workingOperationCount > 0 \}/);
   assert.match(app, /NavigationLink\s*\{\s*LocalCalendarView\(\)/);
   assert.match(app, /NavigationLink\s*\{\s*ActionApprovalsView/);
-  assert.match(app, /What can I help with\?/);
+  assert.match(app, /What can I help with\?/);\n  assert.match(app, /\.font\(\.largeTitle\.weight\(\.semibold\)\)[\\s\\S]*?\.accessibilityAddTraits\(\.isHeader\)/);\n  assert.match(app, /Freedom can make mistakes\\. Check important information\\."\)\\s+\.font\(\.footnote\)/);
   assert.match(app, /Text\(formattedAssistantText\(message\.text\)\)/);
   assert.match(app, /\.scrollDismissesKeyboard\(\.interactively\)/);
   assert.match(app, /ScrollViewReader \{ proxy in/);
