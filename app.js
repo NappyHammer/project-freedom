@@ -1184,10 +1184,9 @@ async function initializeFreedomFirebase() {
 }
 function restoreFirebaseConfig() {
   try {
-    const saved = JSON.parse(localStorage.getItem("freedom-firebase-config") || "null");
-    const config = saved && typeof saved === "object"
-      ? { ...bundledFirebaseConfig, ...saved }
-      : bundledFirebaseConfig;
+    // The bundled project configuration is authoritative; old per-device values
+    // must not silently point this install at a different Firebase project.
+    const config = bundledFirebaseConfig;
     firebaseProjectIdInput.value = config.projectId || "";
     firebaseApiKeyInput.value = config.apiKey || "";
     firebaseAppIdInput.value = config.appId || "";
