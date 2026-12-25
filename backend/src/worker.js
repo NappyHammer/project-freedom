@@ -106,6 +106,19 @@ export class FreedomState {
       });
       return json({ ok: true });
     }
+    const conversationDeleteMatch = url.pathname.match(/^\/agent\/conversations\/([A-Za-z0-9_-]{1,64})$/);
+    if (conversationDeleteMatch && request.method === "DELETE") {
+      const conversationId = conversationDeleteMatch[1];
+      const conversations = (await this.state.storage.get("agentConversations")) || [];
+      const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
+      const exists = conversations.some(item => item.id === conversationId) ||
+        (conversationId === "default" && legacyMessages.length > 0);
+      if (!exists) return json({ error: "Conversation not found." }, 404);
+      await this.state.storage.delete("agentConversation:" + conversationId);
+      await this.state.storage.put("agentConversations", conversations.filter(item => item.id !== conversationId));
+      if (conversationId === "default") await this.state.storage.delete("agentMessages");
+      return json({ ok: true, conversationId });
+    }
     if (url.pathname === "/agent/conversations" && request.method === "GET") {
       const conversations = (await this.state.storage.get("agentConversations")) || [];
       const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
@@ -1488,6 +1501,8 @@ export default {
         ? ["POST"]
         : url.pathname === "/agent/conversations"
           ? ["GET"]
+          : /^\/agent\/conversations\/[A-Za-z0-9_-]{1,64}$/.test(url.pathname)
+            ? ["DELETE"]
           : url.pathname === "/agent/history"
             ? ["GET", "POST"]
           : url.pathname === "/account/export" || url.pathname === "/improvements" || url.pathname === "/code-patches"
@@ -1658,6 +1673,11 @@ export default {
     }
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
+    const publicConversationDeleteMatch = url.pathname.match(/^\/agent\/conversations\/([A-Za-z0-9_-]{1,64})$/);
+    if (publicConversationDeleteMatch && request.method === "DELETE") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud conversations require per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/agent/conversations/" + publicConversationDeleteMatch[1], { method: "DELETE" })));
+    }
     if (url.pathname === "/agent/conversations" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud conversations require per-user authentication." }, 403));
       return respond(await stub.fetch(new Request("https://state/agent/conversations")));
