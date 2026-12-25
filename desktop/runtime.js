@@ -345,7 +345,7 @@ export function createDesktopRuntime({
     }
     const requestGrantedPermissions = requestPrincipal?.type === "desktop-owner"
       ? grantedPermissions
-      : [...new Set([...grantedPermissions, ...(requestPrincipal?.scopes || [])])];
+      : (requestPrincipal?.scopes || []);
 
     if (request.method === "GET" && url.pathname === "/v1/security/identity") {
       if (!tlsEnabled) return json(response, 404, { error: "TLS identity is available only on HTTPS." }, corsOrigin);

@@ -347,6 +347,47 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
   }
 });
 
+test("paired devices cannot inherit owner-only runtime permissions", async () => {
+  const deviceScopes = ["capabilities.list", "capabilities.run"];
+  const pairingManager = {
+    authenticate(token, requiredScope) {
+      if (token !== "device-token-with-sufficient-entropy" || !deviceScopes.includes(requiredScope)) return null;
+      return { id: "limited-device", scopes: deviceScopes };
+    }
+  };
+  const capabilityRegistry = {
+    list: () => [{ id: "memory.notes.write", permissions: ["memory.notes.write"] }],
+    async check({ context }) {
+      return {
+        available: context.grantedPermissions.includes("memory.notes.write"),
+        missingPermissions: context.grantedPermissions.includes("memory.notes.write") ? [] : ["memory.notes.write"]
+      };
+    }
+  };
+  let taskContext;
+  const taskOrchestrator = {
+    async run({ context }) { taskContext = context; return { status: "completed" }; }
+  };
+  await withRuntime({
+    pairingManager,
+    grantedPermissions: ["memory.notes.write"],
+    capabilityRegistry,
+    taskOrchestrator
+  }, async ({ base }) => {
+    const headers = { authorization: "Bearer device-token-with-sufficient-entropy" };
+    const capabilities = await fetch(base + "/v1/capabilities", { headers });
+    assert.equal(capabilities.status, 200);
+    assert.equal((await capabilities.json()).capabilities[0].available, false);
+    const task = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ plan: [{ id: "write", capabilityId: "memory.notes.write", task: "memory.write" }] })
+    });
+    assert.equal(task.status, 200);
+    assert.deepEqual(taskContext.grantedPermissions, deviceScopes);
+  });
+});
+
 test("paired-device capability scopes flow into readiness and task permission checks", async () => {
   const scopes = ["capabilities.list", "capabilities.run", "memory.notes.read"];
   const observed = [];
