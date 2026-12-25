@@ -11,7 +11,7 @@ This is a manual test checklist for the current draft branch. It is not evidence
 
 ## Native SwiftUI app (draft; physical-device validation pending)
 
-The native app is developed separately from the Safari/PWA checklist below. It currently includes Apple sign-in, cloud chat/history, task management, and an optional PocketPal local provider. The unsigned simulator build and a signed physical-device install are separate gates.
+The native app is developed separately from the Safari/PWA checklist below. It opens directly into a conversation-first chat screen. Use the top-right app menu to open Explore or Settings; use the top-left conversation-history menu to create or switch chats. Explore contains Calendar & Reminders, Image generation, Background tasks, Approvals, Connected agent, and Connectors. It includes Apple sign-in, cloud chat/history, and an optional PocketPal local provider. The unsigned simulator build and a signed physical-device install are separate gates.
 
 ### Before installing
 
@@ -34,7 +34,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 ### Native Calendar, Reminders, Siri, and Shortcuts
 
 1. Install a signed development build on a physical iPhone running a supported iOS version. Simulator compilation alone is not a pass.
-2. Open the Calendar tab and grant Calendar and Reminders access. Confirm upcoming events and incomplete reminders load from the device's Apple data stores.
+2. From the chat screen, open the top-right app menu, choose Explore, then Calendar & Reminders. Grant Calendar and Reminders access. Confirm upcoming events and incomplete reminders load from the device's Apple data stores.
 3. Deny one permission and confirm the app shows the appropriate unavailable state without exposing the other data type. Revoke permission in iPhone Settings and confirm the app directs the user to Settings rather than repeatedly prompting.
 4. Add a harmless calendar event. Confirm the app creates a one-hour event in the default calendar and refreshes the list.
 5. Add a reminder with a due date. Confirm it appears in the default Reminders list; mark it complete and confirm its removal from the incomplete list.
@@ -47,7 +47,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 ### Native Memoh chat
 
 - Confirm connector removal requires an explicit destructive confirmation and refreshes the selected agent's connector list after success.
-1. Sign in with Apple and connect a staging Memoh account from the Connectors tab.
+1. Sign in with Apple, open the app menu, choose Explore, then Connectors to connect a staging Memoh account.
 2. Confirm the app lists only the signed-in user's agents and chat sessions.
 3. Create a new conversation, load its history, and send a harmless message after enabling the external-tool approval safeguard.
 4. Confirm the WebSocket connects through the Freedom Worker with a single-use ticket in the subprotocol, not in the URL or browser-visible provider token.
@@ -65,7 +65,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 
 ### Native action approvals
 
-1. Sign in with Apple using the configured Firebase test account and open the Approvals tab.
+1. Sign in with Apple using the configured Firebase test account, open the app menu, choose Explore, then Approvals.
 2. Confirm the queue loads only the current account's actions and displays the tool, exact target, risk, expiry, and result/error.
 3. Create or seed a test `web.search` proposal through the authenticated API. Confirm it can be reviewed and approved, then reaches completed/failed status and shows its result.
 4. Create a test `web.open` proposal with a public HTTPS target. Confirm the exact target is displayed before approval.
@@ -98,10 +98,10 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 ### Native PocketPal provider
 
 1. In PocketPal, load a small model and enable its Local API server. Keep PocketPal active during testing.
-2. In Project Freedom's **Settings** tab, enter PocketPal's same-device loopback URL and API key.
+2. In Project Freedom, open the top-right app menu and choose **Settings**. Enter PocketPal's same-device loopback URL and API key.
 3. Save the key and confirm the UI reports that it is stored securely in iOS Keychain.
 4. Tap **Test PocketPal connection** and confirm the loaded model is discovered.
-5. Enable **Use PocketPal for chat**. Confirm the Chat tab shows the local-provider indicator and a harmless prompt receives a response.
+5. Enable **Use PocketPal for chat**. Confirm the main conversation screen shows the local-provider indicator and a harmless prompt receives a response.
 6. Stop PocketPal's Local API server and send another prompt. Confirm the app reports the PocketPal failure and does **not** silently send the message to cloud chat.
 7. Restart PocketPal and confirm local chat works again.
 8. Remove the saved API key. Confirm local chat is disabled and the key is no longer available.
@@ -251,7 +251,7 @@ The local planner only drafts proposals. It is not an autonomous executor and do
 
 ## Native iPhone Calendar & Reminders
 
-1. Launch the native app in local-only mode and open the Calendar tab. Confirm it is available without Firebase sign-in, Memoh, or a cloud Worker.
+1. Launch the native app in local-only mode, open the app menu, choose Explore, then Calendar & Reminders. Confirm it is available without Firebase sign-in, Memoh, or a cloud Worker.
 2. Tap **Grant Calendar & Reminders Access**. Confirm iOS presents the system permission prompts and the app explains why access is requested.
 3. Grant access and confirm upcoming Calendar events and incomplete Reminders appear.
 4. Add a harmless test event. Confirm it is created in the default iPhone calendar for the displayed one-hour duration.
