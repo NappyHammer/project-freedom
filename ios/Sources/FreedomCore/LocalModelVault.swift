@@ -151,6 +151,11 @@ public actor LocalModelVault {
               fileManager.fileExists(atPath: candidate.path) else {
             throw LocalModelVaultError.invalidStoredModel
         }
+        let values = try candidate.resourceValues(forKeys: [.fileSizeKey])
+        guard let size = values.fileSize, Int64(size) == manifest.byteCount,
+              try Self.sha256(fileURL: candidate) == manifest.sha256 else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
         return candidate
     }
 
