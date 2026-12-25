@@ -140,7 +140,10 @@ jobs:
             if ($dashboard.StatusCode -ne 200 -or $dashboard.Content -notmatch "Project Freedom") { throw "Installed dashboard did not return the expected page." }
             Write-Host "Installed Windows package started, passed HTTPS health check, and served its dashboard."
           } finally {
-            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+            if (!$process.HasExited) {
+              $process.Kill()
+              [void]$process.WaitForExit(5000)
+            }
           }
           $launcherSmoke = Start-Process -FilePath $launcher -ArgumentList @("--smoke-test") -Wait -PassThru -NoNewWindow
           if ($launcherSmoke.ExitCode -ne 0) { throw "Windows tray launcher smoke test failed with exit code $($launcherSmoke.ExitCode)." }
