@@ -16,26 +16,25 @@ private struct MemohPendingApproval: Identifiable {
     let options: [MemohApprovalOption]
 }
 
-private struct MemohInputOption: Identifiable {
+private struct MemohUserInputOption: Identifiable {
     let id: String
     let label: String
 }
 
-private struct MemohInputQuestion: Identifiable {
+private struct MemohUserInputQuestion: Identifiable {
     let id: String
     let text: String
     let kind: String
     let required: Bool
-    let options: [MemohInputOption]
     let placeholder: String
     let allowCustom: Bool
+    let options: [MemohUserInputOption]
 }
 
 private struct MemohPendingUserInput: Identifiable {
     let id: String
     let runID: String
-    let sessionID: String
-    let questions: [MemohInputQuestion]
+    let questions: [MemohUserInputQuestion]
 }
 
 struct MemohChatView: View {
@@ -50,9 +49,11 @@ struct MemohChatView: View {
     @State private var selectedSessionID = ""
     @State private var messages: [ChatMessage] = []
     @State private var pendingApprovals: [MemohPendingApproval] = []
-    @State private var pendingUserInputs: [MemohPendingUserInput] = []
+    @State private var pendingUserInput: MemohPendingUserInput?
     @State private var userInputText: [String: String] = [:]
     @State private var userInputSelections: [String: Set<String>] = [:]
+    @State private var userInputCustomText: [String: String] = [:]
+    @State private var isSubmittingUserInput = false
     @State private var draft = ""
     @State private var socket: URLSessionWebSocketTask?
     @State private var receiver: Task<Void, Never>?
@@ -100,8 +101,8 @@ struct MemohChatView: View {
                         }
                     }
                     Section {
-                        Toggle("I confirmed this agent requires approval for every external tool", isOn: $requiresToolApproval)
-                        Text("This is a safety attestation, not a server-side setting. Configure the selected agent in Memoh to require approval for every external tool before sending. Freedom does not grant persistent tool permissions.")
+                        Toggle("Require approval for every external tool", isOn: $requiresToolApproval)
+                        Text("Keep this enabled unless the selected Memoh agent is configured to require approval for every external tool. Freedom does not grant persistent tool permissions.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -125,50 +126,6 @@ struct MemohChatView: View {
                                 }
                             }
                         }
-                        ForEach(pendingUserInputs) { request in
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Agent needs your input").font(.headline)
-                                ForEach(request.questions) { question in
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text(question.text).font(.subheadline.weight(.semibold))
-                                        if question.kind == "text" {
-                                            TextField(question.placeholder, text: inputTextBinding(request.id, question.id), axis: .vertical)
-                                                .textFieldStyle(.roundedBorder)
-                                        } else {
-                                            ForEach(question.options) { option in
-                                                if question.kind == "single_select" {
-                                                    Button {
-                                                        userInputSelections[inputKey(request.id, question.id)] = [option.id]
-                                                    } label: {
-                                                        HStack {
-                                                            Image(systemName: userInputSelections[inputKey(request.id, question.id), default: []].contains(option.id) ? "largecircle.fill.circle" : "circle")
-                                                            Text(option.label)
-                                                            Spacer()
-                                                        }
-                                                    }
-                                                    .buttonStyle(.plain)
-                                                } else {
-                                                    Toggle(option.label, isOn: inputOptionBinding(request.id, question.id, option.id))
-                                                }
-                                            }
-                                            if question.allowCustom {
-                                                TextField("Other (optional)", text: inputTextBinding(request.id, question.id + ":custom"))
-                                                    .textFieldStyle(.roundedBorder)
-                                            }
-                                        }
-                                    }
-                                }
-                                HStack {
-                                    Button("Submit answers") { Task { await respondToUserInput(request, canceled: false) } }
-                                        .disabled(socket?.state != .running)
-                                    Button("Cancel request", role: .destructive) { Task { await respondToUserInput(request, canceled: true) } }
-                                        .disabled(socket?.state != .running)
-                                }
-                            }
-                            .padding()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-                        }
                         ForEach(pendingApprovals) { approval in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Approval requested: " + approval.toolName).font(.headline)
@@ -183,6 +140,50 @@ struct MemohChatView: View {
                             .padding()
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        if let pendingUserInput {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Agent needs your input").font(.headline)
+                                ForEach(pendingUserInput.questions) { question in
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(question.text).font(.subheadline.weight(.medium))
+                                        if question.kind == "text" {
+                                            TextField(question.placeholder, text: textBinding(for: question.id), axis: .vertical)
+                                                .lineLimit(2...4)
+                                                .textFieldStyle(.roundedBorder)
+                                        } else if question.kind == "single_select" {
+                                            Picker(question.text, selection: singleSelectionBinding(for: question.id)) {
+                                                Text("Choose…").tag("")
+                                                ForEach(question.options) { option in
+                                                    Text(option.label).tag(option.id)
+                                                }
+                                            }
+                                            .pickerStyle(.menu)
+                                        } else if question.kind == "multi_select" {
+                                            ForEach(question.options) { option in
+                                                Toggle(option.label, isOn: optionBinding(option.id, questionID: question.id))
+                                            }
+                                        }
+                                        if question.allowCustom && question.kind != "text" {
+                                            TextField("Other (optional)", text: customTextBinding(for: question.id))
+                                                .textFieldStyle(.roundedBorder)
+                                        }
+                                        if question.required {
+                                            Text("Required").font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                                HStack {
+                                    Button("Submit answers") { Task { await submitUserInput(canceled: false) } }
+                                        .disabled(isSubmittingUserInput || socket?.state != .running)
+                                    Button("Cancel request", role: .cancel) { Task { await submitUserInput(canceled: true) } }
+                                        .disabled(isSubmittingUserInput || socket?.state != .running)
+                                }
+                            }
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                         }
                     }
                     .padding()
@@ -372,7 +373,7 @@ struct MemohChatView: View {
                 }
                 if let upserts = delta["message_upserts"] as? [[String: Any]] {
                     collectApprovals(upserts)
-                    collectUserInputs(upserts)
+                    collectUserInput(upserts)
                 }
                 if let view = delta["current_run_view"] as? [String: Any] { updateRunView(view) }
             }
@@ -383,6 +384,7 @@ struct MemohChatView: View {
             activeRunID = ""
             statusMessage = "Memoh rejected the request."
         case "control_ack":
+            isSubmittingUserInput = false
             statusMessage = (item["applied"] as? Bool == true)
                 ? "Memoh acknowledged your response."
                 : "Memoh did not apply the response. You may need to reconnect."
@@ -396,7 +398,7 @@ struct MemohChatView: View {
         if let runID = view["run_id"] as? String { activeRunID = runID }
         if let currentMessages = view["messages"] as? [[String: Any]] {
             collectApprovals(currentMessages)
-            collectUserInputs(currentMessages)
+            collectUserInput(currentMessages)
             let text = currentMessages.filter { ($0["type"] as? String) == "text" }
                 .compactMap { $0["content"] as? String }.joined(separator: "\n")
             if !text.isEmpty { replaceAssistantText(text) }
@@ -404,8 +406,6 @@ struct MemohChatView: View {
         if let status = view["status"] as? String,
            ["completed", "aborted", "errored", "lost"].contains(status) {
             isRunActive = false
-            pendingApprovals.removeAll { $0.runID == activeRunID }
-            pendingUserInputs = []
             activeRunID = ""
             statusMessage = "Memoh run " + status + "."
         } else if !activeRunID.isEmpty {
@@ -424,12 +424,9 @@ struct MemohChatView: View {
             let options = (approval["options"] as? [[String: Any]] ?? [])
                 .filter { ["allow_once", "reject_once"].contains($0["kind"] as? String ?? "") }
                 .map { MemohApprovalOption(id: $0["id"] as? String, name: $0["name"] as? String ?? (($0["kind"] as? String) == "reject_once" ? "Reject once" : "Approve once"), kind: $0["kind"] as? String ?? "allow_once") }
-            var usable = options.isEmpty
+            let usable = options.isEmpty
                 ? [MemohApprovalOption(id: nil, name: "Approve once", kind: "allow_once"), MemohApprovalOption(id: nil, name: "Reject once", kind: "reject_once")]
                 : options
-            if !usable.contains(where: { $0.kind == "reject_once" }) {
-                usable.append(MemohApprovalOption(id: nil, name: "Reject once", kind: "reject_once"))
-            }
             let arguments = (try? JSONSerialization.data(withJSONObject: message["input"] ?? [:], options: [.prettyPrinted, .sortedKeys]))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "Arguments unavailable"
             pendingApprovals.append(MemohPendingApproval(
@@ -442,74 +439,88 @@ struct MemohChatView: View {
         }
     }
 
-    private func inputKey(_ requestID: String, _ questionID: String) -> String {
-        requestID + ":" + questionID
+    private func textBinding(for questionID: String) -> Binding<String> {
+        Binding(
+            get: { userInputText[questionID] ?? "" },
+            set: { userInputText[questionID] = String($0.prefix(2_000)) }
+        )
     }
 
-    private func inputTextBinding(_ requestID: String, _ questionID: String) -> Binding<String> {
-        let key = inputKey(requestID, questionID)
-        return Binding(get: { userInputText[key, default: ""] }, set: { userInputText[key] = String($0.prefix(2_000)) })
+    private func customTextBinding(for questionID: String) -> Binding<String> {
+        Binding(
+            get: { userInputCustomText[questionID] ?? "" },
+            set: { userInputCustomText[questionID] = String($0.prefix(500)) }
+        )
     }
 
-    private func inputOptionBinding(_ requestID: String, _ questionID: String, _ optionID: String) -> Binding<Bool> {
-        let key = inputKey(requestID, questionID)
-        return Binding(
-            get: { userInputSelections[key, default: []].contains(optionID) },
-            set: { enabled in
-                var selected = userInputSelections[key, default: []]
-                if enabled { selected.insert(optionID) } else { selected.remove(optionID) }
-                userInputSelections[key] = selected
+    private func singleSelectionBinding(for questionID: String) -> Binding<String> {
+        Binding(
+            get: { userInputSelections[questionID]?.first ?? "" },
+            set: { userInputSelections[questionID] = $0.isEmpty ? [] : [$0] }
+        )
+    }
+
+    private func optionBinding(_ optionID: String, questionID: String) -> Binding<Bool> {
+        Binding(
+            get: { userInputSelections[questionID, default: []].contains(optionID) },
+            set: { selected in
+                var values = userInputSelections[questionID] ?? []
+                if selected { values.insert(optionID) } else { values.remove(optionID) }
+                userInputSelections[questionID] = values
             }
         )
     }
 
     @MainActor
-    private func collectUserInputs(_ toolMessages: [[String: Any]]) {
+    private func collectUserInput(_ toolMessages: [[String: Any]]) {
         for message in toolMessages {
-            guard let input = message["user_input"] as? [String: Any],
-                  let inputID = input["user_input_id"] as? String,
-                  !inputID.isEmpty else { continue }
-            let isPending = (input["status"] as? String) == "pending" && (input["can_respond"] as? Bool) != false
-            if !isPending {
-                pendingUserInputs.removeAll { $0.id == inputID }
+            guard let request = message["user_input"] as? [String: Any],
+                  let decisionID = request["user_input_id"] as? String else { continue }
+            if (request["status"] as? String) != "pending" || (request["can_respond"] as? Bool) == false {
+                if pendingUserInput?.id == decisionID { pendingUserInput = nil }
                 continue
             }
-            guard !activeRunID.isEmpty,
-                  !pendingUserInputs.contains(where: { $0.id == inputID }) else { continue }
-            let rawQuestions = (input["questions"] as? [[String: Any]] ?? []).prefix(12)
-            let questions = rawQuestions.compactMap { raw -> MemohInputQuestion? in
-                guard let id = raw["id"] as? String,
+            guard pendingUserInput?.id != decisionID, !activeRunID.isEmpty,
+                  let rawQuestions = request["questions"] as? [[String: Any]] else { continue }
+            let questions = rawQuestions.prefix(16).compactMap { raw -> MemohUserInputQuestion? in
+                guard let id = raw["id"] as? String, !id.isEmpty, id.count <= 128,
+                      id.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
                       let kind = raw["kind"] as? String,
                       ["single_select", "multi_select", "text"].contains(kind) else { return nil }
-                let options = ((raw["options"] as? [[String: Any]]) ?? []).prefix(20).compactMap { option -> MemohInputOption? in
-                    guard let optionID = option["id"] as? String, !optionID.isEmpty else { return nil }
-                    return MemohInputOption(id: optionID, label: String((option["label"] as? String ?? optionID).prefix(200)))
+                let options = (raw["options"] as? [[String: Any]] ?? []).prefix(20).compactMap { option -> MemohUserInputOption? in
+                    guard let optionID = option["id"] as? String, !optionID.isEmpty, optionID.count <= 128,
+                          optionID.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
+                    let label = option["label"] as? String ?? optionID
+                    return MemohUserInputOption(id: optionID, label: String(label.prefix(200)))
                 }
-                if kind != "text" && options.isEmpty { return nil }
-                return MemohInputQuestion(
+                return MemohUserInputQuestion(
                     id: id,
-                    text: String((raw["text"] as? String ?? "Question").prefix(300)),
+                    text: String((raw["text"] as? String ?? "Question").prefix(500)),
                     kind: kind,
                     required: raw["required"] as? Bool == true,
-                    options: options,
-                    placeholder: String((raw["placeholder"] as? String ?? "Your answer").prefix(120)),
-                    allowCustom: raw["allow_custom"] as? Bool == true
+                    placeholder: String((raw["placeholder"] as? String ?? "Your answer").prefix(200)),
+                    allowCustom: raw["allow_custom"] as? Bool == true,
+                    options: options
                 )
             }
             guard !questions.isEmpty else { continue }
-            pendingUserInputs.append(MemohPendingUserInput(id: inputID, runID: activeRunID, sessionID: selectedSessionID, questions: questions))
+            pendingUserInput = MemohPendingUserInput(id: decisionID, runID: activeRunID, questions: questions)
+            userInputText = [:]
+            userInputSelections = [:]
+            userInputCustomText = [:]
+            isSubmittingUserInput = false
         }
     }
 
     @MainActor
-    private func respondToUserInput(_ request: MemohPendingUserInput, canceled: Bool) async {
-        guard let socket, socket.state == .running, !request.runID.isEmpty,
-              request.sessionID == selectedSessionID else { return }
+    private func submitUserInput(canceled: Bool) async {
+        guard let pendingUserInput, let socket, socket.state == .running,
+              !pendingUserInput.runID.isEmpty, !isSubmittingUserInput else { return }
         var payload: [String: Any] = [
             "type": "user_input_response",
-            "run_id": request.runID,
-            "session_id": request.sessionID,
-            "decision_id": request.id,
+            "run_id": pendingUserInput.runID,
+            "session_id": selectedSessionID,
+            "decision_id": pendingUserInput.id,
             "control_id": UUID().uuidString
         ]
         if canceled {
@@ -517,25 +528,25 @@ struct MemohChatView: View {
             payload["reason"] = "Canceled by user in Project Freedom."
         } else {
             var answers: [[String: Any]] = []
-            for question in request.questions {
-                let key = inputKey(request.id, question.id)
-                let text = userInputText[key, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
-                let custom = userInputText[key + ":custom", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
-                let selected = Array(userInputSelections[key, default: []]).sorted()
-                let hasAnswer = !text.isEmpty || !custom.isEmpty || !selected.isEmpty
+            for question in pendingUserInput.questions {
+                var answer: [String: Any] = ["question_id": question.id]
+                if question.kind == "text" {
+                    let value = (userInputText[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !value.isEmpty { answer["text"] = value }
+                } else {
+                    let selected = Array(userInputSelections[question.id] ?? []).sorted()
+                    if !selected.isEmpty { answer["option_ids"] = selected }
+                    let custom = (userInputCustomText[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !custom.isEmpty { answer["custom_text"] = custom }
+                }
+                let hasAnswer = (answer["text"] as? String)?.isEmpty == false ||
+                    (answer["custom_text"] as? String)?.isEmpty == false ||
+                    (answer["option_ids"] as? [String])?.isEmpty == false
                 if question.required && !hasAnswer {
                     statusMessage = "Please answer the required question: " + question.text
                     return
                 }
-                guard hasAnswer else { continue }
-                var answer: [String: Any] = ["question_id": question.id]
-                if question.kind == "text" {
-                    answer["text"] = String(text.prefix(2_000))
-                } else {
-                    answer["option_ids"] = selected
-                    if !custom.isEmpty { answer["custom_text"] = String(custom.prefix(500)) }
-                }
-                answers.append(answer)
+                if hasAnswer { answers.append(answer) }
             }
             payload["answers"] = answers
         }
@@ -543,8 +554,10 @@ struct MemohChatView: View {
             let data = try JSONSerialization.data(withJSONObject: payload)
             guard let text = String(data: data, encoding: .utf8) else { return }
             try await socket.send(.string(text))
-            pendingUserInputs.removeAll { $0.id == request.id }
-            statusMessage = canceled ? "Cancellation sent; waiting for Memoh acknowledgement." : "Answers sent; waiting for Memoh acknowledgement."
+            isSubmittingUserInput = true
+            statusMessage = canceled
+                ? "Cancellation sent; waiting for Memoh confirmation."
+                : "Answers sent; waiting for Memoh confirmation."
         } catch {
             statusMessage = "Your response could not be sent: " + error.localizedDescription
         }
@@ -595,10 +608,10 @@ struct MemohChatView: View {
 
     @MainActor
     private func respondToApproval(_ approval: MemohPendingApproval, option: MemohApprovalOption) async {
-        guard let socket, socket.state == .running, !approval.runID.isEmpty else { return }
+        guard let socket, socket.state == .running, !activeRunID.isEmpty else { return }
         var payload: [String: Any] = [
             "type": "tool_approval_response",
-            "run_id": approval.runID,
+            "run_id": activeRunID,
             "session_id": selectedSessionID,
             "decision_id": approval.id,
             "control_id": UUID().uuidString,
@@ -642,8 +655,10 @@ struct MemohChatView: View {
         isRunActive = false
         activeRunID = ""
         pendingApprovals = []
-        pendingUserInputs = []
+        pendingUserInput = nil
         userInputText = [:]
         userInputSelections = [:]
+        userInputCustomText = [:]
+        isSubmittingUserInput = false
     }
 }
