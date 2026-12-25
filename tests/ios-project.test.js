@@ -110,4 +110,5 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(restoreSession, /defer \{ endWorking\(\) \}/);
   const clearLocal = app.slice(app.indexOf('private func clearLocalHistory()'), app.indexOf('private struct ToolsHubView'));
   assert.match(clearLocal, /beginWorking\(\)[\s\S]*?Task \{\s+defer \{ endWorking\(\) \}/);
+  assert.match(clearLocal, /if isLocalOnlyMode \|\| usePocketPalForChat/);
 });
