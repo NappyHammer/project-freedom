@@ -16,7 +16,7 @@ function fixture({ version = 3, alignment = 32, tensorOffset = 0, corruptMagic =
   u32(corruptMagic ? 0 : 0x46554747);
   u32(version);
   u64(1);
-  u64(3);
+  u64(4);
   string("general.architecture"); u32(8); string("llama");
   string("general.alignment"); u32(4); u32(alignment);
   string("general.name"); u32(8); string("test-model");
