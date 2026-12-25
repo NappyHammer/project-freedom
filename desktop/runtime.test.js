@@ -272,15 +272,38 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
       body: "{}"
     });
     assert.equal(sessionResponse.status, 201);
-    assert.ok(JSON.parse(sessionResponse.text).code);
-
-    const session = pairingManager.createSession();
-    const pending = pairingManager.requestPairing({
-      sessionId: session.sessionId, code: session.code, deviceName: "Test iPhone", deliverySecret: "x".repeat(43)
+    const session = JSON.parse(sessionResponse.text);
+    assert.ok(session.code);
+    const deliverySecret = "x".repeat(43);
+    const submitted = await requestPinnedTestHttps(base + "/v1/pairing/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        sessionId: session.sessionId, code: session.code,
+        deviceName: "Test iPhone", deliverySecret
+      })
     });
-    const approved = pairingManager.approveRequest({ requestId: pending.requestId, approved: true, scopes: ["chat.use"] });
-    assert.equal(approved.token.length >= 32, true);
+    assert.equal(submitted.status, 202);
+    const pairingRequest = JSON.parse(submitted.text);
     const headers = { authorization: "Bearer " + ownerToken };
+    const pendingList = await requestPinnedTestHttps(base + "/v1/pairing/requests", { headers });
+    assert.equal(JSON.parse(pendingList.text).requests[0].id, pairingRequest.requestId);
+    const decision = await requestPinnedTestHttps(base + "/v1/pairing/requests/" + pairingRequest.requestId + "/decision", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ approved: true, scopes: ["chat.use"] })
+    });
+    assert.equal(decision.status, 200);
+    assert.equal(Object.hasOwn(JSON.parse(decision.text), "token"), false);
+    const claim = await requestPinnedTestHttps(base + "/v1/pairing/claim", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ requestId: pairingRequest.requestId, deliverySecret })
+    });
+    assert.equal(claim.status, 200);
+    const approved = JSON.parse(claim.text);
+    assert.equal(approved.status, "approved");
+    assert.equal(approved.token.length >= 32, true);
     const devices = await requestPinnedTestHttps(base + "/v1/pairing/devices", { headers });
     assert.equal(devices.status, 200);
     const device = JSON.parse(devices.text).devices[0];
