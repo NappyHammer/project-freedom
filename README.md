@@ -31,7 +31,7 @@ The desktop host in `desktop/runtime.js` reuses the provider-neutral model runti
 
 The launcher in `desktop/start.js` creates a private per-user data directory, manages a self-signed HTTPS certificate, and starts the owner dashboard on port 8765. The owner dashboard supports one-time pairing sessions, explicit approval, per-device permission scopes, and revocation. The iPhone client pins the desktop certificate after an explicit fingerprint comparison and stores device credentials in Keychain. The Windows x64 installer workflow bundles Node.js and OpenSSL, adds Start Menu and desktop shortcuts, and opens the local dashboard. It is an experimental, unsigned installer artifact—not a public release or Windows service. Its system-tray controller runs the host without a terminal, opens the dashboard, exposes an activity log, and stops the host when requested. Firewall permission may be needed. Physical iPhone-to-PC acceptance testing remains outstanding.
 
-For manual development launch, use `npm run desktop:start` with Node.js 22 or newer and OpenSSL installed. For the packaged Windows build, see [Desktop host and iPhone pairing](docs/DESKTOP-PAIRING.md) and the `Windows desktop installer` GitHub Actions workflow.
+For manual development launch, use `npm run desktop:start` with Node.js 22 or newer and OpenSSL installed. For the packaged Windows build, see [Desktop host and iPhone pairing](docs/DESKTOP-PAIRING.md) and the `Windows desktop installer` GitHub Actions workflow. To connect a user-owned local model server, follow [Local model setup](docs/LOCAL-MODELS.md).
 
 
 ### Desktop memory and capability integration
