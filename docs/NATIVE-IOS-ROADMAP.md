@@ -25,7 +25,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 1. **Native shell and CI** — establish a reproducible SwiftUI app, core package, tests, and unsigned simulator build.
 2. **Authenticated API client** — native Sign in with Apple via Firebase Authentication, nonce validation, Keychain refresh-token storage, ID-token refresh, and logout. The UI now loads history, sends messages, and exposes a native task queue with explicit approve/cancel confirmations through the authenticated Worker client when build configuration is supplied.
 3. **Conversation and task integration** — chat/history and task creation, review, approval, and cancellation are connected to the Worker. Streaming, offline retry, and reconnect states remain.
-4. **Native capabilities** — add share sheet, Shortcuts/App Intents, notifications, and selected device integrations using explicit iOS permissions.
+4. **Native capabilities** — local EventKit Calendar and Reminders listing/creation/completion plus Siri/Shortcuts App Intents for reminder and one-hour event creation are implemented. Every write requires a direct confirmation; physical-device acceptance remains outstanding. Notifications and broader device integrations remain future work.
 5. **On-device inference** — the native app now has an optional PocketPal OpenAI-compatible local provider with Keychain API-key storage and no silent cloud fallback. Physical-device connectivity, background suspension, and model-memory behavior still require testing.
 6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
 
@@ -43,3 +43,11 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 - The Cloudflare Worker deployment and health smoke test passed ([run #51676920298](https://github.com/NappyHammer/project-freedom/actions/runs/51676920298)). Actual Firebase/Apple sign-in from the native app, a real user's authenticated chat/task flow, and the complete native-to-Worker acceptance path remain unverified.
 - CI builds are unsigned simulator builds. They do not install an app on a physical iPhone or produce a TestFlight-ready package.
 - No Mac is required for the planned GitHub-hosted macOS CI build, but a physical iPhone test and distribution setup remain separate gates.
+
+
+## Latest native capability additions (2026-12-24)
+
+- The Calendar tab uses EventKit to list upcoming events and incomplete reminders, add a one-hour event, add a reminder, and mark a reminder complete. Calendar and Reminders access are requested through Apple's permission APIs; denied/restricted access directs the user to iPhone Settings.
+- Siri and Shortcuts expose two App Intents: create a reminder with a due date, and create a one-hour calendar event at a selected start time. Both validate the title, request the relevant EventKit permission, and call Apple's confirmation flow before saving. These intents create items only; they do not edit or delete existing items.
+- Failed background text tasks now expose a user-initiated Retry action. The backend accepts retry only for a previously approved failed task whose approval digest still matches; it records an audit event and schedules execution. There is no automatic retry loop and retry does not grant new external-action permissions.
+- Hosted Linux Swift tests and the unsigned iOS Simulator build passed for the retry implementation. Simulator compilation does not validate Siri phrase discovery, EventKit permission prompts, confirmation UI, or persistence on a physical iPhone.

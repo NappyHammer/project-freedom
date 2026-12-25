@@ -31,6 +31,19 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 7. Confirm the Firebase sign-in remains active and local-only chat history remains available.
 8. Verify the server-side export endpoint still rejects missing/invalid identity tokens and deletion affects only the authenticated user's Durable Object.
 
+### Native Calendar, Reminders, Siri, and Shortcuts
+
+1. Install a signed development build on a physical iPhone running a supported iOS version. Simulator compilation alone is not a pass.
+2. Open the Calendar tab and grant Calendar and Reminders access. Confirm upcoming events and incomplete reminders load from the device's Apple data stores.
+3. Deny one permission and confirm the app shows the appropriate unavailable state without exposing the other data type. Revoke permission in iPhone Settings and confirm the app directs the user to Settings rather than repeatedly prompting.
+4. Add a harmless calendar event. Confirm the app creates a one-hour event in the default calendar and refreshes the list.
+5. Add a reminder with a due date. Confirm it appears in the default Reminders list; mark it complete and confirm its removal from the incomplete list.
+6. In Shortcuts, confirm both Project Freedom App Intents are discoverable. Run the reminder intent with a harmless title and due date; verify iOS permission and confirmation behavior, then confirm the reminder is created once.
+7. Run the calendar-event intent with a harmless title and start time; verify the explicit confirmation, one-hour duration, selected default calendar, and single creation.
+8. Test empty and over-200-character titles and confirm the intent rejects them without writing. Test denied/restricted permissions and missing default calendar/list behavior.
+9. Cancel the system confirmation and verify no item is created. Repeat a successful action once and verify there are no duplicate writes from a single invocation.
+10. Record device model, iOS version, permission states, Shortcuts discovery result, confirmation behavior, and redacted errors. Do not include event titles or private calendar contents in shared logs.
+
 ### Native Memoh chat
 
 - Confirm connector removal requires an explicit destructive confirmation and refreshes the selected agent's connector list after success.
