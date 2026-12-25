@@ -155,55 +155,181 @@ private struct ConversationView: View {
         VStack(spacing: 0) {
             if usePocketPalForChat {
                 Label("Local chat via PocketPal", systemImage: "iphone")
-                    .font(.footnote.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
+                    .padding(.horizontal, 18)
                     .padding(.top, 8)
             }
+
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(messages) { message in messageBubble(message) }
-                }.padding()
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    if messages.isEmpty {
+                        welcomeView
+                    } else {
+                        ForEach(messages) { message in
+                            messageBubble(message)
+                        }
+                        if isWorking {
+                            HStack(spacing: 10) {
+                                Image(systemName: "sparkle")
+                                    .foregroundStyle(.secondary)
+                                ProgressView()
+                                Text("Freedom is thinking…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 8)
+                        }
+                    }
+                }
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 18)
+                .padding(.top, messages.isEmpty ? 30 : 20)
+                .padding(.bottom, 24)
             }
+            .defaultScrollAnchor(.bottom)
+
             if !attachments.isEmpty {
-                HStack {
-                    Text("Attached: " + attachments.map(\.name).joined(separator: ", "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                    Text("Attached: " + attachments.map(\\.name).joined(separator: ", "))
                         .lineLimit(2)
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button("Clear") { attachments = [] }
-                        .font(.caption)
+                        .font(.caption.weight(.medium))
                         .disabled(isWorking)
                 }
-                .padding(.horizontal)
-                .padding(.top, 6)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
             }
-            Divider()
-            HStack(alignment: .bottom, spacing: 10) {
-                Button {
-                    isImportingFiles = true
-                } label: {
-                    Image(systemName: "paperclip").font(.system(size: 22))
-                }
-                .disabled(isWorking)
-                .accessibilityLabel("Attach text files")
-                TextField("Message Project Freedom", text: $draft, axis: .vertical)
-                    .lineLimit(1...5).textFieldStyle(.roundedBorder)
-                Button(action: sendMessage) {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
-                }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
-                .accessibilityLabel("Send message")
-            }.padding()
+
+            composer
         }
+        .background(Color(uiColor: .systemBackground))
         .fileImporter(
             isPresented: $isImportingFiles,
             allowedContentTypes: [.item],
             allowsMultipleSelection: true,
             onCompletion: importFiles
         )
+    }
+
+    private var welcomeView: some View {
+        VStack(spacing: 22) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 68, height: 68)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
+
+            VStack(spacing: 8) {
+                Text("What can I help with?")
+                    .font(.system(size: 29, weight: .semibold, design: .rounded))
+                    .tracking(-0.7)
+                    .multilineTextAlignment(.center)
+                Text("Ask a question, explore an idea, or get something done.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: 10) {
+                promptSuggestion("Explain something to me", icon: "lightbulb")
+                promptSuggestion("Help me write or brainstorm", icon: "pencil")
+                promptSuggestion("Research a topic on the web", icon: "globe")
+            }
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 42)
+        .padding(.horizontal, 4)
+    }
+
+    private func promptSuggestion(_ title: String, icon: String) -> some View {
+        Button {
+            draft = title
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "arrow.up.left")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 15)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .disabled(isWorking)
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
+                Button {
+                    isImportingFiles = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 40, height: 40)
+                        .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
+                }
+                .disabled(isWorking)
+                .accessibilityLabel("Attach files")
+
+                TextField("Message Freedom", text: $draft, axis: .vertical)
+                    .font(.body)
+                    .lineLimit(1...6)
+                    .textFieldStyle(.plain)
+                    .padding(.vertical, 10)
+                    .accessibilityLabel("Message Project Freedom")
+
+                Button(action: sendMessage) {
+                    Image(systemName: isWorking ? "ellipsis" : "arrow.up")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(canSendMessage ? Color.primary : Color.secondary.opacity(0.35), in: Circle())
+                }
+                .disabled(!canSendMessage)
+                .accessibilityLabel("Send message")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 28))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28)
+                    .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.7)
+            }
+
+            Text("Freedom can make mistakes. Check important information.")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.bar)
+    }
+
+    private var canSendMessage: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isWorking
     }
 
     @MainActor
