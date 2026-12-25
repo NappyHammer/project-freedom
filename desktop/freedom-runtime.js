@@ -4,6 +4,7 @@ import { CapabilityRegistry } from "../core/capability-registry.js";
 import { TaskOrchestrator } from "../core/task-orchestrator.js";
 import { ModelRuntimeRegistry } from "../core/model-runtime.js";
 import { createDesktopRuntime, createOpenAICompatibleLocalAdapter } from "./runtime.js";
+import { createPairingManager } from "./pairing-manager.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -35,6 +36,7 @@ export function createFreedomDesktopRuntime({
     throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
   }
 
+  const pairing = createPairingManager();
   const memory = new MemoryStore({
     adapter: createNodeFileMemoryAdapter(memoryDirectory),
     namespace: "freedom.notes"
