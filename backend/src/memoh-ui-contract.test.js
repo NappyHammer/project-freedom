@@ -465,7 +465,7 @@ test("local notes and chat use the provider-neutral memory contract with legacy 
   assert.match(app, /import \{ MemoryStore, createWebStorageMemoryAdapter \} from "\.\/core\/memory-store\.js"/);
   assert.match(app, /new MemoryStore\(\{ adapter: createWebStorageMemoryAdapter\(localStorage\) \}\)/);
   assert.match(app, /memoryStore\.get\(notesKey, \[\]\)/);
-  assert.match(app, /memoryStore\.set\(chatKey, history\.slice\(-30\)\)/);
+  assert.match(app, /memoryStore\.set\(chatKey,\s*history\.slice\(-30\)\)/);
   assert.match(app, /async function migrateLegacyLocalMemory\(\)/);
   assert.match(app, /freedom-notes-v1/);
   assert.match(app, /freedom-chat-v1/);
