@@ -90,4 +90,10 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
   assert.match(app, /save\(messages, for: conversationID\)/);
+  const restoreSession = app.slice(app.indexOf('private func restoreSession()'), app.indexOf('private func loadHistory()'));
+  assert.match(restoreSession, /!isWorking/);
+  assert.match(restoreSession, /beginWorking\(\)/);
+  assert.match(restoreSession, /defer \{ endWorking\(\) \}/);
+  const clearLocal = app.slice(app.indexOf('private func clearLocalHistory()'), app.indexOf('private struct ToolsHubView'));
+  assert.match(clearLocal, /beginWorking\(\)[\s\S]*?Task \{\s+defer \{ endWorking\(\) \}/);
 });
