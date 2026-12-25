@@ -1,7 +1,5 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
-import { CapabilityRegistry } from "./core/capability-registry.js";
-import { TaskOrchestrator } from "./core/task-orchestrator.js";
 import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";
 import { MemoryStore, createWebStorageMemoryAdapter } from "./core/memory-store.js";
 import { readTextAttachments } from "./file-attachments.js";
