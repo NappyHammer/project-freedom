@@ -643,7 +643,7 @@ private struct ConversationView: View {
                 do {
                     try client.signOut()
                 } catch {
-                    errorMessage = "Your saved sign-in is no longer valid, but iOS could not remove its Keychain credential. Please retry sign-out after unlocking this device. " + error.localizedDescription
+                    errorMessage = "Your saved sign-in is no longer valid, but iOS could not remove its Keychain credential. Close and reopen Project Freedom after unlocking this device to retry cleanup. " + error.localizedDescription
                 }
             } else {
                 errorMessage = "Could not restore your session. Your sign-in is saved; reopen the app to try again."
