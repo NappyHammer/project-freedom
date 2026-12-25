@@ -226,13 +226,14 @@
       "id": "native-iphone-actions",
       "name": "Native iPhone app and device actions",
       "status": "limited",
-      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab.",
+      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
       "providers": [
         "SwiftUI",
         "Apple Sign In via Firebase Authentication",
         "Freedom Worker API",
         "PocketPal OpenAI-compatible local API",
-        "EventKit"
+        "EventKit",
+        "Apple App Intents"
       ],
       "evidence": [
         "ios/App/ProjectFreedomApp.swift",
@@ -240,14 +241,15 @@
         "ios/Sources/FreedomCore/FreedomAccessMode.swift",
         "ios/Sources/FreedomCore/LocalConversationStore.swift",
         "docs/NATIVE-IOS-ROADMAP.md",
-        "ios/App/LocalCalendarView.swift"
+        "ios/App/LocalCalendarView.swift",
+        "ios/App/ProjectFreedomIntents.swift"
       ],
       "limits": [
         "Hosted macOS CI has successfully generated the Xcode project and compiled the unsigned iOS Simulator target; Linux Swift core tests and the browser/backend regression suite also pass.",
         "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
         "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
         "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
-        "A Siri/Shortcuts reminder-creation App Intent is under review in PR #86; its iOS 17 simulator build and physical-device confirmation flow are not yet validated.",
+        "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
         "Notification-driven background actions and broad native device control are not implemented."
       ]
     },
