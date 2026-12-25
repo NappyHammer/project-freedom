@@ -13,8 +13,12 @@ Project Freedom's native Swift decoder converts selected GGUF tensors into bound
 | 6 | Q5_0 | 22 bytes | 32 |
 | 7 | Q5_1 | 24 bytes | 32 |
 | 8 | Q8_0 | 34 bytes | 32 |
+| 3 | Q4_1 | 20 bytes | 32 |
+| 6 | Q5_0 | 22 bytes | 32 |
+| 7 | Q5_1 | 24 bytes | 32 |
+| 8 | Q8_0 | 34 bytes | 32 |
 
-All multibyte values are read little-endian. Quantized blocks are expanded in GGUF element order. Q4_0/Q5_0 use signed centered values; Q4_1/Q5_1 apply their per-block minimum; Q8_0 uses signed 8-bit values.
+All multibyte values are read little-endian. Quantized blocks are expanded in GGUF element order. Q4_0/Q5_0 use signed centered values; Q4_1/Q5_1 apply their per-block minimum; Q5 formats combine packed four-bit values with a high-bit plane; Q8_0 uses signed 8-bit values.
 
 ## Safety and limits
 
