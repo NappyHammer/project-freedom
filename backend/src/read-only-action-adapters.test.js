@@ -80,6 +80,21 @@ test("refuses consequential tools and private or non-HTTPS destinations", async 
   }
 });
 
+test("recognized email and file read proposals remain blocked until provider adapters exist", async () => {
+  let adapterCalls = 0;
+  for (const tool of ["email.search", "email.read", "file.list", "file.read"]) {
+    const action = makeAction(tool, { query: "recent items" }, "recent items");
+    await assert.rejects(executeApprovedReadOnlyAction({
+      action, approval: await approvalFor(action), grantedScopes: action.scopes, now,
+      adapters: {
+        search: async () => { adapterCalls += 1; return {}; },
+        open: async () => { adapterCalls += 1; return {}; }
+      }
+    }), /Only approved read-only web actions are supported/);
+  }
+  assert.equal(adapterCalls, 0, "unsupported providers must never reach a web adapter");
+});
+
 test("fails closed when adapter is absent or output is oversized", async () => {
   const action = makeAction();
   const approval = await approvalFor(action);
