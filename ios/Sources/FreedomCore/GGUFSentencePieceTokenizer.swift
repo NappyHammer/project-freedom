@@ -61,13 +61,13 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
                 continue
             }
             if (type == 1 || type == 4), !token.isEmpty {
-                insert(token, id: id)
+                Self.insert(token, id: id, into: root)
             }
         }
         self.byteTokenIDs = bytes
     }
 
-    private func insert(_ token: String, id: Int) {
+    private static func insert(_ token: String, id: Int, into root: Node) {
         var node = root
         for scalar in token.unicodeScalars {
             if node.children[scalar.value] == nil {
