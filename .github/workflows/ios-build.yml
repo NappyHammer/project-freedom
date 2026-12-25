@@ -34,7 +34,7 @@ jobs:
 
   ios-simulator-build:
     name: Unsigned iOS simulator build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests on macOS
@@ -42,7 +42,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: xcodegen generate --spec ios/project.yml --project ios/ProjectFreedom.xcodeproj
+        run: xcodegen generate --spec ios/project.yml
       - name: Build for iOS Simulator
         run: >-
           xcodebuild
