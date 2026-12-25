@@ -142,7 +142,10 @@ export function inspectGGUFModel({
     "tokenizer.ggml.scores", "tokenizer.ggml.token_type",
     "tokenizer.ggml.unknown_token_id", "tokenizer.ggml.bos_token_id",
     "tokenizer.ggml.eos_token_id", "tokenizer.ggml.add_bos_token",
-    "tokenizer.ggml.add_eos_token"
+    "tokenizer.ggml.add_eos_token",
+    "llama.block_count", "llama.context_length", "llama.embedding_length",
+    "llama.feed_forward_length", "llama.attention.head_count",
+    "llama.attention.head_count_kv", "llama.rope.freq_base"
   ]);
   for (let i = 0; i < metadataCount; i += 1) {
     const key = reader.string();
@@ -230,10 +233,43 @@ export function inspectGGUFModel({
     previousOffset = tensor.offset;
   }
 
+  let modelConfig = null;
+  if (architecture === "llama") {
+    const required = [
+      "llama.block_count", "llama.context_length", "llama.embedding_length",
+      "llama.feed_forward_length", "llama.attention.head_count",
+      "llama.attention.head_count_kv"
+    ];
+    const present = required.filter(key => metadata[key] !== undefined);
+    if (present.length !== 0 && present.length !== required.length) {
+      throw new TypeError("GGUF Llama architecture metadata is incomplete.");
+    }
+    if (present.length === required.length) {
+      const [layerCount, contextLength, hiddenSize, intermediateSize,
+        attentionHeads, kvHeads] = required.map(key => metadata[key]);
+      const ropeTheta = metadata["llama.rope.freq_base"] ?? 10000;
+      if (required.some(key => !Number.isSafeInteger(metadata[key]) || metadata[key] < 1) ||
+          !Number.isInteger(hiddenSize / attentionHeads) ||
+          hiddenSize % attentionHeads !== 0 || (hiddenSize / attentionHeads) % 2 !== 0 ||
+          attentionHeads % kvHeads !== 0 || !Number.isFinite(ropeTheta) || ropeTheta <= 0 ||
+          !Array.isArray(vocab)) {
+        throw new TypeError("GGUF Llama architecture dimensions or vocabulary are invalid.");
+      }
+      modelConfig = Object.freeze({
+        architecture: "llama", layerCount, contextLength, hiddenSize,
+        intermediateSize, attentionHeads, kvHeads,
+        headDim: hiddenSize / attentionHeads,
+        vocabSize: vocab.length,
+        ropeTheta
+      });
+    }
+  }
+
   return Object.freeze({
     format: "gguf",
     version,
     architecture,
+    modelConfig,
     name: typeof metadata["general.name"] === "string" ? metadata["general.name"] : null,
     tokenizerModel: typeof metadata["tokenizer.ggml.model"] === "string"
       ? metadata["tokenizer.ggml.model"] : null,
