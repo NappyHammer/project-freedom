@@ -58,7 +58,7 @@ public actor LocalModelVault {
 
     public init(
         rootURL: URL? = nil,
-        maximumFileBytes: Int64 = Self.defaultMaximumFileBytes,
+        maximumFileBytes: Int64 = LocalModelVault.defaultMaximumFileBytes,
         fileManager: FileManager = .default
     ) throws {
         guard maximumFileBytes > 0 else { throw LocalModelVaultError.fileTooLarge }
