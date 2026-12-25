@@ -86,8 +86,7 @@ export function createOwnedGGUFLlamaBackend({
     }
     const config = inspected.modelConfig;
     if (manifest.contextLength !== config.contextLength ||
-        manifest.vocabSize !== config.vocabSize ||
-        (manifest.modelId !== inspected.name && manifest.modelId !== "gguf-llama")) {
+        manifest.vocabSize !== config.vocabSize) {
       throw new TypeError("Model manifest does not match the inspected GGUF metadata.");
     }
     const plan = tensorPlan(config);
