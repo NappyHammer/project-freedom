@@ -62,3 +62,20 @@ public enum TextFileAttachmentError: Error, Equatable {
     case tooManyFiles
     case totalTextTooLarge
 }
+
+extension TextFileAttachmentError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedType(let name):
+            return "\(name) is not a supported text file."
+        case .fileTooLarge(let name):
+            return "\(name) exceeds the 200 KB per-file limit."
+        case .invalidText(let name):
+            return "\(name) is not valid UTF-8 text."
+        case .tooManyFiles:
+            return "Attach no more than four text files at once."
+        case .totalTextTooLarge:
+            return "Keep combined attachment text under 6,000 characters."
+        }
+    }
+}
