@@ -52,7 +52,7 @@ test("rejects invalid operations and never reuses an old epoch", async () => {
 
 test("cloud Firebase account changes invalidate all pending account-bound UI work", async () => {
   const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /authSdk\.onAuthStateChanged\(auth, user => \{\s*const authEpoch = cloudAuthSession\.advance\(\);\s*clearCloudAgentHistory\(\);/);
+  assert.match(app, /authSdk\.onAuthStateChanged\(auth, user => \{\s*const authEpoch = cloudAuthSession\.advance\(\);\s*cloudAgentWorkEpoch \+= 1;\s*setCloudAgentWorking\(false\);\s*if \(cloudAgentSend\) cloudAgentSend\.disabled = false;\s*clearCloudAgentHistory\(\);/);
   assert.match(app, /function clearCloudAgentHistory\(\) \{\s*cloudConversationSelectionVersion \+= 1;/);
   assert.match(app, /async function refreshCloudConversations\(authEpoch = cloudAuthSession\.capture\(\)\)/);
   assert.match(app, /async function selectCloudConversation\(conversationId, authEpoch = cloudAuthSession\.capture\(\)\)/);
