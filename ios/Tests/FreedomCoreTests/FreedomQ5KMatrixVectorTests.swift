@@ -11,8 +11,7 @@ final class FreedomQ5KMatrixVectorTests: XCTestCase {
             data[base + 1] = 0x3c // d = 1
             data[base + 2] = 0x00
             data[base + 3] = 0x00 // dmin = 0
-            for index in 0..<4 { data[base + 4 + index] = 1 }
-            for index in 0..<4 { data[base + 12 + index] = 1 }
+            for index in 0..<12 { data[base + 4 + index] = 1 }
             for index in 0..<32 { data[base + 16 + index] = 0xff }
             for index in 0..<128 { data[base + 48 + index] = 0x11 }
         }
