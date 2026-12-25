@@ -159,6 +159,7 @@ public struct DesktopPairingClient: Sendable {
     private func validatedEndpoint(_ endpoint: URL) throws -> URL {
         guard endpoint.scheme?.lowercased() == "https", endpoint.host != nil,
               endpoint.user == nil, endpoint.password == nil,
+              endpoint.path.isEmpty || endpoint.path == "/",
               endpoint.query == nil, endpoint.fragment == nil else {
             throw DesktopPairingClientError.invalidEndpoint
         }
