@@ -9,7 +9,7 @@ public enum GGUFTensorDecodingError: Error, Equatable {
 }
 
 /// First-party decoder for common GGUF tensor encodings.
-/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, and Q5_K GGML tensor blocks.
+/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K, Q4_K, and Q5_K GGML tensor blocks.
 public enum GGUFTensorDecoder {
     public static let maximumTensorElements = 64 * 1024 * 1024
 
@@ -52,6 +52,13 @@ public enum GGUFTensorDecoder {
                 throw GGUFTensorDecodingError.invalidShape
             }
             let (bytes, overflow) = (elementCount / 32).multipliedReportingOverflow(by: 18)
+            guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
+            payloadBytes = bytes
+        case 10:
+            guard elementCount % 256 == 0 else {
+                throw GGUFTensorDecodingError.invalidShape
+            }
+            let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: 84)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
         case 12, 13:
@@ -108,6 +115,12 @@ public enum GGUFTensorDecoder {
                 guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                 values.append(value)
             }
+        case 10:
+            values = try decodeQ2K(
+                data,
+                payloadStart: payloadStart,
+                elementCount: elementCount
+            )
         case 12:
             values = try decodeQ4K(
                 data,
@@ -297,4 +310,51 @@ public enum GGUFTensorDecoder {
         }
         return output
     }
+
+    /// Q2_K stores 16 packed scale/min bytes, 64 bytes of 2-bit quants,
+    /// then the FP16 super-block scale and minimum (84 bytes total).
+    private static func decodeQ2K(
+        _ data: Data,
+        payloadStart: Int,
+        elementCount: Int
+    ) throws -> [Float] {
+        var output = [Float](repeating: 0, count: elementCount)
+        for block in 0..<(elementCount / 256) {
+            let base = payloadStart + block * 84
+            let dBits = UInt16(data[base + 80]) | (UInt16(data[base + 81]) << 8)
+            let minBits = UInt16(data[base + 82]) | (UInt16(data[base + 83]) << 8)
+            let d = Float(Float16(bitPattern: dBits))
+            let dmin = Float(Float16(bitPattern: minBits))
+            guard d.isFinite, dmin.isFinite else {
+                throw GGUFTensorDecodingError.nonFiniteValue
+            }
+            let outputStart = block * 256
+            for halfBlock in 0..<2 {
+                let quantStart = base + 16 + halfBlock * 32
+                for group in 0..<4 {
+                    let packedScale = Int(data[base + (halfBlock * 8) + group * 2])
+                    let packedScaleNext = Int(data[base + (halfBlock * 8) + group * 2 + 1])
+                    let shift = group * 2
+                    let scale0 = Float(packedScale & 0x0f) * d
+                    let minimum0 = Float(packedScale >> 4) * dmin
+                    let scale1 = Float(packedScaleNext & 0x0f) * d
+                    let minimum1 = Float(packedScaleNext >> 4) * dmin
+                    for index in 0..<16 {
+                        let q0 = Float((Int(data[quantStart + index]) >> shift) & 0x03)
+                        let q1 = Float((Int(data[quantStart + index + 16]) >> shift) & 0x03)
+                        output[outputStart + halfBlock * 128 + group * 32 + index] =
+                            scale0 * q0 - minimum0
+                        output[outputStart + halfBlock * 128 + group * 32 + index + 16] =
+                            scale1 * q1 - minimum1
+                    }
+                }
+            }
+        }
+        guard output.allSatisfy(\\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+        return output
+    }
+
+
 }
