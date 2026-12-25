@@ -53,6 +53,10 @@ private struct ConversationView: View {
                         conversation
                             .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                         if accessMode.canUseCloudFeatures {
+                            ImageGenerationView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
+                                .tabItem { Label("Images", systemImage: "photo.badge.plus") }
+                        }
+                        if accessMode.canUseCloudFeatures {
                             TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Tasks", systemImage: "checklist") }
                             ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
