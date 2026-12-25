@@ -56,10 +56,10 @@ test("required app DOM selectors and service-worker assets resolve to shipped fi
   const app = readText("app.js");
   const sw = readText("sw.js");
   const htmlIds = new Set([...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]));
+  const intentionallyAbsentOptionalSelectors = new Set(["app-nav-toggle"]);
 
   for (const match of app.matchAll(/\\$\\(["']#([A-Za-z][A-Za-z0-9_-]*)["']\\)/g)) {
-    const next = app.slice(match.index + match[0].length);
-    if (/^\\s*\\?\\./.test(next)) continue;
+    if (intentionallyAbsentOptionalSelectors.has(match[1]) && !htmlIds.has(match[1])) continue;
     assert.ok(htmlIds.has(match[1]), `required app selector #${match[1]} must exist in index.html`);
   }
 
