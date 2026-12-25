@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let endpoint="",deviceToken="",requestId="",deliverySecret="";
+let endpoint="",deviceToken="",requestId="",deliverySecret="",certificateVerified=false;
 const hex=s=>String(s||"").toLowerCase().replace(/^sha256:/,"").replace(/[^a-f0-9]/g,"");
 async function api(path,body,token=""){
  const response=await fetch(endpoint+path,{method:body?"POST":"GET",headers:{...(body?{"content-type":"application/json"}:{}),...(token?{authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"omit",redirect:"error"});
@@ -8,7 +8,11 @@ async function api(path,body,token=""){
  return data;
 }
 function secureEndpoint(){const u=new URL($("endpoint").value.trim());if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw new Error("Use a plain HTTPS desktop URL with no username, password, query, or fragment.");return u.origin;}
-$("endpoint").addEventListener("change",()=>{try{const base=secureEndpoint();$("certificate-download").href=base+"/desktop-certificate.cer";$("profile-download").href=base+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";$("profile-download").href="#";}});
+function invalidateTrustCheck(){certificateVerified=false;$("pair").disabled=true;$("fingerprint").textContent="";$("certificate-status").textContent="Re-verify the certificate and live HTTPS identity after changing these values.";}
+$("endpoint").addEventListener("change",()=>{invalidateTrustCheck();try{const base=secureEndpoint();$("certificate-download").href=base+"/desktop-certificate.cer";$("profile-download").href=base+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";$("profile-download").href="#";}});
+$("expected-fingerprint").addEventListener("input",invalidateTrustCheck);
+$("certificate-file").addEventListener("change",invalidateTrustCheck);
+$("profile-file").addEventListener("change",invalidateTrustCheck);
 $("verify-certificate").addEventListener("click",async()=>{
  const file=$("certificate-file").files?.[0],expected=hex($("expected-fingerprint").value);
  $("certificate-status").textContent="";
@@ -23,21 +27,25 @@ $("verify-certificate").addEventListener("click",async()=>{
   if(xml.querySelector("parsererror"))throw new Error("The downloaded trust profile is not valid XML.");
   const keys=Array.from(xml.querySelectorAll("key"));
   const contentKey=keys.find(node=>node.textContent==="PayloadContent");
-  const payload=contentKey?.nextElementSibling;
+  const payload=keys.find(node=>node.textContent==="PayloadContent"&&node.nextElementSibling?.tagName==="data")?.nextElementSibling;
   if(payload?.tagName!=="data")throw new Error("The trust profile does not contain a certificate payload.");
   const embedded=payload.textContent.replace(/\s/g,"");
   const bytes=Array.from(new Uint8Array(certBytes),b=>String.fromCharCode(b)).join("");
   const actualBase64=btoa(bytes);
   if(embedded!==actualBase64||!xml.documentElement.textContent.includes("com.apple.security.root"))throw new Error("The profile does not embed the exact verified desktop root certificate. Do not install it.");
-  $("certificate-status").textContent="Verified: certificate fingerprint matches the Windows dashboard, and the profile embeds those exact certificate bytes. You may now install the profile.";
- }catch(e){$("certificate-status").textContent=e.message||"Certificate verification failed.";}
+  certificateVerified=true; $("pair").disabled=true;
+  $("certificate-status").textContent="Verified: certificate fingerprint matches the Windows dashboard, and the profile embeds those exact certificate bytes. Install the profile and enable full trust in iPhone Settings, then verify the live HTTPS identity below.";
+ }catch(e){certificateVerified=false;$("pair").disabled=true;$("certificate-status").textContent=e.message||"Certificate verification failed.";}
 });
 $("inspect").addEventListener("click",async()=>{
  $("pair").disabled=true;$("fingerprint").textContent="Checking the desktop's HTTPS identity…";
  try{
-  endpoint=secureEndpoint();$("certificate-download").href=endpoint+"/desktop-certificate.cer";const identity=await api("/v1/security/identity");
+  endpoint=secureEndpoint();
+  if(!certificateVerified)throw new Error("Verify the downloaded certificate and matching iPhone profile first.");
+  const identity=await api("/v1/security/identity");
   if(identity.transport!=="https"||!/^sha256:[a-f0-9]{64}$/i.test(identity.certificateFingerprint||""))throw new Error("The desktop returned an invalid TLS identity.");
-  $("fingerprint").textContent="Desktop certificate SHA-256: "+identity.certificateFingerprint+" — compare this exact value with the desktop dashboard before pairing.";
+  if(hex(identity.certificateFingerprint)!==hex($("expected-fingerprint").value))throw new Error("The live desktop HTTPS certificate does not match the fingerprint verified from the desktop dashboard. Stop and check the endpoint.");
+  $("fingerprint").textContent="Live HTTPS identity verified. Its SHA-256 fingerprint matches the desktop dashboard and the downloaded, verified trust profile.";
   $("pair").disabled=false;
  }catch(e){$("fingerprint").textContent=e.message+" If the browser reports a certificate error, stop and complete the iPhone certificate-trust setup first.";}
 });
