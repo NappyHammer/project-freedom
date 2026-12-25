@@ -331,6 +331,22 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             )
         case .q5k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            if let quantizedExecutor = matrixExecutor as? any FreedomQ5KMatrixVectorExecuting {
+                do {
+                    if let result = try quantizedExecutor.multiplyQ5K(
+                        descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                        input: input, rows: outputWidth, columns: input.count
+                    ) {
+                        guard result.count == outputWidth, result.allSatisfy(\\.isFinite) else {
+                            throw FreedomTensorMathError.nonFiniteInput
+                        }
+                        return result
+                    }
+                } catch {
+                    // A device failure must not make local inference unavailable.
+                    // Re-run the same projection through Freedom's CPU reference path.
+                }
+            }
             return try FreedomQ5KMatrixVector.multiply(
                 descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                 input: input, rows: outputWidth, columns: input.count
