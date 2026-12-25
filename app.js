@@ -1,4 +1,5 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
+import { firebaseConfig as bundledFirebaseConfig } from "./firebase-config.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
 import { unloadModelAndTerminate } from "./core/model-lifecycle.js";
 import { createSessionEpoch } from "./core/session-epoch.js";
@@ -1109,10 +1110,11 @@ let freedomFirebaseInitPromise = null;
 
 function firebaseConfigFromInputs() {
   const config = {
-    projectId: firebaseProjectIdInput?.value.trim() || "",
-    apiKey: firebaseApiKeyInput?.value.trim() || "",
-    appId: firebaseAppIdInput?.value.trim() || "",
-    authDomain: firebaseAuthDomainInput?.value.trim() || ""
+    ...bundledFirebaseConfig,
+    ...(firebaseProjectIdInput?.value.trim() ? { projectId: firebaseProjectIdInput.value.trim() } : {}),
+    ...(firebaseApiKeyInput?.value.trim() ? { apiKey: firebaseApiKeyInput.value.trim() } : {}),
+    ...(firebaseAppIdInput?.value.trim() ? { appId: firebaseAppIdInput.value.trim() } : {}),
+    ...(firebaseAuthDomainInput?.value.trim() ? { authDomain: firebaseAuthDomainInput.value.trim() } : {})
   };
   if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId) ||
       !/^AIza[\w-]{20,}$/.test(config.apiKey) ||
@@ -1182,15 +1184,16 @@ async function initializeFreedomFirebase() {
 }
 function restoreFirebaseConfig() {
   try {
-    const config = JSON.parse(localStorage.getItem("freedom-firebase-config") || "null");
-    if (!config || typeof config !== "object") return;
+    // The bundled project configuration is authoritative; old per-device values
+    // must not silently point this install at a different Firebase project.
+    const config = bundledFirebaseConfig;
     firebaseProjectIdInput.value = config.projectId || "";
     firebaseApiKeyInput.value = config.apiKey || "";
     firebaseAppIdInput.value = config.appId || "";
     firebaseAuthDomainInput.value = config.authDomain || "";
     initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
   } catch (error) {
-    showFirebaseAuthStatus("Saved Firebase settings could not be loaded. Re-enter them.");
+    showFirebaseAuthStatus("Firebase configuration could not be loaded: " + (error.message || String(error)));
   }
 }
 document.querySelector("#firebase-configure")?.addEventListener("click", async () => {
