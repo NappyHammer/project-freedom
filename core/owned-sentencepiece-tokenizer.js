@@ -7,12 +7,12 @@ const BYTE = 6;
 function validateModel(model) {
   const tokenizer = model?.tokenizer;
   if (model?.format !== "gguf" || tokenizer?.model !== "llama" ||
-      !Array.isArray(tokenizer.tokens) || tokenizer.tokens.length < 2 ||
-      !Array.isArray(tokenizer.scores) || tokenizer.scores.length !== tokenizer.tokens.length ||
-      !Array.isArray(tokenizer.tokenTypes) || tokenizer.tokenTypes.length !== tokenizer.tokens.length) {
+      !Array.isArray(tokenizer.tokens) || tokenizer.tokens.length < 2) {
     throw new TypeError("A GGUF model with the supported llama SentencePiece vocabulary is required.");
   }
-  if (tokenizer.tokens.some(token => typeof token !== "string") ||
+  if (!Array.isArray(tokenizer.scores) || tokenizer.scores.length !== tokenizer.tokens.length ||
+      !Array.isArray(tokenizer.tokenTypes) || tokenizer.tokenTypes.length !== tokenizer.tokens.length ||
+      tokenizer.tokens.some(token => typeof token !== "string") ||
       tokenizer.scores.some(score => !Number.isFinite(score)) ||
       tokenizer.tokenTypes.some(type => !Number.isInteger(type) || type < 0 || type > BYTE)) {
     throw new TypeError("SentencePiece vocabulary metadata is invalid.");
@@ -69,7 +69,6 @@ export function createOwnedSentencePieceTokenizer({ model } = {}) {
   }
 
   const unknownId = special.unknown;
-  const hasByteFallback = byteIds.size === 256;
   const fallbackScore = Math.min(-1000, minimumScore * 4 - 100);
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8");
@@ -106,7 +105,7 @@ export function createOwnedSentencePieceTokenizer({ model } = {}) {
       }
       if (matches === 0) {
         const bytes = encoder.encode(characters[position]);
-        if (hasByteFallback) {
+        if (bytes.every(byte => byteIds.has(byte))) {
           const ids = Array.from(bytes, byte => byteIds.get(byte));
           update(position + 1, state.score + fallbackScore * ids.length, position, ids);
         } else if (Number.isInteger(unknownId)) {
