@@ -92,6 +92,11 @@ private struct ConversationView: View {
                                 Label("Explore", systemImage: "square.grid.2x2")
                             }
                             NavigationLink {
+                                DesktopPairingView()
+                            } label: {
+                                Label("Connect desktop", systemImage: "desktopcomputer")
+                            }
+                            NavigationLink {
                                 SettingsView(
                                     authSession: authSession,
                                     firebaseClient: firebaseClient,
