@@ -1,0 +1,192 @@
+const GGUF_MAGIC = 0x46554747;
+const MAX_FILE_BYTES = 64 * 1024 * 1024 * 1024;
+const MAX_METADATA_ENTRIES = 100_000;
+const MAX_TENSORS = 100_000;
+const MAX_STRING_BYTES = 1024 * 1024;
+const MAX_DIMENSIONS = 8;
+const SCALAR_SIZES = new Map([
+  [0, 1], [1, 1], [2, 2], [3, 2], [4, 4], [5, 4],
+  [6, 4], [7, 1], [10, 8], [11, 8], [12, 8]
+]);
+
+class Reader {
+  constructor(bytes) {
+    this.bytes = bytes;
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.offset = 0;
+    this.decoder = new TextDecoder("utf-8", { fatal: true });
+  }
+  require(size) {
+    if (!Number.isSafeInteger(size) || size < 0 || size > this.bytes.byteLength - this.offset) {
+      throw new RangeError("GGUF structure exceeds the available file bytes.");
+    }
+  }
+  u32() { this.require(4); const n = this.view.getUint32(this.offset, true); this.offset += 4; return n; }
+  u64() {
+    this.require(8);
+    const n = this.view.getBigUint64(this.offset, true);
+    this.offset += 8;
+    if (n > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("GGUF integer exceeds the safe implementation limit.");
+    return Number(n);
+  }
+  string() {
+    const length = this.u64();
+    if (length > MAX_STRING_BYTES) throw new RangeError("GGUF string exceeds the configured size limit.");
+    this.require(length);
+    const value = this.decoder.decode(this.bytes.subarray(this.offset, this.offset + length));
+    this.offset += length;
+    return value;
+  }
+  skip(size) { this.require(size); this.offset += size; }
+  scalar(type) {
+    const size = SCALAR_SIZES.get(type);
+    if (size === undefined) throw new TypeError("GGUF contains an unsupported metadata scalar type.");
+    this.require(size);
+    let value;
+    switch (type) {
+      case 0: value = this.view.getUint8(this.offset); break;
+      case 1: value = this.view.getInt8(this.offset); break;
+      case 2: value = this.view.getUint16(this.offset, true); break;
+      case 3: value = this.view.getInt16(this.offset, true); break;
+      case 4: value = this.view.getUint32(this.offset, true); break;
+      case 5: value = this.view.getInt32(this.offset, true); break;
+      case 6: value = this.view.getFloat32(this.offset, true); break;
+      case 7: value = this.view.getUint8(this.offset); if (value > 1) throw new TypeError("GGUF boolean metadata is invalid."); value = value === 1; break;
+      case 10: value = this.u64(); return value;
+      case 11: value = this.view.getBigInt64(this.offset, true); this.offset += 8; if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new RangeError("GGUF signed integer exceeds safe range."); return Number(value);
+      case 12: value = this.view.getFloat64(this.offset, true); break;
+    }
+    this.offset += size;
+    if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("GGUF numeric metadata must be finite.");
+    return value;
+  }
+  skipValue(type) {
+    if (type === 8) { this.string(); return; }
+    if (type !== 9) { this.scalar(type); return; }
+    const elementType = this.u32();
+    const count = this.u64();
+    if (count > 10_000_000) throw new RangeError("GGUF metadata array exceeds the configured element limit.");
+    if (elementType === 8) {
+      for (let i = 0; i < count; i += 1) this.string();
+      return;
+    }
+    if (elementType === 9 || !SCALAR_SIZES.has(elementType)) {
+      throw new TypeError("GGUF metadata array uses an unsupported element type.");
+    }
+    const bytes = count * SCALAR_SIZES.get(elementType);
+    if (!Number.isSafeInteger(bytes)) throw new RangeError("GGUF metadata array size is invalid.");
+    this.skip(bytes);
+  }
+}
+
+function align(value, alignment) {
+  const result = Math.ceil(value / alignment) * alignment;
+  if (!Number.isSafeInteger(result)) throw new RangeError("GGUF alignment overflow.");
+  return result;
+}
+
+/**
+ * Parse and validate the GGUF v3 container index without decoding tensor data.
+ * The caller must supply a SHA-256 digest computed over the exact local file
+ * bytes by a trusted first-party file/hash adapter.
+ */
+export function inspectGGUFModel({
+  bytes,
+  actualSha256,
+  expectedSha256,
+  maxFileBytes = MAX_FILE_BYTES
+} = {}) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 24 ||
+      bytes.byteLength > maxFileBytes || bytes.byteLength > MAX_FILE_BYTES) {
+    throw new TypeError("A bounded GGUF byte buffer is required.");
+  }
+  if (typeof expectedSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(expectedSha256) ||
+      typeof actualSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(actualSha256) ||
+      actualSha256.toLowerCase() !== expectedSha256.toLowerCase()) {
+    throw new Error("GGUF model SHA-256 verification failed.");
+  }
+
+  const reader = new Reader(bytes);
+  if (reader.u32() !== GGUF_MAGIC) throw new TypeError("Model file is not GGUF.");
+  const version = reader.u32();
+  if (version !== 3) throw new TypeError("Only GGUF version 3 is supported by this loader.");
+  const tensorCount = reader.u64();
+  const metadataCount = reader.u64();
+  if (tensorCount < 1 || tensorCount > MAX_TENSORS ||
+      metadataCount > MAX_METADATA_ENTRIES) {
+    throw new RangeError("GGUF tensor or metadata count exceeds configured limits.");
+  }
+
+  const metadata = Object.create(null);
+  const selected = new Set([
+    "general.architecture", "general.name", "general.alignment",
+    "tokenizer.ggml.model"
+  ]);
+  for (let i = 0; i < metadataCount; i += 1) {
+    const key = reader.string();
+    const type = reader.u32();
+    if (selected.has(key)) {
+      if (Object.hasOwn(metadata, key)) throw new TypeError("GGUF contains duplicate required metadata keys.");
+      if (type === 8) metadata[key] = reader.string();
+      else metadata[key] = reader.scalar(type);
+    } else {
+      reader.skipValue(type);
+    }
+  }
+
+  const architecture = metadata["general.architecture"];
+  if (typeof architecture !== "string" || !/^[a-z0-9_-]{1,64}$/i.test(architecture)) {
+    throw new TypeError("GGUF must declare a valid general.architecture value.");
+  }
+  const alignment = metadata["general.alignment"] ?? 32;
+  if (!Number.isInteger(alignment) || alignment < 1 || alignment > 4096 ||
+      (alignment & (alignment - 1)) !== 0) {
+    throw new TypeError("GGUF tensor alignment must be a power of two no greater than 4096.");
+  }
+
+  const tensors = [];
+  const names = new Set();
+  for (let i = 0; i < tensorCount; i += 1) {
+    const name = reader.string();
+    const dimensions = reader.u32();
+    if (!name || names.has(name) || dimensions < 1 || dimensions > MAX_DIMENSIONS) {
+      throw new TypeError("GGUF tensor name or dimensionality is invalid.");
+    }
+    names.add(name);
+    const shape = [];
+    for (let d = 0; d < dimensions; d += 1) {
+      const size = reader.u64();
+      if (size < 1) throw new TypeError("GGUF tensor dimensions must be positive.");
+      shape.push(size);
+    }
+    const ggmlType = reader.u32();
+    const offset = reader.u64();
+    tensors.push(Object.freeze({ name, shape: Object.freeze(shape), ggmlType, offset }));
+  }
+
+  const dataStart = align(reader.offset, alignment);
+  if (dataStart > bytes.byteLength) throw new RangeError("GGUF tensor data section is outside the file.");
+  let previousOffset = -1;
+  for (const tensor of tensors) {
+    if (tensor.offset % alignment !== 0 || tensor.offset <= previousOffset ||
+        tensor.offset > bytes.byteLength - dataStart) {
+      throw new RangeError("GGUF tensor offsets are invalid, unaligned, or outside the file.");
+    }
+    previousOffset = tensor.offset;
+  }
+
+  return Object.freeze({
+    format: "gguf",
+    version,
+    architecture,
+    name: typeof metadata["general.name"] === "string" ? metadata["general.name"] : null,
+    tokenizerModel: typeof metadata["tokenizer.ggml.model"] === "string"
+      ? metadata["tokenizer.ggml.model"] : null,
+    alignment,
+    tensorCount,
+    dataStart,
+    fileBytes: bytes.byteLength,
+    weightsSha256: actualSha256.toLowerCase(),
+    tensors: Object.freeze(tensors)
+  });
+}
