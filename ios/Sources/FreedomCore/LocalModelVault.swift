@@ -101,6 +101,13 @@ public actor LocalModelVault {
             throw LocalModelVaultError.fileTooLarge
         }
 
+        let headerHandle = try FileHandle(forReadingFrom: sourceURL)
+        let magic = try headerHandle.read(upToCount: 4)
+        try headerHandle.close()
+        guard magic == Data([0x47, 0x47, 0x55, 0x46]) else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+
         let id = UUID().uuidString.lowercased()
         let destination = rootURL.appendingPathComponent(id).appendingPathExtension("gguf")
         let manifestURL = rootURL.appendingPathComponent(id).appendingPathExtension("json")
