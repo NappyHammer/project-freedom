@@ -1340,9 +1340,43 @@ test("failed local task execution releases its lease for a retry", async () => {
   assert.equal(failed.response.status, 200);
   assert.equal(failed.data.task.status, "approved_waiting_for_executor");
   assert.equal(failed.data.task.lastError, "Local model unavailable.");
+
+  const earlyRetry = await call(env, `/tasks/${created.data.task.id}/retry`, { method: "POST" });
+  assert.equal(earlyRetry.response.status, 200);
+  assert.equal(earlyRetry.data.task.status, "approved_waiting_for_executor");
+  assert.equal("lastError" in earlyRetry.data.task, false);
+  assert.ok(earlyRetry.data.task.retryRequestedAt);
+  assert.ok(await env.FREEDOM_STATE.instance.state.storage.getAlarm());
+
+  const duplicateRetry = await call(env, `/tasks/${created.data.task.id}/retry`, { method: "POST" });
+  assert.equal(duplicateRetry.response.status, 409);
+
   const second = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
   assert.equal(second.response.status, 200);
   assert.equal(second.data.task.attempts, 2);
+});
+
+test("explicit task retry refuses payloads changed after the original approval", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Approved original task" } });
+  const taskID = created.data.task.id;
+  await call(env, `/tasks/${taskID}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${taskID}/claim`, { method: "POST" });
+  await call(env, `/tasks/${taskID}/fail`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, error: "Temporary provider outage." }
+  });
+
+  const storage = env.FREEDOM_STATE.instance.state.storage;
+  const tasks = await storage.get("tasks");
+  tasks[0].title = "Changed task payload";
+  await storage.put("tasks", tasks);
+
+  const retry = await call(env, `/tasks/${taskID}/retry`, { method: "POST" });
+  assert.equal(retry.response.status, 409);
+  assert.match(retry.data.error, /changed after approval/i);
+  const stored = (await storage.get("tasks"))[0];
+  assert.equal(stored.lastError, "Temporary provider outage.");
+  assert.equal(stored.status, "approved_waiting_for_executor");
 });
 
 test("task execution endpoints validate result payloads", async () => {

@@ -83,11 +83,15 @@ final class FreedomAPIClientTests: XCTestCase {
         let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
         let approve = try client.makeTaskActionRequest(taskID: "task-123", action: .approve, firebaseIDToken: "token")
         let cancel = try client.makeTaskActionRequest(taskID: "task-123", action: .cancel, firebaseIDToken: "token")
+        let retry = try client.makeTaskActionRequest(taskID: "task-123", action: .retry, firebaseIDToken: "token")
 
         XCTAssertEqual(approve.url?.absoluteString, "https://freedom.example/tasks/task-123/approve")
         XCTAssertEqual(approve.httpMethod, "POST")
         XCTAssertEqual(approve.value(forHTTPHeaderField: "Authorization"), "Bearer token")
         XCTAssertEqual(cancel.url?.absoluteString, "https://freedom.example/tasks/task-123/cancel")
+        XCTAssertEqual(retry.url?.absoluteString, "https://freedom.example/tasks/task-123/retry")
+        XCTAssertEqual(retry.httpMethod, "POST")
+        XCTAssertEqual(retry.value(forHTTPHeaderField: "Authorization"), "Bearer token")
         XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "../account", action: .approve, firebaseIDToken: "token"))
         XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "task/123", action: .approve, firebaseIDToken: "token"))
     }

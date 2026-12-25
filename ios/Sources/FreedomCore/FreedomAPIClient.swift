@@ -94,6 +94,7 @@ public struct FreedomTask: Decodable, Equatable, Identifiable, Sendable {
 public enum FreedomTaskAction: String, Sendable {
     case approve
     case cancel
+    case retry
 }
 
 public struct AgentHistoryMessage: Codable, Equatable, Sendable {

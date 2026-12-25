@@ -738,7 +738,7 @@ export class FreedomState {
       if (result.rateLimited) return json({ error: "Task creation limit reached. Try again in one minute." }, 429);
       return json({ task: result.task, idempotentReplay: result.replay }, result.replay ? 200 : 201);
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail|retry)$/);
     if (match && request.method === "POST") {
       const action = match[2];
       let body = {};
@@ -771,6 +771,16 @@ export class FreedomState {
           task.approvedPayloadDigest = await taskApprovalDigest(task);
           task.approvedAt = new Date(now).toISOString();
           task.status = "approved_waiting_for_executor";
+        } else if (action === "retry") {
+          if (task.status !== "approved_waiting_for_executor" || typeof task.lastError !== "string" || !task.lastError) {
+            return { status: 409, error: "Only a failed, previously approved task can be retried." };
+          }
+          const currentApprovalDigest = await taskApprovalDigest(task);
+          if (!task.approvedPayloadDigest || task.approvedPayloadDigest !== currentApprovalDigest) {
+            return { status: 409, error: "The task changed after approval. Create and approve a new task instead." };
+          }
+          delete task.lastError;
+          task.retryRequestedAt = new Date(now).toISOString();
         } else if (action === "cancel") {
           if (["completed", "cancelled"].includes(task.status)) return { status: 409, error: "Task is already closed." };
           task.status = "cancelled";
@@ -828,14 +838,15 @@ export class FreedomState {
           delete task.leaseExpiresAt;
         }
         await storage.put("tasks", tasks);
-        if (["approve", "cancel", "complete", "fail"].includes(action)) {
+        if (["approve", "cancel", "complete", "fail", "retry"].includes(action)) {
           await appendAuditEvent(storage, {
             entityType: "task",
             entityId: task.id,
             event: action === "approve" ? "approved" :
               action === "complete" ? "completed" :
               action === "fail" ? "failed" :
-              action === "cancel" ? "cancelled" : action,
+              action === "cancel" ? "cancelled" :
+              action === "retry" ? "retry_requested" : action,
             status: task.status,
             now
           });
@@ -843,7 +854,7 @@ export class FreedomState {
         return { status: 200, task };
       });
       if (result.error) return json({ error: result.error }, result.status);
-      if (action === "approve") await this.state.storage.setAlarm(Date.now() + 1000);
+      if (["approve", "retry"].includes(action)) await this.state.storage.setAlarm(Date.now() + 1000);
       return json({ task: publicTask(result.task), ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
     }
     return json({ error: "Not found." }, 404);
@@ -1432,7 +1443,7 @@ export default {
           : url.pathname === "/account/data"
             ? ["DELETE"]
             : memohMethods || (url.pathname.startsWith("/tasks/") && url.pathname.split("/").length === 4 &&
-              (/\/(approve|cancel|claim|renew|complete|fail)$/.test(url.pathname)) ? ["POST"] : []);
+              (/\/(approve|cancel|claim|renew|complete|fail|retry)$/.test(url.pathname)) ? ["POST"] : []);
       if (!routeMethods.length) return respond(json({ error: "Not found." }, 404));
       const requestedMethod = (request.headers.get("access-control-request-method") || "").toUpperCase();
       if (!routeMethods.includes(requestedMethod)) {
@@ -1988,7 +1999,7 @@ export default {
         body
       })));
     }
-    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail)$/);
+    const match = url.pathname.match(/^\/tasks\/([\w-]+)\/(approve|cancel|claim|renew|complete|fail|retry)$/);
     if (match && request.method === "POST") {
       let body;
       if (["renew", "complete", "fail"].includes(match[2])) {
