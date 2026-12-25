@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-const CACHE_NAME = "project-freedom-shell-v96";
+const CACHE_NAME = "project-freedom-shell-v97";
 
 function response(body, ok = true) {
   return { body, ok, clone() { return response(body, ok); } };
@@ -84,7 +84,7 @@ test("install precaches the current shell and activates only after all assets ar
   assert.equal(harness.skippedWaiting, true);
   const cache = harness.cacheStore.get(CACHE_NAME);
   assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
-  assert.ok(cache.precachedFiles.includes("./app.js?v=96"));
+  assert.ok(cache.precachedFiles.includes("./app.js?v=97"));
 });
 
 test("activation removes only obsolete Project Freedom shell caches", async () => {
