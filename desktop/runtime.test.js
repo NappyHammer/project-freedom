@@ -319,3 +319,41 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("paired-device capability scopes flow into readiness and task permission checks", async () => {
+  const scopes = ["capabilities.list", "capabilities.run", "memory.notes.read"];
+  const observed = [];
+  const pairingManager = {
+    authenticate(token, requiredScope) {
+      if (token !== "scoped-device-token-with-sufficient-entropy" || !scopes.includes(requiredScope)) return null;
+      return { id: "scoped-device", name: "Read-only phone", scopes };
+    }
+  };
+  const capabilityRegistry = {
+    list: () => [{ id: "memory.notes.read", permissions: ["memory.notes.read"] }],
+    async check({ context }) {
+      observed.push([...context.grantedPermissions]);
+      return { available: context.grantedPermissions.includes("memory.notes.read") };
+    }
+  };
+  let taskContext;
+  const taskOrchestrator = {
+    async run({ context }) { taskContext = context; return { status: "completed" }; }
+  };
+  await withRuntime({ pairingManager, capabilityRegistry, taskOrchestrator }, async ({ base }) => {
+    const headers = { authorization: "Bearer scoped-device-token-with-sufficient-entropy" };
+    const capabilities = await fetch(base + "/v1/capabilities", { headers });
+    assert.equal(capabilities.status, 200);
+    assert.equal((await capabilities.json()).capabilities[0].available, true);
+    const task = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ plan: [{ id: "read", capabilityId: "memory.notes.read", task: "memory.read" }] })
+    });
+    assert.equal(task.status, 200);
+  });
+  assert.ok(observed[0].includes("memory.notes.read"));
+  assert.ok(!observed[0].includes("memory.notes.write"));
+  assert.ok(taskContext.grantedPermissions.includes("memory.notes.read"));
+  assert.ok(!taskContext.grantedPermissions.includes("memory.notes.write"));
+});
