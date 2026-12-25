@@ -85,7 +85,7 @@ public enum FreedomQ5KMatrixVector {
         columns: Int
     ) throws -> [Float] {
         try validate(tensor, data: data, tensorDataStart: tensorDataStart, rows: rows, columns: columns)
-        guard input.count == columns, input.allSatisfy(\\.isFinite) else {
+        guard input.count == columns, input.allSatisfy(\.isFinite) else {
             throw GGUFTensorDecodingError.nonFiniteValue
         }
         let blocksPerRow = columns / 256
