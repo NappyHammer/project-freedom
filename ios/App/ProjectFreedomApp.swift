@@ -60,29 +60,56 @@ private struct ConversationView: View {
                 if authSession == nil && !isLocalOnlyMode {
                     signInView
                 } else {
-                    TabView {
-                        conversation
-                            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        ToolsHubView(
-                            authSession: authSession,
-                            firebaseClient: firebaseClient,
-                            apiClient: freedomClient,
-                            appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
-                        )
-                        .tabItem { Label("Explore", systemImage: "square.grid.2x2") }
-                        SettingsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient, onClearLocalHistory: clearLocalHistory)
-                            .tabItem { Label("Settings", systemImage: "gearshape") }
-                    }
+                    conversation
                 }
             }
             .navigationTitle("Freedom")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if authSession != nil {
+                if authSession != nil || isLocalOnlyMode {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Sign Out", action: signOut)
+                        Menu {
+                            NavigationLink {
+                                ToolsHubView(
+                                    authSession: authSession,
+                                    firebaseClient: firebaseClient,
+                                    apiClient: freedomClient,
+                                    appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
+                                )
+                            } label: {
+                                Label("Explore", systemImage: "square.grid.2x2")
+                            }
+                            NavigationLink {
+                                SettingsView(
+                                    authSession: authSession,
+                                    firebaseClient: firebaseClient,
+                                    apiClient: freedomClient,
+                                    onClearLocalHistory: clearLocalHistory
+                                )
+                            } label: {
+                                Label("Settings", systemImage: "gearshape")
+                            }
+                            Divider()
+                            if authSession != nil {
+                                Button("Sign Out", action: signOut)
+                            } else {
+                                Button("Exit local mode") {
+                                    isLocalOnlyMode = false
+                                    localConversations = []
+                                    selectedLocalConversationID = nil
+                                    messages = []
+                                    draft = ""
+                                    attachments = []
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("App menu")
+                        .disabled(isWorking)
                     }
-                } else if isLocalOnlyMode {
+                }
+                if isLocalOnlyMode {
                     ToolbarItem(placement: .topBarLeading) {
                         Menu {
                             Button {
@@ -92,14 +119,14 @@ private struct ConversationView: View {
                             }
                             if !localConversations.isEmpty {
                                 Divider()
-                                ForEach(localConversations) { conversation in
+                                ForEach(localConversations) { item in
                                     Button {
-                                        Task { await selectLocalConversation(conversation.id) }
+                                        Task { await selectLocalConversation(item.id) }
                                     } label: {
-                                        if conversation.id == selectedLocalConversationID {
-                                            Label(conversation.title, systemImage: "checkmark")
+                                        if item.id == selectedLocalConversationID {
+                                            Label(item.title, systemImage: "checkmark")
                                         } else {
-                                            Text(conversation.title)
+                                            Text(item.title)
                                         }
                                     }
                                 }
@@ -108,14 +135,6 @@ private struct ConversationView: View {
                             Image(systemName: "line.3.horizontal")
                         }
                         .accessibilityLabel("Local conversation history")
-                        .disabled(isWorking)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Exit local mode") {
-                            isLocalOnlyMode = false
-                            localConversations = []
-                            selectedLocalConversationID = nil
-                        }
                         .disabled(isWorking)
                     }
                 }
