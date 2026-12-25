@@ -425,11 +425,11 @@ export class FreedomState {
       const auditEvents = (await this.state.storage.get("auditEvents")) || [];
       const agentMessages = (await this.state.storage.get("agentMessages")) || [];
       const storedConversations = (await this.state.storage.get("agentConversations")) || [];
-      const agentConversations = storedConversations.map(conversation => ({
+      const agentConversations = await Promise.all(storedConversations.map(async conversation => ({
         ...conversation,
         messages: ((await this.state.storage.get("agentConversation:" + conversation.id)) ||
           (conversation.id === "default" ? agentMessages : [])).slice(-40)
-      }));
+      })));
       if (agentMessages.length && !agentConversations.some(item => item.id === "default")) {
         agentConversations.push({
           id: "default", title: "Previous conversation", createdAt: null,
