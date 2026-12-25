@@ -215,6 +215,8 @@ private struct ConversationView: View {
             localConversations = conversations
             selectedLocalConversationID = id
             messages = selected.messages
+            draft = ""
+            attachments = []
         } catch {
             errorMessage = "Could not open that local conversation: \(error.localizedDescription)"
         }
@@ -629,6 +631,8 @@ private struct ConversationView: View {
             let history = try await client.loadHistory(firebaseIDToken: authSession.idToken, conversationID: conversationID)
             activeCloudConversationID = conversationID
             messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
+            draft = ""
+            attachments = []
         } catch {
             errorMessage = "Could not open that conversation: \(error.localizedDescription)"
         }
@@ -664,6 +668,8 @@ private struct ConversationView: View {
             try await client.saveHistory([], conversationID: conversationID, firebaseIDToken: authSession.idToken)
             activeCloudConversationID = conversationID
             messages = []
+            draft = ""
+            attachments = []
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
         } catch {
             errorMessage = "Could not create a new conversation: \(error.localizedDescription)"
