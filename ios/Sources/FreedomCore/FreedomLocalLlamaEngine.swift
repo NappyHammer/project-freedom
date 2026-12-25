@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Metal)
+import Metal
+#endif
 
 public enum FreedomLocalInferenceError: Error, Equatable {
     case modelNotLoaded
@@ -100,10 +103,16 @@ public actor FreedomLocalLlamaEngine {
         }
 
         let nextTokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
+        #if canImport(Metal)
+        let matrixExecutor: (any FreedomMatrixMultiplying)? = try? FreedomMetalTensorExecutor()
+        #else
+        let matrixExecutor: (any FreedomMatrixMultiplying)? = nil
+        #endif
         let nextTransformer = try FreedomLlamaTransformer(
             configuration: config,
             weights: weights,
-            maximumWeightElements: maximumDecodedElements
+            maximumWeightElements: maximumDecodedElements,
+            matrixExecutor: matrixExecutor
         )
         let info = ModelInfo(
             modelId: manifest.modelId,
