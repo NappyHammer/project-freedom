@@ -27,6 +27,19 @@ final class FreedomCoreTests: XCTestCase {
         XCTAssertThrowsError(try FirebaseAuthConfiguration(apiKey: "  "))
     }
 
+    func testFirebaseAuthenticationOnlyInvalidatesTerminalRefreshTokenErrors() {
+        XCTAssertTrue(FirebaseAuthenticationError.httpStatus(400, message: "TOKEN_EXPIRED").invalidatesStoredSession)
+        XCTAssertTrue(FirebaseAuthenticationError.httpStatus(400, message: "INVALID_REFRESH_TOKEN").invalidatesStoredSession)
+        XCTAssertTrue(FirebaseAuthenticationError.httpStatus(400, message: "USER_DISABLED").invalidatesStoredSession)
+    }
+
+    func testFirebaseAuthenticationPreservesSessionForTransientAndNonTerminalErrors() {
+        XCTAssertFalse(FirebaseAuthenticationError.httpStatus(503, message: "SERVICE_UNAVAILABLE").invalidatesStoredSession)
+        XCTAssertFalse(FirebaseAuthenticationError.httpStatus(400, message: "INVALID_ID_TOKEN").invalidatesStoredSession)
+        XCTAssertFalse(FirebaseAuthenticationError.invalidResponse.invalidatesStoredSession)
+        XCTAssertFalse(FirebaseAuthenticationError.secureStorageUnavailable.invalidatesStoredSession)
+    }
+
     func testFirebaseAuthConfigurationTrimsAPIKey() throws {
         let configuration = try FirebaseAuthConfiguration(apiKey: "  public-firebase-web-api-key  ")
         XCTAssertEqual(configuration.apiKey, "public-firebase-web-api-key")
