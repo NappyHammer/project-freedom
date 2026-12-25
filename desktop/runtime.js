@@ -231,6 +231,31 @@ export function createDesktopRuntime({
     }
 
     const url = new URL(request.url || "/", "http://127.0.0.1");
+    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      response.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer"
+      });
+      response.end(DASHBOARD_HTML);
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/dashboard.css") {
+      response.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(DASHBOARD_CSS); return;
+    }
+    if (request.method === "GET" && url.pathname === "/dashboard.js") {
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(DASHBOARD_JS); return;
+    }
+    if (request.method === "GET" && url.pathname === "/dashboard-config.js") {
+      const fingerprint = certificateFingerprint ? "sha256:" + certificateFingerprint : "HTTPS is not configured";
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end("window.freedomCertificateFingerprint = " + JSON.stringify(fingerprint) + ";"); return;
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       return json(response, 200, { ok: true, runtime: "project-freedom-desktop" }, corsOrigin);
     }
