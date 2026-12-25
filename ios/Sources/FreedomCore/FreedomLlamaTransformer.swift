@@ -1,0 +1,515 @@
+import Foundation
+
+public enum FreedomLlamaError: Error, Equatable {
+    case invalidConfiguration
+    case missingWeight(String)
+    case invalidWeightShape(String)
+    case invalidToken
+    case invalidPosition
+    case invalidCache
+    case resourceLimit
+}
+
+/// Validated dimensions for the first-party single-token Llama decoder.
+public struct FreedomLlamaConfiguration: Equatable, Sendable {
+    public let layerCount: Int
+    public let contextLength: Int
+    public let hiddenSize: Int
+    public let intermediateSize: Int
+    public let attentionHeads: Int
+    public let kvHeads: Int
+    public let headDimension: Int
+    public let vocabularySize: Int
+    public let ropeTheta: Float
+
+    public init(_ value: GGUFLlamaConfiguration) throws {
+        guard value.layerCount > 0, value.layerCount <= 128,
+              value.contextLength > 0, value.contextLength <= 1_000_000,
+              value.hiddenSize > 0, value.hiddenSize <= 32_768,
+              value.intermediateSize > 0, value.intermediateSize <= 32_768,
+              value.attentionHeads > 0, value.kvHeads > 0,
+              value.attentionHeads % value.kvHeads == 0,
+              value.hiddenSize % value.attentionHeads == 0,
+              value.headDimension == value.hiddenSize / value.attentionHeads,
+              value.headDimension.isMultiple(of: 2),
+              value.vocabularySize > 1,
+              value.ropeTheta.isFinite, value.ropeTheta > 0,
+              value.ropeTheta <= Double(Float.greatestFiniteMagnitude) else {
+            throw FreedomLlamaError.invalidConfiguration
+        }
+        self.layerCount = value.layerCount
+        self.contextLength = value.contextLength
+        self.hiddenSize = value.hiddenSize
+        self.intermediateSize = value.intermediateSize
+        self.attentionHeads = value.attentionHeads
+        self.kvHeads = value.kvHeads
+        self.headDimension = value.headDimension
+        self.vocabularySize = value.vocabularySize
+        self.ropeTheta = Float(value.ropeTheta)
+    }
+}
+
+public struct FreedomLlamaLayerCache: Sendable {
+    public let keys: [Float]
+    public let values: [Float]
+}
+
+public struct FreedomLlamaKVCache: Sendable {
+    /// Number of tokens already processed; also the next position to execute.
+    public let position: Int
+    public let layers: [FreedomLlamaLayerCache]
+}
+
+public struct FreedomLlamaOutput: Sendable {
+    public let logits: [Float]
+    public let cache: FreedomLlamaKVCache
+}
+
+/// Project Freedom-owned Llama transformer core. Weights are row-major Float32:
+/// embeddings [vocabulary, hidden], projections [output, input].
+/// GGUF tensor dimensions are reversed by the loader before constructing this core.
+public final class FreedomLlamaTransformer: @unchecked Sendable {
+    private enum MatrixWeights {
+        case float32([Float])
+        case q4k(GGUFTensorDescriptor)
+        case q5k(GGUFTensorDescriptor)
+        case q6k(GGUFTensorDescriptor)
+        case q2k(GGUFTensorDescriptor)
+        case q3k(GGUFTensorDescriptor)
+    }
+
+    private enum EmbeddingWeights {
+        case float32([Float])
+        case q2k(GGUFTensorDescriptor)
+        case q3k(GGUFTensorDescriptor)
+        case q4k(GGUFTensorDescriptor)
+        case q5k(GGUFTensorDescriptor)
+        case q6k(GGUFTensorDescriptor)
+    }
+
+    private struct LayerWeights {
+        let attentionNorm: [Float]
+        let query: MatrixWeights
+        let key: MatrixWeights
+        let value: MatrixWeights
+        let attentionOutput: MatrixWeights
+        let ffnNorm: [Float]
+        let gate: MatrixWeights
+        let up: MatrixWeights
+        let down: MatrixWeights
+    }
+
+    public let configuration: FreedomLlamaConfiguration
+    private let embeddings: EmbeddingWeights
+    private let outputNorm: [Float]
+    private let output: MatrixWeights
+    private let layers: [LayerWeights]
+    private let quantizedData: Data?
+    private let tensorDataStart: Int
+    private let matrixExecutor: (any FreedomMatrixMultiplying)?
+
+    public init(
+        configuration: FreedomLlamaConfiguration,
+        weights: [String: [Float]],
+        maximumWeightElements: Int = 64 * 1024 * 1024,
+        matrixExecutor: (any FreedomMatrixMultiplying)? = nil,
+        quantizedTensors: [String: GGUFTensorDescriptor] = [:],
+        quantizedData: Data? = nil,
+        tensorDataStart: Int = 0
+    ) throws {
+        guard maximumWeightElements > 0 else { throw FreedomLlamaError.resourceLimit }
+        self.configuration = configuration
+        self.matrixExecutor = matrixExecutor
+        self.quantizedData = quantizedData
+        self.tensorDataStart = tensorDataStart
+        let c = configuration
+        let qWidth = c.attentionHeads * c.headDimension
+        let kvWidth = c.kvHeads * c.headDimension
+
+        func load(_ name: String, shape: [Int]) throws -> [Float] {
+            guard let values = weights[name] else { throw FreedomLlamaError.missingWeight(name) }
+            var count = 1
+            for dimension in shape {
+                guard dimension > 0, count <= maximumWeightElements / dimension else {
+                    throw FreedomLlamaError.resourceLimit
+                }
+                count *= dimension
+            }
+            guard count <= maximumWeightElements, values.count == count else {
+                throw FreedomLlamaError.invalidWeightShape(name)
+            }
+            guard values.allSatisfy(\.isFinite) else {
+                throw FreedomTensorMathError.nonFiniteInput
+            }
+            return values
+        }
+
+        func loadEmbedding(_ name: String, shape: [Int]) throws -> EmbeddingWeights {
+            if weights[name] != nil {
+                return .float32(try load(name, shape: shape))
+            }
+            guard let descriptor = quantizedTensors[name],
+                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14),
+                  descriptor.dimensions.reversed().elementsEqual(shape),
+                  quantizedData != nil,
+                  shape.count == 2,
+                  shape[1].isMultiple(of: 256) else {
+                throw FreedomLlamaError.missingWeight(name)
+            }
+            switch descriptor.ggmlType {
+            case 10: return .q2k(descriptor)
+            case 11: return .q3k(descriptor)
+            case 12: return .q4k(descriptor)
+            case 13: return .q5k(descriptor)
+            default: return .q6k(descriptor)
+            }
+        }
+
+        func loadMatrix(_ name: String, shape: [Int]) throws -> MatrixWeights {
+            if weights[name] != nil {
+                return .float32(try load(name, shape: shape))
+            }
+            guard let descriptor = quantizedTensors[name],
+                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14),
+                  descriptor.dimensions.reversed().elementsEqual(shape),
+                  quantizedData != nil,
+                  shape.count == 2,
+                  shape[1].isMultiple(of: 256) else {
+                throw FreedomLlamaError.missingWeight(name)
+            }
+            switch descriptor.ggmlType {
+            case 10: return .q2k(descriptor)
+            case 11: return .q3k(descriptor)
+            case 12: return .q4k(descriptor)
+            case 13: return .q5k(descriptor)
+            default: return .q6k(descriptor)
+            }
+        }
+
+        self.embeddings = try loadEmbedding("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
+        self.outputNorm = try load("output_norm.weight", shape: [c.hiddenSize])
+        self.output = try loadMatrix("output.weight", shape: [c.vocabularySize, c.hiddenSize])
+
+        var prepared: [LayerWeights] = []
+        prepared.reserveCapacity(c.layerCount)
+        for index in 0..<c.layerCount {
+            let prefix = "blk.\(index)."
+            prepared.append(LayerWeights(
+                attentionNorm: try load(prefix + "attn_norm.weight", shape: [c.hiddenSize]),
+                query: try loadMatrix(prefix + "attn_q.weight", shape: [qWidth, c.hiddenSize]),
+                key: try loadMatrix(prefix + "attn_k.weight", shape: [kvWidth, c.hiddenSize]),
+                value: try loadMatrix(prefix + "attn_v.weight", shape: [kvWidth, c.hiddenSize]),
+                attentionOutput: try loadMatrix(prefix + "attn_output.weight", shape: [c.hiddenSize, qWidth]),
+                ffnNorm: try load(prefix + "ffn_norm.weight", shape: [c.hiddenSize]),
+                gate: try loadMatrix(prefix + "ffn_gate.weight", shape: [c.intermediateSize, c.hiddenSize]),
+                up: try loadMatrix(prefix + "ffn_up.weight", shape: [c.intermediateSize, c.hiddenSize]),
+                down: try loadMatrix(prefix + "ffn_down.weight", shape: [c.hiddenSize, c.intermediateSize])
+            ))
+        }
+        self.layers = prepared
+    }
+
+    /// Executes exactly one token and returns next-token logits plus an immutable KV cache.
+    public func forward(
+        tokenID: Int,
+        position: Int,
+        cache: FreedomLlamaKVCache? = nil
+    ) throws -> FreedomLlamaOutput {
+        let c = configuration
+        guard tokenID >= 0, tokenID < c.vocabularySize else {
+            throw FreedomLlamaError.invalidToken
+        }
+        guard position >= 0, position < c.contextLength else {
+            throw FreedomLlamaError.invalidPosition
+        }
+        if let cache {
+            guard cache.position == position, cache.layers.count == c.layerCount else {
+                throw FreedomLlamaError.invalidCache
+            }
+        } else if position != 0 {
+            throw FreedomLlamaError.invalidCache
+        }
+
+        var hidden: [Float]
+        switch embeddings {
+        case .float32(let values):
+            let hiddenStart = tokenID * c.hiddenSize
+            hidden = Array(values[hiddenStart..<(hiddenStart + c.hiddenSize)])
+        case .q4k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ4KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        case .q5k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ5KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        case .q6k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ6KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        case .q2k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ2KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        case .q3k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ3KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        }
+        let kvWidth = c.kvHeads * c.headDimension
+        let qWidth = c.attentionHeads * c.headDimension
+        var nextCache: [FreedomLlamaLayerCache] = []
+        nextCache.reserveCapacity(c.layerCount)
+
+        for index in 0..<c.layerCount {
+            let layer = layers[index]
+            let prior = cache?.layers[index]
+            let previousKeys = prior?.keys ?? []
+            let previousValues = prior?.values ?? []
+            guard previousKeys.count == position * kvWidth,
+                  previousValues.count == position * kvWidth else {
+                throw FreedomLlamaError.invalidCache
+            }
+
+            let normalized = try FreedomTensorMath.rmsNorm(hidden, weights: layer.attentionNorm)
+            let query = try linear(normalized, weights: layer.query, outputWidth: qWidth)
+            let key = try linear(normalized, weights: layer.key, outputWidth: kvWidth)
+            let value = try linear(normalized, weights: layer.value, outputWidth: kvWidth)
+            let rotatedQuery = try FreedomTensorMath.applyRoPE(
+                query, headCount: c.attentionHeads, headDimension: c.headDimension,
+                position: position, theta: c.ropeTheta
+            )
+            let rotatedKey = try FreedomTensorMath.applyRoPE(
+                key, headCount: c.kvHeads, headDimension: c.headDimension,
+                position: position, theta: c.ropeTheta
+            )
+            let keys = previousKeys + rotatedKey
+            let values = previousValues + value
+            let attended = try Self.groupedQueryAttention(
+                query: rotatedQuery,
+                keys: keys,
+                values: values,
+                sequenceLength: position + 1,
+                queryHeads: c.attentionHeads,
+                kvHeads: c.kvHeads,
+                headDimension: c.headDimension
+            )
+            let projectedAttention = try linear(
+                attended, weights: layer.attentionOutput, outputWidth: c.hiddenSize
+            )
+            hidden = try FreedomTensorMath.add(hidden, projectedAttention)
+
+            let ffnInput = try FreedomTensorMath.rmsNorm(hidden, weights: layer.ffnNorm)
+            let gate = try FreedomTensorMath.silu(
+                linear(ffnInput, weights: layer.gate, outputWidth: c.intermediateSize)
+            )
+            let up = try linear(ffnInput, weights: layer.up, outputWidth: c.intermediateSize)
+            let gated = try FreedomTensorMath.multiplyElementwise(gate, up)
+            let down = try linear(gated, weights: layer.down, outputWidth: c.hiddenSize)
+            hidden = try FreedomTensorMath.add(hidden, down)
+
+            guard keys.count <= c.contextLength * kvWidth,
+                  values.count <= c.contextLength * kvWidth else {
+                throw FreedomLlamaError.resourceLimit
+            }
+            nextCache.append(FreedomLlamaLayerCache(keys: keys, values: values))
+        }
+
+        let finalHidden = try FreedomTensorMath.rmsNorm(hidden, weights: outputNorm)
+        let logits = try linear(finalHidden, weights: output, outputWidth: c.vocabularySize)
+        return FreedomLlamaOutput(
+            logits: logits,
+            cache: FreedomLlamaKVCache(position: position + 1, layers: nextCache)
+        )
+    }
+
+    private func linear(
+        _ input: [Float],
+        weights: MatrixWeights,
+        outputWidth: Int
+    ) throws -> [Float] {
+        guard !input.isEmpty, outputWidth > 0,
+              input.count <= Int.max / outputWidth else {
+            throw FreedomTensorMathError.invalidShape
+        }
+        switch weights {
+        case .q4k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            if let quantizedExecutor = matrixExecutor as? any FreedomQ4KMatrixVectorExecuting {
+                do {
+                    if let result = try quantizedExecutor.multiplyQ4K(
+                        descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                        input: input, rows: outputWidth, columns: input.count
+                    ) {
+                        guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
+                            throw FreedomTensorMathError.nonFiniteInput
+                        }
+                        return result
+                    }
+                } catch {
+                    // A device failure must not make local inference unavailable.
+                    // Re-run the same projection through Freedom's CPU reference path.
+                }
+            }
+            return try FreedomQ4KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .q2k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            return try FreedomQ2KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .q3k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            return try FreedomQ3KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .q6k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            if let quantizedExecutor = matrixExecutor as? any FreedomQ6KMatrixVectorExecuting {
+                do {
+                    if let result = try quantizedExecutor.multiplyQ6K(
+                        descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                        input: input, rows: outputWidth, columns: input.count
+                    ) {
+                        guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
+                            throw FreedomTensorMathError.nonFiniteInput
+                        }
+                        return result
+                    }
+                } catch {
+                    // Device failures fall back to Freedom's CPU reference implementation.
+                }
+            }
+            return try FreedomQ6KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .q5k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            if let quantizedExecutor = matrixExecutor as? any FreedomQ5KMatrixVectorExecuting {
+                do {
+                    if let result = try quantizedExecutor.multiplyQ5K(
+                        descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                        input: input, rows: outputWidth, columns: input.count
+                    ) {
+                        guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
+                            throw FreedomTensorMathError.nonFiniteInput
+                        }
+                        return result
+                    }
+                } catch {
+                    // A device failure must not make local inference unavailable.
+                    // Re-run the same projection through Freedom's CPU reference path.
+                }
+            }
+            return try FreedomQ5KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .float32(let values):
+            guard values.count == input.count * outputWidth else {
+                throw FreedomTensorMathError.invalidShape
+            }
+            if let matrixExecutor {
+                let result = try matrixExecutor.multiply(
+                    lhs: values, rhs: input, rows: outputWidth,
+                    inner: input.count, columns: 1
+                )
+                guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
+                    throw FreedomTensorMathError.nonFiniteInput
+                }
+                return result
+            }
+            var result = [Float](repeating: 0, count: outputWidth)
+            for row in 0..<outputWidth {
+                let base = row * input.count
+                var sum: Float = 0
+                for column in input.indices { sum += values[base + column] * input[column] }
+                guard sum.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
+                result[row] = sum
+            }
+            return result
+        }
+    }
+
+    private static func groupedQueryAttention(
+        query: [Float],
+        keys: [Float],
+        values: [Float],
+        sequenceLength: Int,
+        queryHeads: Int,
+        kvHeads: Int,
+        headDimension: Int
+    ) throws -> [Float] {
+        guard sequenceLength > 0, queryHeads > 0, kvHeads > 0,
+              queryHeads % kvHeads == 0, headDimension > 0,
+              query.count == queryHeads * headDimension,
+              sequenceLength <= Int.max / (kvHeads * headDimension),
+              keys.count == sequenceLength * kvHeads * headDimension,
+              values.count == keys.count else {
+            throw FreedomTensorMathError.invalidShape
+        }
+        try Self.requireFinite(query)
+        try Self.requireFinite(keys)
+        try Self.requireFinite(values)
+
+        let groupSize = queryHeads / kvHeads
+        let scale = 1 / sqrt(Float(headDimension))
+        var result = [Float](repeating: 0, count: queryHeads * headDimension)
+        var scores = [Float](repeating: 0, count: sequenceLength)
+
+        for head in 0..<queryHeads {
+            let kvHead = head / groupSize
+            let queryBase = head * headDimension
+            var maximum = -Float.infinity
+            for step in 0..<sequenceLength {
+                let keyBase = (step * kvHeads + kvHead) * headDimension
+                var dot: Float = 0
+                for dimension in 0..<headDimension {
+                    dot += query[queryBase + dimension] * keys[keyBase + dimension]
+                }
+                let score = dot * scale
+                guard score.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
+                scores[step] = score
+                maximum = max(maximum, score)
+            }
+            var denominator: Float = 0
+            for step in 0..<sequenceLength {
+                scores[step] = exp(scores[step] - maximum)
+                denominator += scores[step]
+            }
+            guard denominator.isFinite, denominator > 0 else {
+                throw FreedomTensorMathError.nonFiniteInput
+            }
+            for step in 0..<sequenceLength {
+                let probability = scores[step] / denominator
+                let valueBase = (step * kvHeads + kvHead) * headDimension
+                for dimension in 0..<headDimension {
+                    result[queryBase + dimension] += probability * values[valueBase + dimension]
+                }
+            }
+        }
+        try Self.requireFinite(result)
+        return result
+    }
+
+    private static func requireFinite(_ values: [Float]) throws {
+        guard values.allSatisfy(\.isFinite) else {
+            throw FreedomTensorMathError.nonFiniteInput
+        }
+    }
+}
