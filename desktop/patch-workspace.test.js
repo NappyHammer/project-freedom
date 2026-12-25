@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
+
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-patch-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("creates an isolated copy and leaves the selected project unchanged", async t => {
+  const project = await fixture(t);
+  await fs.mkdir(path.join(project, "core"));
+  await fs.writeFile(path.join(project, "core", "engine.js"), "export const value = 1;\n");
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  assert.equal(await workspace.readFile("core/engine.js"), "export const value = 1;\n");
+  await workspace.writeFile("core/engine.js", "export const value = 2;\n");
+  assert.equal(await fs.readFile(path.join(project, "core", "engine.js"), "utf8"), "export const value = 1;\n");
+  assert.deepEqual(await workspace.listChanges(), [{
+    path: "core/engine.js", additions: 1, deletions: 1, created: false
+  }]);
+});
+
+test("blocks traversal, secret paths, and protected project controls", async t => {
+  const project = await fixture(t);
+  await fs.writeFile(path.join(project, "safe.js"), "export {};\n");
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  await assert.rejects(() => workspace.writeFile("../escape.js", "no"), /Unsafe or protected/);
+  await assert.rejects(() => workspace.writeFile("core/self-improvement-policy.js", "no"), /Unsafe or protected/);
+  await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
+  await assert.rejects(() => workspace.writeFile(".github/workflows/ci.yml", "no"), /Unsafe or protected/);
+});
+
+test("enforces changed-file and changed-line limits", async t => {
+  const project = await fixture(t);
+  await fs.writeFile(path.join(project, "one.js"), "one\n");
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  const huge = Array.from({ length: 2002 }, (_, index) => `line-${index}`).join("\n");
+  await assert.rejects(() => workspace.writeFile("one.js", huge), /workspace limit/);
+  await workspace.writeFile("new.js", "export {};\n");
+  assert.equal((await workspace.listChanges()).length, 1);
+});
+
+test("does not copy symlink targets and removes its temporary workspace on close", async t => {
+  const project = await fixture(t);
+  const outside = await fixture(t);
+  await fs.writeFile(path.join(outside, "private.js"), "export const privateValue = 1;");
+  await fs.symlink(outside, path.join(project, "linked"), "dir");
+  const workspace = await createIsolatedPatchWorkspace(project);
+  const root = workspace.root;
+  t.after(() => workspace.close());
+  await assert.rejects(() => workspace.readFile("linked/private.js"));
+  await workspace.close();
+  await assert.rejects(() => fs.stat(root), error => error.code === "ENOENT");
+  await assert.rejects(() => workspace.readFile("anything"), /closed/);
+});
+
+test("requires an explicit project directory", async () => {
+  await assert.rejects(() => createIsolatedPatchWorkspace(" "), /explicit project directory/);
+});
