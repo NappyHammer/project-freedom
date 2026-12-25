@@ -203,7 +203,7 @@ test("conversation history UI exposes real server-backed conversation switching"
   assert.match(app, /freedomWorkerRequest\("\/agent\/conversations"\)/);
   assert.match(app, /freedomWorkerRequest\("\/agent\/history\?conversationId="/);
   assert.match(app, /body: \{ message, conversationId: activeConversationId \}/);
-  assert.match(app, /function createCloudConversation\(\)/);
+  assert.match(app, /function createCloudConversation\(authEpoch = cloudAuthSession\.capture\(\)\)/);
   assert.match(app, /async function deleteCloudConversation\(conversationId\)/);
   assert.match(app, /cloudConversationSelectionVersion/);
   assert.match(app, /function setCloudAgentWorking\(isWorking\)/);
@@ -212,7 +212,7 @@ test("conversation history UI exposes real server-backed conversation switching"
   assert.match(app, /setCloudAgentWorking\(true\)/);
   assert.match(app, /setCloudAgentWorking\(false\)/);
   assert.match(app, /selectionVersion !== cloudConversationSelectionVersion/);
-  assert.match(app, /Ignore stale responses when the user has already selected or created another conversation/);
+  assert.match(app, /cloudAuthSession\.isCurrent\(authEpoch\)/);
   assert.match(app, /\/agent\/conversations\//);
   const appVersion = html.match(/app\.js\?v=(\d+)/)?.[1];
   assert.ok(appVersion, "index.html must declare the current app version");
