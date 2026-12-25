@@ -27,7 +27,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
     private let tokenTypes: [Int]
     private let byteTokenIDs: [UInt8: Int]
     private let bosTokenID: Int?
-    private let eosTokenID: Int?
+    public let eosTokenID: Int?
     private let unknownTokenID: Int?
     private let addBosToken: Bool
 
