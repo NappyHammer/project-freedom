@@ -14,14 +14,14 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
 self.addEventListener("fetch",event=>{
   const request=event.request;
   const url=new URL(request.url);
-  if(request.method!=="GET"||url.origin!==self.location.origin||!SHELL_PATHS.has(url.pathname))return;
+  if(request.method!=="GET"||url.origin!==self.location.origin||(!SHELL_PATHS.has(url.pathname)&&request.mode!=="navigate"))return;
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE);
     try{
       const response=await fetch(request);
       const cacheControl=response.headers?.get("Cache-Control")||"";
       const vary=response.headers?.get("Vary")||"";
-      const cacheable=response.ok&&response.type!=="opaque"&&
+      const cacheable=SHELL_PATHS.has(url.pathname)&&response.ok&&response.type!=="opaque"&&
         !/\b(?:private|no-store)\b/i.test(cacheControl)&&vary.trim()!=="*";
       if(cacheable){
         event.waitUntil(cache.put(request,response.clone()).catch(()=>{}));
