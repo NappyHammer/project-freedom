@@ -2431,3 +2431,25 @@ test("native clients without a browser Origin reach the Firebase-authenticated A
     globalThis.fetch = originalFetch;
   }
 });
+
+test("cloud conversation storage refuses overflow instead of silently pruning older chats", async () => {
+  const state = new MemoryNamespace().instance;
+  for (let index = 0; index < 50; index++) {
+    const response = await state.fetch(new Request("https://state/agent/history", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ conversationId: "thread_" + index, messages: [] })
+    }));
+    assert.equal(response.status, 200);
+  }
+  const overflow = await state.fetch(new Request("https://state/agent/history", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ conversationId: "thread_overflow", messages: [] })
+  }));
+  assert.equal(overflow.status, 409);
+  const listed = await state.fetch(new Request("https://state/agent/conversations"));
+  const conversations = await listed.json();
+  assert.equal(conversations.conversations.length, 50);
+  assert.ok(conversations.conversations.some(item => item.id === "thread_0"));
+});
