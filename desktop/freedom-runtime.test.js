@@ -1,0 +1,167 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+
+async function withRuntime(options, run) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "freedom-desktop-"));
+  const runtime = createFreedomDesktopRuntime({
+    memoryDirectory: directory,
+    ...options
+  });
+  const address = await runtime.start();
+  try {
+    await run({ runtime, base: `http://127.0.0.1:${address.port}` });
+  } finally {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function auth(runtime) {
+  return { authorization: `Bearer ${runtime.token}`, "content-type": "application/json" };
+}
+
+test("desktop composition exposes registered memory capabilities without granting them", async () => {
+  await withRuntime({}, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/capabilities", {
+      headers: auth(runtime)
+    });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.capabilities.length, 2);
+    assert.deepEqual(data.capabilities.map(item => item.id).sort(), [
+      "memory.notes.read", "memory.notes.write"
+    ]);
+    assert.equal(data.capabilities.every(item => item.available === false), true);
+    assert.equal(data.capabilities.every(item => item.missingPermissions.length === 1), true);
+  });
+});
+
+test("memory task API enforces server-side permissions and persists JSON notes", async () => {
+  await withRuntime({
+    grantedPermissions: ["memory.notes.read", "memory.notes.write"]
+  }, async ({ runtime, base }) => {
+    const write = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({
+        plan: [{
+          id: "save-note",
+          capabilityId: "memory.notes.write",
+          task: "memory.write",
+          input: { key: "project-goal", value: { goal: "local-first", count: 3 } }
+        }]
+      })
+    });
+    assert.equal(write.status, 200);
+    const writeResult = await write.json();
+    assert.equal(writeResult.status, "completed");
+    assert.equal(writeResult.steps[0].output.saved, true);
+
+    const read = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({
+        plan: [{
+          id: "read-note",
+          capabilityId: "memory.notes.read",
+          task: "memory.read",
+          input: { key: "project-goal" }
+        }]
+      })
+    });
+    assert.equal(read.status, 200);
+    const readResult = await read.json();
+    assert.equal(readResult.status, "completed");
+    assert.deepEqual(readResult.steps[0].output.value, {
+      goal: "local-first", count: 3
+    });
+  });
+});
+
+test("client cannot self-grant permissions or invoke unregistered capabilities", async () => {
+  await withRuntime({}, async ({ runtime, base }) => {
+    const selfGrant = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({
+        grantedPermissions: ["memory.notes.write"],
+        plan: [{
+          id: "save",
+          capabilityId: "memory.notes.write",
+          task: "memory.write",
+          input: { key: "test", value: "no" }
+        }]
+      })
+    });
+    assert.equal(selfGrant.status, 400);
+
+    const denied = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({
+        plan: [{
+          id: "save",
+          capabilityId: "memory.notes.write",
+          task: "memory.write",
+          input: { key: "test", value: "no" }
+        }]
+      })
+    });
+    assert.equal(denied.status, 200);
+    const result = await denied.json();
+    assert.equal(result.status, "failed");
+    assert.match(result.steps[0].error, /permissions have not been granted/i);
+
+    const unknown = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({
+        plan: [{
+          id: "shell",
+          capabilityId: "system.shell",
+          task: "command.execute",
+          input: { command: "whoami" }
+        }]
+      })
+    });
+    assert.equal(unknown.status, 200);
+    assert.equal((await unknown.json()).status, "failed");
+  });
+});
+
+test("memory capability rejects malformed identifiers and unsupported tasks", async () => {
+  await withRuntime({
+    grantedPermissions: ["memory.notes.read", "memory.notes.write"]
+  }, async ({ runtime, base }) => {
+    const badKey = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({
+        plan: [{
+          id: "read",
+          capabilityId: "memory.notes.read",
+          task: "memory.read",
+          input: { key: "../secrets" }
+        }]
+      })
+    });
+    assert.equal(badKey.status, 200);
+    assert.equal((await badKey.json()).status, "failed");
+
+    const tooManySteps = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({ plan: Array.from({ length: 9 }, (_, i) => ({
+        id: `step-${i}`,
+        capabilityId: "memory.notes.read",
+        task: "memory.read",
+        input: { key: "note" }
+      })) })
+    });
+    assert.equal(tooManySteps.status, 400);
+  });
+});
