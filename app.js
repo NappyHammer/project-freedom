@@ -2,7 +2,11 @@ import { classifyUnifiedRequest } from "./unified-intent.js";
 import { readTextAttachments } from "./file-attachments.js";
 import { normalizePocketPalBaseUrl, fetchPocketPalModels, createPocketPalChatCompletion } from "./pocketpal-provider.js";
 const $=s=>document.querySelector(s);
-document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));}));
+const appNav=document.querySelector("nav[aria-label='Main navigation']");
+const appNavToggle=$("#app-nav-toggle");
+function closeAppNav(){appNav?.classList.remove("open");appNavToggle?.setAttribute("aria-expanded","false");}
+appNavToggle?.addEventListener("click",()=>{const open=appNav?.classList.toggle("open")??false;appNavToggle.setAttribute("aria-expanded",String(open));});
+document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));closeAppNav();window.scrollTo({top:0,behavior:"instant"});}));
 $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[data-view=tools]")?.click();$("#memoh-api")?.focus()});
 const notesKey="freedom-notes-v1",chatKey="freedom-chat-v1";let engine=null,modelWorker=null,history=[],localPlanningActive=false;
 function read(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return []}}
