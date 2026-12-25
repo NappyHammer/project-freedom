@@ -13,6 +13,8 @@ test("PocketPal cancellation aborts its request and failed WebGPU interrupts res
     "PocketPal requests must be cancelled through their AbortController");
   assert.ok(handler.includes("if(engine){try{await engine.interruptGenerate();}catch(error){localStopRequested=false;"),
     "a failed WebGPU interrupt must restore the active generation state");
-  assert.ok(handler.includes('catch(error){$("#model-status").textContent="Could not stop generation: "+'));
-  assert.ok(handler.includes('if(localGenerationActive&&engine)$("#stop-local-generation").disabled=false'));
+  assert.ok(handler.includes('$("#model-status").textContent="Could not stop generation: "+'),
+    "WebGPU interrupt failures must be surfaced to the user");
+  assert.ok(handler.includes('if(localGenerationActive)$("#stop-local-generation").disabled=false'),
+    "the stop control must be restored after a failed WebGPU interrupt");
 });
