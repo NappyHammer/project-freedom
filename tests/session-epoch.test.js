@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createSessionEpoch } from "../core/session-epoch.js";
 
 function deferred() {
@@ -48,7 +49,6 @@ test("rejects invalid operations and never reuses an old epoch", async () => {
   await assert.rejects(session.run(session.capture(), null), /session operation/);
 });
 
-import { readFile } from "node:fs/promises";
 
 test("cloud Firebase account changes invalidate all pending account-bound UI work", async () => {
   const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
