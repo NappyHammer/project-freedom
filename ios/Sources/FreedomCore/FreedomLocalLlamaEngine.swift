@@ -142,6 +142,10 @@ public actor FreedomLocalLlamaEngine {
             throw FreedomLocalInferenceError.invalidGenerationLimit
         }
         try Task.checkCancellation()
+        let maximumPromptBytes = min(transformer.configuration.contextLength * 16, 1_048_576)
+        guard prompt.utf8.count <= maximumPromptBytes else {
+            throw FreedomLocalInferenceError.invalidGenerationLimit
+        }
         let promptTokens = try tokenizer.encode(prompt)
         guard !promptTokens.isEmpty,
               promptTokens.count < transformer.configuration.contextLength else {
