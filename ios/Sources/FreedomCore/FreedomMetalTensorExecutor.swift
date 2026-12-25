@@ -24,11 +24,15 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
     private let q4kPipeline: MTLComputePipelineState
+    private let q5kPipeline: MTLComputePipelineState
     private let q4kCacheNamespace: String?
     private let q4kBufferLock = NSLock()
     private var q4kBuffers: [String: MTLBuffer] = [:]
     private var q4kBufferBytes = 0
+    private var q5kBuffers: [String: MTLBuffer] = [:]
+    private var q5kBufferBytes = 0
     private static let maximumCachedQ4KBytes = 512 * 1024 * 1024
+    private static let maximumCachedQ5KBytes = 512 * 1024 * 1024
 
     private static let shader = """
     #include <metal_stdlib>
