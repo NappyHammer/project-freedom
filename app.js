@@ -2431,7 +2431,13 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       : defaultFileStatus;
   });
 
-  // Specialist controls and the dedicated cloud-agent transcript now remain in Explore.
+  // The unified conversation hosts the cloud-agent transcript; connection controls remain in Explore.
+  if (cloudAgentMessages && !thread.contains(cloudAgentMessages)) {
+    thread.append(cloudAgentMessages);
+    cloudAgentMessages.style.maxHeight = "none";
+    cloudAgentMessages.style.minHeight = "0";
+    cloudAgentMessages.style.margin = "0";
+  }
 
   function say(role, message) {
     const bubble = document.createElement("div");
