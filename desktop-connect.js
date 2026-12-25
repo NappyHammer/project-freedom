@@ -63,7 +63,7 @@ $("pair").addEventListener("click",async()=>{
    await new Promise(r=>setTimeout(r,2500));
    const result=await api("/v1/pairing/claim",{requestId,deliverySecret});
    if(result.status==="approved"&&typeof result.token==="string"){
-    deviceToken=result.token;deliverySecret="";$("setup").classList.add("hidden");$("connected").classList.remove("hidden");$("pair-status").textContent="";$("device-status").textContent="Paired successfully. Device token is memory-only.";await loadModels();return;
+    deviceToken=result.token;deliverySecret="";$("setup").classList.add("hidden");$("connected").classList.remove("hidden");$("pair-status").textContent="";$("device-status").textContent="Paired successfully. Device token is memory-only.";loadModels().catch(e=>$("device-status").textContent="Paired, but model discovery failed: "+e.message);return;
    }
    if(result.status==="rejected")throw new Error("The desktop owner rejected this pairing request.");
    $("pair-status").textContent="Waiting for desktop owner approval…";
