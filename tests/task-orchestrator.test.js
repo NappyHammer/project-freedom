@@ -23,7 +23,7 @@ test("runs dependent steps in order and passes predecessor outputs forward", asy
   const order = [];
   const capabilities = registryWith({
     "task.first": async () => { order.push("first"); return { value: 2 }; },
-    "task.second": async (input, { dependencyOutputs }) => {
+    "task.second": async (input, { context: { dependencyOutputs } }) => {
       order.push("second");
       return { value: dependencyOutputs.first.value * input.factor };
     }
@@ -123,6 +123,6 @@ test("emits step progress and reports an all-failed plan accurately", async () =
     onProgress: value => progress.push(value)
   });
   assert.equal(result.status, "failed");
-  assert.ok(progress.some(item => item.status === "running" && item.progress.progress === 0.5));
+  assert.ok(progress.some(item => item.status === "running" && item.progress?.progress === 0.5));
   assert.equal(result.steps[0].error, "failed");
 });
