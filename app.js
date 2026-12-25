@@ -2744,13 +2744,13 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const filesButton = document.querySelector("#unified-files-button");
   const fileStatus = document.querySelector("#unified-files-status");
   if (!form || !input || !thread || !results) return;
-  const defaultFileStatus = "Photos opens your photo library. Files opens the iOS Files browser for Downloads, iCloud Drive, and other locations. Text files can be attached to chat.";
+  const defaultFileStatus = "Photos are analyzed only by your configured PocketPal local model. Files opens text documents from Files, Downloads, and iCloud Drive.";
   photoButton?.addEventListener("click", () => photoInput?.click());
   filesButton?.addEventListener("click", () => fileInput?.click());
   photoInput?.addEventListener("change", () => {
     const selected = Array.from(photoInput.files || []);
     if (fileStatus) fileStatus.textContent = selected.length
-      ? "Selected from Photos: " + selected.map(file => file.name || "Photo").join(", ") + ". Image understanding is not yet connected to the chat attachment pipeline."
+      ? selected.length + " photo(s) selected. They will be processed locally by PocketPal; they will not be uploaded to cloud chat."
       : defaultFileStatus;
   });
   fileInput?.addEventListener("change", () => {
@@ -2758,7 +2758,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     form.classList.toggle("has-files", selected.length > 0);
     if (fileStatus) fileStatus.textContent = selected.length
       ? "Attached: " + selected.map(file => file.name).join(", ")
-      : (photoInput?.files?.length ? "Selected photos: " + Array.from(photoInput.files).map(file => file.name || "Photo").join(", ") + ". Image understanding is not yet connected to chat." : defaultFileStatus);
+      : (photoInput?.files?.length ? photoInput.files.length + " photo(s) selected for PocketPal local vision." : defaultFileStatus);
   });
 
   // The unified conversation hosts the cloud-agent transcript; connection controls remain in Explore.
@@ -2767,6 +2767,31 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     cloudAgentMessages.style.maxHeight = "none";
     cloudAgentMessages.style.minHeight = "0";
     cloudAgentMessages.style.margin = "0";
+  }
+
+  async function preparePocketPalPhoto(file) {
+    if (!file || !/^image\/(?:jpeg|png|webp|heic|heif)$/i.test(file.type || "")) {
+      throw new Error("Choose a JPEG, PNG, WebP, or iPhone HEIC photo.");
+    }
+    if (typeof createImageBitmap !== "function") {
+      throw new Error("This browser cannot safely resize photos for the local model.");
+    }
+    const bitmap = await createImageBitmap(file);
+    try {
+      const maxDimension = 1024;
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("Could not prepare the selected photo.");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const dataURI = canvas.toDataURL("image/jpeg", 0.72);
+      if (dataURI.length > 2_100_000) throw new Error("A selected photo is too large after compression. Choose a smaller image.");
+      return dataURI;
+    } finally {
+      bitmap.close?.();
+    }
   }
 
   function say(role, message) {
@@ -2823,10 +2848,6 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     const selectedFiles = Array.from(fileInput?.files || []);
     const selectedPhotos = Array.from(photoInput?.files || []);
     if (!request && !selectedFiles.length && !selectedPhotos.length) return;
-    if (selectedPhotos.length) {
-      status.textContent = "Photos are selected, but image understanding is not yet connected to the chat service. Your photos have not been sent. Choose Files for text documents instead.";
-      return;
-    }
     if (send) send.disabled = true;
     status.textContent = selectedFiles.length ? "Reading your text files on this device…" : "Choosing the best available tool…";
     let message = request;
@@ -2840,6 +2861,40 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
         if (send) send.disabled = false;
         return;
       }
+    }
+    if (selectedPhotos.length) {
+      if (!pocketPalActive()) {
+        status.textContent = "To analyze photos privately, enable PocketPal and load a vision-capable model in Explore. Photos are not sent to cloud chat.";
+        if (send) send.disabled = false;
+        return;
+      }
+      try {
+        if (selectedPhotos.length > 4) throw new Error("Choose no more than four photos at once.");
+        const imageParts = await Promise.all(selectedPhotos.map(preparePocketPalPhoto));
+        const content = [
+          { type: "text", text: message || "Please describe and analyze the attached photo(s)." },
+          ...imageParts.map(url => ({ type: "image_url", image_url: { url } }))
+        ];
+        const settings = readPocketPalSettings();
+        const result = await createPocketPalChatCompletion(
+          settings.baseUrl,
+          pocketPalApiKey(),
+          [{ role: "user", content }],
+          { max_tokens: 700, temperature: 0.7 }
+        );
+        say("user", message || "Please analyze the attached photo(s).");
+        say("assistant", result.content);
+        status.textContent = "Answered by " + result.model + " through PocketPal. Photo data was sent only to your configured PocketPal endpoint; no cloud fallback was used.";
+        input.value = "";
+        if (fileInput) fileInput.value = "";
+        if (photoInput) photoInput.value = "";
+        if (fileStatus) fileStatus.textContent = defaultFileStatus;
+      } catch (error) {
+        status.textContent = "Local photo analysis failed: " + (error.message || String(error)) + ". No cloud fallback was attempted.";
+      } finally {
+        if (send) send.disabled = false;
+      }
+      return;
     }
     input.value = "";
     if (fileInput) fileInput.value = "";
