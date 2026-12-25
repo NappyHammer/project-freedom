@@ -7,7 +7,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 ## Current foundation
 
 - Swift Package Manager module for platform-independent native domain code.
-- SwiftUI conversation shell.
+- SwiftUI conversation-first shell with a compact app menu for Explore and Settings, plus a separate conversation-history menu.
 - XcodeGen project specification, so the Xcode project can be generated consistently in CI.
 - GitHub Actions jobs for Swift unit tests and an unsigned iOS Simulator build.
 - No signing certificates, provisioning profiles, provider credentials, or paid services are required for these checks.
@@ -24,18 +24,19 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 
 1. **Native shell and CI** — establish a reproducible SwiftUI app, core package, tests, and unsigned simulator build.
 2. **Authenticated API client** — native Sign in with Apple via Firebase Authentication, nonce validation, Keychain refresh-token storage, ID-token refresh, and logout. The UI now loads history, sends messages, and exposes a native task queue with explicit approve/cancel confirmations through the authenticated Worker client when build configuration is supplied.
-3. **Conversation and task integration** — chat/history and task creation, review, approval, and cancellation are connected to the Worker. Streaming, offline retry, and reconnect states remain.
+3. **Conversation and task integration** — cloud and local chat/history, task creation, review, approval, cancellation, and retry are connected. Conversation switching/creation/deletion is serialized behind visible loading state; the chat scrolls to the latest activity. Streaming, offline retry, and reconnect states still need device-level acceptance.
 4. **Native capabilities** — local EventKit Calendar and Reminders listing/creation/completion plus Siri/Shortcuts App Intents for reminder and one-hour event creation are implemented. Every write requires a direct confirmation; physical-device acceptance remains outstanding. Notifications and broader device integrations remain future work.
 5. **On-device inference** — the native app now has an optional PocketPal OpenAI-compatible local provider with Keychain API-key storage and no silent cloud fallback. Physical-device connectivity, background suspension, and model-memory behavior still require testing.
 6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
 
 ## Verification status
 
-- The Linux Swift 6.1.2 suite passed all 53 XCTest cases on the current native feature branch ([run #51712899177](https://github.com/NappyHammer/project-freedom/actions/runs/51712899177)), including Firebase refresh-session error handling, request contracts, local persistence, and PocketPal configuration.
-- The current backend/browser regression suite passed 226/226 tests, and the Cloudflare Worker bundle/Durable Object dry run passed ([run #51712899310](https://github.com/NappyHammer/project-freedom/actions/runs/51712899310)).
-- The Worker now accepts authenticated requests that carry no `Origin` header, which is what a native `URLSession` sends; `backend/src/worker.test.js` covers the native chat and history round trip, the foreign-origin rejection, and the missing-token rejection. See [`NATIVE-API-CONTRACT.md`](NATIVE-API-CONTRACT.md).
-- The native UI now includes Sign in with Apple, cloud chat/history, tasks, action approvals, image generation, bounded read-only file import, cloud account export/deletion, Memoh connector management, and native Memoh chat. PocketPal local chat remains available without cloud sign-in. Firebase's public Web API key and the deployed Worker HTTPS URL can now be entered in Settings; provider secrets and the Firebase email allowlist remain server-side prerequisites.
-- The hosted macOS runner successfully installed XcodeGen, generated the Xcode project, and built the complete unsigned iOS Simulator app on the latest code, including the approval-confirmation refactor ([successful run #51713880367](https://github.com/NappyHammer/project-freedom/actions/runs/51713880367)).
+- The current project regression workflow passed **233/233 tests** on branch `feat/multi-conversation-history` ([run #51747799626](https://github.com/NappyHammer/project-freedom/actions/runs/51747799626)). This includes conversation-first navigation, local/cloud history state, sign-out cleanup, automatic scroll-to-latest, and the UI contract checks.
+- The native workflow's Swift core test job passed on commit `900a425f890ec3e9773edfab945f0a9d6cd86264` ([run #51747799605](https://github.com/NappyHammer/project-freedom/actions/runs/51747799605)).
+- The unsigned iOS Simulator job for that same commit was still queued at the last status check. Do not treat the current branch as simulator-build-verified until that job completes successfully. An earlier simulator build passed on the prior native baseline ([run #51713880367](https://github.com/NappyHammer/project-freedom/actions/runs/51713880367)); it does not validate subsequent changes.
+- The backend/browser regression suite and Worker checks are maintained separately. The Worker supports native URLSession requests without an Origin header, with request-authentication and cross-origin rejection coverage; see [the native API contract](NATIVE-API-CONTRACT.md).
+- The native app includes Apple sign-in, cloud chat/history, local PocketPal chat, task approvals/retry, image generation, bounded read-only text-file import, account export/deletion, Memoh connector management/chat, and on-device Calendar & Reminders. These integrations still require live-provider and physical-device validation.
+- CI builds are unsigned simulator builds. They do not install the app on a physical iPhone or produce a TestFlight-ready package.
 
 ## Current limitations
 
@@ -47,7 +48,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 
 ## Latest native capability additions (2026-12-24)
 
-- The Calendar tab uses EventKit to list upcoming events and incomplete reminders, add a one-hour event, add a reminder, and mark a reminder complete. Calendar and Reminders access are requested through Apple's permission APIs; denied/restricted access directs the user to iPhone Settings.
+- Explore (opened from the app menu) contains Calendar & Reminders, which uses EventKit to list upcoming events and incomplete reminders, add a one-hour event, add a reminder, and mark a reminder complete. Calendar and Reminders access are requested through Apple's permission APIs; denied/restricted access directs the user to iPhone Settings.
 - Siri and Shortcuts expose two App Intents: create a reminder with a due date, and create a one-hour calendar event at a selected start time. Both validate the title, request the relevant EventKit permission, and call Apple's confirmation flow before saving. These intents create items only; they do not edit or delete existing items.
 - Failed background text tasks now expose a user-initiated Retry action. The backend accepts retry only for a previously approved failed task whose approval digest still matches; it records an audit event and schedules execution. There is no automatic retry loop and retry does not grant new external-action permissions.
 - Hosted Linux Swift tests and the unsigned iOS Simulator build passed for the retry implementation. Simulator compilation does not validate Siri phrase discovery, EventKit permission prompts, confirmation UI, or persistence on a physical iPhone.
