@@ -2470,6 +2470,16 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   watchResult("generated-video", "download-generated-video", "video-gen-status", "Video");
   watchResult("compiled-video", "download-compiled-video", "video-compile-status", "Compilation");
 
+  input.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    form.requestSubmit();
+  });
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 180) + "px";
+  });
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const request = input.value.trim();
