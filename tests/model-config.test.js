@@ -123,7 +123,7 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.ok(toolsView.includes('id="image-gen-form"'));
   assert.ok(toolsView.includes('id="cloud-agent-form"'));
   assert.doesNotMatch(app, /chatView\.append\(advanced\)/);
-  assert.doesNotMatch(app, /thread\.append\(cloudAgentMessages\)/);
+  assert.match(app, /thread\.append\(cloudAgentMessages\)/);
   const intent = await readFile(new URL("../unified-intent.js", import.meta.url), "utf8");
   assert.ok(app.includes('import { classifyUnifiedRequest } from "./unified-intent.js";'));
   assert.ok(app.includes('const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);'));
