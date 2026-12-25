@@ -173,12 +173,12 @@ struct MemohChatView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            let connection = try await apiClient.loadMemohSession(firebaseIDToken: freshToken())
+            let connection = try await apiClient.loadMemohSession(firebaseIDToken: try await freshToken())
             guard connection.connected else {
                 statusMessage = "Connect your Memoh account in the Connectors tab first."
                 return
             }
-            bots = try await apiClient.loadMemohBots(firebaseIDToken: freshToken())
+            bots = try await apiClient.loadMemohBots(firebaseIDToken: try await freshToken())
             if !bots.contains(where: { $0.id == selectedBotID }) {
                 selectedBotID = bots.first?.id ?? ""
             }
@@ -196,7 +196,7 @@ struct MemohChatView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            sessions = try await apiClient.loadMemohSessions(botID: botID, firebaseIDToken: freshToken())
+            sessions = try await apiClient.loadMemohSessions(botID: botID, firebaseIDToken: try await freshToken())
             selectedSessionID = sessions.first?.id ?? ""
             if selectedSessionID.isEmpty {
                 await createSession()
@@ -214,7 +214,7 @@ struct MemohChatView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            let created = try await apiClient.createMemohSession(botID: selectedBotID, title: "Project Freedom chat", firebaseIDToken: freshToken())
+            let created = try await apiClient.createMemohSession(botID: selectedBotID, title: "Project Freedom chat", firebaseIDToken: try await freshToken())
             sessions.insert(created, at: 0)
             selectedSessionID = created.id
             messages = []
@@ -231,7 +231,7 @@ struct MemohChatView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            messages = try await apiClient.loadMemohMessages(botID: selectedBotID, sessionID: sessionID, firebaseIDToken: freshToken())
+            messages = try await apiClient.loadMemohMessages(botID: selectedBotID, sessionID: sessionID, firebaseIDToken: try await freshToken())
             await connectSocket()
         } catch {
             statusMessage = "Could not load conversation history: " + error.localizedDescription
@@ -246,7 +246,7 @@ struct MemohChatView: View {
             return
         }
         do {
-            let ticket = try await apiClient.issueMemohWebSocketTicket(botID: selectedBotID, firebaseIDToken: freshToken())
+            let ticket = try await apiClient.issueMemohWebSocketTicket(botID: selectedBotID, firebaseIDToken: try await freshToken())
             let request = try apiClient.makeMemohWebSocketRequest(botID: selectedBotID, ticket: ticket, appOrigin: appOrigin)
             let task = URLSession.shared.webSocketTask(with: request)
             socket = task
