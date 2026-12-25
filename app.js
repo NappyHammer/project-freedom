@@ -2876,6 +2876,10 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
           ...imageParts.map(url => ({ type: "image_url", image_url: { url } }))
         ];
         const settings = readPocketPalSettings();
+        const pocketPalHost = new URL(settings.baseUrl).hostname.toLowerCase();
+        if (!["localhost", "127.0.0.1", "[::1]"].includes(pocketPalHost)) {
+          throw new Error("For photo privacy, PocketPal must run on this same device (localhost/127.0.0.1). Remote endpoints are blocked for image attachments.");
+        }
         const result = await createPocketPalChatCompletion(
           settings.baseUrl,
           pocketPalApiKey(),
