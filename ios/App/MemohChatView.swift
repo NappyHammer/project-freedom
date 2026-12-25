@@ -98,8 +98,8 @@ struct MemohChatView: View {
                         }
                     }
                     Section {
-                        Toggle("Require approval for every external tool", isOn: $requiresToolApproval)
-                        Text("Keep this enabled unless the selected Memoh agent is configured to require approval for every external tool. Freedom does not grant persistent tool permissions.")
+                        Toggle("I confirmed this agent requires approval for every external tool", isOn: $requiresToolApproval)
+                        Text("This is a safety attestation, not a server-side setting. Configure the selected agent in Memoh to require approval for every external tool before sending. Freedom does not grant persistent tool permissions.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -402,6 +402,8 @@ struct MemohChatView: View {
         if let status = view["status"] as? String,
            ["completed", "aborted", "errored", "lost"].contains(status) {
             isRunActive = false
+            pendingApprovals.removeAll { $0.runID == activeRunID }
+            pendingUserInputs = []
             activeRunID = ""
             statusMessage = "Memoh run " + status + "."
         } else if !activeRunID.isEmpty {
@@ -420,9 +422,12 @@ struct MemohChatView: View {
             let options = (approval["options"] as? [[String: Any]] ?? [])
                 .filter { ["allow_once", "reject_once"].contains($0["kind"] as? String ?? "") }
                 .map { MemohApprovalOption(id: $0["id"] as? String, name: $0["name"] as? String ?? (($0["kind"] as? String) == "reject_once" ? "Reject once" : "Approve once"), kind: $0["kind"] as? String ?? "allow_once") }
-            let usable = options.isEmpty
+            var usable = options.isEmpty
                 ? [MemohApprovalOption(id: nil, name: "Approve once", kind: "allow_once"), MemohApprovalOption(id: nil, name: "Reject once", kind: "reject_once")]
                 : options
+            if !usable.contains(where: { $0.kind == "reject_once" }) {
+                usable.append(MemohApprovalOption(id: nil, name: "Reject once", kind: "reject_once"))
+            }
             let arguments = (try? JSONSerialization.data(withJSONObject: message["input"] ?? [:], options: [.prettyPrinted, .sortedKeys]))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "Arguments unavailable"
             pendingApprovals.append(MemohPendingApproval(
@@ -586,10 +591,10 @@ struct MemohChatView: View {
 
     @MainActor
     private func respondToApproval(_ approval: MemohPendingApproval, option: MemohApprovalOption) async {
-        guard let socket, socket.state == .running, !activeRunID.isEmpty else { return }
+        guard let socket, socket.state == .running, !approval.runID.isEmpty else { return }
         var payload: [String: Any] = [
             "type": "tool_approval_response",
-            "run_id": activeRunID,
+            "run_id": approval.runID,
             "session_id": selectedSessionID,
             "decision_id": approval.id,
             "control_id": UUID().uuidString,
