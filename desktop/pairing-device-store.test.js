@@ -30,7 +30,11 @@ test("pairing device store atomically persists only token digests with private p
     store.save(sample());
     assert.deepEqual(store.load(), sample());
     const info = await stat(file);
-    assert.equal(info.mode & 0o777, 0o600);
+    if (process.platform === "win32") {
+      assert.equal(hasOwnerOnlyMode(info.mode), true);
+    } else {
+      assert.equal(info.mode & 0o777, 0o600);
+    }
     const raw = await readFile(file, "utf8");
     assert.equal(raw.includes(Buffer.alloc(32, 7).toString("base64url")), true);
     assert.equal(raw.includes("plain-device-token"), false);
@@ -53,7 +57,8 @@ test("pairing device store refuses corrupt or malformed records without overwrit
   }
 });
 
-test("pairing device store rejects symlink targets", async () => {
+test("pairing device store rejects symlink targets", async t => {
+  if (process.platform === "win32") return t.skip("Windows symlink creation may require elevated privileges or Developer Mode.");
   const directory = await mkdtemp(path.join(os.tmpdir(), "freedom-device-store-"));
   try {
     const target = path.join(directory, "target.json");
