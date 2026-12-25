@@ -27,10 +27,10 @@ jobs:
 
       - name: Validate signing configuration
         env:
-          TEAM_ID: ${ secrets.APPLE_TEAM_ID }
-          ASC_KEY_ID: ${ secrets.APP_STORE_CONNECT_KEY_ID }
-          ASC_ISSUER_ID: ${ secrets.APP_STORE_CONNECT_ISSUER_ID }
-          ASC_PRIVATE_KEY: ${ secrets.APP_STORE_CONNECT_PRIVATE_KEY }
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
           SHOULD_UPLOAD: ${ inputs.upload_to_testflight }
         run: |
           set -euo pipefail
@@ -43,11 +43,11 @@ jobs:
 
       - name: Configure App Store Connect API authentication
         env:
-          ASC_KEY_ID: ${ secrets.APP_STORE_CONNECT_KEY_ID }
-          ASC_PRIVATE_KEY: ${ secrets.APP_STORE_CONNECT_PRIVATE_KEY }
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          KEY_DIR="$RUNNER_TEMP/private_keys"
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
           mkdir -p "$KEY_DIR"
           printf '%s' "$ASC_PRIVATE_KEY" > "$KEY_DIR/AuthKey_$ASC_KEY_ID.p8"
           chmod 600 "$KEY_DIR/AuthKey_$ASC_KEY_ID.p8"
@@ -67,9 +67,9 @@ jobs:
 
       - name: Archive with Apple-managed signing
         env:
-          TEAM_ID: ${ secrets.APPLE_TEAM_ID }
-          ASC_KEY_ID: ${ secrets.APP_STORE_CONNECT_KEY_ID }
-          ASC_ISSUER_ID: ${ secrets.APP_STORE_CONNECT_ISSUER_ID }
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           set -euo pipefail
           xcodebuild archive \
@@ -88,9 +88,9 @@ jobs:
 
       - name: Export signed iPhone package
         env:
-          TEAM_ID: ${ secrets.APPLE_TEAM_ID }
-          ASC_KEY_ID: ${ secrets.APP_STORE_CONNECT_KEY_ID }
-          ASC_ISSUER_ID: ${ secrets.APP_STORE_CONNECT_ISSUER_ID }
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
@@ -120,15 +120,15 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: project-freedom-iphone-ipa
-          path: ${ runner.temp }/export/*.ipa
+          path: ${{ runner.temp }}/export/*.ipa
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload to TestFlight
         if: inputs.upload_to_testflight
         env:
-          ASC_KEY_ID: ${ secrets.APP_STORE_CONNECT_KEY_ID }
-          ASC_ISSUER_ID: ${ secrets.APP_STORE_CONNECT_ISSUER_ID }
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           set -euo pipefail
           xcrun iTMSTransporter -m upload \
