@@ -1,0 +1,82 @@
+import { randomBytes } from "node:crypto";
+import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
+import { hostname, networkInterfaces, homedir } from "node:os";
+import path from "node:path";
+import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+import { ensureDesktopCertificate } from "./certificate-manager.js";
+
+const dataDirectory = path.join(homedir(), ".project-freedom");
+await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
+await chmod(dataDirectory, 0o700);
+
+async function loadOwnerToken() {
+  const file = path.join(dataDirectory, "owner-token");
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.isSymbolicLink()) throw new Error("Owner token path must be a regular file, not a symlink.");
+    const value = (await readFile(file, "utf8")).trim();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(value)) throw new Error("The stored owner token is invalid; refusing to replace it automatically.");
+    await chmod(file, 0o600);
+    return { value, created: false, file };
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const value = randomBytes(32).toString("base64url");
+  const handle = await open(file, "wx", 0o600);
+  try { await handle.writeFile(value + "\n", "utf8"); }
+  finally { await handle.close(); }
+  await chmod(file, 0o600);
+  return { value, created: true, file };
+}
+
+function networkAddresses() {
+  const values = [];
+  for (const entries of Object.values(networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry.internal) continue;
+      const address = entry.family === "IPv6" && !entry.address.includes("%")
+        ? "[" + entry.address + "]"
+        : entry.address;
+      values.push(address);
+    }
+  }
+  return [...new Set(values)];
+}
+
+const port = Number(process.env.FREEDOM_DESKTOP_PORT || 8765);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("FREEDOM_DESKTOP_PORT must be between 1 and 65535.");
+const certificate = await ensureDesktopCertificate({ directory: path.join(dataDirectory, "tls") });
+const owner = await loadOwnerToken();
+const runtime = createFreedomDesktopRuntime({
+  memoryDirectory: path.join(dataDirectory, "memory"),
+  host: "0.0.0.0",
+  port,
+  allowRemote: true,
+  token: owner.value,
+  tlsOptions: { key: certificate.key, cert: certificate.cert },
+  ...(process.env.FREEDOM_MODEL ? {
+    modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
+    model: process.env.FREEDOM_MODEL
+  } : {})
+});
+const address = await runtime.start();
+console.log("\nProject Freedom desktop host is running.");
+console.log("Dashboard: https://localhost:" + address.port);
+for (const host of networkAddresses()) console.log("iPhone / LAN: https://" + host + ":" + address.port);
+console.log("Desktop name: " + hostname());
+console.log("Certificate SHA-256: " + runtime.certificateFingerprint);
+console.log("Private data directory: " + dataDirectory);
+console.log("Owner token file: " + owner.file);
+if (owner.created) console.log("OWNER TOKEN (copy it now; it will not be shown again): " + owner.value);
+console.log("Pairing requires the iPhone and desktop to be on a reachable network. Allow this app through your OS firewall if prompted; no firewall rules are changed automatically.");
+console.log("Press Ctrl+C to stop the desktop host.\n");
+
+let stopping = false;
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  await runtime.close();
+  process.exit(0);
+}
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);
