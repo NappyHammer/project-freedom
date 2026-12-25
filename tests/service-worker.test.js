@@ -54,6 +54,11 @@ function createWorkerHarness(fetchImpl) {
   vm.runInNewContext(source, { self, caches, fetch: fetchImpl, URL, Promise });
   return {
     entries,
+    async install() {
+      const pending = [];
+      listeners.get("install")({ waitUntil(promise) { pending.push(promise); } });
+      await Promise.all(pending);
+    },
     async dispatchFetch(request) {
       const pending = [];
       let responsePromise = null;
@@ -98,6 +103,7 @@ test("private and no-store shell responses are never written to the offline cach
 
 test("offline navigation falls back to the cached app shell", async () => {
   const harness = createWorkerHarness(async () => { throw new Error("offline"); });
+  await harness.install();
   const result = await harness.dispatchFetch({
     url: "https://freedom.example/app/a/deep/link", method: "GET", mode: "navigate"
   });
