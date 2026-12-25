@@ -203,6 +203,33 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(response.dataUri, "data:image/jpeg;base64,aGVsbG8=")
     }
 
+    func testMemohWebSocketRequestUsesSingleUseTicketAndConfiguredOrigin() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example/api"))))
+        let request = try client.makeMemohWebSocketRequest(
+            botID: "bot-1",
+            ticket: "encrypted_ticket-123",
+            appOrigin: "https://nappyhammer.github.io/"
+        )
+        XCTAssertEqual(request.url?.absoluteString, "wss://freedom.example/api/memoh/bots/bot-1/web/ws")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://nappyhammer.github.io")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"), "freedom-chat-v1, freedom-auth.encrypted_ticket-123")
+        XCTAssertFalse(request.url?.absoluteString.contains("encrypted_ticket") ?? true)
+    }
+
+    func testMemohWebSocketRequestRejectsUnsafeBotTicketAndOrigin() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "../bot", ticket: "ticket", appOrigin: "https://nappyhammer.github.io"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "bot-1", ticket: "bad ticket", appOrigin: "https://nappyhammer.github.io"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "bot-1", ticket: "ticket", appOrigin: "http://nappyhammer.github.io"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "bot-1", ticket: "ticket", appOrigin: "https://user:pass@nappyhammer.github.io"))
+    }
+
+    func testMemohChatSessionDecodesWorkerResponse() throws {
+        let session = try JSONDecoder().decode(MemohChatSession.self, from: Data(#"{"id":"session-1","title":"My conversation"}"#.utf8))
+        XCTAssertEqual(session.id, "session-1")
+        XCTAssertEqual(session.displayTitle, "My conversation")
+    }
+
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
         let json = """
         {
