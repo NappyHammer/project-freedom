@@ -268,6 +268,18 @@ export function createDesktopRuntime({
       response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
       response.end("window.freedomCertificateFingerprint = " + JSON.stringify(fingerprint) + ";"); return;
     }
+    if (request.method === "GET" && url.pathname === "/desktop-certificate.cer") {
+      if (!tlsEnabled) return json(response, 404, { error: "HTTPS certificate is not configured." }, corsOrigin);
+      const certificate = new X509Certificate(tlsOptions.cert);
+      response.writeHead(200, {
+        "content-type": "application/pkix-cert",
+        "content-disposition": "attachment; filename=project-freedom-desktop.cer",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      });
+      response.end(certificate.raw);
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       return json(response, 200, { ok: true, runtime: "project-freedom-desktop" }, corsOrigin);
     }
