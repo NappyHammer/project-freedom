@@ -31,12 +31,14 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 
 ## Verification status
 
-- The current project regression workflow passed **233/233 tests** on branch `feat/multi-conversation-history` ([run #51747799626](https://github.com/NappyHammer/project-freedom/actions/runs/51747799626)). This includes conversation-first navigation, local/cloud history state, sign-out cleanup, automatic scroll-to-latest, and the UI contract checks.
-- The native workflow's Swift core test job passed on commit `900a425f890ec3e9773edfab945f0a9d6cd86264` ([run #51747799605](https://github.com/NappyHammer/project-freedom/actions/runs/51747799605)).
-- The unsigned iOS Simulator job for that same commit was still queued at the last status check. Do not treat the current branch as simulator-build-verified until that job completes successfully. An earlier simulator build passed on the prior native baseline ([run #51713880367](https://github.com/NappyHammer/project-freedom/actions/runs/51713880367)); it does not validate subsequent changes.
-- The backend/browser regression suite and Worker checks are maintained separately. The Worker supports native URLSession requests without an Origin header, with request-authentication and cross-origin rejection coverage; see [the native API contract](NATIVE-API-CONTRACT.md).
-- The native app includes Apple sign-in, cloud chat/history, local PocketPal chat, task approvals/retry, image generation, bounded read-only text-file import, account export/deletion, Memoh connector management/chat, and on-device Calendar & Reminders. These integrations still require live-provider and physical-device validation.
-- CI builds are unsigned simulator builds. They do not install the app on a physical iPhone or produce a TestFlight-ready package.
+Latest validated branch head: `e8053331846f17f9cb31a11b1ee404d8147d6a8f` on `feat/multi-conversation-history`.
+
+- The project regression workflow passed **233/233 tests** on this exact commit ([run #51750411526](https://github.com/NappyHammer/project-freedom/actions/runs/51750411526)). The run also completed the Cloudflare Worker deployment dry-run successfully; it did not publish a deployment.
+- The native workflow passed **58/58 Swift core tests** on this exact commit, including local conversation persistence/migration, PocketPal request validation, and bounded text-file import ([run #51750411541](https://github.com/NappyHammer/project-freedom/actions/runs/51750411541)).
+- The same native workflow completed the **unsigned iOS Simulator build successfully** with Xcode 26.6 ([run #51750411541](https://github.com/NappyHammer/project-freedom/actions/runs/51750411541)). XcodeGen project generation and the simulator build both completed.
+- The Worker/browser regression suite and native API contract are separate from the SwiftUI simulator build. The Worker supports native URLSession requests without an Origin header, with request-authentication and cross-origin rejection coverage; see [the native API contract](NATIVE-API-CONTRACT.md).
+- These checks validate source-level regressions, the platform-independent Swift package, and simulator compilation. They do **not** validate UI behavior on a physical iPhone, Apple/Firebase sign-in, live Worker/Memoh connectivity, PocketPal connectivity, EventKit permission flows, Siri/Shortcuts behavior, or distribution signing.
+- CI output is an **unsigned simulator app**, not an installable signed iPhone package or TestFlight build.
 
 ## Current limitations
 
