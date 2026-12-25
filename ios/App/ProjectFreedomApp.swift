@@ -830,9 +830,26 @@ private struct ConversationView: View {
     private func ensureFreshSession() async throws -> FirebaseAuthSession? {
         guard let current = authSession, let client = firebaseClient else { return nil }
         if current.expiresAt.timeIntervalSinceNow > 300 { return current }
-        let refreshed = try await client.refreshIDToken()
-        authSession = refreshed
-        return refreshed
+        do {
+            let refreshed = try await client.refreshIDToken()
+            authSession = refreshed
+            return refreshed
+        } catch {
+            guard (error as? FirebaseAuthenticationError)?.invalidatesStoredSession == true else {
+                throw error
+            }
+            // A terminal refresh-token response invalidates the saved session.
+            // Remove it before switching the UI back to sign-in; fail closed if
+            // Keychain cleanup itself fails.
+            try client.signOut()
+            authSession = nil
+            cloudConversations = []
+            activeCloudConversationID = "default"
+            messages = []
+            draft = ""
+            attachments = []
+            throw error
+        }
     }
 
     @MainActor
