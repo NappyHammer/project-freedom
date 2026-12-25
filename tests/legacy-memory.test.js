@@ -82,4 +82,7 @@ test("conversation saves are serialized and stale writes are skipped after clear
   assert.match(app, /if\(conversationEpoch!==historyEpoch\)\{pending\.remove\(\);return;\}/);
   assert.match(app, /await persistHistory\(conversationEpoch\)/);
   assert.match(app, /history=\[\];clearLegacyMemory\(localStorage\)/);
+  assert.match(app, /localDataClearing = false/);
+  assert.match(app, /if\(localDataClearing\|\|!confirm\(/);
+  assert.match(app, /if\(!value\|\|localDataClearing\|\|\(!engine/);
 });
