@@ -15,7 +15,7 @@ public enum FreedomTensorMath {
         }
         try validateFinite(lhs)
         try validateFinite(rhs)
-        return zip(lhs, rhs).map(+)
+        return zip(lhs, rhs).map { $0 + $1 }
     }
 
     public static func multiplyElementwise(_ lhs: [Float], _ rhs: [Float]) throws -> [Float] {
@@ -24,7 +24,7 @@ public enum FreedomTensorMath {
         }
         try validateFinite(lhs)
         try validateFinite(rhs)
-        return zip(lhs, rhs).map(*)
+        return zip(lhs, rhs).map { $0 * $1 }
     }
 
     public static func silu(_ input: [Float]) throws -> [Float] {
