@@ -119,6 +119,9 @@ Project Freedom's self-improvement roadmap is documented in [`docs/SELF-IMPROVEM
 
 ## Desktop host and device pairing
 
+The experimental website-to-Windows connection page and its iPhone certificate-trust steps are documented in [`docs/WEB-DESKTOP-PAIRING.md`](docs/WEB-DESKTOP-PAIRING.md). The browser client is `desktop-connect.html`; it uses a separate in-memory device credential and never asks for the desktop owner token.
+
+
 The desktop runtime now includes a browser-based owner dashboard and managed local HTTPS certificate setup.
 
 ### Start the desktop host
