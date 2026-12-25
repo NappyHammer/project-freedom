@@ -44,6 +44,11 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 9. Confirm invalid/expired/replayed tickets, wrong bot IDs, and mismatched origins are rejected by the Worker.
 10. Record device model, iOS version, handshake result, reconnect behavior, and redacted Worker/Memoh logs.
 
+11. Trigger a structured user-input request from a staging agent with required text, single-select, multi-select, and optional custom-answer questions. Confirm required fields block submission when unanswered.
+12. Submit valid answers and confirm the agent resumes; cancel a separate request and confirm Memoh acknowledges the cancellation.
+13. Switch conversations while an input request is pending and confirm the old form and answer state are cleared.
+
+
 ### Native action approvals
 
 1. Sign in with Apple using the configured Firebase test account and open the Approvals tab.
@@ -97,7 +102,6 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 - Confirm the safety attestation starts enabled. Verify sending is disabled if it is switched off.
 - Send a harmless prompt. Confirm streamed text appears and the run can be stopped.
 - Use a test agent configured to require approval for every external tool. Confirm pending approval displays the tool and arguments; approve once and reject once, and verify server acknowledgement.
-- Trigger Memoh user-input prompts for text, single-select, and multi-select questions. Confirm required answers are validated, custom answers are supported, and cancellation is acknowledged.
 - Confirm the Worker WebSocket handshake uses the single-use ticket subprotocol and exact configured Origin; confirm the ticket never appears in the URL.
 - Background/foreground the app and verify the socket disconnects cleanly; reconnect by refreshing/reselecting the conversation.
 - Verify an invalid/expired ticket, unconfigured Memoh server, or expired upstream session fails closed with a visible error.
