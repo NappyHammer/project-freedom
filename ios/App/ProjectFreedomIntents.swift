@@ -13,7 +13,7 @@ struct AddFreedomReminderIntent: AppIntent {
     @Parameter(title: "Reminder")
     var reminderTitle: String
 
-    @Parameter(title: "Due date", default: .now)
+    @Parameter(title: "Due date")
     var dueDate: Date
 
     static var parameterSummary: some ParameterSummary {
