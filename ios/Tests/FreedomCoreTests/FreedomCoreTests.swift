@@ -102,7 +102,8 @@ final class FreedomCoreTests: XCTestCase {
 
         try await store.clear()
         let recovered = try await store.createConversation()
-        XCTAssertEqual(try await store.loadConversations(), [recovered])
+        let restored = try await store.loadConversations()
+        XCTAssertEqual(restored, [recovered])
         try await store.clear()
         try? FileManager.default.removeItem(at: directory)
     }
