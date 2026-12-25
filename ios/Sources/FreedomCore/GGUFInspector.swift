@@ -22,6 +22,16 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let ropeTheta: Double
 }
 
+public struct GGUFSentencePieceVocabulary: Equatable, Sendable {
+    public let tokens: [String]
+    public let scores: [Float]
+    public let tokenTypes: [Int]
+    public let bosTokenId: Int?
+    public let eosTokenId: Int?
+    public let unknownTokenId: Int?
+    public let addBosToken: Bool
+}
+
 public struct GGUFTensorDescriptor: Equatable, Sendable {
     public let name: String
     public let dimensions: [Int]
@@ -36,6 +46,7 @@ public struct GGUFModelInspection: Equatable, Sendable {
     public let alignment: Int
     public let tokenizerModel: String?
     public let vocabularySize: Int?
+    public let sentencePiece: GGUFSentencePieceVocabulary?
     public let llama: GGUFLlamaConfiguration?
     public let tensorDataStart: Int
     public let tensors: [GGUFTensorDescriptor]
@@ -48,6 +59,9 @@ private enum GGUFValue {
     case floating(Double)
     case boolean(Bool)
     case arrayCount(Int)
+    case strings([String])
+    case floats([Double])
+    case integers([Int64])
 }
 
 private struct GGUFReader {
@@ -134,9 +148,44 @@ private struct GGUFReader {
         guard count <= 10_000_000, elementType != 9 else {
             throw GGUFInspectionError.invalidMetadata
         }
-        for _ in 0..<Int(count) {
-            _ = try readScalar(elementType)
+        if elementType == 8 {
+            var values: [String] = []
+            values.reserveCapacity(Int(count))
+            for _ in 0..<Int(count) {
+                guard case let .string(value) = try readScalar(elementType) else {
+                    throw GGUFInspectionError.invalidMetadata
+                }
+                values.append(value)
+            }
+            return .strings(values)
         }
+        if elementType == 6 {
+            var values: [Double] = []
+            values.reserveCapacity(Int(count))
+            for _ in 0..<Int(count) {
+                guard case let .floating(value) = try readScalar(elementType) else {
+                    throw GGUFInspectionError.invalidMetadata
+                }
+                values.append(value)
+            }
+            return .floats(values)
+        }
+        if [0, 1, 2, 3, 4, 5, 10, 11].contains(elementType) {
+            var values: [Int64] = []
+            values.reserveCapacity(Int(count))
+            for _ in 0..<Int(count) {
+                let scalar = try readScalar(elementType)
+                switch scalar {
+                case .integer(let value): values.append(value)
+                case .unsigned(let value):
+                    guard value <= UInt64(Int64.max) else { throw GGUFInspectionError.invalidMetadata }
+                    values.append(Int64(value))
+                default: throw GGUFInspectionError.invalidMetadata
+                }
+            }
+            return .integers(values)
+        }
+        for _ in 0..<Int(count) { _ = try readScalar(elementType) }
         return .arrayCount(Int(count))
     }
 }
@@ -185,11 +234,53 @@ public enum GGUFInspector {
         let tokenizerModel: String?
         if case let .string(value)? = metadata["tokenizer.ggml.model"] { tokenizerModel = value } else { tokenizerModel = nil }
         let vocabularySize: Int?
-        if case let .arrayCount(count)? = metadata["tokenizer.ggml.tokens"] {
+        if case let .strings(tokens)? = metadata["tokenizer.ggml.tokens"] {
+            guard tokens.count >= 2, tokens.allSatisfy({ !$0.isEmpty }) else {
+                throw GGUFInspectionError.invalidMetadata
+            }
+            vocabularySize = tokens.count
+        } else if case let .arrayCount(count)? = metadata["tokenizer.ggml.tokens"] {
             guard count >= 2 else { throw GGUFInspectionError.invalidMetadata }
             vocabularySize = count
         } else {
             vocabularySize = nil
+        }
+
+        let sentencePiece: GGUFSentencePieceVocabulary?
+        if tokenizerModel == "llama" {
+            guard case let .strings(tokens)? = metadata["tokenizer.ggml.tokens"],
+                  case let .floats(scores)? = metadata["tokenizer.ggml.scores"],
+                  case let .integers(rawTypes)? = metadata["tokenizer.ggml.token_type"],
+                  tokens.count == scores.count,
+                  tokens.count == rawTypes.count,
+                  scores.allSatisfy({ $0.isFinite }),
+                  rawTypes.allSatisfy({ (0...6).contains($0) }) else {
+                throw GGUFInspectionError.invalidMetadata
+            }
+            let bos = try positiveOrZeroInteger(metadata["tokenizer.ggml.bos_token_id"])
+            let eos = try positiveOrZeroInteger(metadata["tokenizer.ggml.eos_token_id"])
+            let unknown = try positiveOrZeroInteger(metadata["tokenizer.ggml.unknown_token_id"])
+                ?? positiveOrZeroInteger(metadata["tokenizer.ggml.unk_token_id"])
+            for id in [bos, eos, unknown].compactMap({ $0 }) where id >= tokens.count {
+                throw GGUFInspectionError.invalidMetadata
+            }
+            let addBos: Bool
+            if case let .boolean(value)? = metadata["tokenizer.ggml.add_bos_token"] {
+                addBos = value
+            } else {
+                addBos = false
+            }
+            sentencePiece = GGUFSentencePieceVocabulary(
+                tokens: tokens,
+                scores: scores.map(Float.init),
+                tokenTypes: rawTypes.map(Int.init),
+                bosTokenId: bos,
+                eosTokenId: eos,
+                unknownTokenId: unknown,
+                addBosToken: addBos
+            )
+        } else {
+            sentencePiece = nil
         }
 
         let alignment = try positiveInteger(metadata["general.alignment"]) ?? 32
@@ -303,6 +394,7 @@ public enum GGUFInspector {
             alignment: alignment,
             tokenizerModel: tokenizerModel,
             vocabularySize: vocabularySize,
+            sentencePiece: sentencePiece,
             llama: llama,
             tensorDataStart: dataStart,
             tensors: tensors
@@ -322,6 +414,20 @@ public enum GGUFInspector {
         guard integer > 0, integer <= UInt64(Int.max) else {
             throw GGUFInspectionError.invalidMetadata
         }
+        return Int(integer)
+    }
+
+    private static func positiveOrZeroInteger(_ value: GGUFValue?) throws -> Int? {
+        guard let value else { return nil }
+        let integer: UInt64
+        switch value {
+        case .unsigned(let number): integer = number
+        case .integer(let number):
+            guard number >= 0 else { throw GGUFInspectionError.invalidMetadata }
+            integer = UInt64(number)
+        default: throw GGUFInspectionError.invalidMetadata
+        }
+        guard integer <= UInt64(Int.max) else { throw GGUFInspectionError.invalidMetadata }
         return Int(integer)
     }
 
