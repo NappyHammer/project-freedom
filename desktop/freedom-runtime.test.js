@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
@@ -37,6 +37,59 @@ test("desktop composition exposes registered memory capabilities without grantin
     ]);
     assert.equal(data.capabilities.every(item => item.available === false), true);
     assert.equal(data.capabilities.every(item => item.missingPermissions.length === 1), true);
+  });
+});
+
+
+test("project inspection is registered only for an explicitly selected root and requires its permission", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-project-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(path.join(project, "tests"));
+  await writeFile(path.join(project, "tests", "sample.test.js"), "test('sample', () => {});");
+  await writeFile(path.join(project, "package.json"), JSON.stringify({
+    scripts: { test: "node --test" }
+  }));
+
+  await withRuntime({ projectDirectory: project }, async ({ runtime, base }) => {
+    const list = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const capabilities = (await list.json()).capabilities;
+    const inspector = capabilities.find(item => item.id === "development.project.inspect");
+    assert.ok(inspector);
+    assert.equal(inspector.available, false);
+    assert.deepEqual(inspector.missingPermissions, ["development.inspect"]);
+
+    const denied = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({ plan: [{
+        id: "inspect",
+        capabilityId: "development.project.inspect",
+        task: "development.inspect",
+        input: {}
+      }] })
+    });
+    assert.equal((await denied.json()).status, "failed");
+  });
+
+  await withRuntime({
+    projectDirectory: project,
+    grantedPermissions: ["development.inspect"]
+  }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({ plan: [{
+        id: "inspect",
+        capabilityId: "development.project.inspect",
+        task: "development.inspect",
+        input: {}
+      }] })
+    });
+    const result = await response.json();
+    assert.equal(result.status, "completed");
+    assert.equal(result.steps[0].output.summary.testFileCount, 1);
+    assert.deepEqual(result.steps[0].output.packageScripts, { test: "node --test" });
+    assert.equal(JSON.stringify(result).includes("test('sample'"), false);
   });
 });
 
