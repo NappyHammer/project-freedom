@@ -278,7 +278,16 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.match(dashboard.text, /Desktop control center/);
     assert.match(dashboard.headers["content-security-policy"], /frame-ancestors 'none'/);
     const config = await requestPinnedTestHttps(base + "/dashboard-config.js");
+    assert.match(config.text, new RegExp(certificate.fingerprint.replace(/[.*+?^${}()|[\]\\]/g, "\\    const config = await requestPinnedTestHttps(base + "/dashboard-config.js");
     assert.match(config.text, new RegExp(certificate.fingerprint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);")));
+    const certificateDownload = await requestPinnedTestHttps(base + "/desktop-certificate.cer");
+    assert.equal(certificateDownload.status, 200);
+    assert.match(certificateDownload.headers["content-type"], /application\/pkix-cert/);
+    const trustProfile = await requestPinnedTestHttps(base + "/desktop-trust.mobileconfig");
+    assert.equal(trustProfile.status, 200);
+    assert.match(trustProfile.text, /com\.apple\.security\.root/);
+    assert.ok(trustProfile.text.includes(certificate.cert.toString("base64")));
     assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);
 
     const sessionResponse = await requestPinnedTestHttps(base + "/v1/pairing/session", {
