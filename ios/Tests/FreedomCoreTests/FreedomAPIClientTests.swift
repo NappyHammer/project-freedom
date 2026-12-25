@@ -178,6 +178,31 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertTrue(connectors.items.first?.enabled ?? false)
     }
 
+    func testImageGenerationRequestUsesAuthenticatedWorkerContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeImageRequest(prompt: "  A red fox in a snowy forest  ", firebaseIDToken: "firebase-token")
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/agent/image")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+        let payload = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: String])
+        XCTAssertEqual(object, ["prompt": "A red fox in a snowy forest"])
+    }
+
+    func testImageGenerationRejectsInvalidPromptAndToken() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeImageRequest(prompt: "  ", firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeImageRequest(prompt: String(repeating: "x", count: 1_501), firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeImageRequest(prompt: "valid prompt", firebaseIDToken: "token with spaces"))
+    }
+
+    func testImageGenerationResponseDecodes() throws {
+        let json = #"{"model":"@cf/black-forest-labs/flux-1-schnell","dataUri":"data:image/jpeg;base64,aGVsbG8="}"#.data(using: .utf8)!
+        let response = try JSONDecoder().decode(AgentImageResponse.self, from: json)
+        XCTAssertEqual(response.model, "@cf/black-forest-labs/flux-1-schnell")
+        XCTAssertEqual(response.dataUri, "data:image/jpeg;base64,aGVsbG8=")
+    }
+
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
         let json = """
         {

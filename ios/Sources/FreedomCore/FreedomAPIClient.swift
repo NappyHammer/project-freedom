@@ -114,6 +114,11 @@ public struct AgentChatResponse: Decodable, Equatable, Sendable {
     }
 }
 
+public struct AgentImageResponse: Decodable, Equatable, Sendable {
+    public let model: String
+    public let dataUri: String
+}
+
 public struct AgentSource: Decodable, Equatable, Sendable {
     public let title: String
     public let url: URL
@@ -154,6 +159,31 @@ public struct FreedomAPIClient: Sendable {
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         return try JSONDecoder().decode(AgentChatResponse.self, from: data)
+    }
+
+    public func makeImageRequest(prompt: String, firebaseIDToken: String) throws -> URLRequest {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.utf16.count >= 3, trimmed.utf16.count <= 1_500 else { throw RequestError.invalidInput }
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/image"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(ImageRequest(prompt: trimmed))
+        return request
+    }
+
+    public func generateImage(prompt: String, firebaseIDToken: String) async throws -> AgentImageResponse {
+        let request = try makeImageRequest(prompt: prompt, firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let result = try JSONDecoder().decode(AgentImageResponse.self, from: data)
+        guard result.model.utf16.count <= 200,
+              result.dataUri.hasPrefix("data:image/jpeg;base64,"),
+              result.dataUri.utf16.count <= 14_000_000 else {
+            throw FreedomAPIError.invalidResponse
+        }
+        return result
     }
 
     public func loadHistory(firebaseIDToken: String) async throws -> [AgentHistoryMessage] {
@@ -426,6 +456,7 @@ public struct FreedomAPIClient: Sendable {
     private struct MemohLoginBody: Encodable { let username: String; let password: String }
     private struct MemohConnectorUpdate: Encodable { let enabled: Bool }
     private struct MemohItemsResponse<Item: Decodable>: Decodable { let items: [Item] }
+    private struct ImageRequest: Encodable { let prompt: String }
     private struct ChatRequest: Encodable { let message: String }
     private struct CreateTaskBody: Encodable { let title: String; let details: String }
     private struct HistoryResponse: Decodable { let messages: [AgentHistoryMessage] }

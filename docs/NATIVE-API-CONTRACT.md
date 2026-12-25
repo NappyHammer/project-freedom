@@ -43,7 +43,21 @@ Response fields:
 
 The Worker currently returns a complete JSON response, not a streaming response.
 
-### Conversation history
+### Native image generation
+
+The Images tab uses the authenticated `POST /agent/image` Worker route.
+
+Request:
+```json
+{ "prompt": "A red fox in a snowy forest" }
+```
+
+- Prompt length is limited to 3–1,500 UTF-16 code units.
+- The Worker applies its per-user image-generation rate limit and validates the generated JPEG data URI.
+- The native client checks the response MIME prefix and response-size bound before decoding the image for display.
+- This is cloud image generation through the existing Workers AI binding, not on-device generation. It requires the Worker AI binding and available account quota; no billing configuration or paid service is enabled by this client change.
+
+## Conversation history
 
 `GET /agent/history`
 
