@@ -18,7 +18,7 @@ public enum FreedomMetalError: Error, Equatable {
 /// a small, auditable device boundary rather than depending on a third-party
 /// inference runtime. Higher-level transformer operations remain orchestrated
 /// by Project Freedom.
-public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, FreedomQ4KMatrixVectorExecuting, @unchecked Sendable {
+public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, FreedomQ4KMatrixVectorExecuting, FreedomQ5KMatrixVectorExecuting, @unchecked Sendable {
     private static let maximumTensorElements = 64 * 1024 * 1024
     private let device: MTLDevice
     private let queue: MTLCommandQueue
@@ -102,6 +102,48 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         }
         output[row] = sum;
     }
+
+    kernel void freedom_q5k_matvec(
+        device const uchar *weights [[buffer(0)]],
+        device const float *input [[buffer(1)]],
+        device float *output [[buffer(2)]],
+        constant uint &rows [[buffer(3)]],
+        constant uint &columns [[buffer(4)]],
+        uint row [[thread_position_in_grid]]
+    ) {
+        if (row >= rows) return;
+        const uint blocksPerRow = columns / 256;
+        float sum = 0.0f;
+        for (uint blockIndex = 0; blockIndex < blocksPerRow; ++blockIndex) {
+            const uint base = (row * blocksPerRow + blockIndex) * 176;
+            const ushort dBits = ushort(weights[base]) | (ushort(weights[base + 1]) << 8);
+            const ushort minBits = ushort(weights[base + 2]) | (ushort(weights[base + 3]) << 8);
+            const float d = float(as_type<half>(dBits));
+            const float dmin = float(as_type<half>(minBits));
+            device const uchar *packedScales = weights + base + 4;
+            device const uchar *highBits = weights + base + 16;
+            device const uchar *quants = weights + base + 48;
+            const uint inputStart = blockIndex * 256;
+            for (uint group = 0; group < 4; ++group) {
+                const uint2 sm0 = freedom_q4k_scale_min(packedScales, group * 2);
+                const uint2 sm1 = freedom_q4k_scale_min(packedScales, group * 2 + 1);
+                const uchar mask0 = uchar(1u << (group * 2));
+                const uchar mask1 = uchar(1u << (group * 2 + 1));
+                for (uint index = 0; index < 32; ++index) {
+                    const uchar high = highBits[index];
+                    const uchar packed = quants[group * 32 + index];
+                    const float q0 = float((packed & 0x0f) | ((high & mask0) ? 16 : 0));
+                    const float q1 = float((packed >> 4) | ((high & mask1) ? 16 : 0));
+                    const float x0 = input[inputStart + group * 64 + index];
+                    const float x1 = input[inputStart + group * 64 + index + 32];
+                    const float w0 = d * float(sm0.x) * q0 - dmin * float(sm0.y);
+                    const float w1 = d * float(sm1.x) * q1 - dmin * float(sm1.y);
+                    sum += w0 * x0 + w1 * x1;
+                }
+            }
+        }
+        output[row] = sum;
+    }
     """
 
     public init(
@@ -127,6 +169,10 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
                 throw FreedomMetalError.shaderCompilationFailed
             }
             self.q4kPipeline = try device.makeComputePipelineState(function: q4kFunction)
+            guard let q5kFunction = library.makeFunction(name: "freedom_q5k_matvec") else {
+                throw FreedomMetalError.shaderCompilationFailed
+            }
+            self.q5kPipeline = try device.makeComputePipelineState(function: q5kFunction)
         } catch {
             throw FreedomMetalError.shaderCompilationFailed
         }
@@ -239,6 +285,119 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         guard commandBuffer.status == .completed else {
             throw FreedomMetalError.commandExecutionFailed(
                 commandBuffer.error?.localizedDescription ?? "Q4_K Metal command buffer did not complete."
+            )
+        }
+        let pointer = outputBuffer.contents().bindMemory(to: Float.self, capacity: outputCount)
+        let result = Array(UnsafeBufferPointer(start: pointer, count: outputCount))
+        guard result.allSatisfy(\.isFinite) else {
+            throw FreedomMetalError.tensorDataInvalid
+        }
+        return result
+    }
+
+    /// Executes a compressed Q5_K matrix-vector projection on Metal.
+    /// Quantized tensors are copied to a bounded per-executor cache once; if the
+    /// cache budget or device allocation is unavailable, nil requests CPU fallback.
+    public func multiplyQ5K(
+        _ tensor: GGUFTensorDescriptor,
+        from data: Data,
+        tensorDataStart: Int,
+        input: [Float],
+        rows: Int,
+        columns: Int
+    ) throws -> [Float]? {
+        guard rows > 0, columns > 0, columns.isMultiple(of: 256),
+              rows <= Int(UInt32.max), columns <= Int(UInt32.max),
+              rows <= Int.max / columns,
+              tensor.dimensions.reversed().elementsEqual([rows, columns]),
+              tensor.ggmlType == 13, input.count == columns,
+              input.allSatisfy(\.isFinite),
+              tensorDataStart >= 0, tensor.offset >= 0,
+              tensorDataStart <= data.count,
+              tensor.offset <= data.count - tensorDataStart else {
+            throw FreedomMetalError.tensorDataInvalid
+        }
+        let blocksPerRow = columns / 256
+        let (blockCount, blockOverflow) = rows.multipliedReportingOverflow(by: blocksPerRow)
+        guard !blockOverflow, blockCount <= Int.max / 176 else {
+            throw FreedomMetalError.matrixDimensionsInvalid
+        }
+        let payloadBytes = blockCount * 176
+        let payloadStart = tensorDataStart + tensor.offset
+        guard payloadStart <= data.count, payloadBytes <= data.count - payloadStart else {
+            throw FreedomMetalError.tensorDataInvalid
+        }
+
+        guard let q5kCacheNamespace, !q5kCacheNamespace.isEmpty else { return nil }
+        let key = "\(q5kCacheNamespace)|\(tensor.name)|\(tensor.offset)|\(tensorDataStart)|\(rows)|\(columns)"
+        q5kBufferLock.lock()
+        let cached = q5kBuffers[key]
+        if cached == nil {
+            guard payloadBytes <= Self.maximumCachedQ5KBytes - q5kBufferBytes else {
+                q5kBufferLock.unlock()
+                return nil
+            }
+            // Validate block scales once before caching device memory.
+            for block in 0..<blockCount {
+                let base = payloadStart + block * 176
+                let dBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
+                let minBits = UInt16(data[base + 2]) | (UInt16(data[base + 3]) << 8)
+                guard Float16(bitPattern: dBits).isFinite,
+                      Float16(bitPattern: minBits).isFinite else {
+                    q5kBufferLock.unlock()
+                    throw FreedomMetalError.tensorDataInvalid
+                }
+            }
+            let created = data.withUnsafeBytes { raw -> MTLBuffer? in
+                guard let base = raw.baseAddress else { return nil }
+                return device.makeBuffer(
+                    bytes: base.advanced(by: payloadStart),
+                    length: payloadBytes,
+                    options: .storageModeShared
+                )
+            }
+            guard let created else {
+                q5kBufferLock.unlock()
+                return nil
+            }
+            q5kBuffers[key] = created
+            q5kBufferBytes += payloadBytes
+        }
+        let weightsBuffer = cached ?? q5kBuffers[key]!
+        q5kBufferLock.unlock()
+
+        let inputBytes = input.count * MemoryLayout<Float>.stride
+        let outputCount = rows
+        let outputBytes = outputCount * MemoryLayout<Float>.stride
+        guard let inputBuffer = input.withUnsafeBytes({ raw in
+            guard let base = raw.baseAddress else { return nil }
+            return device.makeBuffer(bytes: base, length: inputBytes, options: .storageModeShared)
+        }), let outputBuffer = device.makeBuffer(length: outputBytes, options: .storageModeShared) else {
+            return nil
+        }
+
+        var rowCount = UInt32(rows)
+        var columnCount = UInt32(columns)
+        guard let commandBuffer = queue.makeCommandBuffer(),
+              let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw FreedomMetalError.commandExecutionFailed("Could not create a Q5_K Metal command encoder.")
+        }
+        encoder.setComputePipelineState(q5kPipeline)
+        encoder.setBuffer(weightsBuffer, offset: 0, index: 0)
+        encoder.setBuffer(inputBuffer, offset: 0, index: 1)
+        encoder.setBuffer(outputBuffer, offset: 0, index: 2)
+        encoder.setBytes(&rowCount, length: MemoryLayout<UInt32>.stride, index: 3)
+        encoder.setBytes(&columnCount, length: MemoryLayout<UInt32>.stride, index: 4)
+        let threadCount = min(64, q5kPipeline.maxTotalThreadsPerThreadgroup)
+        let group = MTLSize(width: threadCount, height: 1, depth: 1)
+        let groups = MTLSize(width: (rows + threadCount - 1) / threadCount, height: 1, depth: 1)
+        encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: group)
+        encoder.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else {
+            throw FreedomMetalError.commandExecutionFailed(
+                commandBuffer.error?.localizedDescription ?? "Q5_K Metal command buffer did not complete."
             )
         }
         let pointer = outputBuffer.contents().bindMemory(to: Float.self, capacity: outputCount)
