@@ -358,7 +358,7 @@ private struct ConversationView: View {
                     .foregroundStyle(.primary)
                     .frame(width: 28, height: 28)
                     .background(Color(uiColor: .secondarySystemBackground), in: Circle())
-                Text(message.text)
+                Text(formattedAssistantText(message.text))
                     .font(.body)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -377,6 +377,10 @@ private struct ConversationView: View {
             }
             .frame(maxWidth: 720)
         }
+    }
+
+    private func formattedAssistantText(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text)) ?? AttributedString(text)
     }
 
     @MainActor
