@@ -6,8 +6,7 @@ public enum GGUFTensorDecodingError: Error, Equatable {
     case unsupportedType(UInt32)
     case truncatedPayload
     case nonFiniteValue
-
-
+}
 
 /// First-party decoder for common GGUF tensor encodings.
 /// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, and Q5_K GGML tensor blocks.
