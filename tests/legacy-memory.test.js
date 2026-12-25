@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MemoryStore, createWebStorageMemoryAdapter } from "../core/memory-store.js";
@@ -63,4 +64,12 @@ test("explicit clear removes legacy copies so they cannot resurrect deleted data
   assert.equal(clearLegacyMemory(target), 2);
   assert.equal(target.getItem("freedom-notes-v1"), null);
   assert.equal(target.getItem("freedom-chat-v1"), null);
+});
+
+test("the app waits for migration before clear and removes all legacy copies", async () => {
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /await localMemoryReady;await runCorePlan\(\[\{id:"clear-notes"/);
+  assert.match(app, /clearLegacyMemory\(localStorage\)/);
+  assert.match(app, /const localMemoryReady = initializeLocalMemory\(\)/);
+  assert.match(app, /migrateLegacyMemory\(\{ storage: localStorage, memoryStore \}\)/);
 });
