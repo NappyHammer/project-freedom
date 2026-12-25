@@ -20,28 +20,8 @@ struct ActionApprovalsView: View {
 
     var body: some View {
         List {
-            Section {
-                Text("Review exact proposed actions. Only public web search and webpage reading are currently executable. Other tools remain blocked until their provider adapters are implemented.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Action proposals") {
-                if actions.isEmpty && !isWorking {
-                    emptyActionsPlaceholder
-                }
-                ForEach(actions) { action in actionRow(action) }
-            } header: {
-                HStack {
-                    Text("Review queue")
-                    Spacer()
-                    Button(action: { Task { await loadActions() } }) {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .accessibilityLabel("Refresh action approvals")
-                }
-            } footer: {
-                Text("Approval is single-use and expires. Approving a read-only web action does not authorize sending messages, changing files, purchases, payments, or account changes.")
-            }
+            capabilityNotice
+            actionQueueSection
         }
         .navigationTitle("Approvals")
         .refreshable { await loadActions() }
@@ -85,6 +65,47 @@ struct ActionApprovalsView: View {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private var capabilityNotice: some View {
+        Section {
+            Text("Review exact proposed actions. Only public web search and webpage reading are currently executable. Other tools remain blocked until their provider adapters are implemented.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var actionQueueSection: some View {
+        Section {
+            actionQueueContent
+        } header: {
+            actionQueueHeader
+        } footer: {
+            Text("Approval is single-use and expires. Approving a read-only web action does not authorize sending messages, changing files, purchases, payments, or account changes.")
+        }
+    }
+
+    @ViewBuilder
+    private var actionQueueContent: some View {
+        if actions.isEmpty && !isWorking {
+            emptyActionsPlaceholder
+        }
+        ForEach(actions) { action in
+            actionRow(action)
+        }
+    }
+
+    private var actionQueueHeader: some View {
+        HStack {
+            Text("Review queue")
+            Spacer()
+            Button {
+                Task { await loadActions() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .accessibilityLabel("Refresh action approvals")
         }
     }
 
