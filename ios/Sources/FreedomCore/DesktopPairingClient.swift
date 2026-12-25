@@ -1,6 +1,7 @@
 import Foundation
+#if canImport(Security)
 import Security
-import CryptoKit
+#endif
 
 private struct DesktopIdentityResponse: Decodable {
     let transport: String
@@ -50,11 +51,15 @@ public struct DesktopPairingClient: Sendable {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
+        #if canImport(Security)
         self.identitySession = URLSession(
             configuration: configuration,
             delegate: UnverifiedDesktopIdentityDelegate(),
             delegateQueue: nil
         )
+        #else
+        self.identitySession = URLSession(configuration: configuration)
+        #endif
     }
 
     public func inspectIdentity(endpoint: URL) async throws -> String {
@@ -166,6 +171,7 @@ public struct DesktopPairingClient: Sendable {
     }
 }
 
+#if canImport(Security)
 private final class UnverifiedDesktopIdentityDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
     func urlSession(
         _ session: URLSession,
@@ -181,3 +187,5 @@ private final class UnverifiedDesktopIdentityDelegate: NSObject, URLSessionDeleg
         completionHandler(.useCredential, URLCredential(trust: trust))
     }
 }
+
+#endif
