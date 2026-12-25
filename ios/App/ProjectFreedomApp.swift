@@ -108,6 +108,7 @@ private struct ConversationView: View {
                             Image(systemName: "line.3.horizontal")
                         }
                         .accessibilityLabel("Local conversation history")
+                        .disabled(isWorking)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Exit local mode") {
@@ -115,6 +116,7 @@ private struct ConversationView: View {
                             localConversations = []
                             selectedLocalConversationID = nil
                         }
+                        .disabled(isWorking)
                     }
                 }
             }
