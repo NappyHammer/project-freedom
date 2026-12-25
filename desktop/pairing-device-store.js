@@ -46,6 +46,7 @@ export function createNodePairingDeviceStore(filePath) {
       fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
       const info = lstatSync(target);
       if (!info.isFile() || info.isSymbolicLink()) throw new Error("Pairing store must be a regular file.");
+      if ((info.mode & 0o077) !== 0) throw new Error("Pairing store permissions are too broad; expected owner-only access.");
       if (info.size > MAX_STORE_BYTES) throw new Error("Pairing device store exceeds its size limit.");
       raw = readFileSync(fd, "utf8");
     } catch (error) {
