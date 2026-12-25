@@ -11,6 +11,6 @@ test("local generation is marked stopped only after the runtime interrupt succee
   const handler = app.slice(start, end);
   assert.ok(handler.indexOf("await engine.interruptGenerate()") < handler.indexOf("localStopRequested=true;"),
     "stopped state must follow a successful interrupt");
-  assert.match(handler, /catch\(error\)\{\$\("#model-status"\)\.textContent="Could not stop generation:"/);
-  assert.match(handler, /if\(localGenerationActive&&engine\)\$\("#stop-local-generation"\)\.disabled=false/);
+  assert.ok(handler.includes('catch(error){$("#model-status").textContent="Could not stop generation:"'));
+  assert.ok(handler.includes('if(localGenerationActive&&engine)$("#stop-local-generation").disabled=false'));
 });
