@@ -8,7 +8,17 @@ async function api(path,body,token=""){
  return data;
 }
 function secureEndpoint(){const u=new URL($("endpoint").value.trim());if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw new Error("Use a plain HTTPS desktop URL with no username, password, query, or fragment.");return u.origin;}
-$("endpoint").addEventListener("change",()=>{try{$("certificate-download").href=secureEndpoint()+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";}});
+$("endpoint").addEventListener("change",()=>{try{const base=secureEndpoint();$("certificate-download").href=base+"/desktop-certificate.cer";$("profile-download").href=base+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";$("profile-download").href="#";}});
+$("verify-certificate").addEventListener("click",async()=>{
+ const file=$("certificate-file").files?.[0],expected=hex($("expected-fingerprint").value);
+ $("profile-download").classList.add("hidden");$("certificate-status").textContent="";
+ if(!file||expected.length!==64){$("certificate-status").textContent="Enter the full 64-character SHA-256 fingerprint from the desktop dashboard and select the downloaded .cer file.";return;}
+ try{const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  if(actual!==expected)throw new Error("Fingerprint mismatch. Do not install this certificate or trust profile.");
+  $("certificate-status").textContent="Exact fingerprint match. The iPhone trust profile is now available.";
+  $("profile-download").classList.remove("hidden");
+ }catch(e){$("certificate-status").textContent=e.message||"Certificate verification failed.";}
+});
 $("inspect").addEventListener("click",async()=>{
  $("pair").disabled=true;$("fingerprint").textContent="Checking the desktop's HTTPS identity…";
  try{
