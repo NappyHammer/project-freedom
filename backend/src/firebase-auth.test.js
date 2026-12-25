@@ -7,8 +7,8 @@ const projectId = "freedom-test-12345";
 const now = 1_800_000_000_000;
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "firebase-test-key", alg: "RS256", use: "sig", key_ops: ["verify"] };
-function token(overrides = {}) {
-  const header = { alg: "RS256", typ: "JWT", kid: "firebase-test-key" };
+function token(overrides = {}, headerOverrides = {}) {
+  const header = { alg: "RS256", typ: "JWT", kid: "firebase-test-key", ...headerOverrides };
   const claims = {
     iss: "https://securetoken.google.com/" + projectId, aud: projectId,
     sub: "firebase-user-123", user_id: "firebase-user-123",
@@ -87,4 +87,36 @@ test("rejects malformed JWT headers and non-RS256 signing algorithms", async () 
 test("rejects oversized tokens and malformed Firebase project IDs", async () => {
   assert.equal(await verifyFirebaseIdToken("a".repeat(16_385), { projectId, fetcher, now }), null);
   assert.equal(await verifyFirebaseIdToken(token(), { projectId: "INVALID_PROJECT_ID", fetcher, now }), null);
+});
+
+
+test("refreshes expired Firebase signing keys and accepts a rotated key ID", async () => {
+  const rotatedJwk = { ...jwk, kid: "firebase-rotated-key" };
+  let fetchCount = 0;
+  const rotatedFetcher = async () => {
+    fetchCount += 1;
+    return new Response(JSON.stringify({ keys: [rotatedJwk] }), { status: 200 });
+  };
+  const principal = await verifyFirebaseIdToken(
+    token({}, { kid: "firebase-rotated-key" }),
+    { projectId, fetcher: rotatedFetcher, now: now + 600_000 }
+  );
+  assert.equal(principal.userId, "firebase-user-123");
+  assert.equal(fetchCount, 1);
+});
+
+test("rejects Firebase signing keys that are not permitted for verification", async () => {
+  const signingOnlyJwk = { ...jwk, kid: "firebase-signing-only", key_ops: ["sign"] };
+  const signingOnlyFetcher = async () => new Response(JSON.stringify({ keys: [signingOnlyJwk] }), { status: 200 });
+  assert.equal(await verifyFirebaseIdToken(
+    token({}, { kid: "firebase-signing-only" }),
+    { projectId, fetcher: signingOnlyFetcher, now: now + 660_000 }
+  ), null);
+});
+
+test("fails closed when Firebase signing keys cannot be retrieved", async () => {
+  const unavailableFetcher = async () => new Response("unavailable", { status: 503 });
+  assert.equal(await verifyFirebaseIdToken(token(), {
+    projectId, fetcher: unavailableFetcher, now: now + 1_200_000
+  }), null);
 });
