@@ -1894,14 +1894,37 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     assert.deepEqual(history.data.messages.map(item => item.role), ["user", "assistant"]);
     assert.equal(history.data.messages[0].content, "Hello");
 
+    const secondChat = await call("/agent/chat", {
+      method: "POST",
+      body: { message: "A separate conversation", conversationId: "thread_2" }
+    });
+    assert.equal(secondChat.response.status, 200);
+    const defaultHistory = await call("/agent/history");
+    assert.equal(defaultHistory.data.messages[0].content, "Hello", "the default conversation must remain unchanged");
+    const secondHistory = await call("/agent/history?conversationId=thread_2");
+    assert.equal(secondHistory.data.messages[0].content, "A separate conversation");
+    const conversations = await call("/agent/conversations");
+    assert.deepEqual(conversations.data.conversations.map(item => item.id).sort(), ["default", "thread_2"]);
+    assert.equal(conversations.data.conversations.find(item => item.id === "thread_2").title, "A separate conversation");
+    const invalidConversation = await call("/agent/chat", {
+      method: "POST",
+      body: { message: "Bad ID", conversationId: "../other-user" }
+    });
+    assert.equal(invalidConversation.response.status, 400);
+
     const exported = await call("/account/export");
     assert.equal(exported.data.agentMessages.length, 2);
+    assert.equal(exported.data.agentConversations.length, 2);
+    assert.equal(exported.data.agentConversations.find(item => item.id === "thread_2").messages[0].content, "A separate conversation");
     assert.deepEqual(exported.data.agentNotes, []);
     const longMessage = "A".repeat(10_000);
     const longChat = await call("/agent/chat", { method: "POST", body: { message: longMessage } });
     assert.equal(longChat.response.status, 200);
     const longHistory = await call("/agent/history");
     assert.equal(longHistory.data.messages.at(-2).content.length, 10_000);
+    const secondHistoryAfterLongChat = await call("/agent/history?conversationId=thread_2");
+    assert.equal(secondHistoryAfterLongChat.data.messages[0].content, "A separate conversation",
+      "long messages in one thread must not leak into another thread");
     const tooLong = await call("/agent/chat", { method: "POST", body: { message: "A".repeat(12_001) } });
     assert.equal(tooLong.response.status, 400);
 
@@ -1914,6 +1937,26 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
       }
     }), env);
     assert.equal(imagePreflight.status, 204);
+
+    const historyPreflight = await worker.fetch(new Request("https://freedom.test/agent/history", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization,content-type"
+      }
+    }), env);
+    assert.equal(historyPreflight.status, 204);
+    assert.match(historyPreflight.headers.get("access-control-allow-methods") || "", /GET, POST/);
+    const conversationsPreflight = await worker.fetch(new Request("https://freedom.test/agent/conversations", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(conversationsPreflight.status, 204);
 
     const preflight = await worker.fetch(new Request("https://freedom.test/agent/chat", {
       method: "OPTIONS",
