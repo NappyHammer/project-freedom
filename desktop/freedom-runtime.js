@@ -8,6 +8,7 @@ import { createPairingManager } from "./pairing-manager.js";
 import { createNodePairingDeviceStore } from "./pairing-device-store.js";
 import path from "node:path";
 import { inspectProject } from "./project-inspector.js";
+import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -36,7 +37,8 @@ export function createFreedomDesktopRuntime({
       grantedPermissions.some(permission => ![
         "memory.notes.read",
         "memory.notes.write",
-        "development.inspect"
+        "development.inspect",
+        "development.patch"
       ].includes(permission))) {
     throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
   }
@@ -49,6 +51,24 @@ export function createFreedomDesktopRuntime({
     namespace: "freedom.notes"
   });
   const capabilities = new CapabilityRegistry();
+
+  const patchWorkspaces = new Map();
+  const PATCH_WORKSPACE_TTL_MS = 30 * 60 * 1000;
+  async function closePatchWorkspace(workspaceId) {
+    const session = patchWorkspaces.get(workspaceId);
+    if (!session) return false;
+    patchWorkspaces.delete(workspaceId);
+    await session.workspace.close();
+    return true;
+  }
+  async function expirePatchWorkspaces() {
+    const now = Date.now();
+    for (const [workspaceId, session] of patchWorkspaces) {
+      if (session.expiresAt <= now) await closePatchWorkspace(workspaceId);
+    }
+  }
+
+
 
   capabilities.register({
     id: "memory.notes.read",
@@ -109,6 +129,76 @@ export function createFreedomDesktopRuntime({
     });
   }
 
+  if (projectDirectory !== undefined) {
+    capabilities.register({
+      id: "development.patch.workspace",
+      version: "1.0.0",
+      execution: "local",
+      tasks: [
+        "development.workspace.create",
+        "development.workspace.read",
+        "development.workspace.write",
+        "development.workspace.changes",
+        "development.workspace.close"
+      ],
+      permissions: ["development.patch"],
+      description: "Create and edit bounded disposable patch workspaces without modifying the selected project.",
+      async checkAvailability() { return { available: true }; },
+      async execute(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input) ||
+            typeof input.operation !== "string") {
+          throw new TypeError("A patch workspace operation is required.");
+        }
+        await expirePatchWorkspaces();
+        if (input.operation === "create") {
+          if (Object.keys(input).some(key => key !== "operation")) throw new TypeError("Unsupported workspace creation fields.");
+          if (patchWorkspaces.size >= 3) throw new Error("The maximum of three active patch workspaces has been reached.");
+          const workspace = await createIsolatedPatchWorkspace(projectDirectory);
+          patchWorkspaces.set(workspace.id, { workspace, expiresAt: Date.now() + PATCH_WORKSPACE_TTL_MS });
+          return {
+            workspaceId: workspace.id,
+            sourceLabel: workspace.sourceLabel,
+            scannedFiles: workspace.scannedFiles,
+            scannedEntries: workspace.scannedEntries,
+            expiresInMs: PATCH_WORKSPACE_TTL_MS
+          };
+        }
+        if (typeof input.workspaceId !== "string" || !patchWorkspaces.has(input.workspaceId)) {
+          throw new TypeError("A valid active patch workspace ID is required.");
+        }
+        const session = patchWorkspaces.get(input.workspaceId);
+        session.expiresAt = Date.now() + PATCH_WORKSPACE_TTL_MS;
+        if (input.operation === "read") {
+          if (Object.keys(input).some(key => !["operation", "workspaceId", "path"].includes(key)) ||
+              typeof input.path !== "string") throw new TypeError("A workspace read requires one relative path.");
+          const content = await session.workspace.readFile(input.path);
+          return { path: input.path, content };
+        }
+        if (input.operation === "write") {
+          if (Object.keys(input).some(key => !["operation", "workspaceId", "path", "content"].includes(key)) ||
+              typeof input.path !== "string" || typeof input.content !== "string") {
+            throw new TypeError("A workspace write requires a relative path and text content.");
+          }
+          return await session.workspace.writeFile(input.path, input.content);
+        }
+        if (input.operation === "changes") {
+          if (Object.keys(input).some(key => !["operation", "workspaceId"].includes(key))) {
+            throw new TypeError("Unsupported workspace change-list fields.");
+          }
+          return { changes: await session.workspace.listChanges() };
+        }
+        if (input.operation === "close") {
+          if (Object.keys(input).some(key => !["operation", "workspaceId"].includes(key))) {
+            throw new TypeError("Unsupported workspace close fields.");
+          }
+          return { closed: await closePatchWorkspace(input.workspaceId) };
+        }
+        throw new TypeError("Unsupported patch workspace operation.");
+      },
+      validateOutput(output) { return !!output && typeof output === "object"; }
+    });
+  }
+
   const orchestrator = new TaskOrchestrator({
     capabilities,
     maxSteps: 8,
@@ -134,6 +224,12 @@ export function createFreedomDesktopRuntime({
 
   return {
     ...server,
+    async close() {
+      await server.close();
+      for (const workspaceId of [...patchWorkspaces.keys()]) {
+        await closePatchWorkspace(workspaceId);
+      }
+    },
     memory,
     pairing,
     capabilities,
