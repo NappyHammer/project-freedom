@@ -40,7 +40,8 @@ test("main navigation and chat history share one drawer with no bottom bar or du
   const css = readText("styles.css");
   assert.match(html, /id="app-nav-toggle"[^>]+aria-controls="main-navigation"/);
   assert.doesNotMatch(html, /id="conversation-toggle"/);
-  assert.match(html, /data-view="settings"[\\s\\S]*?class="drawer-history-title">Chat history<\\/div>[\\s\\S]*?id="conversation-sidebar"/);
+  assert.ok(html.indexOf('data-view="settings"') < html.indexOf('class="drawer-history-title">Chat history</div>'));
+  assert.ok(html.indexOf('class="drawer-history-title">Chat history</div>') < html.indexOf('id="conversation-sidebar"'));
   assert.match(css, /nav\\[aria-label="Main navigation"\\]\\.open/);
   assert.match(css, /#conversation-sidebar\\{position:static!important/);
   assert.match(css, /nav\\[aria-label="Main navigation"\\]\\{[\\s\\S]*?transform:translateX\\(-110%\\)!important/);
