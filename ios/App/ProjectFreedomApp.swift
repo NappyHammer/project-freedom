@@ -501,7 +501,7 @@ private struct ConversationView: View {
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Choose photos")
-                .accessibilityHint("Opens your iPhone photo library. Freedom extracts visible text on-device.")
+                .accessibilityHint("Opens your iPhone photo library. Images are sent only to your configured PocketPal local vision model.")
 
                 Button {
                     isImportingFiles = true
@@ -548,6 +548,11 @@ private struct ConversationView: View {
                     .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.7)
             }
 
+            if !selectedPhotoData.isEmpty {
+                Text("(selectedPhotoData.count) photo(s) ready for local vision analysis")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Text("Freedom can make mistakes. Check important information.")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
@@ -597,44 +602,39 @@ private struct ConversationView: View {
     private func importPhotos(_ items: [PhotosPickerItem]) async {
         defer { selectedPhotos = [] }
         do {
-            guard attachments.count + items.count <= TextFileAttachment.maximumFiles else {
+            guard attachments.count + selectedPhotoData.count + items.count <= TextFileAttachment.maximumFiles else {
                 throw TextFileAttachmentError.tooManyFiles
             }
-            var imported: [TextFileAttachment] = []
-            for (index, item) in items.enumerated() {
-                guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data), let cgImage = image.cgImage else {
+            var imageData: [Data] = []
+            var ocrText: [String] = []
+            for item in items {
+                guard let sourceData = try await item.loadTransferable(type: Data.self),
+                      let sourceImage = UIImage(data: sourceData) else {
                     throw TextFileAttachmentError.invalidText("Selected photo")
+                }
+                let maxDimension: CGFloat = 1024
+                let ratio = min(1, maxDimension / max(sourceImage.size.width, sourceImage.size.height))
+                let targetSize = CGSize(width: max(1, sourceImage.size.width * ratio), height: max(1, sourceImage.size.height * ratio))
+                let renderer = UIGraphicsImageRenderer(size: targetSize)
+                let optimizedImage = renderer.image { _ in
+                    sourceImage.draw(in: CGRect(origin: .zero, size: targetSize))
+                }
+                guard let jpegData = optimizedImage.jpegData(compressionQuality: 0.72),
+                      jpegData.count <= 1_500_000 else {
+                    throw TextFileAttachmentError.fileTooLarge("Selected photo")
                 }
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate
                 request.usesLanguageCorrection = true
-                try VNImageRequestHandler(cgImage: cgImage).perform([request])
+                try VNImageRequestHandler(data: jpegData).perform([request])
                 let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                let fullText = recognized.joined(separator: "\n")
-                let extractedText = String(fullText.prefix(1_300))
-                guard !extractedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw PhotoTextExtractionError.noReadableText
-                }
-                let truncationNote = fullText.count > extractedText.count ? "\n[OCR text truncated to fit the attachment limit.]" : ""
-                let attachmentText = "On-device OCR from photo \(index + 1):\n\(extractedText)\(truncationNote)"
-                imported.append(try TextFileAttachment(name: "Photo \(index + 1) (OCR).txt", data: Data(attachmentText.utf8)))
+                imageData.append(jpegData)
+                ocrText.append(recognized.joined(separator: "\n"))
             }
-            let combined = attachments + imported
-            _ = try TextFileAttachment.context(from: combined)
-            attachments = combined
+            selectedPhotoData.append(contentsOf: imageData)
+            selectedPhotoOCR.append(contentsOf: ocrText)
         } catch {
-            errorMessage = "Could not process selected photos: \(error.localizedDescription)"
-        }
-    }
-
-    private enum PhotoTextExtractionError: LocalizedError {
-        case noReadableText
-        var errorDescription: String? {
-            switch self {
-            case .noReadableText:
-                return "No readable text was found in one of the selected photos. General visual image understanding is not supported yet; photo OCR runs privately on this iPhone."
-            }
+            errorMessage = "Could not prepare selected photos: \(error.localizedDescription)"
         }
     }
 
