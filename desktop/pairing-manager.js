@@ -39,7 +39,8 @@ export function createPairingManager({
   now = Date.now,
   sessionTtlMs = DEFAULT_SESSION_TTL_MS,
   requestTtlMs = DEFAULT_REQUEST_TTL_MS,
-  maxPendingRequests = MAX_PENDING_REQUESTS
+  maxPendingRequests = MAX_PENDING_REQUESTS,
+  deviceStore
 } = {}) {
   if (typeof now !== "function") throw new TypeError("Clock must be a function.");
   if (!Number.isInteger(sessionTtlMs) || sessionTtlMs < 30_000 || sessionTtlMs > 15 * 60_000) {
@@ -54,7 +55,43 @@ export function createPairingManager({
 
   const sessions = new Map();
   const requests = new Map();
+  if (deviceStore !== undefined && (!deviceStore || typeof deviceStore.load !== "function" || typeof deviceStore.save !== "function")) {
+    throw new TypeError("Device store must expose load() and save().");
+  }
   const devices = new Map();
+  if (deviceStore) {
+    const records = deviceStore.load();
+    if (!Array.isArray(records) || records.length > 256) throw new TypeError("Device store returned invalid records.");
+    for (const record of records) {
+      if (!record || typeof record.id !== "string" || typeof record.name !== "string" ||
+          typeof record.tokenDigest !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(record.tokenDigest) ||
+          !Array.isArray(record.scopes) || record.scopes.some(scope => !ALLOWED_SCOPES.has(scope)) ||
+          !Number.isFinite(record.createdAt) ||
+          !(record.revokedAt === null || Number.isFinite(record.revokedAt))) {
+        throw new TypeError("Device store contains an invalid pairing record.");
+      }
+      devices.set(record.id, {
+        id: record.id,
+        name: record.name,
+        tokenDigest: Buffer.from(record.tokenDigest, "base64url"),
+        scopes: new Set(record.scopes),
+        createdAt: record.createdAt,
+        revokedAt: record.revokedAt
+      });
+    }
+  }
+
+  function persistDevices() {
+    if (!deviceStore) return;
+    deviceStore.save([...devices.values()].map(device => ({
+      id: device.id,
+      name: device.name,
+      tokenDigest: device.tokenDigest.toString("base64url"),
+      scopes: [...device.scopes],
+      createdAt: device.createdAt,
+      revokedAt: device.revokedAt
+    })));
+  }
 
   function prune() {
     const time = now();
@@ -133,6 +170,13 @@ export function createPairingManager({
       createdAt: now(),
       revokedAt: null
     });
+    try {
+      persistDevices();
+    } catch (error) {
+      devices.delete(deviceId);
+      request.status = "pending";
+      throw error;
+    }
     return Object.freeze({
       approved: true,
       device: Object.freeze({
@@ -163,8 +207,16 @@ export function createPairingManager({
   function revoke(deviceId) {
     const device = devices.get(boundedText(deviceId, "Device ID", 64));
     if (!device || device.revokedAt !== null) return false;
+    const previousDigest = device.tokenDigest;
     device.revokedAt = now();
     device.tokenDigest = randomBytes(32);
+    try {
+      persistDevices();
+    } catch (error) {
+      device.revokedAt = null;
+      device.tokenDigest = previousDigest;
+      throw error;
+    }
     return true;
   }
 
