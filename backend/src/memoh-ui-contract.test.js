@@ -177,13 +177,20 @@ test("local chat streams through the provider-neutral runtime and exposes a stop
 });
 
 
-test("local model prompt bounds saved notes and recent conversation to its small context window", () => {
-  assert.match(app, /noteContext=notes\.map\(n=>"- "\+n\)\.join\("\\n"\)\.slice\(0,1600\)/);
-  assert.match(app, /recentHistory=history\.slice\(-8\)/);
-  assert.match(app, /messages:\[\{role:"system",content:system\},\.\.\.recentHistory\]/);
-  assert.match(app, /String\(message\.content\)\.slice\(0,1000\)/);
-  assert.match(app, /preferredExecution:usePocketPal\?\["user-hosted"\]:\["local"\]/);
+test("local chat prepares bounded memory and history through registered capabilities", () => {
+  assert.match(app, /import \\{ CapabilityRegistry \\} from "\\.\\/core\\/capability-registry\\.js"/);
+  assert.match(app, /import \\{ TaskOrchestrator \\} from "\\.\\/core\\/task-orchestrator\\.js"/);
+  assert.match(app, /id: "memory\\.notes\\.read"/);
+  assert.match(app, /notes\\.map\\(note=>"- "\\+note\\)\\.join\\("\\\\n"\\)\\.slice\\(0,maxCharacters\\)/);
+  assert.match(app, /maxCharacters:1600/);
+  assert.match(app, /id: "conversation\\.history\\.read"/);
+  assert.match(app, /history\\.slice\\(-limit\\)/);
+  assert.match(app, /maxMessageCharacters:1000/);
+  assert.match(app, /taskOrchestrator\\.run\\(/);
+  assert.match(app, /messages:\\[\\{role:"system",content:system\\},\\.\\.\\.recentHistory\\]/);
+  assert.match(app, /preferredExecution:usePocketPal\\?\\["user-hosted"\\]:\\["local"\\]/);
 });
+
 
 test("Memoh browser bootstrap displays its development-only credential warning", () => {
   assert.match(html, /Direct browser mode is development-only/);
