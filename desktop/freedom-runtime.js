@@ -5,6 +5,8 @@ import { TaskOrchestrator } from "../core/task-orchestrator.js";
 import { ModelRuntimeRegistry } from "../core/model-runtime.js";
 import { createDesktopRuntime, createOpenAICompatibleLocalAdapter } from "./runtime.js";
 import { createPairingManager } from "./pairing-manager.js";
+import { createNodePairingDeviceStore } from "./pairing-device-store.js";
+import path from "node:path";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -36,7 +38,9 @@ export function createFreedomDesktopRuntime({
     throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
   }
 
-  const pairing = createPairingManager();
+  const pairing = createPairingManager({
+    deviceStore: createNodePairingDeviceStore(path.join(memoryDirectory, "paired-devices.json"))
+  });
   const memory = new MemoryStore({
     adapter: createNodeFileMemoryAdapter(memoryDirectory),
     namespace: "freedom.notes"
