@@ -30,6 +30,17 @@ final class FreedomQ6KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(row, decoded)
     }
 
+    func testDecodesAllFourQ6KHighPlaneBitPairs() throws {
+        var data = fixture()
+        data[128] = 0xE4 // q1=00, q2=01, q3=10, q4=11 in the high plane.
+        let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256], ggmlType: 14, offset: 0)
+        let decoded = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
+        XCTAssertEqual(decoded[0], -24)
+        XCTAssertEqual(decoded[32], -8)
+        XCTAssertEqual(decoded[64], 9)
+        XCTAssertEqual(decoded[96], 25)
+    }
+
     func testMultipliesCompressedQ6KRowsWithoutExpandingMatrix() throws {
         let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256, 2], ggmlType: 14, offset: 0)
         let result = try FreedomQ6KMatrixVector.multiply(
