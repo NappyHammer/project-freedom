@@ -258,6 +258,25 @@ public struct FreedomAPIClient: Sendable {
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
     }
 
+    public func makeDeleteConversationRequest(conversationID: String, firebaseIDToken: String) throws -> URLRequest {
+        let token = try validatedToken(firebaseIDToken)
+        guard let conversation = try validatedConversationID(conversationID) else {
+            throw RequestError.invalidInput
+        }
+        var request = URLRequest(
+            url: configuration.baseURL.appendingPathComponent("agent/conversations").appendingPathComponent(conversation)
+        )
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    public func deleteConversation(_ conversationID: String, firebaseIDToken: String) async throws {
+        let request = try makeDeleteConversationRequest(conversationID: conversationID, firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+    }
+
     public func makeAccountExportRequest(firebaseIDToken: String) throws -> URLRequest {
         let token = try validatedToken(firebaseIDToken)
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("account/export"))
