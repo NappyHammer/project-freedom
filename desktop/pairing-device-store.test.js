@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createNodePairingDeviceStore } from "./pairing-device-store.js";
+import { createNodePairingDeviceStore, hasOwnerOnlyMode } from "./pairing-device-store.js";
 
 function sample() {
   return [{
@@ -15,6 +15,12 @@ function sample() {
     revokedAt: null
   }];
 }
+
+test("permission validation uses POSIX modes only where the platform supports them", () => {
+  assert.equal(hasOwnerOnlyMode(0o600, "linux"), true);
+  assert.equal(hasOwnerOnlyMode(0o640, "linux"), false);
+  assert.equal(hasOwnerOnlyMode(0o666, "win32"), true);
+});
 
 test("pairing device store atomically persists only token digests with private permissions", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "freedom-device-store-"));
