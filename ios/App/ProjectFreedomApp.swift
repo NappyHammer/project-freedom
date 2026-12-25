@@ -859,16 +859,32 @@ private struct ConversationView: View {
             errorMessage = "The message and attachments exceed the 12,000-character message limit."
             return
         }
-        if hasPhotoAnalysis && !usePocketPalForChat {
-            errorMessage = "Photo analysis is available only with local PocketPal chat. The extracted image information will not be sent to cloud chat."
-            return
-        }
-        if hasPhotoAnalysis && usePocketPalForChat {
-            let host = URL(string: pocketPalBaseURL)?.host?.lowercased() ?? ""
-            guard ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else {
-                errorMessage = "For photo privacy, configure PocketPal on this same iPhone using localhost or 127.0.0.1. Photo-analysis text will not be sent to a remote endpoint."
+        if hasPhotoAnalysis {
+            let photoReports = attachments.filter { $0.name.hasPrefix("Photo ") }
+            guard !photoReports.isEmpty, photoReports.count == attachments.count else {
+                errorMessage = "Send photo analysis separately from other text files."
                 return
             }
+            let userPrompt = text.isEmpty ? "Analyze the selected photo(s)." : text
+            let reportText = photoReports.map(\.text).joined(separator: "\n\n")
+            let assistantText = [
+                "On-device photo analysis (Apple Vision)",
+                text.isEmpty ? "" : "Your question: \(text)",
+                "The built-in image classifier provides broad category predictions, and text recognition extracts visible writing. This is not a general-purpose vision-language model, so it cannot reliably answer questions requiring fine visual reasoning.",
+                reportText
+            ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            draft = ""
+            attachments = []
+            hasPhotoAnalysis = false
+            messages.append(ChatMessage(role: .user, text: userPrompt))
+            messages.append(ChatMessage(role: .assistant, text: assistantText))
+            if let conversationID = selectedLocalConversationID {
+                Task {
+                    _ = try? await localConversationStore.save(messages, for: conversationID)
+                    localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
+                }
+            }
+            return
         }
         if !usePocketPalForChat {
             guard accessMode.canUseCloudFeatures else {
@@ -1418,7 +1434,7 @@ private struct SettingsView: View {
             }
 
             Section("PocketPal local model") {
-                Text("Apple Vision classifies images and reads visible text on this iPhone. Only the resulting text is attached to a local PocketPal chat; original photo pixels are not sent to PocketPal or cloud chat.")
+                Text("Photo analysis runs directly on this iPhone using Apple Vision classification and text recognition. It does not need PocketPal, internet access, or a cloud model.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 TextField("PocketPal server URL", text: $baseURL)
