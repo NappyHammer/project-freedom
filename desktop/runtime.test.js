@@ -281,18 +281,10 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.ok(config.text.includes(certificate.fingerprint));
     const certificateDownload = await requestPinnedTestHttps(base + "/desktop-certificate.cer");
     assert.equal(certificateDownload.status, 200);
-    assert.match(certificateDownload.headers["content-type"], /application\\/pkix-cert/);
+    assert.equal(certificateDownload.headers["content-type"], "application/pkix-cert");
     const trustProfile = await requestPinnedTestHttps(base + "/desktop-trust.mobileconfig");
     assert.equal(trustProfile.status, 200);
-    assert.match(trustProfile.text, /com\\.apple\\.security\\.root/);
-    assert.ok(trustProfile.text.includes(certificate.cert.toString("base64")));
-    assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);
-    const certificateDownload = await requestPinnedTestHttps(base + "/desktop-certificate.cer");
-    assert.equal(certificateDownload.status, 200);
-    assert.match(certificateDownload.headers["content-type"], /application\/pkix-cert/);
-    const trustProfile = await requestPinnedTestHttps(base + "/desktop-trust.mobileconfig");
-    assert.equal(trustProfile.status, 200);
-    assert.match(trustProfile.text, /com\.apple\.security\.root/);
+    assert.ok(trustProfile.text.includes("com.apple.security.root"));
     assert.ok(trustProfile.text.includes(certificate.cert.toString("base64")));
     assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);
 
