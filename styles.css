@@ -119,3 +119,58 @@ nav button.active{color:#fff;background:#3a3a3a}
 #conversation-list .conversation-delete{flex:0 0 30px;width:30px;height:34px;border:0;border-radius:8px;background:transparent;color:#a3a3a3;font-size:19px;opacity:.65}
 #conversation-list .conversation-delete:hover,#conversation-list .conversation-delete:focus-visible{background:#3a2525;color:#fca5a5;opacity:1}
 @media(hover:hover){#conversation-list .conversation-delete{opacity:0}#conversation-list .conversation-row:hover .conversation-delete,#conversation-list .conversation-delete:focus-visible{opacity:1}}
+
+
+/* ChatGPT-style conversation shell: quiet chrome, persistent chat focus, and a compact composer. */
+header{justify-content:flex-start;gap:14px}
+header .brand{flex:1;min-width:0}
+header .brand .mark{display:none}
+header .brand strong{font-size:14px;letter-spacing:-.01em;font-weight:650}
+header .brand small{display:none}
+#conversation-toggle{order:-1;background:transparent;border-color:transparent;border-radius:10px;color:#ececec;font-size:0}
+#conversation-toggle::before{content:"☰";font-size:20px}
+#conversation-toggle:hover{background:#303030}
+.status{flex:0 1 auto;max-width:150px}
+#chat.view.active{min-height:calc(100dvh - 58px);height:calc(100dvh - 58px)}
+.chat-main{min-height:0}
+.chat-welcome{margin:clamp(42px,10vh,112px) 0 24px}
+.chat-welcome .eyebrow{display:none}
+.chat-welcome h1{font-size:clamp(26px,4.6vw,34px);font-weight:600;letter-spacing:-.04em}
+.unified-assistant{min-height:0}
+.unified-assistant>.messages{flex:1;min-height:100px;max-height:none;padding:10px 8px 28px}
+.unified-assistant form{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;max-width:790px;border-radius:28px;padding:10px 12px;background:#303030;border:1px solid #4b4b4b;box-shadow:0 5px 24px rgba(0,0,0,.24)}
+.unified-assistant textarea{grid-column:1/-1;min-height:36px;max-height:180px;padding:8px 6px}
+.unified-assistant form label{grid-column:1;grid-row:2;align-self:center;width:max-content;max-width:100%;font-size:0;color:#bdbdbd}
+.unified-assistant form label::before{content:"＋ Attach";font-size:12px}
+#unified-files{grid-column:1;grid-row:3;max-width:100%;font-size:11px;padding:4px 0}
+#unified-files-status{display:none}
+#unified-send{grid-column:2;grid-row:2 / span 2;align-self:center;justify-self:end}
+#unified-status{font-size:10px;opacity:.72}
+#conversation-sidebar{left:0;top:58px;width:270px;border-right:1px solid #414141;background:#171717}
+#conversation-sidebar.open{box-shadow:12px 0 36px rgba(0,0,0,.35)}
+#new-conversation{border-radius:999px;background:#252525;border-color:#484848}
+#conversation-list .conversation-item{border-radius:11px;padding:12px}
+#conversation-list .conversation-item.active{background:#303030}
+nav{background:rgba(33,33,33,.97)}
+nav button{font-weight:500}
+@media(min-width:800px){
+  main{max-width:none;margin-left:270px;margin-right:0;padding:26px 36px 36px}
+  #chat.view.active{height:calc(100dvh - 58px);min-height:0}
+  .chat-main{max-width:900px;width:100%;margin:0 auto}
+  .chat-welcome{margin-top:clamp(72px,15vh,150px)}
+  #conversation-sidebar{left:220px;top:58px;width:270px}
+  .unified-assistant form{bottom:16px}
+  nav{width:220px}
+}
+@media(max-width:799px){
+  #chat.view.active{height:calc(100dvh - 120px);min-height:0}
+  main{padding-bottom:0}
+  .chat-welcome{margin-top:clamp(36px,8vh,76px)}
+  .unified-assistant form{bottom:calc(64px + env(safe-area-inset-bottom))}
+  #conversation-sidebar{bottom:calc(58px + env(safe-area-inset-bottom));width:min(300px,88vw)}
+}
+@media(max-width:420px){
+  header{padding:0 12px}
+  .status{font-size:8px;padding:6px 8px;max-width:112px}
+  .unified-assistant form{border-radius:24px}
+}
