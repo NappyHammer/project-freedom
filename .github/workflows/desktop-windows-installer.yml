@@ -68,7 +68,7 @@ jobs:
           }
           Get-ChildItem $opensslDir -Filter "*.dll" | Copy-Item -Destination $stage
           Copy-Item (Join-Path $opensslDir "openssl.exe") (Join-Path $stage "openssl.exe")
-          $opensslConfig = "C:\\Program Files\\Git\\usr\\ssl\\openssl.cnf"
+          $opensslConfig = "C:\Program Files\Git\usr\ssl\openssl.cnf"
           if (!(Test-Path $opensslConfig)) { throw "The Git for Windows OpenSSL configuration file was not found." }
           Copy-Item $opensslConfig (Join-Path $stage "openssl.cnf")
           Set-Content -Path (Join-Path $stage "INSTALL-NOTES.txt") -Value @(
