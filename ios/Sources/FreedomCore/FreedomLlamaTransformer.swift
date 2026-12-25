@@ -68,6 +68,8 @@ public final class FreedomLlamaLayerCache: @unchecked Sendable {
 }
 
 public final class FreedomLlamaKVCache: @unchecked Sendable {
+    private let forwardLock = NSLock()
+
     /// Number of tokens already processed; also the next position to execute.
     public private(set) var position: Int
     public let layers: [FreedomLlamaLayerCache]
@@ -76,6 +78,9 @@ public final class FreedomLlamaKVCache: @unchecked Sendable {
         self.position = position
         self.layers = layers
     }
+
+    fileprivate func lockForForward() { forwardLock.lock() }
+    fileprivate func unlockAfterForward() { forwardLock.unlock() }
 
     fileprivate func append(_ entries: [(key: [Float], value: [Float])]) {
         for (index, entry) in entries.enumerated() {
@@ -247,6 +252,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         guard position >= 0, position < c.contextLength else {
             throw FreedomLlamaError.invalidPosition
         }
+        cache?.lockForForward()
+        defer { cache?.unlockAfterForward() }
         if let cache {
             guard cache.position == position, cache.layers.count == c.layerCount else {
                 throw FreedomLlamaError.invalidCache
