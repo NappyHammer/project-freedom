@@ -196,8 +196,8 @@ test("Photos and Files are distinct and native photo analysis stays on-device", 
   assert.match(nativeApp, /VNClassifyImageRequest\(\)/);
   assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
   assert.match(nativeApp, /On-device photo analysis by Apple Vision/);
-  assert.match(nativeApp, /Photo analysis is available only with local PocketPal chat/);
-  assert.match(nativeApp, /Photo-analysis text will not be sent to a remote endpoint/);
+  assert.match(nativeApp, /On-device photo analysis \(Apple Vision\)/);
+  assert.match(nativeApp, /does not need PocketPal, internet access, or a cloud model/);
   assert.match(nativeApp, /allowedContentTypes: \[\.item\]/);
 });
 
