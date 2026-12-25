@@ -126,12 +126,12 @@ The repository now has an experimental, dependency-free Node.js host in `desktop
 Security defaults for this first slice:
 - HTTP listener binds to `127.0.0.1` unless a caller deliberately opts into a non-loopback bind.
 - Every model/chat endpoint requires a bearer token; the default token is generated with cryptographic randomness and is exposed only to the embedding application through the runtime object.
-- Remote binding requires explicit opt-in and a caller-supplied token of at least 32 characters.
+- Remote binding requires explicit opt-in, HTTPS key/certificate material, and a caller-supplied token of at least 32 characters.
 - CORS is deny-by-default for browser origins unless an exact origin is configured.
 - Request bodies are bounded, chat input is schema-checked, concurrent inference is capped, and hosted model execution is explicitly disabled.
 - The host does not start itself, run shell commands, or expose arbitrary file access.
 
-This is a tested runtime library, not a complete desktop product. There is no installer, tray UI, auto-start service, TLS termination, QR/device pairing, iPhone client transport, capability HTTP API, or memory-store wiring in this slice. LAN access should not be treated as production-ready until authenticated pairing and encrypted transport are implemented. The Node file-memory adapter remains a separate local persistence primitive.
+This is a tested runtime library, not a complete desktop product. There is no installer, tray UI, auto-start service, TLS termination, QR/device pairing, iPhone client transport, capability HTTP API, or memory-store wiring in this slice. LAN access requires HTTPS in this runtime but should not be treated as production-ready until authenticated device pairing and a managed certificate lifecycle are implemented. The Node file-memory adapter remains a separate local persistence primitive.
 
 ## Current-state warning
 
