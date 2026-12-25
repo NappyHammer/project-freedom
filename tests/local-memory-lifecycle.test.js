@@ -8,7 +8,7 @@ test("local memory restoration is represented by a shared initialization promise
   assert.match(app, /let localMemoryInitialization = Promise\.resolve\(\)/);
   assert.match(app, /localMemoryInitialization = initializeLocalMemory\(\)/);
   assert.match(app, /await localMemoryInitialization;status\.textContent="Checking device GPU support…"/);
-  assert.match(app, /\$\("#note-form"\)\.addEventListener\("submit",async e=>\{e\.preventDefault\(\);try\{await localMemoryInitialization;/);
+  assert.match(app, /\$\("#note-form"\)\.addEventListener\("submit",async e=>\{e\.preventDefault\(\);try\{if\(localDataClearing\)return;await localMemoryInitialization;/);
 });
 
 test("explicit local data clearing waits for migration and removes legacy records", () => {
