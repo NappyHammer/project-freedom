@@ -354,3 +354,39 @@ main{width:100%;max-width:none;height:calc(100dvh - 58px);min-height:0;margin:0;
 @media(min-width:700px){
   #app-nav-toggle{display:none}
 }
+
+
+/* Navigation repair: all app sections remain renderable; one top-left drawer replaces bottom tabs. */
+.view{display:none!important}
+.view.active{display:block!important}
+#chat.view.active{display:flex!important}
+header{justify-content:flex-start;gap:8px}
+#app-nav-toggle{display:inline-grid!important;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;border:0;border-radius:10px;background:transparent;color:#eee;font-size:21px}
+#app-nav-toggle:hover{background:#303030}
+#conversation-toggle{order:0;flex:0 0 40px;width:40px;height:40px}
+#conversation-toggle::before{content:"◷";font-size:20px}
+nav[aria-label="Main navigation"]{
+  position:fixed!important;z-index:80!important;top:58px!important;left:0!important;right:auto!important;bottom:0!important;
+  width:min(300px,86vw)!important;height:auto!important;display:flex!important;flex-direction:column!important;
+  justify-content:flex-start!important;align-items:stretch!important;gap:5px!important;
+  padding:16px 12px calc(18px + env(safe-area-inset-bottom))!important;
+  background:#171717!important;border:0!important;border-right:1px solid #414141!important;border-radius:0!important;
+  transform:translateX(-110%)!important;transition:transform .2s ease!important;box-shadow:12px 0 32px rgba(0,0,0,.35)!important;
+}
+nav[aria-label="Main navigation"].open{transform:translateX(0)!important}
+nav[aria-label="Main navigation"] button{
+  flex:0 0 auto!important;width:100%!important;min-width:0!important;text-align:left!important;
+  padding:14px 16px!important;border-radius:11px!important;background:transparent!important;
+  color:#bdbdbd!important;font-size:14px!important;font-weight:500!important;
+}
+nav[aria-label="Main navigation"] button.active{background:#303030!important;color:#fff!important}
+main{width:100%!important;max-width:none!important;margin:0!important;padding:22px 14px calc(24px + env(safe-area-inset-bottom))!important;overflow-x:hidden}
+#chat.view.active{height:calc(100dvh - 58px)!important;min-height:0!important}
+#memory.view.active,#tools.view.active,#approvals.view.active,#settings.view.active{min-height:calc(100dvh - 90px);padding:4px 0 40px}
+@media(max-width:799px){
+  header{height:56px;min-height:56px;padding:0 10px}
+  nav[aria-label="Main navigation"]{top:56px!important;width:min(310px,88vw)!important}
+  main{padding:18px 12px calc(20px + env(safe-area-inset-bottom))!important}
+  #chat.view.active{height:calc(100dvh - 56px)!important}
+}
+@media(prefers-reduced-motion:reduce){nav[aria-label="Main navigation"]{transition:none!important}}
