@@ -199,7 +199,8 @@ test("conversation history UI is nested below the single main navigation menu", 
   assert.match(html, /id="conversation-sidebar"/);
   assert.match(html, /id="app-nav-toggle"/);
   assert.doesNotMatch(html, /id="conversation-toggle"/);
-  assert.match(html, /data-view="settings"[\\s\\S]*?class="drawer-history-title">Chat history<\\/div>[\\s\\S]*?id="conversation-sidebar"/);
+  assert.ok(html.indexOf('data-view="settings"') < html.indexOf('class="drawer-history-title">Chat history</div>'));
+  assert.ok(html.indexOf('class="drawer-history-title">Chat history</div>') < html.indexOf('id="conversation-sidebar"'));
   assert.match(html, /id="new-conversation"/);
   assert.match(html, /id="conversation-list"/);
   assert.match(app, /freedomWorkerRequest\("\/agent\/conversations"\)/);
