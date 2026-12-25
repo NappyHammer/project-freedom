@@ -56,7 +56,7 @@ The native Agent Chat tab uses the same server-side Memoh bridge as the PWA. It 
 - Chat messages, stop requests, and one-time tool approval/rejection responses use the pinned Memoh WebSocket protocol.
 - The native UI requires the user to affirm that the selected agent requires approval for every external tool before sending a chat message. It does not grant persistent tool access.
 
-The socket is foreground-only and reconnects by reselecting/refreshing the conversation. Structured user-input forms, background socket continuity, and live Memoh runtime verification remain outstanding.
+The socket is foreground-only and reconnects by reselecting/refreshing the conversation. The native UI supports bounded text, single-select, and multi-select questions, optional custom answers, required-field validation, and cancellation. Each pending response is bound to the originating run and conversation. Background socket continuity and live Memoh runtime verification remain outstanding.
 
 ## Native image generation
 
