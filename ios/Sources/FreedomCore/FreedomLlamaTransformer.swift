@@ -261,38 +261,44 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
     private func linear(
         _ input: [Float],
-        weights: [Float],
+        weights: MatrixWeights,
         outputWidth: Int
     ) throws -> [Float] {
         guard !input.isEmpty, outputWidth > 0,
-              input.count <= Int.max / outputWidth,
-              weights.count == input.count * outputWidth else {
+              input.count <= Int.max / outputWidth else {
             throw FreedomTensorMathError.invalidShape
         }
-        if let matrixExecutor {
-            let result = try matrixExecutor.multiply(
-                lhs: weights,
-                rhs: input,
-                rows: outputWidth,
-                inner: input.count,
-                columns: 1
+        switch weights {
+        case .q4k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            return try FreedomQ4KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
             )
-            guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
-                throw FreedomTensorMathError.nonFiniteInput
+        case .float32(let values):
+            guard values.count == input.count * outputWidth else {
+                throw FreedomTensorMathError.invalidShape
+            }
+            if let matrixExecutor {
+                let result = try matrixExecutor.multiply(
+                    lhs: values, rhs: input, rows: outputWidth,
+                    inner: input.count, columns: 1
+                )
+                guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
+                    throw FreedomTensorMathError.nonFiniteInput
+                }
+                return result
+            }
+            var result = [Float](repeating: 0, count: outputWidth)
+            for row in 0..<outputWidth {
+                let base = row * input.count
+                var sum: Float = 0
+                for column in input.indices { sum += values[base + column] * input[column] }
+                guard sum.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
+                result[row] = sum
             }
             return result
         }
-        var result = [Float](repeating: 0, count: outputWidth)
-        for row in 0..<outputWidth {
-            let base = row * input.count
-            var sum: Float = 0
-            for column in input.indices {
-                sum += weights[base + column] * input[column]
-            }
-            guard sum.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
-            result[row] = sum
-        }
-        return result
     }
 
     private static func groupedQueryAttention(
