@@ -273,8 +273,7 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
-            selectedPhotoData = []
-            selectedPhotoOCR = []
+            hasPhotoAnalysis = false
         } catch LocalConversationStoreError.conversationLimitReached {
             errorMessage = "You have reached the 50-conversation local history limit. Clear old local history in Settings to make room."
         } catch {
@@ -568,7 +567,7 @@ private struct ConversationView: View {
     }
 
     private var canSendMessage: Bool {
-        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !selectedPhotoData.isEmpty) && !isWorking
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || hasPhotoAnalysis) && !isWorking
     }
 
     @MainActor
