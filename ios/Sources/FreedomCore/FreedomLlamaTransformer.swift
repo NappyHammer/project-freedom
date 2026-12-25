@@ -74,6 +74,11 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case q4k(GGUFTensorDescriptor)
     }
 
+    private enum EmbeddingWeights {
+        case float32([Float])
+        case q4k(GGUFTensorDescriptor)
+    }
+
     private struct LayerWeights {
         let attentionNorm: [Float]
         let query: MatrixWeights
@@ -87,7 +92,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
     }
 
     public let configuration: FreedomLlamaConfiguration
-    private let embeddings: [Float]
+    private let embeddings: EmbeddingWeights
     private let outputNorm: [Float]
     private let output: MatrixWeights
     private let layers: [LayerWeights]
@@ -131,6 +136,21 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             return values
         }
 
+        func loadEmbedding(_ name: String, shape: [Int]) throws -> EmbeddingWeights {
+            if let values = weights[name] {
+                return .float32(try load(name, shape: shape))
+            }
+            guard let descriptor = quantizedTensors[name],
+                  descriptor.ggmlType == 12,
+                  descriptor.dimensions.reversed().elementsEqual(shape),
+                  quantizedData != nil,
+                  shape.count == 2,
+                  shape[1].isMultiple(of: 256) else {
+                throw FreedomLlamaError.missingWeight(name)
+            }
+            return .q4k(descriptor)
+        }
+
         func loadMatrix(_ name: String, shape: [Int]) throws -> MatrixWeights {
             if let values = weights[name] {
                 return .float32(try load(name, shape: shape))
@@ -146,7 +166,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             return .q4k(descriptor)
         }
 
-        self.embeddings = try load("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
+        self.embeddings = try loadEmbedding("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
         self.outputNorm = try load("output_norm.weight", shape: [c.hiddenSize])
         self.output = try loadMatrix("output.weight", shape: [c.vocabularySize, c.hiddenSize])
 
@@ -190,8 +210,18 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             throw FreedomLlamaError.invalidCache
         }
 
-        let hiddenStart = tokenID * c.hiddenSize
-        var hidden = Array(embeddings[hiddenStart..<(hiddenStart + c.hiddenSize)])
+        var hidden: [Float]
+        switch embeddings {
+        case .float32(let values):
+            let hiddenStart = tokenID * c.hiddenSize
+            hidden = Array(values[hiddenStart..<(hiddenStart + c.hiddenSize)])
+        case .q4k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ4KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        }
         let kvWidth = c.kvHeads * c.headDimension
         let qWidth = c.attentionHeads * c.headDimension
         var nextCache: [FreedomLlamaLayerCache] = []
