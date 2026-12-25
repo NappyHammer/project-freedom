@@ -1,4 +1,4 @@
-import { mkdir, lstat, readFile, chmod, rename, unlink } from "node:fs/promises";
+import { mkdir, lstat, readFile, chmod, rename, unlink, open } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
@@ -92,6 +92,11 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
   const tempCert = path.join(directory, ".desktop-cert-" + suffix + ".pem");
   const san = hosts.map(host => (isIP(host) ? "IP:" : "DNS:") + host).join(",");
   try {
+    // Pre-create the key path with private permissions before OpenSSL writes it.
+    const keyHandle = await open(tempKey, "wx", 0o600);
+    await keyHandle.close();
+    const certHandle = await open(tempCert, "wx", 0o600);
+    await certHandle.close();
     await runOpenSSL([
       "req", "-x509", "-newkey", "rsa:3072", "-sha256", "-nodes",
       "-days", "397", "-keyout", tempKey, "-out", tempCert,
