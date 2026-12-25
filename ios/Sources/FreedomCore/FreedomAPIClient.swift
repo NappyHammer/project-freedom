@@ -119,6 +119,34 @@ public struct FreedomAPIClient: Sendable {
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
     }
 
+    public func makeAccountExportRequest(firebaseIDToken: String) throws -> URLRequest {
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("account/export"))
+        request.httpMethod = "GET"
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    public func exportAccountData(firebaseIDToken: String) async throws -> Data {
+        let request = try makeAccountExportRequest(firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return data
+    }
+
+    public func makeDeleteAccountDataRequest(firebaseIDToken: String) throws -> URLRequest {
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("account/data"))
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    public func deleteAccountData(firebaseIDToken: String) async throws {
+        let request = try makeDeleteAccountDataRequest(firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+    }
     public func makeActionsRequest(firebaseIDToken: String) throws -> URLRequest {
         let token = try validatedToken(firebaseIDToken)
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("actions"))
