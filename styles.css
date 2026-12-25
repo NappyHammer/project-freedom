@@ -98,3 +98,17 @@ nav button.active{color:#fff;background:#3a3a3a}
   .unified-assistant > .messages{max-height:none}
   .status{max-width:116px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+
+
+/* Multi-conversation history drawer. */
+#conversation-toggle{flex:0 0 auto;width:38px;height:38px;padding:0;border:1px solid #454545;border-radius:11px;background:#303030;color:var(--text);font-size:18px}
+#chat.view.active{position:relative}
+.chat-main{display:flex;flex:1;min-width:0;flex-direction:column}
+#conversation-sidebar{position:fixed;z-index:50;top:58px;left:220px;bottom:0;width:260px;padding:16px 12px;background:#191919;border-right:1px solid #343434;overflow-y:auto;transform:translateX(-110%);transition:transform .2s ease;box-shadow:8px 0 24px rgba(0,0,0,.22)}
+#conversation-sidebar.open{transform:translateX(0)}
+#new-conversation{display:block;width:100%;margin:0 0 14px;padding:12px 14px;text-align:left;border-radius:12px;background:#303030;color:var(--text);border:1px solid #454545}
+#conversation-list{display:flex;flex-direction:column;gap:4px}
+#conversation-list .conversation-item{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:11px 12px;border:0;border-radius:9px;background:transparent;color:#d4d4d4;font-size:13px}
+#conversation-list .conversation-item:hover,#conversation-list .conversation-item.active{background:#303030;color:#fff}
+@media(max-width:799px){#conversation-sidebar{left:0;bottom:calc(62px + env(safe-area-inset-bottom));width:min(300px,88vw)}}
+@media(prefers-reduced-motion:reduce){#conversation-sidebar{transition:none}}
