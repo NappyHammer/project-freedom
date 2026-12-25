@@ -25,7 +25,7 @@ function certificateCovers(cert, hosts) {
 
 function runOpenSSL(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn("openssl", args, { stdio: ["ignore", "ignore", "pipe"], shell: false });
+    const child = spawn(process.env.FREEDOM_OPENSSL_PATH || "openssl", args, { stdio: ["ignore", "ignore", "pipe"], shell: false });
     let stderr = "";
     child.stderr.on("data", chunk => { if (stderr.length < 4096) stderr += chunk.toString(); });
     const timer = setTimeout(() => child.kill("SIGKILL"), 30_000);
