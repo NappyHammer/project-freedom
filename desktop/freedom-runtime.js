@@ -7,6 +7,7 @@ import { createDesktopRuntime, createOpenAICompatibleLocalAdapter } from "./runt
 import { createPairingManager } from "./pairing-manager.js";
 import { createNodePairingDeviceStore } from "./pairing-device-store.js";
 import path from "node:path";
+import { inspectProject } from "./project-inspector.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -24,6 +25,7 @@ export function createFreedomDesktopRuntime({
   modelEndpoint = "http://127.0.0.1:11434/v1",
   model,
   modelTimeoutMs,
+  projectDirectory,
   grantedPermissions = [],
   ...httpOptions
 } = {}) {
@@ -33,7 +35,8 @@ export function createFreedomDesktopRuntime({
   if (!Array.isArray(grantedPermissions) ||
       grantedPermissions.some(permission => ![
         "memory.notes.read",
-        "memory.notes.write"
+        "memory.notes.write",
+        "development.inspect"
       ].includes(permission))) {
     throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
   }
@@ -85,6 +88,26 @@ export function createFreedomDesktopRuntime({
       return !!output && typeof output.key === "string" && output.saved === true;
     }
   });
+
+  if (projectDirectory !== undefined) {
+    if (typeof projectDirectory !== "string" || !projectDirectory.trim()) {
+      throw new TypeError("The selected project directory must be an explicit non-empty path.");
+    }
+    capabilities.register({
+      id: "development.project.inspect",
+      version: "1.0.0",
+      execution: "local",
+      tasks: ["development.inspect"],
+      permissions: ["development.inspect"],
+      description: "Create a bounded, read-only inventory of the explicitly selected project.",
+      async checkAvailability() { return { available: true }; },
+      async execute() { return inspectProject(projectDirectory); },
+      validateOutput(output) {
+        return !!output && typeof output.rootLabel === "string" &&
+          Number.isInteger(output.scannedEntries) && !!output.summary;
+      }
+    });
+  }
 
   const orchestrator = new TaskOrchestrator({
     capabilities,
