@@ -24,6 +24,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
     private let q4kPipeline: MTLComputePipelineState
+    private let q4kCacheNamespace: String?
     private let q4kBufferLock = NSLock()
     private var q4kBuffers: [String: MTLBuffer] = [:]
     private var q4kBufferBytes = 0
@@ -103,7 +104,10 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     }
     """
 
-    public init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) throws {
+    public init(
+        device: MTLDevice? = MTLCreateSystemDefaultDevice(),
+        q4kCacheNamespace: String? = nil
+    ) throws {
         guard let device else { throw FreedomMetalError.noCompatibleDevice }
         guard let queue = device.makeCommandQueue() else {
             throw FreedomMetalError.commandQueueUnavailable
@@ -128,6 +132,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         }
         self.device = device
         self.queue = queue
+        self.q4kCacheNamespace = q4kCacheNamespace
     }
 
 
