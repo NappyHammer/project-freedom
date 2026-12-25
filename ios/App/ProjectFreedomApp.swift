@@ -26,6 +26,8 @@ private struct ConversationView: View {
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var selectedPhotoData: [Data] = []
+    @State private var selectedPhotoOCR: [String] = []
     private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
@@ -818,16 +820,22 @@ private struct ConversationView: View {
     @MainActor
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !attachments.isEmpty else { return }
+        guard !text.isEmpty || !attachments.isEmpty || !selectedPhotoData.isEmpty else { return }
         let prompt: String
         do {
-            prompt = text + (try TextFileAttachment.context(from: attachments))
+            let textContext = try TextFileAttachment.context(from: attachments)
+            let basePrompt = text + textContext
+            prompt = selectedPhotoData.isEmpty ? basePrompt : (basePrompt.isEmpty ? "Please analyze the attached photo(s)." : basePrompt)
         } catch {
             errorMessage = "Attached files could not be prepared: \(error.localizedDescription)"
             return
         }
         guard prompt.utf16.count <= 12_000 else {
             errorMessage = "The message and attachments exceed the 12,000-character message limit."
+            return
+        }
+        if !usePocketPalForChat && !selectedPhotoData.isEmpty {
+            errorMessage = "Photo understanding is currently available through PocketPal local vision only. Switch to PocketPal in Settings; photos will not be uploaded to cloud chat."
             return
         }
         if !usePocketPalForChat {
@@ -841,8 +849,12 @@ private struct ConversationView: View {
             }
         }
         let pendingAttachments = attachments
+        let pendingPhotoData = selectedPhotoData
+        let pendingPhotoOCR = selectedPhotoOCR
         draft = ""
         attachments = []
+        selectedPhotoData = []
+        selectedPhotoOCR = []
         messages.append(ChatMessage(role: .user, text: prompt))
         beginWorking()
         Task {
@@ -858,8 +870,18 @@ private struct ConversationView: View {
                     let configuration = try PocketPalConfiguration(baseURL: url)
                     let keyStore = KeychainPocketPalAPIKeyStore()
                     guard let apiKey = try keyStore.load(), !apiKey.isEmpty else { throw PocketPalError.invalidAPIKey }
-                    let localMessages = messages.suffix(40).map {
+                    var localMessages = messages.suffix(40).map {
                         PocketPalChatMessage(role: $0.role.rawValue, content: $0.text)
+                    }
+                    if !pendingPhotoData.isEmpty, let lastMessage = localMessages.popLast() {
+                        var parts = [PocketPalContentPart(text: prompt)]
+                        for (index, data) in pendingPhotoData.enumerated() {
+                            parts.append(PocketPalContentPart(imageDataURI: "data:image/jpeg;base64,\(data.base64EncodedString())"))
+                            if pendingPhotoOCR.indices.contains(index), !pendingPhotoOCR[index].isEmpty {
+                                parts.append(PocketPalContentPart(text: "Text detected in photo \(index + 1) (on-device OCR):\n\(pendingPhotoOCR[index])"))
+                            }
+                        }
+                        localMessages.append(PocketPalChatMessage(role: lastMessage.role, parts: parts))
                     }
                     let response = try await PocketPalClient(configuration: configuration).sendMessage(
                         messages: localMessages,
