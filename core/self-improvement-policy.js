@@ -1,0 +1,93 @@
+/**
+ * Deterministic gate for Project Freedom self-improvement proposals.
+ *
+ * This module may assess a proposed change for human review. It never edits,
+ * executes, merges, signs, or deploys code. Protected controls stay outside
+ * the self-modification path.
+ */
+
+const MAX_FILES = 12;
+const MAX_CHANGED_LINES = 2000;
+const PROTECTED_PATHS = [
+  /^\.github\/workflows\//,
+  /^core\/(?:permissions|security|self-improvement-policy)(?:\/|$)/,
+  /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:\/|$)/i,
+  /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
+];
+
+function safeRelativePath(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  if (value.startsWith("/") || value.includes("\\") || value.includes("\0")) return false;
+  const parts = value.split("/");
+  return parts.every(part => part && part !== "." && part !== "..");
+}
+
+function finiteNonNegative(value) {
+  return Number.isFinite(value) && value >= 0;
+}
+
+/**
+ * Returns a review decision only. "eligibleForReview" is not authorization
+ * to apply a patch or perform a consequential action.
+ */
+export function evaluateImprovementProposal(proposal = {}) {
+  const reject = reason => ({
+    eligibleForReview: false,
+    applyAuthorized: false,
+    reason
+  });
+
+  if (typeof proposal.objective !== "string" || proposal.objective.trim().length < 12) {
+    return reject("A specific improvement objective is required.");
+  }
+  if (typeof proposal.evidence !== "string" || proposal.evidence.trim().length < 20) {
+    return reject("Reproducible evidence for the problem is required.");
+  }
+  if (!Array.isArray(proposal.changedFiles) || proposal.changedFiles.length < 1 ||
+      proposal.changedFiles.length > MAX_FILES) {
+    return reject(`A proposal must change between 1 and ${MAX_FILES} files.`);
+  }
+
+  let changedLines = 0;
+  for (const file of proposal.changedFiles) {
+    if (!file || !safeRelativePath(file.path)) {
+      return reject("Every changed file must use a safe repository-relative path.");
+    }
+    if (PROTECTED_PATHS.some(pattern => pattern.test(file.path))) {
+      return reject(`Protected project control cannot be self-modified: ${file.path}`);
+    }
+    if (!Number.isInteger(file.additions) || file.additions < 0 ||
+        !Number.isInteger(file.deletions) || file.deletions < 0) {
+      return reject("Changed-file line counts must be non-negative integers.");
+    }
+    changedLines += file.additions + file.deletions;
+  }
+  if (changedLines > MAX_CHANGED_LINES) {
+    return reject(`The proposal exceeds the ${MAX_CHANGED_LINES}-line review limit.`);
+  }
+
+  if (!Array.isArray(proposal.tests) || proposal.tests.length < 1 ||
+      proposal.tests.some(test => !test || typeof test.name !== "string" ||
+        !test.name.trim() || test.status !== "passed")) {
+    return reject("Every required verification test must have a recorded passing result.");
+  }
+
+  const metrics = proposal.metrics;
+  if (!metrics || !finiteNonNegative(metrics.baseline) ||
+      !finiteNonNegative(metrics.candidate) || metrics.candidate < metrics.baseline) {
+    return reject("Measured candidate quality must be at least the baseline.");
+  }
+
+  return {
+    eligibleForReview: true,
+    applyAuthorized: false,
+    reason: "Evidence and verification gates passed; the proposal still requires independent review and explicit authorization before application.",
+    summary: {
+      changedFiles: proposal.changedFiles.length,
+      changedLines,
+      passingTests: proposal.tests.length,
+      baselineMetric: metrics.baseline,
+      candidateMetric: metrics.candidate
+    }
+  };
+}
