@@ -1,4 +1,4 @@
-const CACHE="project-freedom-shell-v86";
+const CACHE="project-freedom-shell-v87";
 const FILES=["./","./index.html","./styles.css","./app.js?v=86","./unified-intent.js","./file-attachments.js","./pocketpal-provider.js","./manifest.webmanifest","./icon.svg","./apple-touch-icon.png","./icon-192.png","./model-worker.js"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(FILES);await self.skipWaiting()})()));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>key.startsWith("project-freedom-shell-")&&key!==CACHE).map(key=>caches.delete(key)));await self.clients.claim()})()));
