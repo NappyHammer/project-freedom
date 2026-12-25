@@ -1155,6 +1155,10 @@ function addCloudAgentBubble(role, content) {
   return bubble;
 }
 function clearCloudAgentHistory() {
+  if (conversationList) conversationList.replaceChildren();
+  activeConversationId = "default";
+  conversationSidebar?.classList.remove("open");
+  document.querySelector("#conversation-toggle")?.setAttribute("aria-expanded", "false");
   if (!cloudAgentMessages) return;
   cloudAgentMessages.replaceChildren();
   addCloudAgentBubble("assistant", "Sign in with your verified account to load your private cloud-agent history.");
