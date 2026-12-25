@@ -73,3 +73,13 @@ test("the app waits for migration before clear and removes all legacy copies", a
   assert.match(app, /localMemoryInitialization = initializeLocalMemory\(\)/);
   assert.match(app, /migrateLegacyMemory\(\{ storage: localStorage, memoryStore \}\)/);
 });
+
+test("conversation saves are serialized and stale writes are skipped after clear", async () => {
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /let historyEpoch = 0, historyWriteChain = Promise\.resolve\(\)/);
+  assert.match(app, /historyWriteChain\.catch\(\(\) => \{\}\)\.then\(async\(\) => \{ if\(epoch!==historyEpoch\)return false/);
+  assert.match(app, /historyEpoch\+=1;try\{await localMemoryInitialization\.catch\(\(\)=>\{\}\);await historyWriteChain\.catch\(\(\)=>\{\}\);/);
+  assert.match(app, /if\(conversationEpoch!==historyEpoch\)\{pending\.remove\(\);return;\}/);
+  assert.match(app, /await persistHistory\(conversationEpoch\)/);
+  assert.match(app, /history=\[\];clearLegacyMemory\(localStorage\)/);
+});
