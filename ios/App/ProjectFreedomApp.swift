@@ -351,6 +351,7 @@ private struct ConversationView: View {
         }
     }
 
+    @ViewBuilder
     private func messageBubble(_ message: ChatMessage) -> some View {
         if message.role == .assistant {
             HStack(alignment: .top, spacing: 12) {
