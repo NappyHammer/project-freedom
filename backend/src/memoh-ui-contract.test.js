@@ -182,13 +182,13 @@ test("local chat streams through the provider-neutral runtime and exposes a stop
 
 
 test("local chat prepares bounded memory and history through registered capabilities", () => {
-  assert.ok(app.includes('import { CapabilityRegistry } from "./core/capability-registry.js";'));
-  assert.ok(app.includes('import { TaskOrchestrator } from "./core/task-orchestrator.js";'));
-  assert.ok(app.includes('id: "memory.notes.read"'));
-  assert.ok(app.includes('notes.map(note => "- " + note).join("\\n").slice(0, maxCharacters)'));
+  assert.ok(app.includes('import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";'));
+  assert.ok(app.includes('createBrowserCoreCapabilities({memoryStore,notesKey,chatKey'));
+  assert.ok(browserCapabilities.includes('id:"memory.notes.read"'));
+  assert.ok(browserCapabilities.includes('notes.map(n=>"- "+n).join("\\n").slice(0,max)'));
   assert.ok(app.includes('maxCharacters:1600'));
-  assert.ok(app.includes('id: "conversation.history.read"'));
-  assert.ok(app.includes('history.slice(-limit)'));
+  assert.ok(browserCapabilities.includes('id:"conversation.history.read"'));
+  assert.ok(browserCapabilities.includes('saved.slice(-limit)'));
   assert.ok(app.includes('maxMessageCharacters:1000'));
   assert.ok(app.includes('taskOrchestrator.run({'));
   assert.ok(app.includes('messages:[{role:"system",content:system},...recentHistory]'));
@@ -401,8 +401,8 @@ test("local task runner renews leases, stops on cancellation, and invalidates it
 
 test("saved local chat history is restored safely after an app reload", () => {
   assert.ok(app.includes("function restoreChat()"));
-  assert.ok(app.includes("history = Array.isArray(saved)"));
-  assert.ok(app.includes("saved.filter(message => message && (message.role === \"user\" || message.role === \"assistant\")"));
+  assert.ok(app.includes('runCorePlan([{id:"history",capabilityId:"conversation.history.read"'));
+  assert.ok(browserCapabilities.includes('saved.filter(m=>m&&["user","assistant"].includes(m.role)'));
   assert.ok(app.includes("restoreChat();"));
   assert.ok(app.includes("addBubble(message.role, message.content, false)"));
   assert.ok(!app.includes('history=read(chatKey);history.forEach'));
@@ -464,10 +464,11 @@ test("Memoh connected services use bot-scoped APIs and safe DOM rendering", () =
 test("local notes and chat use the provider-neutral memory contract with legacy migration", () => {
   assert.match(app, /import \{ MemoryStore, createWebStorageMemoryAdapter \} from "\.\/core\/memory-store\.js"/);
   assert.match(app, /new MemoryStore\(\{ adapter: createWebStorageMemoryAdapter\(localStorage\) \}\)/);
-  assert.match(app, /memoryStore\.get\(notesKey, \[\]\)/);
-  assert.match(app, /memoryStore\.set\(chatKey,\s*history\.slice\(-30\)\)/);
+  assert.match(browserCapabilities, /memoryStore\.get\(notesKey,\[\]\)/);
+  assert.match(browserCapabilities, /memoryStore\.set\(chatKey,messages\)/);
+  assert.match(app, /conversation\.history\.save/);
   assert.match(app, /async function migrateLegacyLocalMemory\(\)/);
   assert.match(app, /freedom-notes-v1/);
   assert.match(app, /freedom-chat-v1/);
-  assert.match(app, /memoryStore\.delete\(notesKey\)/);
+  assert.match(browserCapabilities, /memoryStore\.delete\(notesKey\)/);
 });
