@@ -20,7 +20,7 @@
 <label for="profile-file">Downloaded iPhone trust profile</label><input id="profile-file" type="file" accept=".mobileconfig,application/x-apple-aspen-config">
 <button id="verify-certificate" type="button">Verify certificate and profile</button><p id="certificate-status" class="status" role="status"></p>
 
-<p class="muted">First compare the downloaded certificate's SHA-256 fingerprint with the value shown locally in the Windows dashboard. The verification checks both the certificate fingerprint and that the profile embeds those exact certificate bytes. Install the downloaded profile in iPhone Settings, open Settings → General → About → Certificate Trust Settings, and enable full trust for Project Freedom Desktop. Reopen Safari afterward.</p>
+<p class="muted">If Safari shows a certificate warning, use Show Details → Visit Website only to download these public files; do not pair or send credentials yet. Enter the fingerprint shown locally in the Windows dashboard and select both files. Verification checks the certificate fingerprint and that the profile embeds those exact certificate bytes. Install the profile in iPhone Settings, open Settings → General → About → Certificate Trust Settings, and enable full trust for Project Freedom Desktop. Reopen Safari afterward.</p>
 <label for="session">Pairing session ID</label><input id="session" autocomplete="off">
 <label for="code">One-time pairing code</label><input id="code" autocomplete="one-time-code">
 <p class="muted">Before continuing, install and trust the desktop certificate on this iPhone. On the desktop dashboard, compare its full SHA-256 fingerprint with the value shown here after the connection test. Never proceed if the fingerprints differ. Do not use an HTTP address.</p>
