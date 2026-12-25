@@ -10,6 +10,8 @@ import { ensureDesktopCertificate } from "./certificate-manager.js";
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
 if (process.platform === "win32" && existsSync(bundledOpenSSL)) {
   process.env.FREEDOM_OPENSSL_PATH = bundledOpenSSL;
+  const bundledOpenSSLConfig = path.join(path.dirname(process.execPath), "openssl.cnf");
+  if (existsSync(bundledOpenSSLConfig)) process.env.OPENSSL_CONF = bundledOpenSSLConfig;
 }
 
 const dataDirectory = path.join(homedir(), ".project-freedom");
