@@ -392,10 +392,15 @@ public struct FreedomAPIClient: Sendable {
         try Self.validate(response: response, data: data)
     }
 
-    public func removeMemohConnector(botID: String, connectionID: String, firebaseIDToken: String) async throws {
+    public func makeRemoveMemohConnectorRequest(botID: String, connectionID: String, firebaseIDToken: String) throws -> URLRequest {
         let path = "memoh/bots/\\(try validatedResourceID(botID))/connectors/\\(try validatedResourceID(connectionID))"
         var request = try makeMemohRequest(path: path, firebaseIDToken: firebaseIDToken)
         request.httpMethod = "DELETE"
+        return request
+    }
+
+    public func removeMemohConnector(botID: String, connectionID: String, firebaseIDToken: String) async throws {
+        let request = try makeRemoveMemohConnectorRequest(botID: botID, connectionID: connectionID, firebaseIDToken: firebaseIDToken)
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
     }
