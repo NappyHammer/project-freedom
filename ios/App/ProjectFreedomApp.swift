@@ -15,6 +15,8 @@ struct ProjectFreedomApp: App {
 private struct ConversationView: View {
     @State private var draft = ""
     @State private var messages: [ChatMessage] = []
+    @State private var cloudConversations: [AgentConversationSummary] = []
+    @State private var activeCloudConversationID = "default"
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
     private let localConversationStore = LocalConversationStore()
@@ -74,6 +76,34 @@ private struct ConversationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if authSession != nil {
+                    if !usePocketPalForChat {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Menu {
+                                Button {
+                                    Task { await createCloudConversation() }
+                                } label: {
+                                    Label("New chat", systemImage: "plus")
+                                }
+                                if !cloudConversations.isEmpty {
+                                    Divider()
+                                    ForEach(cloudConversations) { item in
+                                        Button {
+                                            Task { await selectCloudConversation(item.id) }
+                                        } label: {
+                                            if item.id == activeCloudConversationID {
+                                                Label(item.displayTitle, systemImage: "checkmark")
+                                            } else {
+                                                Text(item.displayTitle)
+                                            }
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "line.3.horizontal")
+                            }
+                            .accessibilityLabel("Conversation history")
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Sign Out", action: signOut)
                     }
@@ -431,9 +461,40 @@ private struct ConversationView: View {
             return
         }
         do {
-            let history = try await client.loadHistory(firebaseIDToken: authSession.idToken)
+            let conversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
+            cloudConversations = conversations
+            if let mostRecent = conversations.first {
+                await selectCloudConversation(mostRecent.id)
+            } else {
+                await createCloudConversation()
+            }
+        } catch { errorMessage = "Could not load conversation history: \\(error.localizedDescription)" }
+    }
+
+    @MainActor
+    private func selectCloudConversation(_ conversationID: String) async {
+        guard let authSession, let client = freedomClient else { return }
+        do {
+            let history = try await client.loadHistory(firebaseIDToken: authSession.idToken, conversationID: conversationID)
+            activeCloudConversationID = conversationID
             messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
-        } catch { errorMessage = "Could not load conversation history: \(error.localizedDescription)" }
+        } catch {
+            errorMessage = "Could not open that conversation: \\(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func createCloudConversation() async {
+        guard let authSession, let client = freedomClient else { return }
+        let conversationID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        do {
+            try await client.saveHistory([], conversationID: conversationID, firebaseIDToken: authSession.idToken)
+            activeCloudConversationID = conversationID
+            messages = []
+            cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
+        } catch {
+            errorMessage = "Could not create a new conversation: \\(error.localizedDescription)"
+        }
     }
 
     @MainActor
@@ -490,7 +551,7 @@ private struct ConversationView: View {
                 } else {
                     guard let freshSession = try await ensureFreshSession(),
                           let client = freedomClient else { return }
-                    let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken)
+                    let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken, conversationID: activeCloudConversationID)
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                 }
             } catch {
@@ -515,6 +576,8 @@ private struct ConversationView: View {
         authSession = nil
         isLocalOnlyMode = false
         messages = []
+        cloudConversations = []
+        activeCloudConversationID = "default"
     }
 
     private static func makeNonce() throws -> String {
