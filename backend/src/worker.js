@@ -424,6 +424,19 @@ export class FreedomState {
       const actions = (await this.state.storage.get("actions")) || [];
       const auditEvents = (await this.state.storage.get("auditEvents")) || [];
       const agentMessages = (await this.state.storage.get("agentMessages")) || [];
+      const storedConversations = (await this.state.storage.get("agentConversations")) || [];
+      const agentConversations = storedConversations.map(conversation => ({
+        ...conversation,
+        messages: ((await this.state.storage.get("agentConversation:" + conversation.id)) ||
+          (conversation.id === "default" ? agentMessages : [])).slice(-40)
+      }));
+      if (agentMessages.length && !agentConversations.some(item => item.id === "default")) {
+        agentConversations.push({
+          id: "default", title: "Previous conversation", createdAt: null,
+          updatedAt: agentMessages.at(-1)?.createdAt || null,
+          messageCount: agentMessages.length, messages: agentMessages.slice(-40)
+        });
+      }
       const agentNotes = (await this.state.storage.get("agentNotes")) || [];
       const improvementProposals = (await this.state.storage.get("improvementProposals")) || [];
       const codePatches = (await this.state.storage.get("codePatches")) || [];
@@ -434,6 +447,7 @@ export class FreedomState {
         actions: actions.slice(0, 200).map(publicAction),
         auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
         agentMessages: agentMessages.slice(-40),
+        agentConversations: agentConversations.slice(0, 50),
         agentNotes: agentNotes.slice(0, 100),
         improvementProposals: improvementProposals.slice(0, 50),
         codePatches: codePatches.slice(0, 20).map(({ patch, ...candidate }) => candidate),
