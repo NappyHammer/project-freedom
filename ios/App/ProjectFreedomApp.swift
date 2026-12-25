@@ -488,11 +488,14 @@ private struct ConversationView: View {
         VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 4, matching: .images, photoLibrary: .shared()) {
-                    Image(systemName: "photo")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 40, height: 40)
-                        .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
+                    VStack(spacing: 2) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 17, weight: .medium))
+                        Text("Photos").font(.caption2.weight(.medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(width: 48, height: 44)
+                    .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 13))
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Choose photos")
@@ -501,11 +504,14 @@ private struct ConversationView: View {
                 Button {
                     isImportingFiles = true
                 } label: {
-                    Image(systemName: "folder")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 40, height: 40)
-                        .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
+                    VStack(spacing: 2) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 17, weight: .medium))
+                        Text("Files").font(.caption2.weight(.medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(width: 48, height: 44)
+                    .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 13))
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Choose files")
