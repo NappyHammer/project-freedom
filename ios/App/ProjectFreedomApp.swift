@@ -553,6 +553,7 @@ private struct ConversationView: View {
                           let client = freedomClient else { return }
                     let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken, conversationID: activeCloudConversationID)
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
+                    cloudConversations = try await client.loadConversations(firebaseIDToken: freshSession.idToken)
                 }
             } catch {
                 errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
