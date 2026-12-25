@@ -151,7 +151,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
             tensor, from: data, tensorDataStart: 0,
             input: input, rows: 2, columns: 512
         )
-        let executor = try FreedomMetalTensorExecutor(device: device)
+        let executor = try FreedomMetalTensorExecutor(device: device, q4kCacheNamespace: "metal-test-fixture")
         let actual = try XCTUnwrap(try executor.multiplyQ4K(
             tensor, from: data, tensorDataStart: 0,
             input: input, rows: 2, columns: 512
