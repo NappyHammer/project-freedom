@@ -91,12 +91,13 @@ public enum FreedomQ5KMatrixVector {
         let blocksPerRow = columns / 256
         var output = [Float](repeating: 0, count: rows)
         let payloadStart = tensorDataStart + tensor.offset
+        var scratch: [Float] = []
         for row in 0..<rows {
             var sum: Float = 0
             for block in 0..<blocksPerRow {
                 let base = payloadStart + (row * blocksPerRow + block) * 176
                 sum += try decodeBlock(
-                    data, base: base, input: input, output: &[], outputStart: block * 256
+                    data, base: base, input: input, output: &scratch, outputStart: block * 256
                 )
             }
             guard sum.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
