@@ -137,7 +137,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         }
 
         func loadEmbedding(_ name: String, shape: [Int]) throws -> EmbeddingWeights {
-            if let values = weights[name] {
+            if weights[name] != nil {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
