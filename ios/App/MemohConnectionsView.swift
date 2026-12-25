@@ -179,7 +179,7 @@ struct MemohConnectionsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            session = try await apiClient.loadMemohSession(firebaseIDToken: freshToken())
+            session = try await apiClient.loadMemohSession(firebaseIDToken: try await freshToken())
             if session?.connected == true { await loadBots() }
         } catch {
             statusMessage = "Could not load Memoh connection status: " + error.localizedDescription
@@ -192,11 +192,11 @@ struct MemohConnectionsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await apiClient.connectMemoh(username: username, password: password, firebaseIDToken: freshToken())
+            try await apiClient.connectMemoh(username: username, password: password, firebaseIDToken: try await freshToken())
             password = ""
             username = ""
             statusMessage = "Memoh connected. Loading agents…"
-            session = try await apiClient.loadMemohSession(firebaseIDToken: freshToken())
+            session = try await apiClient.loadMemohSession(firebaseIDToken: try await freshToken())
             await loadBots()
         } catch {
             password = ""
@@ -210,7 +210,7 @@ struct MemohConnectionsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await apiClient.disconnectMemoh(firebaseIDToken: freshToken())
+            try await apiClient.disconnectMemoh(firebaseIDToken: try await freshToken())
             session = nil
             bots = []
             connectors = []
@@ -228,7 +228,7 @@ struct MemohConnectionsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            bots = try await apiClient.loadMemohBots(firebaseIDToken: freshToken())
+            bots = try await apiClient.loadMemohBots(firebaseIDToken: try await freshToken())
             if !bots.contains(where: { $0.id == selectedBotID }) {
                 selectedBotID = bots.first?.id ?? ""
             }
@@ -243,7 +243,7 @@ struct MemohConnectionsView: View {
     private func loadConnectors(for botID: String) async {
         guard let apiClient else { return }
         do {
-            connectors = try await apiClient.loadMemohConnectors(botID: botID, firebaseIDToken: freshToken())
+            connectors = try await apiClient.loadMemohConnectors(botID: botID, firebaseIDToken: try await freshToken())
             reauthorizationURL = nil
         } catch {
             statusMessage = "Could not load connected services: " + error.localizedDescription
@@ -256,7 +256,7 @@ struct MemohConnectionsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await apiClient.setMemohConnector(botID: selectedBotID, connectionID: connector.connectionId, enabled: enabled, firebaseIDToken: freshToken())
+            try await apiClient.setMemohConnector(botID: selectedBotID, connectionID: connector.connectionId, enabled: enabled, firebaseIDToken: try await freshToken())
             await loadConnectors(for: selectedBotID)
             statusMessage = enabled ? "Connected service enabled." : "Connected service disabled."
         } catch {
@@ -273,7 +273,7 @@ struct MemohConnectionsView: View {
             try await apiClient.removeMemohConnector(
                 botID: selectedBotID,
                 connectionID: connector.connectionId,
-                firebaseIDToken: freshToken()
+                firebaseIDToken: try await freshToken()
             )
             await loadConnectors(for: selectedBotID)
             statusMessage = "Connected service removed from this agent."
@@ -288,7 +288,7 @@ struct MemohConnectionsView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            reauthorizationURL = try await apiClient.reauthorizeMemohConnector(botID: selectedBotID, connectionID: connector.connectionId, firebaseIDToken: freshToken())
+            reauthorizationURL = try await apiClient.reauthorizeMemohConnector(botID: selectedBotID, connectionID: connector.connectionId, firebaseIDToken: try await freshToken())
             statusMessage = reauthorizationURL == nil
                 ? "Memoh did not return a valid HTTPS authorization link."
                 : "Continue authorization using the provider's secure link."
