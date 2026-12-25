@@ -88,6 +88,19 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 8. Remove the saved API key. Confirm local chat is disabled and the key is no longer available.
 9. If using a private HTTPS LAN endpoint rather than loopback, confirm the iOS Local Network permission prompt is clear and access is limited to the trusted network.
 
+### Native Memoh agent chat
+
+- Confirm the signed-in Firebase account is authorized for the Worker.
+- Configure the Worker with `MEMOH_API_BASE_URL`, `FREEDOM_ENCRYPTION_KEY`, and the exact app origin `https://nappyhammer.github.io`.
+- Connect Memoh in the native **Connectors** tab; verify the password is cleared and no upstream bearer token is returned to the app.
+- Open **Agent Chat** and verify bot/session discovery and history loading.
+- Confirm the safety attestation starts enabled. Verify sending is disabled if it is switched off.
+- Send a harmless prompt. Confirm streamed text appears and the run can be stopped.
+- Use a test agent configured to require approval for every external tool. Confirm pending approval displays the tool and arguments; approve once and reject once, and verify server acknowledgement.
+- Confirm the Worker WebSocket handshake uses the single-use ticket subprotocol and exact configured Origin; confirm the ticket never appears in the URL.
+- Background/foreground the app and verify the socket disconnects cleanly; reconnect by refreshing/reselecting the conversation.
+- Verify an invalid/expired ticket, unconfigured Memoh server, or expired upstream session fails closed with a visible error.
+
 ### Native security checks
 
 - Confirm the PocketPal key is never stored in UserDefaults, chat history, logs, or screenshots.
