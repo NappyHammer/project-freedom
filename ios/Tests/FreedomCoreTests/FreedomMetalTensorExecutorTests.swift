@@ -59,6 +59,40 @@ final class FreedomMetalTensorExecutorTests: XCTestCase {
         }
     }
 
+    func testQ6KMetalMatchesMixedHighPlanesAndSignedScales() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("This runner does not expose a Metal device.")
+        }
+        var data = Data(repeating: 0, count: 210)
+        data[0] = 0xA5
+        data[32] = 0x3C
+        data[128] = 0xE4
+        data[192] = 2
+        data[193] = UInt8(bitPattern: -3)
+        data[194] = 4
+        data[195] = UInt8(bitPattern: -5)
+        data[196] = 6
+        data[197] = UInt8(bitPattern: -7)
+        data[198] = 8
+        data[199] = UInt8(bitPattern: -9)
+        data[208] = 0x00
+        data[209] = 0x38 // d = 0.5
+        let tensor = GGUFTensorDescriptor(
+            name: "q6_k_mixed", dimensions: [256, 1], ggmlType: 14, offset: 0
+        )
+        let input = [Float](repeating: 1, count: 256)
+        let expected = try FreedomQ6KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 1, columns: 256
+        )
+        let executor = try FreedomMetalTensorExecutor(q4kCacheNamespace: "q6k-mixed-metal-parity")
+        let actual = try XCTUnwrap(executor.multiplyQ6K(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 1, columns: 256
+        ))
+        XCTAssertEqual(actual[0], expected[0], accuracy: 0.01)
+    }
+
     func testRejectsMismatchedTensorDimensions() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("This runner does not expose a Metal device.")
