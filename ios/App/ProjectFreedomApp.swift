@@ -3,6 +3,8 @@ import AuthenticationServices
 import CryptoKit
 import Security
 import UniformTypeIdentifiers
+import PhotosUI
+import Vision
 import FreedomCore
 
 @main
@@ -22,6 +24,7 @@ private struct ConversationView: View {
     @State private var selectedLocalConversationID: UUID?
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
+    @State private var selectedPhotos: [PhotosPickerItem] = []
     private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
@@ -347,6 +350,10 @@ private struct ConversationView: View {
             composer
         }
         .background(Color(uiColor: .systemBackground))
+        .onChange(of: selectedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await importPhotos(items) }
+        }
         .fileImporter(
             isPresented: $isImportingFiles,
             allowedContentTypes: [.item],
@@ -478,19 +485,30 @@ private struct ConversationView: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 10) {
-                Button {
-                    isImportingFiles = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 19, weight: .medium))
+            HStack(alignment: .bottom, spacing: 8) {
+                PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 5, matching: .images, photoLibrary: .shared()) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(.primary)
                         .frame(width: 40, height: 40)
                         .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
                 }
                 .disabled(isWorking)
-                .accessibilityLabel("Attach files")
-                .accessibilityHint("Adds text or code files to your next message.")
+                .accessibilityLabel("Choose photos")
+                .accessibilityHint("Opens your iPhone photo library. Freedom extracts visible text on-device.")
+
+                Button {
+                    isImportingFiles = true
+                } label: {
+                    Image(systemName: "folder")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 40, height: 40)
+                        .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
+                }
+                .disabled(isWorking)
+                .accessibilityLabel("Choose files")
+                .accessibilityHint("Opens the iOS Files picker for Downloads, iCloud Drive, and other locations.")
 
                 TextField("Message Freedom", text: $draft, axis: .vertical)
                     .font(.body)
@@ -563,6 +581,49 @@ private struct ConversationView: View {
             attachments = combined
         } catch {
             errorMessage = "Could not attach files: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func importPhotos(_ items: [PhotosPickerItem]) async {
+        defer { selectedPhotos = [] }
+        do {
+            guard attachments.count + items.count <= TextFileAttachment.maximumFiles else {
+                throw TextFileAttachmentError.tooManyFiles
+            }
+            var imported: [TextFileAttachment] = []
+            for (index, item) in items.enumerated() {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data), let cgImage = image.cgImage else {
+                    throw TextFileAttachmentError.invalidText("Selected photo")
+                }
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
+                try VNImageRequestHandler(cgImage: cgImage).perform([request])
+                let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+                let extractedText = recognized.joined(separator: "\\n")
+                guard !extractedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw PhotoTextExtractionError.noReadableText
+                }
+                let attachmentText = "On-device OCR from photo \\(index + 1):\\n\\(extractedText)"
+                imported.append(try TextFileAttachment(name: "Photo \\(index + 1) (OCR).txt", data: Data(attachmentText.utf8)))
+            }
+            let combined = attachments + imported
+            _ = try TextFileAttachment.context(from: combined)
+            attachments = combined
+        } catch {
+            errorMessage = "Could not process selected photos: \\(error.localizedDescription)"
+        }
+    }
+
+    private enum PhotoTextExtractionError: LocalizedError {
+        case noReadableText
+        var errorDescription: String? {
+            switch self {
+            case .noReadableText:
+                return "No readable text was found in one of the selected photos. General visual image understanding is not supported yet; photo OCR runs privately on this iPhone."
+            }
         }
     }
 
