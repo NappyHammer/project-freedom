@@ -67,3 +67,19 @@ test("deletes individual records without affecting other namespaces", async () =
   assert.deepEqual(await store.get("notes", []), []);
   assert.deepEqual(await store.get("chat"), []);
 });
+
+
+test("propagates storage quota failures without replacing the last good record", async () => {
+  const storage = createStorage();
+  const adapter = createWebStorageMemoryAdapter(storage);
+  const store = new MemoryStore({ adapter });
+  await store.set("notes", ["last known good"]);
+  const previous = storage.getItem("project-freedom:notes");
+  const writeError = new Error("Storage quota exceeded");
+  storage.setItem = () => { throw writeError; };
+
+  await assert.rejects(store.set("notes", ["new value"]), error => error === writeError);
+  await assert.rejects(store.set("chat", ["new conversation"]), error => error === writeError);
+  assert.equal(storage.getItem("project-freedom:notes"), previous);
+  assert.equal(storage.getItem("project-freedom:chat"), null);
+});
