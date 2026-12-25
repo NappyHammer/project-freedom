@@ -863,6 +863,13 @@ private struct ConversationView: View {
             errorMessage = "Photo analysis is available only with local PocketPal chat. The extracted image information will not be sent to cloud chat."
             return
         }
+        if hasPhotoAnalysis && usePocketPalForChat {
+            let host = URL(string: pocketPalBaseURL)?.host?.lowercased() ?? ""
+            guard ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else {
+                errorMessage = "For photo privacy, configure PocketPal on this same iPhone using localhost or 127.0.0.1. Photo-analysis text will not be sent to a remote endpoint."
+                return
+            }
+        }
         if !usePocketPalForChat {
             guard accessMode.canUseCloudFeatures else {
                 errorMessage = "Local-only mode uses PocketPal. Open Settings to configure it, or sign in for cloud chat."
