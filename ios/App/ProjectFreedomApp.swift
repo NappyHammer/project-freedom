@@ -487,7 +487,7 @@ private struct ConversationView: View {
     private var composer: some View {
         VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
-                PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 5, matching: .images, photoLibrary: .shared()) {
+                PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 4, matching: .images, photoLibrary: .shared()) {
                     Image(systemName: "photo")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(.primary)
@@ -603,11 +603,13 @@ private struct ConversationView: View {
                 request.usesLanguageCorrection = true
                 try VNImageRequestHandler(cgImage: cgImage).perform([request])
                 let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                let extractedText = recognized.joined(separator: "\n")
+                let fullText = recognized.joined(separator: "\n")
+                let extractedText = String(fullText.prefix(1_300))
                 guard !extractedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw PhotoTextExtractionError.noReadableText
                 }
-                let attachmentText = "On-device OCR from photo \(index + 1):\n\(extractedText)"
+                let truncationNote = fullText.count > extractedText.count ? "\n[OCR text truncated to fit the attachment limit.]" : ""
+                let attachmentText = "On-device OCR from photo \(index + 1):\n\(extractedText)\(truncationNote)"
                 imported.append(try TextFileAttachment(name: "Photo \(index + 1) (OCR).txt", data: Data(attachmentText.utf8)))
             }
             let combined = attachments + imported
