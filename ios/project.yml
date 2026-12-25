@@ -37,7 +37,7 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_FIREBASE_API_KEY: $(FIREBASE_API_KEY)
         INFOPLIST_KEY_FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
-        INFOPLIST_KEY_FREEDOM_APP_ORIGIN: $(FREEDOM_APP_ORIGIN)
+        INFOPLIST_KEY_FREEDOM_APP_ORIGIN: https://nappyhammer.github.io
         CODE_SIGN_ENTITLEMENTS: App/ProjectFreedom.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
