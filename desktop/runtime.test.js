@@ -260,6 +260,7 @@ test("pairing endpoints refuse plaintext transport and expose no identity on HTT
 test("HTTPS desktop dashboard creates sessions and manages paired-device revocation", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "freedom-dashboard-"));
   const certificate = await ensureDesktopCertificate({ directory });
+  assert.equal(new X509Certificate(certificate.cert).ca, true);
   const pairingManager = createPairingManager();
   const ownerToken = "owner-token-with-more-than-thirty-two-characters";
   const runtime = createDesktopRuntime({
