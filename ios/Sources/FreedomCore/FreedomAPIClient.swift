@@ -211,9 +211,9 @@ public struct FreedomAPIClient: Sendable {
         guard let conversation = try validatedConversationID(conversationID) else {
             throw RequestError.invalidInput
         }
-        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/conversations/\\(conversation)"))
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/conversations/\(conversation)"))
         request.httpMethod = "DELETE"
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return request
     }
 
