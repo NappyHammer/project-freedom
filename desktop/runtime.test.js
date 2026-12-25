@@ -97,12 +97,12 @@ test("desktop runtime enforces CORS allowlist", async () => {
 
 test("non-loopback binding requires explicit remote mode and a strong caller token", () => {
   const modelRuntime = fakeModels();
-  assert.throws(() => createDesktopRuntime({ modelRuntime, host: "0.0.0.0" }), /allowRemote/);
+  assert.throws(() => createDesktopRuntime({ modelRuntime, host: "0.0.0.0" }), /HTTPS key\/cert/);
   assert.throws(() => createDesktopRuntime({
-    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "too-short"
+    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "too-short", tlsOptions: { key: "key", cert: "cert" }
   }), /32 characters/);
   assert.doesNotThrow(() => createDesktopRuntime({
-    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "x".repeat(40)
+    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "x".repeat(40), tlsOptions: { key: "key", cert: "cert" }
   }));
 });
 
