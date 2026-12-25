@@ -87,8 +87,6 @@ final class LocalConversationStoreConcurrencyTests: XCTestCase {
         let restored = try await store.load()
         XCTAssertEqual(restored, [])
     }
-}
-
 
     func testClearRemovesLegacyCopyBeforeDeletingCurrentRecord() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -118,3 +116,4 @@ final class LocalConversationStoreConcurrencyTests: XCTestCase {
         let restoredMessages = try await store.load()
         XCTAssertEqual(restoredMessages, currentMessages)
     }
+}
