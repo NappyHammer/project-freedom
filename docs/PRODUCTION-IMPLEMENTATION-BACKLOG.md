@@ -38,7 +38,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 3. Autonomous planner and executor
 
-**Current state:** the on-device WebLLM model can draft up to eight typed action proposals from a user objective; it has no tools or network access during planning. Proposals are validated and stored in the user's Access namespace, then reviewed in the Approvals panel. The server binds approval to an immutable proposal digest, requires explicit confirmation for consequential actions, supports cancellation before claim, and has internal-only single-use transactional claim/lease/complete/fail primitives. The existing local iPhone task runner still only generates text while the page remains open. There is no cloud planner, no durable executor consuming action claims, and no external side-effect implementation. The approval boundary exists; execution does not.
+**Current state:** the on-device WebLLM model can draft up to eight typed action proposals from a user objective; it has no tools or network access during planning. Proposals are validated and stored in the user's per-user namespace, then reviewed in the Approvals panel. The server binds approval to an immutable proposal digest, requires explicit confirmation for consequential actions, supports cancellation before claim, and has internal-only single-use transactional claim/lease/complete/fail primitives. The Durable Object alarm consumes approved claims for the narrowly allowlisted read-only `web.search` and `web.open` adapters. The separate background text-task runner can perform read-only research and writing. There is no general cloud planner, sandboxed general-purpose executor, or consequential third-party side-effect implementation; email, file-provider, purchase, publishing, and account-change actions remain unavailable.
 
 - Keep Memoh as the single agent runtime. Build a durable task adapter around its supported APIs rather than adding a second general-purpose orchestrator.
 - Separate planner, policy engine, and executor. The planner proposes typed actions; it never directly invokes tools.
@@ -66,7 +66,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 5. Real iPhone and end-to-end validation
 
-**Current state:** browser syntax, Worker unit/contract tests, and non-deploying Wrangler validation pass in CI. No physical iPhone test, live Cloudflare Access handshake, live Memoh login, or real connector OAuth test has been performed. A desktop CI pass is not an iPhone test. The manual checklist must be run on actual supported devices before a production claim.
+**Current state:** browser syntax, Worker unit/contract tests, and non-deploying Wrangler validation pass in CI. The Worker deployment and public `/health` smoke test also succeeded for main revision `33e38c9` on 2026-12-25. That verifies deployment and configured per-user authentication mode, not a real user sign-in or provider operation. No physical iPhone acceptance, live Memoh login, or real connector OAuth test has been performed. A desktop CI/deployment pass is not an iPhone or live-provider test. The manual checklist must be run on actual supported devices before a production claim.
 
 - Verify Add to Home Screen, standalone launch, icons/manifest, safe areas, keyboard behavior, VoiceOver labels, focus order, and touch target sizes.
 - Verify service-worker update and recovery from stale caches; offline shell behavior; reconnect after sleep/network changes; session expiry and sign-out.
@@ -78,7 +78,7 @@ This is the engineering contract for the six production workstreams. It distingu
 
 ## 6. Deployment and operations
 
-**Current state:** the deployment workflow is manual and validates the exact PWA origin, Cloudflare Access team/audience, operator-configured Memoh HTTPS base URL, Cloudflare account credentials, and a 32-byte encryption secret. No Cloudflare secrets or account configuration have been provided, no Access application/allow policy has been created or live-tested, and no deployment has been performed.
+**Current state:** the Worker has been deployed to the existing Cloudflare Workers Free service, and the main-branch deployment workflow's health smoke test passed on 2026-12-25. The deployment workflow is now manual-only so future merges cannot publish backend changes without an explicit workflow dispatch. The successful health check does not prove physical-device or authenticated provider workflows. Maintain separate staging and production accounts/projects; set exact origins and secrets only in provider secret storage, never in source or client config. Live Access/Firebase sign-in and live Memoh/Connect-It provider operations remain unverified.
 - Keep deployment manual and gated until all security and live-device acceptance tests pass.
 - Provision separate staging and production accounts/projects. Set the exact HTTPS PWA origin and secrets using the provider's secret manager; never commit credentials or put them in client config.
 - Require separate secrets for session signing/encryption, Memoh server-to-server auth, Connect-It, and provider integrations. Rotate and revoke credentials with a documented runbook.
@@ -95,14 +95,14 @@ This is the engineering contract for the six production workstreams. It distingu
 - The task/Memoh/action data stores now have Access-subject per-user isolation, but the whole product is not yet production-ready; quotas, full export/deletion, live Access validation, and external integrations remain incomplete.
 - The local task executor remains foreground-only. No durable cloud executor is connected.
 - Protected Worker routes now require `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true`; the default is HTTP 503. This opt-in is for isolated testing only and does not make the service multi-user or production-safe.
-- No deployment, live account authorization, paid service, or production credential has been configured by this change.
+- The Worker deployment was subsequently verified by the automated main-branch workflow and a public `/health` smoke test on 2026-12-25. The deployment workflow is manual-only going forward. This does not establish live sign-in, physical-device acceptance, or provider OAuth readiness.
 
-## New action-policy code (foundation, not yet wired to tools)
+## Action policy and read-only web executor
 
 - `backend/src/action-policy.js` now defines a strict JSON action-proposal contract, a fixed initial tool allowlist, canonical SHA-256 digests over owner/action/tool/target/parameters/scopes/risk/expiry, and a fail-closed pre-execution approval check.
 - Consequential tools (for example, sending email, writing/deleting files, purchases, payments, publishing, and account changes) require an explicit confirmation bit in addition to a matching approval digest.
 - The policy rejects unknown tools, unknown proposal fields, non-JSON parameter values, expired approvals/actions, owner/action mismatches, missing scopes, replayed approvals marked used, and any change to signed parameters.
-- This is a tested policy primitive only. It is **not** connected to Memoh or a production executor. The future executor must persist approvals and atomically consume `usedAt` in the same transaction as the action claim; this helper alone cannot prevent replay.
+- The policy is connected to a narrow Durable Object executor for approved public web search and HTTPS page reading. The claim consumes approval and creates a lease transactionally before the adapter runs. Email, file-provider, messaging, purchase, payment, publishing, and account-change adapters remain unavailable; their proposals are not executable.
 - The current task-queue digest is now bound to the task ID as well as its title/details. Approval digests are kept server-side and omitted from public task API responses.
 
 
@@ -147,7 +147,7 @@ This is the engineering contract for the six production workstreams. It distingu
 - The Durable Object has internal-only claim/complete/fail operations. Claim checks owner, digest, scopes, action/approval expiry, explicit confirmation, and replay state, then consumes approval and creates a short execution lease in one storage transaction. Claim/complete/fail are not exposed through the public Worker API.
 - Regression coverage verifies approval confirmation, exact proposal binding, one-time claim/replay rejection, lease-bound completion, public redaction of internal owner/lease fields, and an audit trail for proposal/approval/claim/completion that omits proposal parameters and recipient data.
 - Hardened proposal validation to reject prototype-sensitive JSON keys, control characters in targets, duplicate scopes, and scopes that do not match the allowlisted tool.
-- This is the approval boundary foundation only. There is still no planner, executor, sandbox, or external side-effect implementation; the Worker reports `executorConfigured: false`. No action can currently send email, write files, browse, or perform other external actions.
+- The read-only web executor is connected for `web.search` and `web.open`. The Worker health response now reports `readOnlyActionExecutorConfigured: true` and `externalSideEffectExecutorConfigured: false`; the legacy `executorConfigured: false` field continues to mean no consequential side-effect executor is enabled. Email, file-provider, messaging, purchase, payment, publishing, and account-change actions cannot execute.
 
 
 ## Per-user audit trail
