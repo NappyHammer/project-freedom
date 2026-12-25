@@ -1,5 +1,5 @@
-const CACHE = "project-freedom-shell-v94";
-const FILES = [
+const CACHE="project-freedom-shell-v94";
+const FILES=[
   "./", "./index.html", "./styles.css", "./app.js?v=94", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
