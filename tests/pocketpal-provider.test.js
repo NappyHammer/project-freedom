@@ -55,3 +55,28 @@ test("keeps the timeout active while PocketPal response JSON is being read", asy
       reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true }))
   }), 5), /took too long to respond/);
 });
+
+
+test("propagates caller cancellation through model discovery and completion", async () => {
+  const controller = new AbortController();
+  const calls = [];
+  const fakeFetch = async (url, options) => {
+    calls.push({ url, signal: options.signal });
+    if (url.endsWith("/v1/models")) {
+      return new Response(JSON.stringify({ data: [{ id: "loaded-model" }] }), { status: 200 });
+    }
+    return new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () =>
+        reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true });
+    });
+  };
+  const pending = createPocketPalChatCompletion(
+    "http://127.0.0.1:8080", "", [{ role: "user", content: "Hi" }],
+    { signal: controller.signal }, fakeFetch, 1000
+  );
+  await new Promise(resolve => setTimeout(resolve, 0));
+  controller.abort();
+  await assert.rejects(pending, error => error.name === "AbortError");
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(call => call.signal instanceof AbortSignal));
+});
