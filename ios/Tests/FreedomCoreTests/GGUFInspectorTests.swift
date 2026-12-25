@@ -29,6 +29,9 @@ private struct GGUFFixtureBuilder {
     mutating func floatMetadata(_ key: String, _ value: Float) {
         string(key); u32(6); u32(value.bitPattern)
     }
+    mutating func booleanMetadata(_ key: String, _ value: Bool) {
+        string(key); u32(7); byte(value ? 1 : 0)
+    }
     mutating func tokensMetadata() {
         string("tokenizer.ggml.tokens")
         u32(9); u32(8); u64(4)
@@ -49,7 +52,7 @@ private struct GGUFFixtureBuilder {
 final class GGUFInspectorTests: XCTestCase {
     private func fixture(architecture: String = "llama", omitKVHeads: Bool = false) -> Data {
         var builder = GGUFFixtureBuilder()
-        let metadataCount: UInt64 = omitKVHeads ? 13 : 14
+        let metadataCount: UInt64 = omitKVHeads ? 17 : 18
         builder.u32(0x46554747)
         builder.u32(3)
         builder.u64(1)
@@ -61,6 +64,10 @@ final class GGUFInspectorTests: XCTestCase {
         builder.tokensMetadata()
         builder.scoresMetadata()
         builder.tokenTypesMetadata()
+        builder.integerMetadata("tokenizer.ggml.unknown_token_id", 0)
+        builder.integerMetadata("tokenizer.ggml.bos_token_id", 1)
+        builder.integerMetadata("tokenizer.ggml.eos_token_id", 2)
+        builder.booleanMetadata("tokenizer.ggml.add_bos_token", true)
         builder.integerMetadata("llama.block_count", 1)
         builder.integerMetadata("llama.context_length", 128)
         builder.integerMetadata("llama.embedding_length", 4)
@@ -92,6 +99,10 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.sentencePiece?.tokens, ["<unk>", "<s>", "</s>", "▁hello"])
         XCTAssertEqual(result.sentencePiece?.scores, [-10, 0, 0, -0.5])
         XCTAssertEqual(result.sentencePiece?.tokenTypes, [2, 3, 3, 1])
+        XCTAssertEqual(result.sentencePiece?.unknownTokenId, 0)
+        XCTAssertEqual(result.sentencePiece?.bosTokenId, 1)
+        XCTAssertEqual(result.sentencePiece?.eosTokenId, 2)
+        XCTAssertEqual(result.sentencePiece?.addBosToken, true)
         XCTAssertEqual(result.alignment, 32)
         XCTAssertEqual(result.llama?.layerCount, 1)
         XCTAssertEqual(result.llama?.contextLength, 128)
@@ -158,8 +169,8 @@ final class GGUFInspectorTests: XCTestCase {
     func testNativeSentencePieceTokenizerEncodesAndDecodesGGUFVocabulary() throws {
         let inspection = try GGUFInspector.inspect(data: fixture())
         let tokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
-        XCTAssertEqual(try tokenizer.encode("hello"), [3])
-        XCTAssertEqual(try tokenizer.decode([3]), "hello")
+        XCTAssertEqual(try tokenizer.encode("hello"), [1, 3])
+        XCTAssertEqual(try tokenizer.decode([1, 3]), "hello")
         XCTAssertThrowsError(try tokenizer.encode("not-in-vocabulary"))
         XCTAssertThrowsError(try tokenizer.decode([999]))
     }
