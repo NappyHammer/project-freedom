@@ -3,6 +3,7 @@ import { ModelRuntimeRegistry } from "./core/model-runtime.js";
 import { createSessionEpoch } from "./core/session-epoch.js";
 import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";
 import { MemoryStore, createWebStorageMemoryAdapter } from "./core/memory-store.js";
+import { migrateLegacyMemory, clearLegacyMemory } from "./core/legacy-memory.js";
 import { readTextAttachments } from "./file-attachments.js";
 import { normalizePocketPalBaseUrl, fetchPocketPalModels, createPocketPalChatCompletion } from "./pocketpal-provider.js";
 const $=s=>document.querySelector(s);
@@ -199,20 +200,13 @@ $("#chat-form").addEventListener("submit",async e=>{
   }
 });
 $("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;localStopRequested=true;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate()}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error)}});
-$("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
+$("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await localMemoryReady;await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);clearLegacyMemory(localStorage);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
 async function migrateLegacyLocalMemory(){
-  const legacy=[["freedom-notes-v1",notesKey],["freedom-chat-v1",chatKey]];
-  for(const [oldKey,newKey] of legacy){
-    if(localStorage.getItem(oldKey)===null)continue;
-    if(localStorage.getItem("project-freedom:"+newKey)!==null)continue;
-    try{
-      const value=JSON.parse(localStorage.getItem(oldKey));
-      await memoryStore.set(newKey,value);
-      localStorage.removeItem(oldKey);
-    }catch(error){
-      const status=$("#model-status");
-      if(status)status.textContent="Legacy local memory was preserved but could not be migrated: "+(error.message||error);
-    }
+  const result = await migrateLegacyMemory({ storage: localStorage, memoryStore });
+  if (result.preserved.length) {
+    const status = $("#model-status");
+    if (status) status.textContent = "Some legacy local memory was preserved but could not be migrated: " +
+      result.preserved.map(item => item.key + " (" + item.message + ")").join("; ");
   }
 }
 async function initializeLocalMemory(){
@@ -220,7 +214,7 @@ async function initializeLocalMemory(){
   await restoreChat();
   await renderNotes();
 }
-void initializeLocalMemory();
+const localMemoryReady = initializeLocalMemory();
 if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});
 
 // Memoh account connection bootstrap. Credentials are never persisted; the
