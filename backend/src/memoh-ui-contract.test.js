@@ -50,6 +50,9 @@ test("service worker pre-cache follows the app script cache-busting version", ()
   const script = html.match(/src="(app\.js\?v=\d+)"/)?.[1];
   assert.ok(script, "index.html must declare a versioned app.js URL");
   assert.ok(sw.includes("./" + script), "service worker must pre-cache the same app.js URL");
+  assert.ok(sw.includes('"./core/model-runtime.js"'));
+  assert.ok(sw.includes('"./core/capability-registry.js"'));
+  assert.ok(sw.includes('"./core/task-orchestrator.js"'));
 });
 
 test("Memoh connection and bot changes invalidate stale asynchronous responses", () => {
