@@ -1166,6 +1166,7 @@ function addCloudAgentBubble(role, content) {
   bubble.className = "bubble " + (role === "user" ? "user" : "assistant");
   bubble.textContent = content;
   cloudAgentMessages?.append(bubble);
+  if (role === "user") document.querySelector("#chat")?.classList.add("has-messages");
   if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
   return bubble;
 }
@@ -1176,11 +1177,13 @@ function clearCloudAgentHistory() {
   document.querySelector("#conversation-toggle")?.setAttribute("aria-expanded", "false");
   if (!cloudAgentMessages) return;
   cloudAgentMessages.replaceChildren();
+  document.querySelector("#chat")?.classList.remove("has-messages");
   addCloudAgentBubble("assistant", "Sign in with your verified account to load your private cloud-agent history.");
 }
 function renderCloudAgentHistory(messages) {
   if (!cloudAgentMessages) return;
   cloudAgentMessages.replaceChildren();
+  document.querySelector("#chat")?.classList.toggle("has-messages", messages.some(item => item.role === "user"));
   if (!messages.length) {
     addCloudAgentBubble("assistant", "I'm ready. Ask me a question, request web research, or ask me to save a note.");
     return;
@@ -2564,6 +2567,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     bubble.className = "bubble " + role;
     bubble.textContent = message;
     thread.append(bubble);
+    if (role === "user") document.querySelector("#chat")?.classList.add("has-messages");
     thread.scrollTop = thread.scrollHeight;
     return bubble;
   }
