@@ -204,6 +204,46 @@ test("Cloudflare Access identities partition tasks and idempotency state per use
   }
 });
 
+test("Durable Object alarm executes an exactly approved read-only web.open action", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => new Response("A public read-only test page.", {
+    status: 200, headers: { "content-type": "text/plain" }
+  });
+  try {
+    const storage = new MemoryStorage();
+    const state = new FreedomState({ storage }, {});
+    const action = {
+      id: "read-only-action-1", userId: "user-read-only",
+      tool: "web.open", target: "https://example.com/guide",
+      parameters: { url: "https://example.com/guide" },
+      scopes: ["web.open"], risk: "read_only",
+      expiresAt: new Date(Date.now() + 60_000).toISOString()
+    };
+    const created = await state.fetch(new Request("https://state/actions", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(action)
+    }));
+    assert.equal(created.status, 201);
+    const approved = await state.fetch(new Request("https://state/actions/" + action.id + "/approve", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ explicitConfirmation: false })
+    }));
+    assert.equal(approved.status, 200);
+    assert.ok(await storage.getAlarm());
+
+    await state.alarm();
+    const records = await storage.get("actions");
+    assert.equal(records[0].status, "completed");
+    assert.match(records[0].output, /A public read-only test page/);
+    assert.equal(records[0].leaseToken, undefined);
+    const approvalsValue = await storage.get("actionApprovals");
+    const approvals = approvalsValue instanceof Map ? approvalsValue : new Map(Object.entries(approvalsValue || {}));
+    assert.ok(approvals.get(action.id).usedAt);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Access action approvals are exact, server-enforced, and consumed once in a transaction", async () => {
   const originalFetch = globalThis.fetch;
   const keys = await crypto.subtle.generateKey(
