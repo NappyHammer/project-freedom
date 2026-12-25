@@ -78,34 +78,6 @@ private struct ConversationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if authSession != nil {
-                    if !usePocketPalForChat {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Menu {
-                                Button {
-                                    Task { await createCloudConversation() }
-                                } label: {
-                                    Label("New chat", systemImage: "plus")
-                                }
-                                if !cloudConversations.isEmpty {
-                                    Divider()
-                                    ForEach(cloudConversations) { item in
-                                        Button {
-                                            Task { await selectCloudConversation(item.id) }
-                                        } label: {
-                                            if item.id == activeCloudConversationID {
-                                                Label(item.displayTitle, systemImage: "checkmark")
-                                            } else {
-                                                Text(item.displayTitle)
-                                            }
-                                        }
-                                    }
-                                }
-                            } label: {
-                                Image(systemName: "line.3.horizontal")
-                            }
-                            .accessibilityLabel("Conversation history")
-                        }
-                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Sign Out", action: signOut)
                     }
@@ -305,6 +277,40 @@ private struct ConversationView: View {
             allowsMultipleSelection: true,
             onCompletion: importFiles
         )
+        .toolbar {
+            if authSession != nil && !usePocketPalForChat {
+                ToolbarItem(placement: .topBarLeading) {
+                    conversationHistoryMenu
+                }
+            }
+        }
+    }
+
+    private var conversationHistoryMenu: some View {
+        Menu {
+            Button {
+                Task { await createCloudConversation() }
+            } label: {
+                Label("New chat", systemImage: "plus")
+            }
+            if !cloudConversations.isEmpty {
+                Divider()
+                ForEach(cloudConversations) { item in
+                    Button {
+                        Task { await selectCloudConversation(item.id) }
+                    } label: {
+                        if item.id == activeCloudConversationID {
+                            Label(item.displayTitle, systemImage: "checkmark")
+                        } else {
+                            Text(item.displayTitle)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+        }
+        .accessibilityLabel("Conversation history")
     }
 
     private var welcomeView: some View {
