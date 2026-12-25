@@ -332,3 +332,25 @@ main{width:100%;max-width:none;height:calc(100dvh - 58px);min-height:0;margin:0;
 @media(min-width:800px){main{padding:0 28px 16px}.chat-main,.unified-assistant{max-width:860px}.unified-assistant>.messages,.unified-assistant form,#unified-results,#unified-status{max-width:760px}.chat-welcome{padding-top:12vh}#conversation-sidebar{width:280px}}
 @media(max-width:799px){header{height:56px;min-height:56px;padding:0 10px}main{height:calc(100dvh - 56px);padding:0 12px calc(8px + env(safe-area-inset-bottom))}#conversation-sidebar{top:56px;bottom:0;width:min(310px,88vw)}.chat-welcome{margin:auto 0 18px;padding-top:5vh}.chat-welcome h1{font-size:26px}.unified-assistant form{bottom:0;padding:10px 12px 8px;border-radius:24px}.unified-assistant>.messages{padding-left:2px;padding-right:2px}#unified-status{font-size:9px}.status{max-width:112px;font-size:9px}}
 @media(prefers-reduced-motion:reduce){#conversation-sidebar{transition:none}}
+
+
+/* Keep the persistent workspace navigation usable on narrow phone screens. */
+@media(max-width:699px){
+  main{margin:0;padding:22px 14px calc(92px + env(safe-area-inset-bottom))}
+  nav[aria-label="Main navigation"]{
+    position:fixed;z-index:60;top:auto;left:0;right:0;bottom:0;width:100%;
+    height:auto;transform:none;display:flex;flex-direction:row;justify-content:space-around;
+    align-items:stretch;gap:2px;padding:7px 5px calc(7px + env(safe-area-inset-bottom));
+    background:#171717;border:0;border-top:1px solid #353535;border-radius:0;
+  }
+  nav[aria-label="Main navigation"] button{
+    flex:1 1 0;width:auto;min-width:0;text-align:center;padding:10px 2px;
+    font-size:11px;white-space:nowrap;
+  }
+  #conversation-sidebar{left:0;top:60px;bottom:calc(58px + env(safe-area-inset-bottom));width:min(300px,88vw)}
+  #chat.view.active{height:calc(100dvh - 60px - 58px - env(safe-area-inset-bottom));min-height:0}
+  #memory.view.active,#tools.view.active,#approvals.view.active,#settings.view.active{padding:4px 0 28px}
+}
+@media(min-width:700px){
+  #app-nav-toggle{display:none}
+}
