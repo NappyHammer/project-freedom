@@ -1153,6 +1153,9 @@ async function initializeFreedomFirebase() {
     freedomFirebaseReady = true;
     authSdk.onAuthStateChanged(auth, user => {
       const authEpoch = cloudAuthSession.advance();
+      cloudAgentWorkEpoch += 1;
+      setCloudAgentWorking(false);
+      if (cloudAgentSend) cloudAgentSend.disabled = false;
       clearCloudAgentHistory();
       const signedIn = Boolean(user);
       if (firebaseSignOutButton) firebaseSignOutButton.disabled = !signedIn;
@@ -1302,6 +1305,7 @@ let activeConversationId = "default";
 const cloudAuthSession = createSessionEpoch();
 let cloudConversationSelectionVersion = 0;
 let cloudAgentIsWorking = false;
+let cloudAgentWorkEpoch = 0;
 
 function setCloudAgentWorking(isWorking) {
   cloudAgentIsWorking = isWorking;
@@ -1401,7 +1405,7 @@ async function deleteCloudConversation(conversationId) {
   const items = await refreshCloudConversations(authEpoch);
   if (!cloudAuthSession.isCurrent(authEpoch)) return;
   const conversation = items.find(item => item.id === conversationId);
-  if (!conversation || !window.confirm("Delete “”" + (conversation.title || "New chat") + "”? This cannot be undone.")) return;
+  if (!conversation || !window.confirm("Delete “" + (conversation.title || "New chat") + "”? This cannot be undone.")) return;
   if (!cloudAuthSession.isCurrent(authEpoch)) return;
   const deletion = await cloudAuthSession.run(authEpoch, () =>
     freedomWorkerRequest("/agent/conversations/" + encodeURIComponent(conversationId), { method: "DELETE" }));
@@ -1660,6 +1664,7 @@ cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
   if (cloudAgentIsWorking) return;
   const authEpoch = cloudAuthSession.capture();
+  const workEpoch = ++cloudAgentWorkEpoch;
   const message = cloudAgentInput?.value.trim() || "";
   if (!message || !cloudAuthSession.isCurrent(authEpoch)) return;
   setCloudAgentWorking(true);
@@ -1702,9 +1707,11 @@ cloudAgentForm?.addEventListener("submit", async event => {
       setCloudAgentStatus("Check sign-in and the Worker connection, then try again.");
     }
   } finally {
-    setCloudAgentWorking(false);
-    if (cloudAgentSend) cloudAgentSend.disabled = false;
-    if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
+    if (workEpoch === cloudAgentWorkEpoch) {
+      setCloudAgentWorking(false);
+      if (cloudAgentSend) cloudAgentSend.disabled = false;
+      if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
+    }
   }
 });
 const imageGenerationForm = document.querySelector("#image-gen-form");
