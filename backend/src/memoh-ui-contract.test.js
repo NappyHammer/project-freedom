@@ -165,11 +165,14 @@ test("local model checks for a usable WebGPU adapter before downloading", () => 
   assert.match(app, /could not create a WebGPU adapter/i);
 });
 
-test("local chat streams tokens and exposes a stop-generation control", () => {
+test("local chat streams through the provider-neutral runtime and exposes a stop-generation control", () => {
   assert.match(html, /id="stop-local-generation"/);
+  assert.match(app, /modelRuntime\.register\(\{/);
+  assert.match(app, /id: "local\.webgpu"/);
   assert.match(app, /stream:true/);
-  assert.match(app, /for await\(const chunk of stream\)/);
+  assert.match(app, /for await\s*\(const chunk of stream\)/);
   assert.match(app, /engine\.interruptGenerate\(\)/);
+  assert.match(app, /modelRuntime\.generate\(/);
   assert.match(app, /localGenerationActive/);
 });
 
@@ -177,8 +180,9 @@ test("local chat streams tokens and exposes a stop-generation control", () => {
 test("local model prompt bounds saved notes and recent conversation to its small context window", () => {
   assert.match(app, /noteContext=notes\.map\(n=>"- "\+n\)\.join\("\\n"\)\.slice\(0,1600\)/);
   assert.match(app, /recentHistory=history\.slice\(-8\)/);
-  assert.match(app, /\.\.\.recentHistory\],temperature/);
-  assert.match(app, /String\(m\.content\)\.slice\(0,1000\)/);
+  assert.match(app, /messages:\[\{role:"system",content:system\},\.\.\.recentHistory\]/);
+  assert.match(app, /String\(message\.content\)\.slice\(0,1000\)/);
+  assert.match(app, /preferredExecution:usePocketPal\?\["user-hosted"\]:\["local"\]/);
 });
 
 test("Memoh browser bootstrap displays its development-only credential warning", () => {
