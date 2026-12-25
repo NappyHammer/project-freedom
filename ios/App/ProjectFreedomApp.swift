@@ -2,6 +2,7 @@ import SwiftUI
 import AuthenticationServices
 import CryptoKit
 import Security
+import UniformTypeIdentifiers
 import FreedomCore
 
 @main
@@ -14,6 +15,8 @@ struct ProjectFreedomApp: App {
 private struct ConversationView: View {
     @State private var draft = ""
     @State private var messages: [ChatMessage] = []
+    @State private var attachments: [TextFileAttachment] = []
+    @State private var isImportingFiles = false
     private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
@@ -140,8 +143,29 @@ private struct ConversationView: View {
                     ForEach(messages) { message in messageBubble(message) }
                 }.padding()
             }
+            if !attachments.isEmpty {
+                HStack {
+                    Text("Attached: " + attachments.map(\.name).joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Clear") { attachments = [] }
+                        .font(.caption)
+                        .disabled(isWorking)
+                }
+                .padding(.horizontal)
+                .padding(.top, 6)
+            }
             Divider()
             HStack(alignment: .bottom, spacing: 10) {
+                Button {
+                    isImportingFiles = true
+                } label: {
+                    Image(systemName: "paperclip").font(.system(size: 22))
+                }
+                .disabled(isWorking)
+                .accessibilityLabel("Attach text files")
                 TextField("Message Project Freedom", text: $draft, axis: .vertical)
                     .lineLimit(1...5).textFieldStyle(.roundedBorder)
                 Button(action: sendMessage) {
@@ -150,6 +174,41 @@ private struct ConversationView: View {
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
                 .accessibilityLabel("Send message")
             }.padding()
+        }
+        .fileImporter(
+            isPresented: $isImportingFiles,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true,
+            onCompletion: importFiles
+        )
+    }
+
+    @MainActor
+    private func importFiles(_ result: Result<[URL], Error>) {
+        do {
+            let urls = try result.get()
+            guard attachments.count + urls.count <= TextFileAttachment.maximumFiles else {
+                throw TextFileAttachmentError.tooManyFiles
+            }
+            var imported: [TextFileAttachment] = []
+            for url in urls {
+                guard url.isFileURL else {
+                    throw TextFileAttachmentError.invalidText(url.lastPathComponent)
+                }
+                let hasAccess = url.startAccessingSecurityScopedResource()
+                defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                guard let size = values.fileSize, size <= TextFileAttachment.maximumFileBytes else {
+                    throw TextFileAttachmentError.fileTooLarge(url.lastPathComponent)
+                }
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                imported.append(try TextFileAttachment(name: url.lastPathComponent, data: data))
+            }
+            let combined = attachments + imported
+            _ = try TextFileAttachment.context(from: combined)
+            attachments = combined
+        } catch {
+            errorMessage = "Could not attach files: \(error.localizedDescription)"
         }
     }
 
@@ -220,6 +279,17 @@ private struct ConversationView: View {
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        let prompt: String
+        do {
+            prompt = text + (try TextFileAttachment.context(from: attachments))
+        } catch {
+            errorMessage = "Attached files could not be prepared: \(error.localizedDescription)"
+            return
+        }
+        guard prompt.utf16.count <= 12_000 else {
+            errorMessage = "The message and attachments exceed the 12,000-character message limit."
+            return
+        }
         if !usePocketPalForChat {
             guard accessMode.canUseCloudFeatures else {
                 errorMessage = "Local-only mode uses PocketPal. Open Settings to configure it, or sign in for cloud chat."
@@ -231,7 +301,8 @@ private struct ConversationView: View {
             }
         }
         draft = ""
-        messages.append(ChatMessage(role: .user, text: text))
+        attachments = []
+        messages.append(ChatMessage(role: .user, text: prompt))
         isWorking = true
         Task {
             defer { isWorking = false }
@@ -258,7 +329,7 @@ private struct ConversationView: View {
                 } else {
                     guard let freshSession = try await ensureFreshSession(),
                           let client = freedomClient else { return }
-                    let response = try await client.sendMessage(text, firebaseIDToken: freshSession.idToken)
+                    let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken)
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                 }
             } catch {
