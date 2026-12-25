@@ -201,7 +201,7 @@ $("#chat-form").addEventListener("submit",async e=>{
     $("#send-button").disabled=false;
     $("#stop-local-generation").disabled=true;
     $("#unload-model").disabled=!engine||localPlanningActive;
-    if(localStopRequested)$("#model-status").textContent="Ready. The model is running on this device.";
+    if(localStopRequested)$("#model-status").textContent="Generation stopped. Ready.";
     input.focus();
   }
 });
