@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const root = new URL("../../", import.meta.url);
 const app = await readFile(new URL("app.js", root), "utf8");
+const browserCapabilities = await readFile(new URL("core/browser-capabilities.js", root), "utf8");
 const html = await readFile(new URL("index.html", root), "utf8");
 const css = await readFile(new URL("styles.css", root), "utf8");
 const sw = await readFile(new URL("sw.js", root), "utf8");
