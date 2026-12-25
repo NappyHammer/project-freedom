@@ -165,3 +165,23 @@ test("memory capability rejects malformed identifiers and unsupported tasks", as
     assert.equal(tooManySteps.status, 400);
   });
 });
+
+test("composed desktop runtime exposes explicit pairing with scoped, revocable devices", async () => {
+  await withRuntime({}, async ({ runtime }) => {
+    const session = runtime.pairing.createSession();
+    const request = runtime.pairing.requestPairing({
+      sessionId: session.sessionId,
+      code: session.code,
+      deviceName: "Test iPhone"
+    });
+    const paired = runtime.pairing.approveRequest({
+      requestId: request.requestId,
+      approved: true,
+      scopes: ["chat.use"]
+    });
+    assert.equal(runtime.pairing.authenticate(paired.token, "chat.use").id, paired.device.id);
+    assert.equal(runtime.pairing.authenticate(paired.token, "memory.notes.read"), null);
+    assert.equal(runtime.pairing.revoke(paired.device.id), true);
+    assert.equal(runtime.pairing.authenticate(paired.token), null);
+  });
+});
