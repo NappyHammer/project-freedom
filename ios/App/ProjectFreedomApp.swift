@@ -615,7 +615,9 @@ private struct ConversationView: View {
                 let maxDimension: CGFloat = 1024
                 let ratio = min(1, maxDimension / max(sourceImage.size.width, sourceImage.size.height))
                 let targetSize = CGSize(width: max(1, sourceImage.size.width * ratio), height: max(1, sourceImage.size.height * ratio))
-                let renderer = UIGraphicsImageRenderer(size: targetSize)
+                let rendererFormat = UIGraphicsImageRendererFormat()
+                rendererFormat.scale = 1
+                let renderer = UIGraphicsImageRenderer(size: targetSize, format: rendererFormat)
                 let optimizedImage = renderer.image { _ in
                     sourceImage.draw(in: CGRect(origin: .zero, size: targetSize))
                 }
