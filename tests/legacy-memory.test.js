@@ -70,6 +70,6 @@ test("the app waits for migration before clear and removes all legacy copies", a
   const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /await localMemoryInitialization.catch(()=>{});await runCorePlan\(\[\{id:"clear-notes"/);
   assert.match(app, /clearLegacyMemory\(localStorage\)/);
-  assert.match(app, /const localMemoryReady = initializeLocalMemory\(\)/);
+  assert.match(app, /localMemoryInitialization = initializeLocalMemory\(\)/);
   assert.match(app, /migrateLegacyMemory\(\{ storage: localStorage, memoryStore \}\)/);
 });
