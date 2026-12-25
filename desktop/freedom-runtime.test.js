@@ -172,7 +172,8 @@ test("composed desktop runtime exposes explicit pairing with scoped, revocable d
     const request = runtime.pairing.requestPairing({
       sessionId: session.sessionId,
       code: session.code,
-      deviceName: "Test iPhone"
+      deviceName: "Test iPhone",
+      deliverySecret: "d".repeat(43)
     });
     const paired = runtime.pairing.approveRequest({
       requestId: request.requestId,
@@ -194,7 +195,8 @@ test("paired device credentials and revocations survive desktop runtime restarts
     const request = first.pairing.requestPairing({
       sessionId: session.sessionId,
       code: session.code,
-      deviceName: "Persistent iPhone"
+      deviceName: "Persistent iPhone",
+      deliverySecret: "p".repeat(43)
     });
     const paired = first.pairing.approveRequest({
       requestId: request.requestId,
