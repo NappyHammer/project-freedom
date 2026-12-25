@@ -405,7 +405,7 @@ test("saved local chat history is restored safely after an app reload", () => {
   assert.ok(app.includes('runCorePlan([{id:"history",capabilityId:"conversation.history.read"'));
   assert.ok(browserCapabilities.includes('.filter(m=>m&&["user","assistant"].includes(m.role)'));
   assert.ok(app.includes("restoreChat();"));
-  assert.ok(app.includes("addBubble(message.role, message.content, false)"));
+  assert.ok(app.includes("for(const message of history)addBubble(message.role,message.content,false)"));
   assert.ok(!app.includes('history=read(chatKey);history.forEach'));
   assert.ok(app.includes('addBubble("assistant","Local notes and chat history cleared.",false)'));
 });
