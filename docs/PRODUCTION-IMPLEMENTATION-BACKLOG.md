@@ -103,7 +103,7 @@ This is the engineering contract for the six production workstreams. It distingu
 - Consequential tools (for example, sending email, writing/deleting files, purchases, payments, publishing, and account changes) require an explicit confirmation bit in addition to a matching approval digest.
 - The policy rejects unknown tools, unknown proposal fields, non-JSON parameter values, expired approvals/actions, owner/action mismatches, missing scopes, replayed approvals marked used, and any change to signed parameters.
 - This is a tested policy primitive only. It is **not** connected to Memoh or a production executor. The future executor must persist approvals and atomically consume `usedAt` in the same transaction as the action claim; this helper alone cannot prevent replay.
-- The current task-queue digest is now bound to the task ID as well as its title/details. Approval digests are kept server-side and omitted from public task API responses.
+- The current task-queue digest is bound to the task ID as well as its title/details. Approval digests are kept server-side and omitted from public task API responses. The cloud text-task executor is a separate read-only research/writing path; it does not consume typed external-action approvals.
 
 
 
@@ -114,7 +114,7 @@ This is the engineering contract for the six production workstreams. It distingu
 - The task PWA has a separate Cloudflare Access mode that sends browser credentials and omits the shared bearer token. CORS allows credentials only for the exact configured `FREEDOM_APP_ORIGIN`.
 - Configure a Cloudflare Access self-hosted application for the API hostname and restrict it to intended users. Set the exact team domain (hostname only), the app's audience tag, and the exact PWA origin in Worker configuration. Use a same-site custom domain for the PWA/API where possible; cross-site cookie restrictions and Access preflight behavior must be tested on the target iPhone.
 - Do not enable the prototype flag in Access mode. If only one of the two Access settings is present, protected routes return 503. If both are present, the Worker ignores the prototype bearer token and requires a valid Access JWT.
-- This isolates the **task API only**. It does not yet authenticate Memoh, provide a Freedom-wide account/session system, add per-user quotas/deletion/audit retention, or make task execution cloud-durable. Live Cloudflare Access setup and end-to-end browser/iPhone validation remain outstanding.
+- This isolates the **task API only**. It does not provide a complete Freedom-wide account/session system or cover all browser/Memoh/provider data in export/deletion. The cloud Durable Object text-task executor is implemented and covered by Worker tests; live Cloudflare Access setup and end-to-end browser/iPhone validation remain outstanding.
 
 
 - Added an Access-only `DELETE /account/data` route that clears the current user's Durable Object storage. It is unavailable in shared-token prototype mode; regression coverage verifies deleting one user's records does not affect another user's tasks or idempotency records. This covers the current task store only, not Memoh/provider data or account deletion across the whole product.
@@ -147,7 +147,7 @@ This is the engineering contract for the six production workstreams. It distingu
 - The Durable Object has internal-only claim/complete/fail operations. Claim checks owner, digest, scopes, action/approval expiry, explicit confirmation, and replay state, then consumes approval and creates a short execution lease in one storage transaction. Claim/complete/fail are not exposed through the public Worker API.
 - Regression coverage verifies approval confirmation, exact proposal binding, one-time claim/replay rejection, lease-bound completion, public redaction of internal owner/lease fields, and an audit trail for proposal/approval/claim/completion that omits proposal parameters and recipient data.
 - Hardened proposal validation to reject prototype-sensitive JSON keys, control characters in targets, duplicate scopes, and scopes that do not match the allowlisted tool.
-- This is the approval boundary foundation only. There is still no planner, executor, sandbox, or external side-effect implementation; the Worker reports `executorConfigured: false`. No action can currently send email, write files, browse, or perform other external actions.
+- This is the approval boundary foundation for typed external actions. The separate cloud text-task executor is implemented, but it is not an action executor. There is still no action planner, isolated action sandbox, or provider-side effect adapter; the Worker reports `executorConfigured: false`. No typed action can currently send email, write files, publish, purchase, or change accounts. The `web.search` and `web.open` allowlist entries are policy definitions, not evidence of connected action adapters.
 
 
 ## Per-user audit trail
