@@ -1139,6 +1139,9 @@ const cloudAgentInput = document.querySelector("#cloud-agent-input");
 const cloudAgentSend = document.querySelector("#cloud-agent-send");
 const cloudAgentMessages = document.querySelector("#cloud-agent-messages");
 const cloudAgentStatus = document.querySelector("#cloud-agent-status");
+const conversationList = document.querySelector("#conversation-list");
+const conversationSidebar = document.querySelector("#conversation-sidebar");
+let activeConversationId = "default";
 
 function setCloudAgentStatus(message) {
   if (cloudAgentStatus) cloudAgentStatus.textContent = message;
@@ -1184,11 +1187,61 @@ function addCloudAgentSources(sources) {
   }
   cloudAgentMessages.append(container);
 }
-async function loadCloudAgentHistory() {
-  const data = await freedomWorkerRequest("/agent/history");
+function renderCloudConversations(items) {
+  if (!conversationList) return;
+  conversationList.replaceChildren();
+  for (const conversation of items) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "conversation-item" + (conversation.id === activeConversationId ? " active" : "");
+    button.textContent = conversation.title || "New chat";
+    button.setAttribute("aria-current", conversation.id === activeConversationId ? "page" : "false");
+    button.addEventListener("click", () => selectCloudConversation(conversation.id));
+    conversationList.append(button);
+  }
+}
+async function refreshCloudConversations() {
+  const data = await freedomWorkerRequest("/agent/conversations");
+  const items = Array.isArray(data.conversations) ? data.conversations : [];
+  renderCloudConversations(items);
+  return items;
+}
+async function selectCloudConversation(conversationId) {
+  if (typeof conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(conversationId)) return;
+  activeConversationId = conversationId;
+  const data = await freedomWorkerRequest("/agent/history?conversationId=" + encodeURIComponent(conversationId));
   renderCloudAgentHistory(Array.isArray(data.messages) ? data.messages : []);
+  await refreshCloudConversations();
+  conversationSidebar?.classList.remove("open");
+}
+async function createCloudConversation() {
+  const conversationId = crypto.randomUUID().replace(/-/g, "");
+  await freedomWorkerRequest("/agent/history", {
+    method: "POST",
+    body: { conversationId, messages: [] }
+  });
+  activeConversationId = conversationId;
+  renderCloudAgentHistory([]);
+  await refreshCloudConversations();
+  conversationSidebar?.classList.remove("open");
+  cloudAgentInput?.focus();
+}
+async function loadCloudAgentHistory() {
+  const items = await refreshCloudConversations();
+  if (items.length) {
+    await selectCloudConversation(items[0].id);
+  } else {
+    await createCloudConversation();
+  }
   setCloudAgentStatus("Connected · Cloudflare Workers AI · free daily allowance.");
 }
+document.querySelector("#new-conversation")?.addEventListener("click", () => {
+  createCloudConversation().catch(error => setCloudAgentStatus(error.message || String(error)));
+});
+document.querySelector("#conversation-toggle")?.addEventListener("click", () => {
+  const open = conversationSidebar?.classList.toggle("open") || false;
+  document.querySelector("#conversation-toggle")?.setAttribute("aria-expanded", String(open));
+});
 
 const improvementProposalButton = document.querySelector("#load-improvement-proposals");
 const improvementProposalList = document.querySelector("#improvement-proposals");
@@ -1381,7 +1434,10 @@ cloudAgentForm?.addEventListener("submit", async event => {
   const pending = addCloudAgentBubble("assistant", "Thinking…");
   setCloudAgentStatus("Working on your request.");
   try {
-    const data = await freedomWorkerRequest("/agent/chat", { method: "POST", body: { message } });
+    const data = await freedomWorkerRequest("/agent/chat", {
+      method: "POST",
+      body: { message, conversationId: activeConversationId }
+    });
     pending.textContent = data.reply || "The cloud agent returned an empty response.";
     if (data.workflow?.type === "code_candidate") {
       const steps = Array.isArray(data.workflow.steps) ? data.workflow.steps : [];
@@ -1395,6 +1451,7 @@ cloudAgentForm?.addEventListener("submit", async event => {
         "\nQueued for isolated validation: " + (data.workflow.queuedForValidation ? "yes" : "no"));
     }
     addCloudAgentSources(data.sources);
+    await refreshCloudConversations();
     await refreshCodePatchCandidates();
     setCloudAgentStatus("Answered by " + (data.model || "Cloudflare Workers AI") +
       (data.workflow?.type === "code_candidate"
