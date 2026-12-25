@@ -98,6 +98,10 @@ test("uses the free Workers AI model and returns a normal assistant response", a
       assert.equal(options.max_completion_tokens, 900, "keep cloud responses bounded to reduce latency and free inference use");
       assert.match(options.messages[0].content, /break the objective into independent subquestions/);
       assert.match(options.messages[0].content, /up to three focused web_search calls/);
+      assert.match(options.messages[0].content, /CURRENT TOOL REALITY/);
+      assert.match(options.messages[0].content, /Not connected as direct tools in this runtime/);
+      assert.match(options.messages[0].content, /Present one clear answer in this chat/);
+      assert.match(options.messages[0].content, /Verify tool outputs before making claims/);
       return finalMessage("Hello from the cloud agent.");
     } } },
     stub: mockStub(),
