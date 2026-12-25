@@ -229,6 +229,7 @@ export function createDesktopRuntime({
     }
     const pairingRoute = url.pathname.startsWith("/v1/pairing/");
     const isPairingRequest = request.method === "POST" && url.pathname === "/v1/pairing/request";
+    const isIdentityRead = request.method === "GET" && url.pathname === "/v1/security/identity";
     const scopeByRoute = {
       "GET /v1/models": "models.list",
       "GET /v1/capabilities": "capabilities.list",
@@ -237,7 +238,7 @@ export function createDesktopRuntime({
     };
     const requiredScope = scopeByRoute[request.method + " " + url.pathname];
     if (pairingRoute && !tlsEnabled) return json(response, 403, { error: "Pairing requires HTTPS transport." }, corsOrigin);
-    if (!isPairingRequest && !authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null))) {
+    if (!isPairingRequest && !isIdentityRead && !authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null))) {
       return json(response, 401, { error: "Bearer authentication required for this route and permission scope." }, corsOrigin);
     }
 
@@ -245,7 +246,14 @@ export function createDesktopRuntime({
       if (!tlsEnabled) return json(response, 404, { error: "TLS identity is available only on HTTPS." }, corsOrigin);
       return json(response, 200, { transport: "https", certificateFingerprint: "sha256:" + certificateFingerprint }, corsOrigin);
     }
-    if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
+
+    if (request.method === "POST" && url.pathname === "/v1/pairing/session") {
+      if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
+      if (!tlsEnabled) return json(response, 403, { error: "Pairing requires HTTPS transport." }, corsOrigin);
+      const session = pairingManager.createSession();
+      return json(response, 201, { sessionId: session.sessionId, code: session.code, expiresAt: session.expiresAt }, corsOrigin);
+    }
+\n    if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
       if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
       try {
         const body = await readJson(request);
