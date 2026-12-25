@@ -10,6 +10,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         payload[1] = 0x3c
         // First four 32-value scale groups use scale 1.
         for index in 0..<4 { payload[4 + index] = 1 }
+        for index in 8..<12 { payload[4 + index] = 1 }
         // Q4_K stores 32 low/high nibble pairs for each 64-value group.
         for index in 0..<64 { payload[16 + index] = 0x11 }
 
@@ -29,7 +30,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         )
 
         XCTAssertEqual(result.count, 1)
-        XCTAssertEqual(result[0], 128, accuracy: 0.0001)
+        XCTAssertEqual(result[0], 256, accuracy: 0.0001)
     }
 
     func testRejectsNonBlockAlignedColumns() {
@@ -96,6 +97,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         payload[rowStart] = 0x00
         payload[rowStart + 1] = 0x3c
         for index in 0..<4 { payload[rowStart + 4 + index] = 1 }
+        for index in 8..<12 { payload[rowStart + 4 + index] = 1 }
         for index in 0..<64 { payload[rowStart + 16 + index] = 0x11 }
 
         let tensor = GGUFTensorDescriptor(
