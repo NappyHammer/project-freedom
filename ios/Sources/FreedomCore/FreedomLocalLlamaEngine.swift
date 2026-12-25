@@ -71,7 +71,9 @@ public actor FreedomLocalLlamaEngine {
         let descriptors = Dictionary(uniqueKeysWithValues: inspection.tensors.map { ($0.name, $0) })
         var decodedElements = 0
         var weights: [String: [Float]] = [:]
+        var quantizedTensors: [String: GGUFTensorDescriptor] = [:]
         weights.reserveCapacity(plan.count)
+        quantizedTensors.reserveCapacity(plan.count)
 
         for (name, shape) in plan {
             guard let descriptor = descriptors[name] else {
@@ -79,6 +81,10 @@ public actor FreedomLocalLlamaEngine {
             }
             guard descriptor.dimensions.reversed().elementsEqual(shape) else {
                 throw FreedomLocalInferenceError.incompatibleTensor(name)
+            }
+            if descriptor.ggmlType == 12, shape.count == 2, shape[1].isMultiple(of: 256) {
+                quantizedTensors[name] = descriptor
+                continue
             }
             var count = 1
             for dimension in shape {
@@ -112,7 +118,10 @@ public actor FreedomLocalLlamaEngine {
             configuration: config,
             weights: weights,
             maximumWeightElements: maximumDecodedElements,
-            matrixExecutor: matrixExecutor
+            matrixExecutor: matrixExecutor,
+            quantizedTensors: quantizedTensors,
+            quantizedData: data,
+            tensorDataStart: inspection.tensorDataStart
         )
         let info = ModelInfo(
             modelId: manifest.modelId,
