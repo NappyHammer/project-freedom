@@ -20,9 +20,12 @@ final class MemoryStoreTests: XCTestCase {
         let second = try MemoryStore(adapter: adapter, namespace: "second")
         try await first.set(["a"], forKey: "notes")
         try await second.set(["b"], forKey: "notes")
-        XCTAssertEqual(try await first.clear(), 1)
-        XCTAssertEqual(try await first.get([String].self, forKey: "notes", default: []), [])
-        XCTAssertEqual(try await second.get([String].self, forKey: "notes"), ["b"])
+        let cleared = try await first.clear()
+        let firstValues = try await first.get([String].self, forKey: "notes", default: [])
+        let secondValues = try await second.get([String].self, forKey: "notes")
+        XCTAssertEqual(cleared, 1)
+        XCTAssertEqual(firstValues, [])
+        XCTAssertEqual(secondValues, ["b"])
     }
 
     func testCorruptRecordIsNotSilentlyOverwritten() async throws {
@@ -37,7 +40,8 @@ final class MemoryStoreTests: XCTestCase {
         } catch let error as MemoryStoreError {
             XCTAssertEqual(error, .corruptRecord)
         }
-        XCTAssertEqual(try await adapter.getItem("project-freedom:notes"), "{broken")
+        let preserved = try await adapter.getItem("project-freedom:notes")
+        XCTAssertEqual(preserved, "{broken")
     }
 
     func testInvalidIdentifiersAreRejected() throws {
