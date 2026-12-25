@@ -121,7 +121,7 @@ private struct ConversationView: View {
                         .disabled(isWorking)
                     }
                 }
-                if isLocalOnlyMode {
+                if isLocalOnlyMode || (authSession != nil && usePocketPalForChat) {
                     ToolbarItem(placement: .topBarLeading) {
                         Menu {
                             Button {
@@ -153,6 +153,16 @@ private struct ConversationView: View {
             }
         }
         .task { await restoreSession() }
+        .onChange(of: usePocketPalForChat) { _, enabled in
+            guard authSession != nil, !isLocalOnlyMode else { return }
+            Task {
+                if enabled {
+                    await loadLocalChatHistoryIfNeeded()
+                } else {
+                    await loadHistory()
+                }
+            }
+        }
         .alert("Project Freedom", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -595,7 +605,11 @@ private struct ConversationView: View {
         do {
             authSession = try await client.signInWithApple(identityToken: identityToken, rawNonce: rawNonce)
             rawNonce = ""
-            await loadHistory()
+            if usePocketPalForChat {
+                await loadLocalChatHistoryIfNeeded()
+            } else {
+                await loadHistory()
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -606,7 +620,11 @@ private struct ConversationView: View {
         defer { endWorking() }
         do {
             authSession = try await client.refreshIDToken()
-            await loadHistory()
+            if usePocketPalForChat {
+                await loadLocalChatHistoryIfNeeded()
+            } else {
+                await loadHistory()
+            }
         } catch FirebaseAuthenticationError.noStoredSession {
             // First launch or signed out: show the Apple sign-in button.
         } catch {
@@ -615,6 +633,27 @@ private struct ConversationView: View {
             } else {
                 errorMessage = "Could not restore your session. Your sign-in is saved; reopen the app to try again."
             }
+        }
+    }
+
+    @MainActor
+    private func loadLocalChatHistoryIfNeeded() async {
+        guard usePocketPalForChat, selectedLocalConversationID == nil, !isWorking else { return }
+        beginWorking()
+        defer { endWorking() }
+        do {
+            localConversations = try await localConversationStore.loadConversations()
+            if let first = localConversations.first {
+                selectedLocalConversationID = first.id
+                messages = first.messages
+            } else {
+                let conversation = try await localConversationStore.createConversation()
+                localConversations = [conversation]
+                selectedLocalConversationID = conversation.id
+                messages = []
+            }
+        } catch {
+            errorMessage = "Could not restore local PocketPal history: \(error.localizedDescription)"
         }
     }
 
@@ -725,7 +764,7 @@ private struct ConversationView: View {
             defer { endWorking() }
             var receivedReply = false
             do {
-                if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
+                if usePocketPalForChat, let conversationID = selectedLocalConversationID {
                     _ = try await localConversationStore.save(messages, for: conversationID)
                     localConversations = try await localConversationStore.loadConversations()
                 }
@@ -743,7 +782,7 @@ private struct ConversationView: View {
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                     receivedReply = true
-                    if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
+                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
                         _ = try await localConversationStore.save(messages, for: conversationID)
                         localConversations = try await localConversationStore.loadConversations()
                     }
@@ -766,7 +805,7 @@ private struct ConversationView: View {
                     }
                     draft = text
                     attachments = pendingAttachments
-                    if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
+                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
                     }
