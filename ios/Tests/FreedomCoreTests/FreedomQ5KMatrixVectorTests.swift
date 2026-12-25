@@ -30,6 +30,22 @@ final class FreedomQ5KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(decoded, row)
     }
 
+    func testFifthBitIsSelectedPerQuantGroup() throws {
+        var data = fixture()
+        for index in 0..<32 { data[16 + index] = 0x01 }
+        let tensor = GGUFTensorDescriptor(name: "q5_k_bits", dimensions: [256, 1], ggmlType: 13, offset: 0)
+        let row = try FreedomQ5KMatrixVector.decodeRow(
+            tensor, from: data, tensorDataStart: 0, row: 0, rows: 1, columns: 256
+        )
+        XCTAssertEqual(Array(row.prefix(32)), [Float](repeating: 17, count: 32))
+        XCTAssertEqual(Array(row.dropFirst(32)), [Float](repeating: 1, count: 224))
+        let result = try FreedomQ5KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        )
+        XCTAssertEqual(result, [768])
+    }
+
     func testMultipliesCompressedQ5KWeightsWithoutExpandingRows() throws {
         let tensor = GGUFTensorDescriptor(name: "q5_k", dimensions: [256, 2], ggmlType: 13, offset: 0)
         let result = try FreedomQ5KMatrixVector.multiply(
