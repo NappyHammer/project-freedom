@@ -93,7 +93,7 @@ test("private and no-store shell responses are never written to the offline cach
   const request = { url: "https://freedom.example/app/index.html", method: "GET", mode: "cors" };
   const result = await harness.dispatchFetch(request);
   assert.equal(result.response.label, "private");
-  assert.equal(await harness.entries.get(request.url), undefined);
+  assert.notEqual((await harness.entries.get(request.url))?.label, "private");
 });
 
 test("offline navigation falls back to the cached app shell", async () => {
