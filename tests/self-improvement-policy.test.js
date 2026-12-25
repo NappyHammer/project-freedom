@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateImprovementProposal } from "../core/self-improvement-policy.js";
+
+function proposal(overrides = {}) {
+  return {
+    objective: "Improve task planning success rate on multi-step coding prompts.",
+    evidence: "The versioned planning benchmark reproduced 8 failures across 40 tasks.",
+    changedFiles: [{ path: "core/task-planner.js", additions: 24, deletions: 6 }],
+    tests: [{ name: "planning regression suite", status: "passed" }],
+    metrics: { baseline: 0.72, candidate: 0.78 },
+    ...overrides
+  };
+}
+
+test("eligible improvement is reviewable but never self-authorizes application", () => {
+  const result = evaluateImprovementProposal(proposal());
+  assert.equal(result.eligibleForReview, true);
+  assert.equal(result.applyAuthorized, false);
+  assert.equal(result.summary.candidateMetric, 0.78);
+});
+
+test("rejects changes to protected security, workflow, dependency, and credential paths", () => {
+  for (const path of [
+    "core/permissions/grants.js",
+    ".github/workflows/release.yml",
+    "package.json",
+    "config/secrets.json"
+  ]) {
+    const result = evaluateImprovementProposal(proposal({
+      changedFiles: [{ path, additions: 1, deletions: 0 }]
+    }));
+    assert.equal(result.eligibleForReview, false, path);
+    assert.match(result.reason, /Protected project control/);
+  }
+});
+
+test("rejects traversal and absolute paths", () => {
+  for (const path of ["../app.js", "/tmp/app.js", "core\\app.js"]) {
+    assert.equal(evaluateImprovementProposal(proposal({
+      changedFiles: [{ path, additions: 1, deletions: 0 }]
+    })).eligibleForReview, false);
+  }
+});
+
+test("requires every verification result to pass", () => {
+  const result = evaluateImprovementProposal(proposal({
+    tests: [{ name: "unit tests", status: "passed" }, { name: "privacy tests", status: "failed" }]
+  }));
+  assert.equal(result.eligibleForReview, false);
+  assert.match(result.reason, /passing result/);
+});
+
+test("rejects regressions and missing benchmark metrics", () => {
+  assert.equal(evaluateImprovementProposal(proposal({
+    metrics: { baseline: 0.8, candidate: 0.79 }
+  })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({ metrics: null })).eligibleForReview, false);
+});
+
+test("bounds proposal size and requires evidence", () => {
+  assert.equal(evaluateImprovementProposal(proposal({
+    changedFiles: Array.from({ length: 13 }, (_, i) => ({
+      path: `core/module-${i}.js`, additions: 1, deletions: 0
+    }))
+  })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({ evidence: "not enough" })).eligibleForReview, false);
+});
