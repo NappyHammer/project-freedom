@@ -31,6 +31,19 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 7. Confirm the Firebase sign-in remains active and local-only chat history remains available.
 8. Verify the server-side export endpoint still rejects missing/invalid identity tokens and deletion affects only the authenticated user's Durable Object.
 
+### Native Memoh chat
+
+1. Sign in with Apple and connect a staging Memoh account from the Connectors tab.
+2. Confirm the app lists only the signed-in user's agents and chat sessions.
+3. Create a new conversation, load its history, and send a harmless message after enabling the external-tool approval safeguard.
+4. Confirm the WebSocket connects through the Freedom Worker with a single-use ticket in the subprotocol, not in the URL or browser-visible provider token.
+5. Trigger a harmless read-only tool approval from a staging bot. Confirm the exact tool and arguments are shown, then approve once or reject once and verify the server acknowledgement.
+6. Stop a long-running harmless response and confirm Memoh acknowledges the abort.
+7. Switch agents and sessions; verify messages do not leak across conversations and old sockets are closed.
+8. Background the app and return. Confirm the UI reports a disconnected socket and can reconnect by refreshing/reselecting the conversation.
+9. Confirm invalid/expired/replayed tickets, wrong bot IDs, and mismatched origins are rejected by the Worker.
+10. Record device model, iOS version, handshake result, reconnect behavior, and redacted Worker/Memoh logs.
+
 ### Native action approvals
 
 1. Sign in with Apple using the configured Firebase test account and open the Approvals tab.
