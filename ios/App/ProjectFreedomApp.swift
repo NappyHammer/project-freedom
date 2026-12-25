@@ -194,7 +194,7 @@ private struct ConversationView: View {
             if !attachments.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.text")
-                    Text("Attached: " + attachments.map(\\.name).joined(separator: ", "))
+                    Text("Attached: " + attachments.map(\.name).joined(separator: ", "))
                         .lineLimit(2)
                     Spacer(minLength: 4)
                     Button("Clear") { attachments = [] }
