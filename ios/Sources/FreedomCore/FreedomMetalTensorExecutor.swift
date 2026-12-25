@@ -24,7 +24,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
     private let q4kPipeline: MTLComputePipelineState
-    private let q5kPipeline: MTLComputePipelineState
+    private let q5kPipeline: MTLComputePipelineState?
     private let q4kCacheNamespace: String?
     private let q4kBufferLock = NSLock()
     private var q4kBuffers: [String: MTLBuffer] = [:]
@@ -107,7 +107,25 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         output[row] = sum;
     }
 
-    kernel void freedom_q5k_matvec(
+
+    """
+
+    private static let q5kShader = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    inline uint2 freedom_q5k_scale_min(device const uchar *packed, uint index) {
+        if (index < 4) {
+            return uint2(uint(packed[index] & 0x3f), uint(packed[index + 4] & 0x3f));
+        }
+        const uint scale = uint(packed[index + 4] & 0x0f)
+            | (uint(packed[index - 4] >> 6) << 4);
+        const uint minimum = uint(packed[index + 4] >> 4)
+            | (uint(packed[index] >> 6) << 4);
+        return uint2(scale, minimum);
+    }
+
+        kernel void freedom_q5k_matvec(
         device const uchar *weights [[buffer(0)]],
         device const float *input [[buffer(1)]],
         device float *output [[buffer(2)]],
@@ -129,8 +147,8 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
             device const uchar *quants = weights + base + 48;
             const uint inputStart = blockIndex * 256;
             for (uint group = 0; group < 4; ++group) {
-                const uint2 sm0 = freedom_q4k_scale_min(packedScales, group * 2);
-                const uint2 sm1 = freedom_q4k_scale_min(packedScales, group * 2 + 1);
+                const uint2 sm0 = freedom_q5k_scale_min(packedScales, group * 2);
+                const uint2 sm1 = freedom_q5k_scale_min(packedScales, group * 2 + 1);
                 const uchar mask0 = uchar(1u << (group * 2));
                 const uchar mask1 = uchar(1u << (group * 2 + 1));
                 for (uint index = 0; index < 32; ++index) {
@@ -173,10 +191,12 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
                 throw FreedomMetalError.shaderCompilationFailed
             }
             self.q4kPipeline = try device.makeComputePipelineState(function: q4kFunction)
-            guard let q5kFunction = library.makeFunction(name: "freedom_q5k_matvec") else {
-                throw FreedomMetalError.shaderCompilationFailed
+            if let q5kLibrary = try? device.makeLibrary(source: Self.q5kShader, options: nil),
+               let q5kFunction = q5kLibrary.makeFunction(name: "freedom_q5k_matvec") {
+                self.q5kPipeline = try? device.makeComputePipelineState(function: q5kFunction)
+            } else {
+                self.q5kPipeline = nil
             }
-            self.q5kPipeline = try device.makeComputePipelineState(function: q5kFunction)
         } catch {
             throw FreedomMetalError.shaderCompilationFailed
         }
@@ -310,6 +330,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         rows: Int,
         columns: Int
     ) throws -> [Float]? {
+        guard let q5kPipeline else { return nil }
         guard rows > 0, columns > 0, columns.isMultiple(of: 256),
               rows <= Int(UInt32.max), columns <= Int(UInt32.max),
               rows <= Int.max / columns,
