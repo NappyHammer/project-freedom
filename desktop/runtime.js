@@ -9,8 +9,15 @@ import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { createHash, randomBytes, timingSafeEqual, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 const MAX_BODY_BYTES = 1_048_576;
+const DASHBOARD_DIR = path.dirname(fileURLToPath(import.meta.url));
+const DASHBOARD_HTML = readFileSync(path.join(DASHBOARD_DIR, "dashboard.html"), "utf8");
+const DASHBOARD_CSS = readFileSync(path.join(DASHBOARD_DIR, "dashboard.css"), "utf8");
+const DASHBOARD_JS = readFileSync(path.join(DASHBOARD_DIR, "dashboard.js"), "utf8");
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 function isLoopback(host) {
@@ -185,7 +192,7 @@ export function createDesktopRuntime({
     throw new TypeError("Runtime bearer token must contain at least 32 characters.");
   }
   const origins = new Set(allowedOrigins);
-  const tlsEnabled = !isLoopback(host);
+  const tlsEnabled = !!(tlsOptions && tlsOptions.key && tlsOptions.cert);
   const certificateFingerprint = tlsEnabled
     ? createHash("sha256").update(new X509Certificate(tlsOptions.cert).raw).digest("hex")
     : null;
@@ -356,9 +363,9 @@ export function createDesktopRuntime({
     }
     return json(response, 404, { error: "Route not found." }, corsOrigin);
   };
-  const server = isLoopback(host)
-    ? createServer(handler)
-    : createHttpsServer({ key: tlsOptions.key, cert: tlsOptions.cert }, handler);
+  const server = tlsEnabled
+    ? createHttpsServer({ key: tlsOptions.key, cert: tlsOptions.cert }, handler)
+    : createServer(handler);
 
   return {
     get token() { return authToken; },
