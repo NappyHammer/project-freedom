@@ -12,6 +12,15 @@ The long-term architecture keeps the model runtime, orchestration, memory, and c
 - Optional PocketPal AI integration lets the browser/PWA client use a model loaded in PocketPal through its OpenAI-compatible local API. The browser API key is tab-scoped and requests are non-streaming with a three-minute timeout; the native app has a separate Keychain-backed integration. See [`docs/POCKETPAL-SETUP.md`](docs/POCKETPAL-SETUP.md).
 - The selected model's catalogued GPU-memory requirement is approximately 376 MB, 580 MB, or 945 MB; initial weight downloads are separate. The app checks that each selected model ID exists in WebLLM's bundled catalog before starting the worker. The smaller model is the default, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
 
+## Independent core foundations
+
+The provider-neutral core now includes:
+- `core/model-runtime.js`: explicit local, user-hosted, and opt-in hosted model adapters.
+- `core/capability-registry.js`: versioned capability contracts with readiness, permission, cancellation, progress, and output-validation checks.
+- `core/task-orchestrator.js`: bounded dependency plans with concurrent independent steps and failure-aware dependency handling.
+
+The browser's legacy local-chat path uses the model registry for WebLLM and PocketPal. The capability registry and orchestrator currently have isolated regression coverage but are not yet wired into every app client or the Cloudflare agent. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
+
 ## Native iOS app status
 
 The SwiftUI iPhone app opens directly into a conversation-first chat screen. Its compact app menu leads to Explore and Settings, while a separate history menu switches or creates conversations. Explore groups on-device Calendar & Reminders, image generation, background tasks, approvals, connected-agent chat, and connectors. The app includes Sign in with Apple through Firebase, authenticated cloud chat/history, local PocketPal chat with Keychain-backed credentials, explicit task approval and retry controls, cloud account export/deletion, Memoh account and connector management, streaming Memoh agent chat with one-time tool approvals and structured user-input forms, and EventKit Calendar & Reminders. Siri and Shortcuts can create a reminder or a one-hour calendar event through App Intents; each write requires iOS permission and an explicit confirmation.
