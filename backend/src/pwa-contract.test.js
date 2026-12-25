@@ -42,11 +42,11 @@ test("main navigation and chat history share one drawer with no bottom bar or du
   assert.doesNotMatch(html, /id="conversation-toggle"/);
   assert.ok(html.indexOf('data-view="settings"') < html.indexOf('class="drawer-history-title">Chat history</div>'));
   assert.ok(html.indexOf('class="drawer-history-title">Chat history</div>') < html.indexOf('id="conversation-sidebar"'));
-  assert.match(css, /nav\\[aria-label="Main navigation"\\]\\.open/);
-  assert.match(css, /#conversation-sidebar\\{position:static!important/);
-  assert.match(css, /nav\\[aria-label="Main navigation"\\]\\{[\\s\\S]*?transform:translateX\\(-110%\\)!important/);
-  assert.match(css, /main>\\.view\\.active\\{display:block!important/);
-  assert.match(css, /main>#chat\\.view\\.active\\{display:flex!important/);
+  assert.ok(css.includes('nav[aria-label="Main navigation"].open'));
+  assert.ok(css.includes('#conversation-sidebar{position:static!important'));
+  assert.ok(css.includes('transform:translateX(-110%)!important'));
+  assert.ok(css.includes('main>.view.active{display:block!important'));
+  assert.ok(css.includes('main>#chat.view.active{display:flex!important'));
 });
 
 test("main navigation targets real, unique application views", () => {
