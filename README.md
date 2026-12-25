@@ -19,7 +19,7 @@ The provider-neutral core now includes:
 - `core/capability-registry.js`: versioned capability contracts with readiness, permission, cancellation, progress, and output-validation checks.
 - `core/task-orchestrator.js`: bounded dependency plans with concurrent independent steps and failure-aware dependency handling.
 
-The browser's legacy local-chat path uses the model registry for WebLLM and PocketPal. The capability registry and orchestrator currently have isolated regression coverage but are not yet wired into every app client or the Cloudflare agent. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
+The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. These are narrow first integrations: the contracts do not yet govern all browser tools, the native iOS app, or the Cloudflare agent. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
 
 ## Native iOS app status
 
