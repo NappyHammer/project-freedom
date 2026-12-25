@@ -64,6 +64,8 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(signOut, /attachments = \[\]/);
   assert.match(signOut, /catch \{[\s\S]*?return[\s\S]*?authSession = nil/);
   assert.match(signOut, /saved session could not be removed/);
+  assert.match(signOut, /guard let client = firebaseClient else/);
+  assert.match(signOut, /try client\.signOut\(\)/);
   assert.match(app, /deleteCloudConversation\(conversation\)/);
   assert.match(app, /permanently deleted/);
   assert.equal(app.includes('\\\\('), false, 'Swift interpolation must not be escaped into a literal backslash');
