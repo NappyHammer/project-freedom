@@ -235,7 +235,7 @@ public struct FreedomAPIClient: Sendable {
     public func loadMemohSessions(botID: String, firebaseIDToken: String) async throws -> [MemohChatSession] {
         let bot = try validatedResourceID(botID)
         var request = try makeMemohRequest(path: "memoh/bots/\(bot)/sessions", firebaseIDToken: firebaseIDToken)
-        var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        guard let url = request.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw RequestError.invalidInput }
         components.queryItems = [URLQueryItem(name: "types", value: "chat"), URLQueryItem(name: "limit", value: "30")]
         request.url = components.url
         let (data, response) = try await session.data(for: request)
