@@ -141,3 +141,10 @@ test('active iOS sessions clear terminally invalid refresh credentials before re
   assert.match(refresh, /messages = \[\]/);
   assert.match(refresh, /catch \{[\s\S]*?throw error/);
 });
+
+test('iOS restore reports when an invalid refresh credential cannot be removed from Keychain', async () => {
+  const app = await read('ios/App/ProjectFreedomApp.swift');
+  const restore = app.slice(app.indexOf('private func restoreSession()'), app.indexOf('private func loadLocalChatHistoryIfNeeded'));
+  assert.match(restore, /invalidatesStoredSession == true[\s\S]*?do \{\s+try client\.signOut\(\)\s+\} catch \{[\s\S]*?could not remove its Keychain credential/);
+  assert.doesNotMatch(restore, /try\? client\.signOut\(\)/);
+});
