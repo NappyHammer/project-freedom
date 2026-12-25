@@ -261,5 +261,25 @@ test("chat composer opens distinct Photos and Files pickers and never silently s
   assert.match(app, /photoButton\?\.addEventListener\("click", \(\) => photoInput\?\.click\(\)\)/);
   assert.match(app, /filesButton\?\.addEventListener\("click", \(\) => fileInput\?\.click\(\)\)/);
   assert.match(app, /if \(selectedPhotos\.length\)[\s\S]*?Your photos have not been sent/);
-  assert.match(serviceWorker, /project-freedom-shell-v102/);
+  assert.match(serviceWorker, /project-freedom-shell-v103/);
+});
+
+
+test("Firebase client configuration is bundled and restored automatically by the PWA", async () => {
+  const config = await readFile(new URL("../firebase-config.js", import.meta.url), "utf8");
+  assert.match(app, /firebaseConfig as bundledFirebaseConfig/);
+  assert.match(app, /const config = bundledFirebaseConfig/);
+  assert.doesNotMatch(app, /localStorage\\.getItem\\("freedom-firebase-config"/);
+  assert.match(config, /project-freedom-6fc98/);
+  assert.match(config, /1:485404431951:web:5cd8c9adf31063df847c3a/);
+  assert.match(serviceWorker, /firebase-config\\.js/);
+});
+
+test("native iOS app bundles the same public Firebase project configuration", async () => {
+  const project = await readFile(new URL("../ios/project.yml", import.meta.url), "utf8");
+  const swift = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
+  assert.match(project, /FIREBASE_API_KEY: "AIza/);
+  assert.match(project, /FIREBASE_PROJECT_ID: project-freedom-6fc98/);
+  assert.match(swift, /forInfoDictionaryKey: "FIREBASE_API_KEY"/);
+  assert.match(swift, /Firebase is configured automatically for project/);
 });
