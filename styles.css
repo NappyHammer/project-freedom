@@ -112,3 +112,10 @@ nav button.active{color:#fff;background:#3a3a3a}
 #conversation-list .conversation-item:hover,#conversation-list .conversation-item.active{background:#303030;color:#fff}
 @media(max-width:799px){#conversation-sidebar{left:0;bottom:calc(62px + env(safe-area-inset-bottom));width:min(300px,88vw)}}
 @media(prefers-reduced-motion:reduce){#conversation-sidebar{transition:none}}
+
+
+#conversation-list .conversation-row{display:flex;align-items:center;gap:3px;min-width:0}
+#conversation-list .conversation-item{flex:1;min-width:0;width:auto}
+#conversation-list .conversation-delete{flex:0 0 30px;width:30px;height:34px;border:0;border-radius:8px;background:transparent;color:#a3a3a3;font-size:19px;opacity:.65}
+#conversation-list .conversation-delete:hover,#conversation-list .conversation-delete:focus-visible{background:#3a2525;color:#fca5a5;opacity:1}
+@media(hover:hover){#conversation-list .conversation-delete{opacity:0}#conversation-list .conversation-row:hover .conversation-delete,#conversation-list .conversation-delete:focus-visible{opacity:1}}
