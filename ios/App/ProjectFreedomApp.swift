@@ -176,6 +176,7 @@ private struct ConversationView: View {
                 .padding(.bottom, 24)
             }
             .defaultScrollAnchor(.bottom)
+            .scrollDismissesKeyboard(.interactively)
 
             if !attachments.isEmpty {
                 HStack(spacing: 8) {
