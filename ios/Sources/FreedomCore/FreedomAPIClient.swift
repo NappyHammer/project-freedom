@@ -123,7 +123,7 @@ public struct FreedomAPIClient: Sendable {
         let token = try validatedToken(firebaseIDToken)
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("actions"))
         request.httpMethod = "GET"
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return request
     }
 
@@ -153,7 +153,7 @@ public struct FreedomAPIClient: Sendable {
                 .appendingPathComponent(operation.rawValue)
         )
         request.httpMethod = "POST"
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if operation == .approve {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(ActionApprovalBody(explicitConfirmation: explicitConfirmation))
