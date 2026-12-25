@@ -574,7 +574,7 @@ private struct TasksView: View {
         if session.expiresAt.timeIntervalSinceNow > 300 { return session.idToken }
         guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
         let refreshed = try await firebaseClient.refreshIDToken()
-        currentSession = refreshed
+        self.currentSession = refreshed
         return refreshed.idToken
     }
 
@@ -822,7 +822,7 @@ private struct SettingsView: View {
         if session.expiresAt.timeIntervalSinceNow > 300 { return session.idToken }
         guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
         let refreshed = try await firebaseClient.refreshIDToken()
-        currentSession = refreshed
+        self.currentSession = refreshed
         return refreshed.idToken
     }
 
