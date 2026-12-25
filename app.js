@@ -1260,6 +1260,8 @@ function freedomWorkerBase() {
 }
 async function freedomWorkerRequest(path, options = {}) {
   const base = freedomWorkerBase();
+  const requestAuthEpoch = freedomFirebaseReady ? cloudAuthSession.capture() : null;
+  const requestFirebaseUser = freedomFirebaseAuth?.currentUser || null;
   const useAccess = Boolean(freedomUseAccess?.checked);
   const headers = {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
@@ -1291,6 +1293,12 @@ async function freedomWorkerRequest(path, options = {}) {
   });
   let data;
   try { data = await response.json(); } catch { throw new Error("Worker returned an invalid response."); }
+  if (requestAuthEpoch !== null && !cloudAuthSession.isCurrent(requestAuthEpoch)) {
+    throw new Error("The Firebase account changed while this request was in progress. Its response was discarded.");
+  }
+  if (requestFirebaseUser && freedomFirebaseAuth?.currentUser !== requestFirebaseUser) {
+    throw new Error("The Firebase account changed while this request was in progress. Its response was discarded.");
+  }
   if (!response.ok) throw new Error(data.error || "Worker request failed (" + response.status + ").");
   return data;
 }
@@ -1330,6 +1338,13 @@ function addCloudAgentBubble(role, content) {
 }
 function clearCloudAgentHistory() {
   cloudConversationSelectionVersion += 1;
+  for (const id of ["improvement-proposals", "code-patch-candidates", "freedom-task-list", "freedom-action-list", "freedom-audit-list"]) {
+    document.getElementById(id)?.replaceChildren();
+  }
+  const taskStatus = document.getElementById("freedom-task-status");
+  const planStatus = document.getElementById("freedom-plan-status");
+  if (taskStatus) taskStatus.textContent = "Sign in to load your private tasks.";
+  if (planStatus) planStatus.textContent = "Sign in to load your private proposals.";
   if (conversationList) conversationList.replaceChildren();
   activeConversationId = "default";
   conversationSidebar?.classList.remove("open");
