@@ -169,7 +169,7 @@ public struct FreedomAPIClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(ChatRequest(message: trimmed, conversationId: conversation))
         return request
     }
@@ -210,7 +210,7 @@ public struct FreedomAPIClient: Sendable {
         let token = try validatedToken(firebaseIDToken)
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/conversations"))
         request.httpMethod = "GET"
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         return try JSONDecoder().decode(ConversationsResponse.self, from: data).conversations
@@ -226,7 +226,7 @@ public struct FreedomAPIClient: Sendable {
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/history"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(HistorySaveRequest(conversationId: conversation, messages: messages))
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
@@ -240,7 +240,7 @@ public struct FreedomAPIClient: Sendable {
         guard let url = components?.url else { throw RequestError.invalidInput }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
