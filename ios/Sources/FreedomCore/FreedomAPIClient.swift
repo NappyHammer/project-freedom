@@ -393,7 +393,7 @@ public struct FreedomAPIClient: Sendable {
     }
 
     public func makeRemoveMemohConnectorRequest(botID: String, connectionID: String, firebaseIDToken: String) throws -> URLRequest {
-        let path = "memoh/bots/\\(try validatedResourceID(botID))/connectors/\\(try validatedResourceID(connectionID))"
+        let path = "memoh/bots/\(try validatedResourceID(botID))/connectors/\(try validatedResourceID(connectionID))"
         var request = try makeMemohRequest(path: path, firebaseIDToken: firebaseIDToken)
         request.httpMethod = "DELETE"
         return request
