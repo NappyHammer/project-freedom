@@ -43,7 +43,22 @@ Response fields:
 
 The Worker currently returns a complete JSON response, not a streaming response.
 
-### Native image generation
+### Native Memoh agent chat
+
+The native Agent Chat tab uses the same server-side Memoh bridge as the PWA. It does not connect directly to the Memoh host.
+
+- `GET /memoh/bots/{botId}/sessions?types=chat&limit=30` lists chat sessions.
+- `POST /memoh/bots/{botId}/sessions` creates a local chat session with a bounded title.
+- `GET /memoh/bots/{botId}/messages?session_id={sessionId}&limit=30` loads recent text history.
+- `POST /memoh/ws-ticket` issues a 30-second, single-use encrypted ticket bound to the selected bot and the user's encrypted credential version.
+- The app opens `wss://{worker}/memoh/bots/{botId}/web/ws` using `freedom-chat-v1` and `freedom-auth.{ticket}` WebSocket subprotocols. The ticket is not placed in the URL.
+- The WebSocket handshake sends the configured `FREEDOM_APP_ORIGIN`; it must exactly match the Worker's `FREEDOM_APP_ORIGIN` allowlist value.
+- Chat messages, stop requests, and one-time tool approval/rejection responses use the pinned Memoh WebSocket protocol.
+- The native UI requires the user to affirm that the selected agent requires approval for every external tool before sending a chat message. It does not grant persistent tool access.
+
+The socket is foreground-only and reconnects by reselecting/refreshing the conversation. Structured user-input forms, background socket continuity, and live Memoh runtime verification remain outstanding.
+
+## Native image generation
 
 The Images tab uses the authenticated `POST /agent/image` Worker route.
 
