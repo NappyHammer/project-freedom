@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(Metal)
+import Metal
+#endif
 @testable import FreedomCore
 
 final class FreedomQ4KMatrixVectorTests: XCTestCase {
@@ -113,4 +116,51 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(row.count, 256)
         XCTAssertEqual(row, [Float](repeating: 1, count: 256))
     }
+
+    #if canImport(Metal)
+    func testMetalQ4KMatchesCPUReferenceWhenDeviceAvailable() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("No Metal device is available on this runner.")
+        }
+        let tensor = GGUFTensorDescriptor(
+            name: "metal_q4k",
+            dimensions: [512, 2],
+            ggmlType: 12,
+            offset: 32
+        )
+        var data = Data(repeating: 0, count: 32 + 4 * 144)
+        for block in 0..<4 {
+            let base = 32 + block * 144
+            data[base] = 0x00
+            data[base + 1] = 0x3c // d = 1
+            data[base + 2] = 0x00
+            data[base + 3] = 0x38 // dmin = 0.5
+            for index in 0..<4 {
+                data[base + 4 + index] = 1
+                data[base + 8 + index] = 1
+                data[base + 12 + index] = 0x11
+            }
+            for index in 0..<128 {
+                let low = UInt8(index % 16)
+                let high = UInt8((index + block + 3) % 16)
+                data[base + 16 + index] = low | (high << 4)
+            }
+        }
+        let input = (0..<512).map { Float(($0 % 7) + 1) / 8 }
+        let expected = try FreedomQ4KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 2, columns: 512
+        )
+        let executor = try FreedomMetalTensorExecutor(device: device)
+        let actual = try XCTUnwrap(try executor.multiplyQ4K(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 2, columns: 512
+        ))
+        XCTAssertEqual(actual.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(actual[index], expected[index], accuracy: 0.05)
+        }
+    }
+    #endif
+
 }
