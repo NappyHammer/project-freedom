@@ -276,7 +276,7 @@ export function createDesktopRuntime({
         return json(response, 200, pairingManager.approveRequest({ requestId, ...body }), corsOrigin);
       } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing decision failed." }, corsOrigin); }
     }
-\n    if (request.method === "GET" && url.pathname === "/v1/models") {
+    if (request.method === "GET" && url.pathname === "/v1/models") {
       return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
     }
     if (request.method === "GET" && url.pathname === "/v1/capabilities") {
