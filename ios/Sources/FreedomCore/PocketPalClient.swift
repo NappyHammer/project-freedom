@@ -45,7 +45,6 @@ public enum PocketPalError: Error, Equatable, LocalizedError {
     case invalidAPIKey
     case secureStorageUnavailable
     case invalidMessages
-    case imageEndpointMustBeLocal
     case noModelLoaded
     case invalidResponse
     case noAssistantMessage
@@ -63,8 +62,6 @@ public enum PocketPalError: Error, Equatable, LocalizedError {
             return "iOS Keychain is unavailable. The PocketPal key was not stored insecurely."
         case .invalidMessages:
             return "The local chat request is invalid or too large."
-        case .imageEndpointMustBeLocal:
-            return "For photo privacy, image analysis requires PocketPal on this same iPhone (localhost/127.0.0.1). Remote endpoints are not allowed for image attachments."
         case .noModelLoaded:
             return "PocketPal is reachable, but no model is loaded. Load a model in PocketPal and try again."
         case .invalidResponse:
@@ -79,78 +76,13 @@ public enum PocketPalError: Error, Equatable, LocalizedError {
     }
 }
 
-public enum PocketPalMessageContent: Codable, Equatable, Sendable {
-    case text(String)
-    case parts([PocketPalContentPart])
-
-    public var characterCount: Int {
-        switch self {
-        case .text(let value): return value.utf16.count
-        case .parts(let values):
-            return values.reduce(0) { total, part in
-                total + (part.text?.utf16.count ?? 0) + (part.imageURL?.url.utf16.count ?? 0)
-            }
-        }
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(String.self) {
-            self = .text(value)
-        } else {
-            self = .parts(try container.decode([PocketPalContentPart].self))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .text(let value): try container.encode(value)
-        case .parts(let values): try container.encode(values)
-        }
-    }
-}
-
-public struct PocketPalContentPart: Codable, Equatable, Sendable {
-    public let type: String
-    public let text: String?
-    public let imageURL: ImageURL?
-
-    enum CodingKeys: String, CodingKey {
-        case type, text
-        case imageURL = "image_url"
-    }
-
-    public struct ImageURL: Codable, Equatable, Sendable {
-        public let url: String
-        public init(dataURI: String) { self.url = dataURI }
-    }
-
-    public init(text: String) {
-        self.type = "text"
-        self.text = text
-        self.imageURL = nil
-    }
-
-    public init(imageDataURI: String) {
-        self.type = "image_url"
-        self.text = nil
-        self.imageURL = ImageURL(dataURI: imageDataURI)
-    }
-}
-
 public struct PocketPalChatMessage: Codable, Equatable, Sendable {
     public let role: String
-    public let content: PocketPalMessageContent
+    public let content: String
 
     public init(role: String, content: String) {
         self.role = role
-        self.content = .text(content)
-    }
-
-    public init(role: String, parts: [PocketPalContentPart]) {
-        self.role = role
-        self.content = .parts(parts)
+        self.content = content
     }
 }
 
@@ -282,7 +214,7 @@ public struct PocketPalClient: Sendable {
     ) throws -> URLRequest {
         guard !messages.isEmpty, messages.count <= 40,
               messages.allSatisfy({ ["system", "user", "assistant"].contains($0.role) &&
-                  $0.content.characterCount > 0 && $0.content.characterCount <= 10_000_000 }),
+                  $0.content.utf16.count > 0 && $0.content.utf16.count <= 12_000 }),
               !model.isEmpty, model.utf8.count <= 256 else {
             throw PocketPalError.invalidMessages
         }
