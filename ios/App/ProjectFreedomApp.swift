@@ -58,6 +58,8 @@ private struct ConversationView: View {
                     TabView {
                         conversation
                             .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                        LocalCalendarView()
+                            .tabItem { Label("Calendar", systemImage: "calendar") }
                         if accessMode.canUseCloudFeatures {
                             ImageGenerationView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Images", systemImage: "photo.badge.plus") }
