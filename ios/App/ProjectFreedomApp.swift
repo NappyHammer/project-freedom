@@ -659,6 +659,8 @@ private struct ConversationView: View {
         messages = []
         cloudConversations = []
         activeCloudConversationID = "default"
+        localConversations = []
+        selectedLocalConversationID = nil
     }
 
     private static func makeNonce() throws -> String {
