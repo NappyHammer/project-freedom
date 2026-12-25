@@ -205,6 +205,9 @@ test("conversation history UI exposes real server-backed conversation switching"
   assert.match(app, /body: \{ message, conversationId: activeConversationId \}/);
   assert.match(app, /function createCloudConversation\(\)/);
   assert.match(app, /async function deleteCloudConversation\(conversationId\)/);
+  assert.match(app, /cloudConversationSelectionVersion/);
+  assert.match(app, /selectionVersion !== cloudConversationSelectionVersion/);
+  assert.match(app, /Ignore stale responses when the user has already selected or created another conversation/);
   assert.match(app, /\/agent\/conversations\//);
   assert.match(serviceWorker, /project-freedom-shell-v84/);
 });
