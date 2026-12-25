@@ -5,6 +5,7 @@ import FreedomCore
 struct LocalModelsView: View {
     @State private var vault: LocalModelVault?
     @State private var models: [LocalModelManifest] = []
+    @State private var modelDetails: [String: String] = [:]
     @State private var licenseIdentifier = ""
     @State private var isImporting = false
     @State private var isWorking = false
@@ -58,7 +59,17 @@ struct LocalModelsView: View {
                             Label(model.licenseIdentifier, systemImage: "doc.text")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            if let detail = modelDetails[model.modelId] {
+                                Text(detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             HStack {
+                                Button("Inspect GGUF") {
+                                    Task { await inspectModel(model) }
+                                }
+                                .font(.caption)
+                                .disabled(isWorking)
                                 Spacer()
                                 Button("Delete model", role: .destructive) {
                                     pendingDelete = model
@@ -159,6 +170,26 @@ struct LocalModelsView: View {
             statusMessage = "Imported \(manifest.fileName). Its SHA-256 fingerprint was calculated locally."
         } catch {
             errorMessage = "Could not import this model: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func inspectModel(_ model: LocalModelManifest) async {
+        guard let vault, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let verifiedURL = try await vault.modelFileURL(for: model)
+            let inspection = try await Task.detached(priority: .utility) {
+                try GGUFInspector.inspect(fileURL: verifiedURL)
+            }.value
+            if let llama = inspection.llama {
+                modelDetails[model.modelId] = "Llama · \(llama.layerCount) layers · \(llama.vocabularySize) tokens · \(llama.contextLength) context"
+            } else {
+                modelDetails[model.modelId] = "\(inspection.architecture) · \(inspection.tensors.count) tensors"
+            }
+        } catch {
+            errorMessage = "Could not verify or inspect this model: \(error.localizedDescription)"
         }
     }
 
