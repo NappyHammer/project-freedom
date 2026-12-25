@@ -135,21 +135,23 @@ struct ProjectFreedomShortcuts: AppShortcutsProvider {
     @AppShortcutsBuilder
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-                intent: AddFreedomReminderIntent(),
-                phrases: [
-                    "Add a reminder with \(.applicationName)",
-                    "Create a reminder with \(.applicationName)"
-                ],
-                shortTitle: "Add Reminder",
-                systemImageName: "checklist"
+            intent: AddFreedomReminderIntent(),
+            phrases: [
+                "Add a reminder with \(.applicationName)",
+                "Create a reminder with \(.applicationName)"
+            ],
+            shortTitle: "Add Reminder",
+            systemImageName: "checklist"
+        )
+
         AppShortcut(
-                intent: AddFreedomCalendarEventIntent(),
-                phrases: [
-                    "Add a calendar event with \(.applicationName)",
-                    "Schedule an event with \(.applicationName)"
-                ],
-                shortTitle: "Add Event",
-                systemImageName: "calendar.badge.plus"
+            intent: AddFreedomCalendarEventIntent(),
+            phrases: [
+                "Add a calendar event with \(.applicationName)",
+                "Schedule an event with \(.applicationName)"
+            ],
+            shortTitle: "Add Event",
+            systemImageName: "calendar.badge.plus"
         )
     }
 }
