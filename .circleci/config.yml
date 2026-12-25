@@ -1,0 +1,39 @@
+version: 2.1
+
+jobs:
+  ios-simulator-build:
+    macos:
+      xcode: "27.3.0"
+    resource_class: m4pro.medium
+    environment:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - checkout
+      - run:
+          name: Run Swift package tests
+          command: swift test --package-path ios
+      - run:
+          name: Install XcodeGen
+          command: |
+            if ! command -v xcodegen >/dev/null 2>&1; then
+              brew install xcodegen
+            fi
+      - run:
+          name: Generate Xcode project
+          command: xcodegen generate --spec ios/project.yml
+      - run:
+          name: Build unsigned iOS Simulator app
+          command: |
+            xcodebuild \
+              -project ios/ProjectFreedom.xcodeproj \
+              -scheme ProjectFreedom \
+              -sdk iphonesimulator \
+              -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+
+workflows:
+  ios-validation:
+    jobs:
+      - ios-simulator-build
