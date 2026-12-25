@@ -51,6 +51,6 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /accessibilityLabel\("Local conversation history"\)\s+\.disabled\(isWorking\)/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
-  assert.match(app, /selectLocalConversation\(conversation\.id\)/);
+  assert.match(app, /selectLocalConversation\(item\.id\)/);
   assert.match(app, /save\(messages, for: conversationID\)/);
 });
