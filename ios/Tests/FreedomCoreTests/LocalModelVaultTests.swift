@@ -96,6 +96,10 @@ final class LocalModelVaultTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? LocalModelVaultError, .invalidStoredModel)
         }
+        try await vault.removeModel(manifest)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: storedURL.path))
+        let remaining = try await vault.listModels()
+        XCTAssertTrue(remaining.isEmpty)
     }
 #endif
 }
