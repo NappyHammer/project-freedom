@@ -6,7 +6,7 @@ import { createLlamaTransformer } from "../core/llama-transformer.js";
 function tinyModel() {
   const config = {
     hiddenSize: 4, layerCount: 1, attentionHeads: 2, kvHeads: 1,
-    headDim: 2, intermediateSize: 4, vocabSize: 6, ropeTheta: 10000
+    headDim: 2, intermediateSize: 4, vocabSize: 6, contextLength: 2, ropeTheta: 10000
   };
   const weights = {};
   const put = (name, shape, seed = 0.02) => {
@@ -62,6 +62,7 @@ test("rejects inconsistent dimensions, missing weights, invalid tokens and cache
   const model = createLlamaTransformer({ config, weights });
   assert.throws(() => model.forward({ tokenId: 9, position: 0 }), /token ID/);
   assert.throws(() => model.forward({ tokenId: 1, position: 1 }), /KV cache/);
+  assert.throws(() => model.forward({ tokenId: 1, position: 2 }), /token ID or position/);
 });
 
 test("copies caller weights so later external mutation cannot change the model", () => {
