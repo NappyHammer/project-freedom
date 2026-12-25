@@ -113,3 +113,10 @@ The image studio can optionally send image jobs to a ComfyUI server controlled b
 ## Self-improvement
 
 Project Freedom's self-improvement roadmap is documented in [`docs/SELF-IMPROVEMENT.md`](docs/SELF-IMPROVEMENT.md). Scheduled Dependabot updates now propose dependency and GitHub Actions updates through pull requests. The app can submit bounded AI-generated code candidates to an isolated GitHub Actions runner for validation and reviewable pull-request creation. This does not authorize automatic merging or deployment; the model does not receive repository write credentials. A real authenticated app-to-PR-to-status end-to-end acceptance test and human review remain outstanding.
+
+
+## Experimental desktop device-pairing foundation
+
+The composed workstation runtime now exposes an in-memory pairing authority through `runtime.pairing`. A desktop-side caller can create a short-lived, high-entropy one-time code, accept a pairing request, explicitly approve or reject it, issue a device-specific random token with a bounded scope set, list paired devices, and revoke a device. Tokens are stored only as SHA-256 digests by this manager and are returned only at approval time.
+
+This is a protocol foundation, **not a finished iPhone pairing feature**. Pairing state and device records are currently in memory and are lost when the runtime stops. There is no pairing HTTP route, QR presentation, iOS client, Keychain integration, request-signature transport, persistent revocation store, or managed TLS certificate/pinning flow. Do not expose pairing over plain HTTP or treat the existing desktop master bearer token as a mobile credential. Before network pairing is enabled, the client must verify/pin the workstation's HTTPS identity and the host must enforce each device's scope on every route. The one-time code must be delivered only through that verified channel and approved by the user at the workstation.
