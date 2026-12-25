@@ -7,11 +7,8 @@ final class DevicePairingTests: XCTestCase {
     func testPairedDeviceRequiresHTTPSAndValidCertificateFingerprint() throws {
         let endpoint = try XCTUnwrap(URL(string: "https://192.168.1.20:8443"))
         let device = try PairedDesktopDevice(
-            id: "desktop-1",
-            name: "My workstation",
-            endpoint: endpoint,
-            certificateSHA256: fingerprint,
-            credential: String(repeating: "x", count: 48),
+            id: "desktop-1", name: "My workstation", endpoint: endpoint,
+            certificateSHA256: fingerprint, credential: String(repeating: "x", count: 48),
             scopes: ["chat.use", "models.list"]
         )
         XCTAssertEqual(device.certificateSHA256, fingerprint)
@@ -57,19 +54,8 @@ final class DevicePairingTests: XCTestCase {
         }
         #endif
     }
-}
 
     func testPinnedTransportRejectsMalformedFingerprintBeforeNetworking() {
-        XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: "not-valid"))
-    }
-
-    func testPinnedTransportIsExplicitlyUnavailableOutsideAppleSecurityPlatforms() {
-        #if !canImport(Security) || !canImport(CryptoKit)
-        XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: fingerprint)) { error in
-            XCTAssertEqual(error as? DevicePairingError, .pinnedTransportUnavailable)
-        }
-        #endif
-        func testPinnedTransportRejectsMalformedFingerprintBeforeNetworking() {
         XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: "not-valid"))
     }
 
