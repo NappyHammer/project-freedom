@@ -26,7 +26,7 @@ public struct MemohConnector: Decodable, Equatable, Identifiable, Sendable {
     public let enabled: Bool
     public let status: String?
     public var id: String { connectionId }
-    public var displayName: String { name?.isEmpty == false ? name! : connectionId }
+    public var displayName: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? connectionId }
 
     private enum CodingKeys: String, CodingKey {
         case connectionId
@@ -242,7 +242,7 @@ public struct FreedomAPIClient: Sendable {
     }
 
     public func loadMemohConnectors(botID: String, firebaseIDToken: String) async throws -> [MemohConnector] {
-        let request = try makeMemohRequest(path: "memoh/bots/\\(try validatedResourceID(botID))/connectors", firebaseIDToken: firebaseIDToken)
+        let request = try makeMemohRequest(path: "memoh/bots/\(try validatedResourceID(botID))/connectors", firebaseIDToken: firebaseIDToken)
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         let decoder = JSONDecoder()
@@ -251,7 +251,7 @@ public struct FreedomAPIClient: Sendable {
     }
 
     public func setMemohConnector(botID: String, connectionID: String, enabled: Bool, firebaseIDToken: String) async throws {
-        let path = "memoh/bots/\\(try validatedResourceID(botID))/connectors/\\(try validatedResourceID(connectionID))"
+        let path = "memoh/bots/\(try validatedResourceID(botID))/connectors/\(try validatedResourceID(connectionID))"
         var request = try makeMemohRequest(path: path, firebaseIDToken: firebaseIDToken)
         request.httpMethod = "PATCH"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -261,7 +261,7 @@ public struct FreedomAPIClient: Sendable {
     }
 
     public func reauthorizeMemohConnector(botID: String, connectionID: String, firebaseIDToken: String) async throws -> URL? {
-        let path = "memoh/bots/\\(try validatedResourceID(botID))/connectors/\\(try validatedResourceID(connectionID))/reauth"
+        let path = "memoh/bots/\(try validatedResourceID(botID))/connectors/\(try validatedResourceID(connectionID))/reauth"
         var request = try makeMemohRequest(path: path, firebaseIDToken: firebaseIDToken)
         request.httpMethod = "POST"
         let (data, response) = try await session.data(for: request)
