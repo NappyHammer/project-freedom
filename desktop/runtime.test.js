@@ -108,12 +108,12 @@ test("chat rejects malformed and unexpected payload fields", async () => {
 test("desktop runtime accepts exact same-origin dashboard requests without opening cross-origin access", async () => {
   await withRuntime({}, async ({ runtime, base }) => {
     const origin = base;
-    const sameOrigin = await fetch(base + "/v1/pairing/requests", {
+    const sameOrigin = await fetch(base + "/v1/models", {
       headers: { origin, authorization: `Bearer ${runtime.token}` }
     });
     assert.equal(sameOrigin.status, 200);
 
-    const denied = await fetch(base + "/v1/pairing/requests", {
+    const denied = await fetch(base + "/v1/models", {
       headers: { origin: "https://untrusted.example", authorization: `Bearer ${runtime.token}` }
     });
     assert.equal(denied.status, 403);
@@ -301,7 +301,7 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.equal(submitted.status, 202);
     const pairingRequest = JSON.parse(submitted.text);
     const headers = { authorization: "Bearer " + ownerToken };
-    const pendingList = await requestPinnedTestHttps(base + "/v1/pairing/requests", { headers });
+    const pendingList = await requestPinnedTestHttps(base + "/v1/models", { headers });
     assert.equal(JSON.parse(pendingList.text).requests[0].id, pairingRequest.requestId);
     const decision = await requestPinnedTestHttps(base + "/v1/pairing/requests/" + pairingRequest.requestId + "/decision", {
       method: "POST",
