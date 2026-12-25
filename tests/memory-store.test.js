@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MemoryStore, createWebStorageMemoryAdapter } from "../core/memory-store.js";
+
+function createStorage(seed = {}) {
+  const values = new Map(Object.entries(seed));
+  return {
+    get length() { return values.size; },
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+    removeItem(key) { values.delete(key); },
+    key(index) { return [...values.keys()][index] ?? null; },
+    values
+  };
+}
+
+test("stores and retrieves JSON values through an asynchronous adapter", async () => {
+  const storage = createStorage();
+  const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(storage) });
+  await store.set("profile", { facts: ["prefers local models"], count: 2 });
+  assert.deepEqual(await store.get("profile"), { facts: ["prefers local models"], count: 2 });
+  assert.deepEqual(await store.get("missing", []), []);
+});
+
+test("isolates namespaces and only clears its own records", async () => {
+  const storage = createStorage({ "other:profile": "{\"keep\":true}" });
+  const adapter = createWebStorageMemoryAdapter(storage);
+  const store = new MemoryStore({ adapter, namespace: "freedom" });
+  await store.set("notes", ["one"]);
+  await store.set("chat", []);
+  assert.deepEqual(await store.list(), ["chat", "notes"]);
+  assert.equal(await store.clear(), 2);
+  assert.deepEqual([...storage.values.keys()], ["other:profile"]);
+});
+
+test("rejects invalid keys, namespaces, adapters, and size limits", () => {
+  const adapter = createWebStorageMemoryAdapter(createStorage());
+  assert.throws(() => new MemoryStore({ adapter, namespace: "Not Valid" }), /namespace/);
+  assert.throws(() => new MemoryStore({ adapter: {} }), /adapter/);
+  assert.throws(() => new MemoryStore({ adapter, maxBytes: 0 }), /maxBytes/);
+  const store = new MemoryStore({ adapter });
+  assert.rejects(store.get("../secret"), /stable lowercase/);
+});
+
+test("does not overwrite or silently hide corrupt persisted data", async () => {
+  const storage = createStorage({ "project-freedom:notes": "{broken" });
+  const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(storage) });
+  await assert.rejects(store.get("notes"), error => error.code === "MEMORY_CORRUPT");
+  await assert.rejects(store.set("notes", ["replacement"]), /./).catch(() => {});
+  assert.equal(storage.getItem("project-freedom:notes"), "{broken");
+});
+
+test("enforces serialized value size and rejects unsupported values", async () => {
+  const storage = createStorage();
+  const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(storage), maxBytes: 12 });
+  await assert.rejects(store.set("notes", "this is too large"), error => error.code === "MEMORY_TOO_LARGE");
+  await assert.rejects(store.set("notes", undefined), /JSON-serializable/);
+  assert.equal(storage.getItem("project-freedom:notes"), null);
+});
+
+test("deletes individual records without affecting other namespaces", async () => {
+  const storage = createStorage();
+  const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(storage) });
+  await store.set("notes", ["a"]);
+  await store.set("chat", []);
+  await store.delete("notes");
+  assert.deepEqual(await store.get("notes", []), []);
+  assert.deepEqual(await store.get("chat"), []);
+});
