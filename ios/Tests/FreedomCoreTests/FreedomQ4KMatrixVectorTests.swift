@@ -85,7 +85,7 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
             rows: 1,
             columns: 256
         )) { error in
-            XCTAssertEqual(error as? GGUFTensorDecodingError, .invalidShape)
+            XCTAssertEqual(error as? GGUFTensorDecodingError, .nonFiniteValue)
         }
     }
 }
