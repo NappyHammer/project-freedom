@@ -480,22 +480,25 @@ struct MemohChatView: View {
                 if pendingUserInput?.id == decisionID { pendingUserInput = nil }
                 continue
             }
-            guard pendingUserInput?.id != decisionID,
+            guard pendingUserInput?.id != decisionID, !activeRunID.isEmpty,
                   let rawQuestions = request["questions"] as? [[String: Any]] else { continue }
-            let questions = rawQuestions.compactMap { raw -> MemohUserInputQuestion? in
-                guard let id = raw["id"] as? String,
+            let questions = rawQuestions.prefix(16).compactMap { raw -> MemohUserInputQuestion? in
+                guard let id = raw["id"] as? String, !id.isEmpty, id.count <= 128,
+                      id.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
                       let kind = raw["kind"] as? String,
                       ["single_select", "multi_select", "text"].contains(kind) else { return nil }
-                let options = (raw["options"] as? [[String: Any]] ?? []).compactMap { option -> MemohUserInputOption? in
-                    guard let optionID = option["id"] as? String else { return nil }
-                    return MemohUserInputOption(id: optionID, label: option["label"] as? String ?? optionID)
+                let options = (raw["options"] as? [[String: Any]] ?? []).prefix(20).compactMap { option -> MemohUserInputOption? in
+                    guard let optionID = option["id"] as? String, !optionID.isEmpty, optionID.count <= 128,
+                          optionID.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
+                    let label = option["label"] as? String ?? optionID
+                    return MemohUserInputOption(id: optionID, label: String(label.prefix(200)))
                 }
                 return MemohUserInputQuestion(
                     id: id,
-                    text: raw["text"] as? String ?? "Question",
+                    text: String((raw["text"] as? String ?? "Question").prefix(500)),
                     kind: kind,
                     required: raw["required"] as? Bool == true,
-                    placeholder: raw["placeholder"] as? String ?? "Your answer",
+                    placeholder: String((raw["placeholder"] as? String ?? "Your answer").prefix(200)),
                     allowCustom: raw["allow_custom"] as? Bool == true,
                     options: options
                 )
