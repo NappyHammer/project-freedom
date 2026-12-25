@@ -27,8 +27,7 @@ struct ActionApprovalsView: View {
             }
             Section("Action proposals") {
                 if actions.isEmpty && !isWorking {
-                    ContentUnavailableView("No proposed actions", systemImage: "checkmark.shield",
-                        description: Text("Actions proposed by the assistant will appear here for review."))
+                    emptyActionsPlaceholder
                 }
                 ForEach(actions) { action in actionRow(action) }
             } header: {
@@ -99,6 +98,22 @@ struct ActionApprovalsView: View {
         }.joined(separator: "; ")
         return "Tool: " + action.tool + "; Target: " + action.target +
             "; Parameters: " + parameterLines + "; Expires: " + action.expiresAt
+    }
+
+    private var emptyActionsPlaceholder: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.shield")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("No proposed actions")
+                .font(.headline)
+            Text("Actions proposed by the assistant will appear here for review.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
     }
 
     private func actionRow(_ action: FreedomAction) -> some View {
