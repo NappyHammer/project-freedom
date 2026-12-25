@@ -188,3 +188,31 @@ test("paired device tokens are restricted to their granted route scopes", async 
     "models.list", "chat.use", "capabilities.list", "capabilities.run"
   ]);
 });
+
+
+test("pairing endpoints refuse plaintext transport and expose no identity on HTTP", async () => {
+  const pairingManager = {
+    createSession() { throw new Error("must not create on HTTP"); },
+    requestPairing() { throw new Error("must not accept on HTTP"); },
+    listPendingRequests() { return []; },
+    approveRequest() { throw new Error("must not approve on HTTP"); },
+    authenticate() { return null; }
+  };
+  await withRuntime({ pairingManager }, async ({ runtime, base }) => {
+    assert.equal(runtime.tlsEnabled, false);
+    assert.equal(runtime.certificateFingerprint, null);
+    const identity = await fetch(base + "/v1/security/identity");
+    assert.equal(identity.status, 404);
+    const session = await fetch(base + "/v1/pairing/session", {
+      method: "POST",
+      headers: { authorization: "Bearer " + runtime.token }
+    });
+    assert.equal(session.status, 403);
+    const request = await fetch(base + "/v1/pairing/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionId: "x", code: "y", deviceName: "iPhone" })
+    });
+    assert.equal(request.status, 403);
+  });
+});
