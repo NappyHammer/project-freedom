@@ -234,7 +234,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         self.layers = prepared
     }
 
-    /// Executes exactly one token and returns next-token logits plus an immutable KV cache.
+    /// Executes one token and returns next-token logits plus a reusable, append-only KV cache.
     public func forward(
         tokenID: Int,
         position: Int,
