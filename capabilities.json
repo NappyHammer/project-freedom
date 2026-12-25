@@ -217,14 +217,16 @@
         "README.md"
       ],
       "limits": [
-        "No direct core-app provider adapters are currently integrated."
+        "No direct core-app provider adapters currently connect to Gmail/Outlook, Google/Microsoft calendars, or third-party cloud file providers.",
+        "The action proposal/approval queue and fail-closed read-only web executor exist, but email sending, calendar mutations, and provider file writes/deletes are not executable through native Freedom integrations.",
+        "Memoh connectors may expose some external services when a separately configured Memoh server and provider accounts are connected; that optional path is not equivalent to direct core-app provider integration."
       ]
     },
     {
       "id": "native-iphone-actions",
       "name": "Native iPhone app and device actions",
       "status": "limited",
-      "runtime": "Native SwiftUI iOS app with authenticated Freedom Worker chat/task APIs and optional on-device PocketPal local chat.",
+      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, plus optional on-device PocketPal local chat.",
       "providers": [
         "SwiftUI",
         "Apple Sign In via Firebase Authentication",
@@ -239,10 +241,10 @@
         "docs/NATIVE-IOS-ROADMAP.md"
       ],
       "limits": [
-        "The native app foundation and local-only PocketPal mode are implemented in review branches; the unsigned iOS Simulator build has not yet completed successfully, so the SwiftUI target remains unverified.",
+        "Hosted macOS CI has successfully generated the Xcode project and compiled the unsigned iOS Simulator target; Linux Swift core tests and the browser/backend regression suite also pass.",
         "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
-        "Cloud chat and background tasks require Apple/Firebase provider configuration, build settings, and the deployed Worker; local-only chat requires PocketPal installed and configured on the same iPhone.",
-        "Shortcuts/App Intents, notifications, and broader native device integrations are not implemented."
+        "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
+        "The native app does not yet expose Shortcuts/App Intents, notification-driven background actions, or broad native device control."
       ]
     },
     {
