@@ -78,7 +78,7 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
       const parsed = new X509Certificate(cert);
       const daysRemaining = (Date.parse(parsed.validTo) - Date.now()) / 86_400_000;
       createSecureContext({ key, cert });
-      if (daysRemaining > renewWithinDays && certificateCovers(parsed, hosts)) {
+      if (parsed.ca && daysRemaining > renewWithinDays && certificateCovers(parsed, hosts)) {
         const fingerprint = createHash("sha256").update(parsed.raw).digest("hex");
         return Object.freeze({ key, cert, fingerprint: "sha256:" + fingerprint, hosts });
       }
@@ -102,7 +102,8 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
       "-days", "397", "-keyout", tempKey, "-out", tempCert,
       "-subj", "/CN=Project Freedom Desktop",
       "-addext", "subjectAltName=" + san,
-      "-addext", "keyUsage=digitalSignature,keyEncipherment",
+      "-addext", "basicConstraints=critical,CA:TRUE",
+      "-addext", "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign,cRLSign",
       "-addext", "extendedKeyUsage=serverAuth"
     ]);
     await chmod(tempKey, 0o600);
