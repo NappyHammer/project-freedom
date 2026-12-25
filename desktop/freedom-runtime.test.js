@@ -93,6 +93,67 @@ test("project inspection is registered only for an explicitly selected root and 
   });
 });
 
+
+test("patch workspace capability is permission-gated and never edits the selected project", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-patch-project-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await writeFile(path.join(project, "engine.js"), "export const value = 1;\n");
+
+  await withRuntime({ projectDirectory: project }, async ({ runtime, base }) => {
+    const list = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const items = (await list.json()).capabilities;
+    const capability = items.find(item => item.id === "development.patch.workspace");
+    assert.ok(capability);
+    assert.equal(capability.available, false);
+    assert.deepEqual(capability.missingPermissions, ["development.patch"]);
+  });
+
+  await withRuntime({
+    projectDirectory: project,
+    grantedPermissions: ["development.patch"]
+  }, async ({ runtime, base }) => {
+    async function task(operation, extra = {}) {
+      const response = await fetch(base + "/v1/tasks", {
+        method: "POST",
+        headers: auth(runtime),
+        body: JSON.stringify({ plan: [{
+          id: "workspace",
+          capabilityId: "development.patch.workspace",
+          task: "development.workspace." + operation,
+          input: { operation, ...extra }
+        }] })
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    }
+    const created = await task("create");
+    assert.equal(created.status, "completed");
+    const id = created.steps[0].output.workspaceId;
+    assert.equal(typeof id, "string");
+
+    const write = await task("write", {
+      workspaceId: id,
+      path: "engine.js",
+      content: "export const value = 2;\n"
+    });
+    assert.equal(write.status, "completed");
+
+    const read = await task("read", { workspaceId: id, path: "engine.js" });
+    assert.equal(read.steps[0].output.content, "export const value = 2;\n");
+    assert.equal(await (await import("node:fs/promises")).readFile(
+      path.join(project, "engine.js"), "utf8"
+    ), "export const value = 1;\n");
+
+    const changes = await task("changes", { workspaceId: id });
+    assert.equal(changes.steps[0].output.changes.length, 1);
+
+    const closed = await task("close", { workspaceId: id });
+    assert.equal(closed.steps[0].output.closed, true);
+    const afterClose = await task("read", { workspaceId: id, path: "engine.js" });
+    assert.equal(afterClose.status, "failed");
+  });
+});
+
 test("memory task API enforces server-side permissions and persists JSON notes", async () => {
   await withRuntime({
     grantedPermissions: ["memory.notes.read", "memory.notes.write"]
