@@ -17,7 +17,7 @@ struct AddFreedomReminderIntent: AppIntent {
     var dueDate: Date
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Add reminder \\(.$reminderTitle)")
+        Summary("Add reminder \(.$reminderTitle)")
     }
 
     func perform() async throws -> some IntentResult {
@@ -72,8 +72,8 @@ struct ProjectFreedomShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: AddFreedomReminderIntent(),
             phrases: [
-                "Add a reminder with \\(.applicationName)",
-                "Create a reminder with \\(.applicationName)"
+                "Add a reminder with \(.applicationName)",
+                "Create a reminder with \(.applicationName)"
             ],
             shortTitle: "Add Reminder",
             systemImageName: "checklist"
