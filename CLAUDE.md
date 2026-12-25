@@ -22,7 +22,8 @@ Always re-check current `main`, open PRs, and recent Actions runs. This document
 - Read-only web search and public-page reading are implemented. Email and cloud-file action types are recognized but do not have provider adapters; unsupported execution must fail closed.
 - Memoh bridge code exists, but live upstream/provider validation and deployment configuration are not complete. The proposed upstream source integration remains gated on AGPL-3.0 licensing/provenance review.
 - Direct Gmail/Outlook and cloud-file integrations, live provider OAuth acceptance, physical-iPhone acceptance, signed distribution, and TestFlight/release validation remain outstanding unless newer CI or acceptance evidence proves otherwise.
-- The Worker deployment workflow is manual-only (`workflow_dispatch`) following PR #91. A merge or push to `main` must not be described as deploying the Worker. Do not manually dispatch a production deployment without separate, specific authorization.
+- The Worker deployment workflow is manual-only (`workflow_dispatch`) following PR #91. A merge or push to `main` does not deploy the Worker; do not manually dispatch it without separate, specific authorization.
+- GitHub Pages still deploys automatically on every push to `main`. Merging any PR therefore publishes the current PWA/site. Treat merges as a public-site release and do not merge when that deployment has not been specifically authorized.
 
 ## Engineering guardrails
 - Make focused, incremental changes on feature branches and open reviewable PRs.
