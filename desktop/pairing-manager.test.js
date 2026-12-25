@@ -119,3 +119,21 @@ test("pairing bounds and validates manager configuration and request inputs", ()
     deviceName: ""
   }), /Device name/);
 });
+
+
+test("pending pairing metadata is safe to display and omits the one-time code", () => {
+  const pairing = createPairingManager();
+  const session = pairing.createSession();
+  const request = pairing.requestPairing({
+    sessionId: session.sessionId,
+    code: session.code,
+    deviceName: "Freedom iPhone"
+  });
+  const pending = pairing.listPendingRequests();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].id, request.requestId);
+  assert.equal(pending[0].name, "Freedom iPhone");
+  assert.equal(Object.hasOwn(pending[0], "code"), false);
+  pairing.approveRequest({ requestId: request.requestId, approved: false });
+  assert.deepEqual(pairing.listPendingRequests(), []);
+});
