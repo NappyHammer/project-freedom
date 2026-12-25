@@ -1,0 +1,109 @@
+# Project Freedom: Independent AI Architecture
+
+## Product objective
+
+Project Freedom is a single assistant whose intelligence and capabilities are owned and orchestrated by the Project Freedom application. Users should not need to choose specialist agents or leave the conversation to use a capability.
+
+The long-term target is local-first and provider-independent:
+- Core conversation, planning, memory retrieval, and supported tools continue to work without a hosted model.
+- Image, audio, video, document, coding, and research functions are integrated capability modules with common input/output contracts.
+- Model weights and capability packages are installed and managed by Project Freedom where licensing permits.
+- External model APIs and agent frameworks are optional adapters, never hidden mandatory dependencies.
+- The system clearly reports when a task exceeds the hardware, model, permission, or offline limits of the current device.
+
+"Independent" does not mean hardware-free or that every model can fit on an iPhone. Large image/video models may require a user-owned computer or accelerator. A user-owned local machine is an acceptable execution target; a third-party hosted AI service is not a required dependency.
+
+## Target architecture
+
+### 1. Core orchestrator
+
+A single orchestration layer owns the conversation and:
+- interprets intent and constraints;
+- builds bounded plans and dependency graphs;
+- chooses capabilities based on actual availability and hardware;
+- executes independent steps concurrently and dependent steps in order;
+- tracks budgets, cancellation, retries, and progress;
+- validates outputs before reporting completion.
+
+Specialist modules are tools called by this orchestrator. They do not become separate conversational agents.
+
+### 2. Local model runtime
+
+Create a provider-neutral model interface with adapters for:
+- browser WebGPU inference;
+- native iOS on-device inference;
+- a user-owned desktop/workstation inference host on the local network.
+
+The runtime should expose model metadata (task types, context window, memory estimate, quantization, license, supported devices) and health/readiness. Model selection must be based on measured device capability, not hard-coded assumptions.
+
+A cloud model adapter may remain as an explicitly optional fallback, disabled by default in independence mode. No paid fallback should ever be activated silently.
+
+### 3. Capability runtime
+
+Every capability implements a common contract:
+- stable capability ID and version;
+- supported task types and input/output schemas;
+- local/remote execution classification;
+- required model assets and estimated resources;
+- permissions and safety constraints;
+- cancellation and progress reporting;
+- deterministic validation and error states.
+
+Initial capability families: text reasoning, embeddings/search over local memory, OCR/document understanding, image generation/editing, speech recognition/synthesis, video generation/editing, code execution in a sandbox, and local file/media processing.
+
+A capability is only marked available after a real readiness check succeeds. Planned or unsupported capabilities must never be presented as working.
+
+### 4. Memory and learning
+
+Use a local-first memory store with:
+- conversation summaries and user-approved durable facts;
+- searchable retrieval with provenance;
+- explicit review, correction, export, and deletion;
+- separation between transient context, durable preferences, and project knowledge.
+
+"Learning" means measurable improvements to retrieval, planning, tool selection, and verified code—not silently training on private conversations or changing its own rules. Memory writes and model training require transparent controls.
+
+### 5. Self-improvement and evaluation
+
+The improvement loop should:
+1. collect opt-in, privacy-filtered failure and quality signals;
+2. reproduce failures in a local test harness;
+3. propose a narrowly scoped code/model/prompt change;
+4. run regression, safety, privacy, and resource tests;
+5. compare against a fixed evaluation set;
+6. retain, revert, or submit the change for review.
+
+The running assistant must not be able to rewrite its own security boundaries, permission system, signing keys, or deployment controls. No self-modification is considered successful without measured regression results.
+
+## Execution modes
+
+- **Offline local:** local models, local memory, local files, and installed capabilities only.
+- **Local-network:** same core, with optional execution on the user's own workstation or home server.
+- **Connected optional:** user-enabled public web access or external provider adapters. These are enhancements, not prerequisites.
+
+The UI should show the active mode and explain when a requested capability needs a model download, more capable local hardware, a permission, or connectivity.
+
+## Delivery sequence
+
+1. **Inventory and contracts:** make the capability registry the source of truth; define model and capability interfaces and truthful readiness states.
+2. **Local core:** route chat to on-device inference first; add local planning, context compaction, and memory retrieval; preserve a working offline path.
+3. **Hardware-aware runtime:** benchmark supported iPhone/browser devices, support quantized models, and add an optional user-owned workstation runtime.
+4. **Capability modules:** integrate local OCR/document tools, speech, image generation, and video pipelines one at a time, each with licensing, resource, and output-quality tests.
+5. **Evaluation-driven improvement:** add reproducible task suites, telemetry opt-in, safe patch proposals, rollback, and measured model comparisons.
+6. **Optional connectivity:** add web research and provider integrations as explicit adapters that can be disabled without breaking core chat.
+
+## Acceptance criteria
+
+- Airplane-mode tests prove that local chat, local memory, and each advertised offline capability work without external model endpoints.
+- Network traces in offline mode show no calls to third-party AI or agent services.
+- Removing cloud credentials does not disable the local core.
+- Capability readiness is derived from installed assets, hardware checks, and permissions.
+- Model and capability swaps do not require changes to the orchestrator.
+- Every advertised image/audio/video capability has an end-to-end test on its declared hardware profile.
+- The assistant never claims a job is complete until the produced artifact passes format and integrity checks.
+- Quality improvements are demonstrated on a versioned evaluation suite; regressions can be rolled back.
+- No paid service, external agent, or hosted model is enabled without an explicit user choice.
+
+## Current-state warning
+
+The existing project has a cloud Workers AI text agent and cloud image generation, a limited browser local-text path, optional user-hosted ComfyUI, and browser-based video editing/scene animation. Those are not equivalent to a complete independent local multimodal assistant. This document describes the target architecture, not features already delivered.
