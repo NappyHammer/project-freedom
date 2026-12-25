@@ -87,13 +87,13 @@ This is the engineering contract for the six production workstreams. It distingu
 - CI must run syntax, unit, contract, security, and non-deploying build checks. Production deployment requires explicit human approval and a known tested commit SHA.
 - Roll out to private staging first, then a limited production pilot with a rollback procedure.
 
-**Blocked until:** authorized cloud account access, configured secrets, exact production origin, supported identity/session design, private Memoh/Connect-It deployment, and explicit deployment authorization.
+**Remaining release blockers:** physical-iPhone acceptance, live Firebase/Cloudflare Access sign-in, live Memoh/Connect-It and provider OAuth tests, production log-redaction review, a separate tested staging environment, and an explicit release authorization before manually dispatching a production deployment.
 
 ## Repository safeguards already in place
 
 - Task approval is now cryptographically bound to the exact task title/details payload. The Worker checks the digest again when a task is claimed and fails closed if the payload changed. This is an integrity guard for the current task record, not a substitute for per-action approval in the future planner/executor.
 - The task/Memoh/action data stores now have Access-subject per-user isolation, but the whole product is not yet production-ready; quotas, full export/deletion, live Access validation, and external integrations remain incomplete.
-- The local task executor remains foreground-only. No durable cloud executor is connected.
+- Approved text tasks run through the Durable Object alarm executor when the page is closed; typed action proposals have a separate lease-backed executor limited to read-only web search and public page reading. There is no general-purpose sandboxed executor or consequential third-party side-effect adapter.
 - Protected Worker routes now require `FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE=true`; the default is HTTP 503. This opt-in is for isolated testing only and does not make the service multi-user or production-safe.
 - The Worker deployment was subsequently verified by the automated main-branch workflow and a public `/health` smoke test on 2026-12-25. The deployment workflow is manual-only going forward. This does not establish live sign-in, physical-device acceptance, or provider OAuth readiness.
 
