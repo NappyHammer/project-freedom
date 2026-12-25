@@ -77,7 +77,8 @@ function chooseGreedy(logits) {
 function sampleToken(logits, { temperature, topK, topP, random }) {
   if (temperature === 0) return chooseGreedy(logits);
   const scaled = Array.from(logits, value => value / temperature);
-  const max = Math.max(...scaled);
+  let max = -Infinity;
+  for (const value of scaled) if (value > max) max = value;
   let candidates = scaled.map((value, id) => ({ id, weight: Math.exp(value - max) }));
   if (topK > 0 && topK < candidates.length) {
     candidates.sort((a, b) => b.weight - a.weight);
@@ -159,21 +160,20 @@ export function createOwnedInferenceEngine({
         !Number.isInteger(seed)) {
       throw new TypeError("Generation settings are outside the supported bounds.");
     }
-    const promptTokens = await tokenizer.encode(prompt);
-    if (!Array.isArray(promptTokens) || promptTokens.length < 1 ||
-        promptTokens.some(id => !Number.isInteger(id) || id < 0 || id >= model.vocabSize)) {
-      throw new TypeError("Tokenizer returned invalid prompt token IDs.");
-    }
-    if (promptTokens.length >= contextLimit) throw new RangeError("Prompt exceeds the available model context.");
-    const tokenLimit = Math.min(maxTokens, contextLimit - promptTokens.length);
-    const random = createRandom(seed);
-    const generated = [];
-    let cache = null;
-    let forwardResult;
     active = true;
     try {
       abortIfNeeded(options.signal);
-      forwardResult = await backend.forward({
+      const promptTokens = await tokenizer.encode(prompt);
+      if (!Array.isArray(promptTokens) || promptTokens.length < 1 ||
+          promptTokens.some(id => !Number.isInteger(id) || id < 0 || id >= model.vocabSize)) {
+        throw new TypeError("Tokenizer returned invalid prompt token IDs.");
+      }
+      if (promptTokens.length >= contextLimit) throw new RangeError("Prompt exceeds the available model context.");
+      const tokenLimit = Math.min(maxTokens, contextLimit - promptTokens.length);
+      const random = createRandom(seed);
+      const generated = [];
+      let cache = null;
+      let forwardResult = await backend.forward({
         inputTokens: promptTokens,
         cache,
         signal: options.signal
