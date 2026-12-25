@@ -292,7 +292,7 @@ public enum GGUFTensorDecoder {
                 }
             }
         }
-        guard output.allSatisfy(\\.isFinite) else {
+        guard output.allSatisfy(\.isFinite) else {
             throw GGUFTensorDecodingError.nonFiniteValue
         }
         return output
