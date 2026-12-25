@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createSecureContext, X509Certificate } from "node:tls";
+import { X509Certificate } from "node:crypto";
+import { createSecureContext } from "node:tls";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
 test("managed desktop certificate is generated privately, covers local hosts, and is reused", async () => {
