@@ -55,12 +55,12 @@ test("rejects truncated files, oversized files, and out-of-range tensor offsets"
   assert.throws(() => inspectGGUFModel({ bytes: fixture({ tensorOffset: 9999 }).bytes, actualSha256: hash, expectedSha256: hash }), /offsets/);
 });
 
-test("rejects invalid tensor indexes and non-finite metadata", () => {
+test("accepts uppercase SHA-256 fingerprints and returns a frozen tensor index", () => {
   const { bytes } = fixture();
-  const duplicate = bytes.slice();
-  // The first tensor name begins after the 24-byte header and metadata block.
   const result = inspectGGUFModel({ bytes, actualSha256: hash, expectedSha256: hash });
   assert.equal(result.tensors.length, 1);
+  assert.equal(Object.isFrozen(result), true);
+  assert.equal(Object.isFrozen(result.tensors), true);
   const badDigest = hash.toUpperCase();
   assert.equal(inspectGGUFModel({ bytes, actualSha256: badDigest, expectedSha256: badDigest }).weightsSha256, hash);
 });
