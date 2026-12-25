@@ -40,7 +40,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /pendingCloudConversationDeletion/);
   assert.match(app, /deleteCloudConversation\(conversation\)/);
   assert.match(app, /permanently deleted/);
-  assert.doesNotMatch(app, /\\\\\(/, 'Swift interpolation must not be escaped into a literal backslash');
+  assert.equal(app.includes(String.raw\`\\(\`), false, 'Swift interpolation must not be escaped into a literal backslash');
   assert.match(app, /Local conversation history/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(conversation\.id\)/);
