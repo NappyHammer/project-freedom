@@ -145,6 +145,9 @@ export function createOpenAICompatibleLocalAdapter({
 
 export function createDesktopRuntime({
   modelRuntime,
+  capabilityRegistry,
+  taskOrchestrator,
+  grantedPermissions = [],
   host = "127.0.0.1",
   port = 0,
   token,
@@ -161,6 +164,10 @@ export function createDesktopRuntime({
       tlsOptions && typeof tlsOptions === "object" && tlsOptions.key && tlsOptions.cert)) {
     throw new TypeError("Non-loopback binding requires allowRemote, HTTPS key/cert, and an explicit token of at least 32 characters.");
   }
+  if (capabilityRegistry !== undefined && typeof capabilityRegistry.list !== "function") throw new TypeError("Capability registry must expose list().");
+  if (taskOrchestrator !== undefined && typeof taskOrchestrator.run !== "function") throw new TypeError("Task orchestrator must expose run().");
+  if (taskOrchestrator && !capabilityRegistry) throw new TypeError("Task orchestration requires a capability registry.");
+  if (!Array.isArray(grantedPermissions) || grantedPermissions.some(value => typeof value !== "string")) throw new TypeError("Granted permissions must be an explicit string array.");
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new TypeError("Invalid desktop runtime port.");
   if (!Array.isArray(allowedOrigins) || allowedOrigins.some(origin => typeof origin !== "string" || !/^https?:\/\//.test(origin))) {
     throw new TypeError("Allowed origins must be explicit HTTP(S) origins.");
