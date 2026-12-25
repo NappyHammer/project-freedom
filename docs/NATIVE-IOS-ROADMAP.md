@@ -27,7 +27,7 @@ The native SwiftUI app is the primary long-term iPhone experience. The existing 
 3. **Conversation and task integration** — cloud and local chat/history, task creation, review, approval, cancellation, and retry are connected. Conversation switching/creation/deletion is serialized behind visible loading state; the chat scrolls to the latest activity. Streaming, offline retry, and reconnect states still need device-level acceptance.
 4. **Native capabilities** — local EventKit Calendar and Reminders listing/creation/completion plus Siri/Shortcuts App Intents for reminder and one-hour event creation are implemented. Every write requires a direct confirmation; physical-device acceptance remains outstanding. Notifications and broader device integrations remain future work.
 5. **On-device inference** — the native app now has an optional PocketPal OpenAI-compatible local provider with Keychain API-key storage and no silent cloud fallback. Physical-device connectivity, background suspension, and model-memory behavior still require testing.
-6. **Device validation and distribution** — test on physical iPhones. Signing, TestFlight, and App Store distribution require account setup and may require paid Apple Developer Program membership.
+6. **Device validation and distribution** — test on physical iPhones. A GitHub-hosted macOS workflow now prepares Apple-managed cloud signing and a signed IPA; TestFlight upload is a separate manual opt-in. Apple Developer Program enrollment and App Store Connect API credentials are still required. See [iPhone TestFlight setup](IOS-TESTFLIGHT-SETUP.md).
 
 ## Verification status
 
@@ -44,7 +44,7 @@ Latest validated branch head: `e8053331846f17f9cb31a11b1ee404d8147d6a8f` on `fea
 
 - Cloud sign-in, chat/history, tasks, images, account controls, and Memoh features still depend on Firebase/Apple provider setup, the server-side Firebase email allowlist, and a reachable deployed Worker/Memoh service. Local-only PocketPal mode does not require a Freedom account, Apple Developer membership, or Worker access, but it does require PocketPal to be installed/configured on the same device.
 - The Cloudflare Worker deployment and health smoke test passed ([run #51676920298](https://github.com/NappyHammer/project-freedom/actions/runs/51676920298)). Actual Firebase/Apple sign-in from the native app, a real user's authenticated chat/task flow, and the complete native-to-Worker acceptance path remain unverified.
-- CI builds are unsigned simulator builds. They do not install an app on a physical iPhone or produce a TestFlight-ready package.
+- The regular CI build remains an unsigned simulator build. The separate cloud-signing workflow is prepared but has not run because Apple Developer membership and App Store Connect API secrets are not configured. It does not install an app on a physical iPhone.
 - No Mac is required for the planned GitHub-hosted macOS CI build, but a physical iPhone test and distribution setup remain separate gates.
 
 
