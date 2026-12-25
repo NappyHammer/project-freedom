@@ -37,7 +37,7 @@ test("executes exact digest-approved public HTTPS open through injected adapter"
   const url = "https://example.com/docs";
   const action = makeAction("web.open", { url }, url);
   const output = await executeApprovedReadOnlyAction({
-    action, approval: await approvalFor(action), grantedScopes: action.scopes, now,
+    action, approval: await approvalFor(action, { explicitConfirmation: true }), grantedScopes: action.scopes, now,
     adapters: { open: async input => ({ url: input.url, content: "read-only" }) }
   });
   assert.equal(JSON.parse(output).content, "read-only");
@@ -65,7 +65,7 @@ test("rejects changed parameters, wrong owner, replay, and missing scopes", asyn
 });
 
 test("refuses consequential tools and private or non-HTTPS destinations", async () => {
-  const action = makeAction("email.send", {}, "recipient@example.com");
+  const action = { ...makeAction("email.send", {}, "recipient@example.com"), risk: "consequential" };
   await assert.rejects(executeApprovedReadOnlyAction({
     action, approval: await approvalFor(action), grantedScopes: action.scopes, now,
     adapters: { search: async () => ({}) }
