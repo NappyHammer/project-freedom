@@ -25,8 +25,11 @@ struct ActionApprovalsView: View {
         }
         .navigationTitle("Approvals")
         .refreshable { await loadActions() }
-        .overlay {
-            if isWorking { ProgressView().padding().background(.regularMaterial, in: Capsule()) }
+        .overlay(alignment: .center) {
+            ProgressView()
+                .padding()
+                .background(.regularMaterial, in: Capsule())
+                .opacity(isWorking ? 1 : 0)
         }
         .task {
             await loadActions()
