@@ -75,10 +75,21 @@ jobs:
             "Project Freedom desktop host",
             "Launch using the Start Menu or desktop shortcut.",
             "The first launch creates private data under your Windows user profile.",
-            "Keep the owner token private. The console displays it only on first launch.",
+            "Keep the owner token private. A one-time dialog displays it on first launch.",
+            "Use the Project Freedom system-tray icon to open the dashboard or stop the host.",
             "The desktop host must remain running while paired devices use it.",
             "No router or firewall settings are changed automatically."
           )
+      - name: Compile Windows tray launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $PWD "dist/ProjectFreedom"
+          $compiler = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"
+          if (!(Test-Path $compiler)) { throw "The .NET Framework C# compiler was not found on the Windows runner." }
+          & $compiler /nologo /target:winexe /out:"$stage\\FreedomLauncher.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop/windows/launcher.cs
+          if ($LASTEXITCODE -ne 0) { throw "Windows tray launcher compilation failed." }
+          if (!(Test-Path (Join-Path $stage "FreedomLauncher.exe"))) { throw "Windows tray launcher executable was not produced." }
       - name: Compile installer
         shell: pwsh
         run: |
@@ -103,6 +114,8 @@ jobs:
           $env:OPENSSL_CONF = Join-Path $PWD "dist/ProjectFreedom/openssl.cnf"
           $install = Start-Process -FilePath $installer -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir") -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
+          $launcher = Join-Path $installDir "FreedomLauncher.exe"
+          if (!(Test-Path $launcher)) { throw "Installed Windows tray launcher is missing." }
           $node = Join-Path $installDir "node.exe"
           $entry = Join-Path $installDir "desktop/start.js"
           if (!(Test-Path $node) -or !(Test-Path $entry)) { throw "Installed desktop runtime files are missing." }
