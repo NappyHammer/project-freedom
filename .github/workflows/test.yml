@@ -23,5 +23,8 @@ jobs:
         run: node --check app.js && node --check sw.js && node --check model-worker.js
       - name: Run project regression tests
         run: npm test
+      - name: Validate iOS TestFlight workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ios-testflight.yml")'
+
       - name: Validate Cloudflare Worker bundle and Durable Object configuration
         run: npx --yes wrangler@4 deploy --dry-run --config backend/wrangler.toml
