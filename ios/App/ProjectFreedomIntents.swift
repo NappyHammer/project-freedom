@@ -67,6 +67,70 @@ private enum AddFreedomReminderError: LocalizedError {
     }
 }
 
+
+/// A Siri/Shortcuts action for creating one local iPhone calendar event.
+/// The action always asks for confirmation before it writes to Apple Calendar.
+struct AddFreedomCalendarEventIntent: AppIntent {
+    static var title: LocalizedStringResource { "Add Project Freedom Calendar Event" }
+    static var description = IntentDescription(
+        "Create a one-hour event in the default iPhone calendar after confirmation."
+    )
+
+    @Parameter(title: "Event")
+    var eventTitle: String
+
+    @Parameter(title: "Start date and time")
+    var startDate: Date
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add calendar event \(.$eventTitle) at \(.$startDate)")
+    }
+
+    func perform() async throws -> some IntentResult {
+        let trimmedTitle = eventTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty, trimmedTitle.count <= 200 else {
+            throw AddFreedomCalendarEventError.invalidTitle
+        }
+
+        let store = EKEventStore()
+        guard try await store.requestFullAccessToEvents() else {
+            throw AddFreedomCalendarEventError.permissionRequired
+        }
+
+        try await requestConfirmation()
+
+        guard let calendar = store.defaultCalendarForNewEvents else {
+            throw AddFreedomCalendarEventError.noDefaultCalendar
+        }
+
+        let event = EKEvent(eventStore: store)
+        event.title = trimmedTitle
+        event.startDate = startDate
+        event.endDate = startDate.addingTimeInterval(60 * 60)
+        event.calendar = calendar
+        try store.save(event, span: .thisEvent, commit: true)
+
+        return .result()
+    }
+}
+
+private enum AddFreedomCalendarEventError: LocalizedError {
+    case invalidTitle
+    case permissionRequired
+    case noDefaultCalendar
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidTitle:
+            return "Enter an event title of 1 to 200 characters."
+        case .permissionRequired:
+            return "Grant Project Freedom full Calendar access in iPhone Settings before using this shortcut."
+        case .noDefaultCalendar:
+            return "No default Calendar is available on this iPhone."
+        }
+    }
+}
+
 struct ProjectFreedomShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -77,6 +141,15 @@ struct ProjectFreedomShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Add Reminder",
             systemImageName: "checklist"
+        ),
+        AppShortcut(
+            intent: AddFreedomCalendarEventIntent(),
+            phrases: [
+                "Add a calendar event with \(.applicationName)",
+                "Schedule an event with \(.applicationName)"
+            ],
+            shortTitle: "Add Event",
+            systemImageName: "calendar.badge.plus"
         )
     }
 }
