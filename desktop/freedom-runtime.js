@@ -107,6 +107,7 @@ export function createFreedomDesktopRuntime({
   return {
     ...server,
     memory,
+    pairing,
     capabilities,
     orchestrator,
     models
