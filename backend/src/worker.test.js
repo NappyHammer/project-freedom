@@ -1894,6 +1894,13 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     assert.deepEqual(history.data.messages.map(item => item.role), ["user", "assistant"]);
     assert.equal(history.data.messages[0].content, "Hello");
 
+    const emptyConversation = await call("/agent/history", {
+      method: "POST",
+      body: { conversationId: "empty_thread", messages: [] }
+    });
+    assert.equal(emptyConversation.response.status, 200);
+    assert.equal(emptyConversation.data.conversation.id, "empty_thread");
+
     const secondChat = await call("/agent/chat", {
       method: "POST",
       body: { message: "A separate conversation", conversationId: "thread_2" }
