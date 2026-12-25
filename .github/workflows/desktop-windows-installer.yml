@@ -87,6 +87,44 @@ jobs:
           if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found." }
           & $compiler "desktop/windows/installer.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+      - name: Install and smoke-test packaged desktop host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $PWD "dist/installer/ProjectFreedom-Setup-Windows-x64.exe"
+          $installDir = Join-Path $env:RUNNER_TEMP "ProjectFreedom-Smoke"
+          $dataDir = Join-Path $env:RUNNER_TEMP "ProjectFreedom-Smoke-Data"
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start()
+          $port = $listener.LocalEndpoint.Port
+          $listener.Stop()
+          $env:FREEDOM_DESKTOP_PORT = "$port"
+          $env:USERPROFILE = $env:RUNNER_TEMP
+          $env:OPENSSL_CONF = Join-Path $PWD "dist/ProjectFreedom/openssl.cnf"
+          $install = Start-Process -FilePath $installer -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
+          $node = Join-Path $installDir "node.exe"
+          $entry = Join-Path $installDir "desktop/start.js"
+          if (!(Test-Path $node) -or !(Test-Path $entry)) { throw "Installed desktop runtime files are missing." }
+          $stdout = Join-Path $env:RUNNER_TEMP "freedom-smoke.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "freedom-smoke.stderr.log"
+          $process = Start-Process -FilePath $node -ArgumentList @($entry) -WorkingDirectory $installDir -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 40; $attempt++) {
+              if ($process.HasExited) { throw "Installed desktop host exited early. $((Get-Content $stderr -Raw -ErrorAction SilentlyContinue))" }
+              try {
+                $health = Invoke-RestMethod -Uri "https://127.0.0.1:$port/health" -SkipCertificateCheck -TimeoutSec 2
+                if ($health.ok -eq $true -and $health.runtime -eq "project-freedom-desktop") { $ready = $true; break }
+              } catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (!$ready) { throw "Installed desktop host did not become healthy. $((Get-Content $stderr -Raw -ErrorAction SilentlyContinue))" }
+            $dashboard = Invoke-WebRequest -Uri "https://127.0.0.1:$port/" -SkipCertificateCheck -TimeoutSec 5
+            if ($dashboard.StatusCode -ne 200 -or $dashboard.Content -notmatch "Project Freedom") { throw "Installed dashboard did not return the expected page." }
+            Write-Host "Installed Windows package started, passed HTTPS health check, and served its dashboard."
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
       - name: Upload installer artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
