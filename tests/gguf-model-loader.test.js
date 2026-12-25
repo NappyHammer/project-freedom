@@ -18,7 +18,7 @@ function tokenizerFixture() {
     string(key); u32(9); u32(elementType); u64(values.length);
     for (const value of values) write(value);
   };
-  u32(0x46554747); u32(3); u64(1); u64(11);
+  u32(0x46554747); u32(3); u64(1); u64(12);
   metadataString("general.architecture", "llama");
   string("general.alignment"); u32(4); u32(32);
   metadataString("general.name", "tokenizer-test");
