@@ -24,6 +24,41 @@ final class FreedomMetalTensorExecutorTests: XCTestCase {
         XCTAssertEqual(result[3], 154, accuracy: 0.0001)
     }
 
+    func testQ6KMetalProjectionMatchesCPUReference() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("This runner does not expose a Metal device.")
+        }
+        let rows = 2
+        let columns = 256
+        var data = Data(repeating: 0, count: rows * 210)
+        for row in 0..<rows {
+            let base = row * 210
+            data.replaceSubrange((base)..<(base + 128),
+                                 with: repeatElement(UInt8(0x98), count: 128))
+            data.replaceSubrange((base + 192)..<(base + 208),
+                                 with: repeatElement(UInt8(1), count: 16))
+            data[base + 208] = 0x00
+            data[base + 209] = 0x3c // d = 1
+        }
+        let tensor = GGUFTensorDescriptor(
+            name: "q6_k", dimensions: [columns, rows], ggmlType: 14, offset: 0
+        )
+        let input = [Float](repeating: 1, count: columns)
+        let expected = try FreedomQ6KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: rows, columns: columns
+        )
+        let executor = try FreedomMetalTensorExecutor(q4kCacheNamespace: "q6k-metal-parity")
+        let actual = try XCTUnwrap(executor.multiplyQ6K(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: rows, columns: columns
+        ))
+        XCTAssertEqual(actual.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(actual[index], expected[index], accuracy: 0.01)
+        }
+    }
+
     func testRejectsMismatchedTensorDimensions() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("This runner does not expose a Metal device.")
