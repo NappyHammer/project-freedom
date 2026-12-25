@@ -34,12 +34,22 @@ private struct GGUFFixtureBuilder {
         u32(9); u32(8); u64(4)
         string("<unk>"); string("<s>"); string("</s>"); string("▁hello")
     }
+    mutating func scoresMetadata() {
+        string("tokenizer.ggml.scores")
+        u32(9); u32(6); u64(4)
+        for score: Float in [-10, 0, 0, -0.5] { u32(score.bitPattern) }
+    }
+    mutating func tokenTypesMetadata() {
+        string("tokenizer.ggml.token_type")
+        u32(9); u32(5); u64(4)
+        for type: UInt32 in [2, 3, 3, 1] { u32(type) }
+    }
 }
 
 final class GGUFInspectorTests: XCTestCase {
     private func fixture(architecture: String = "llama", omitKVHeads: Bool = false) -> Data {
         var builder = GGUFFixtureBuilder()
-        let metadataCount: UInt64 = omitKVHeads ? 11 : 12
+        let metadataCount: UInt64 = omitKVHeads ? 13 : 14
         builder.u32(0x46554747)
         builder.u32(3)
         builder.u64(1)
@@ -49,6 +59,8 @@ final class GGUFInspectorTests: XCTestCase {
         builder.stringMetadata("general.name", "tiny-native-fixture")
         builder.stringMetadata("tokenizer.ggml.model", "llama")
         builder.tokensMetadata()
+        builder.scoresMetadata()
+        builder.tokenTypesMetadata()
         builder.integerMetadata("llama.block_count", 1)
         builder.integerMetadata("llama.context_length", 128)
         builder.integerMetadata("llama.embedding_length", 4)
@@ -77,6 +89,9 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.name, "tiny-native-fixture")
         XCTAssertEqual(result.tokenizerModel, "llama")
         XCTAssertEqual(result.vocabularySize, 4)
+        XCTAssertEqual(result.sentencePiece?.tokens, ["<unk>", "<s>", "</s>", "▁hello"])
+        XCTAssertEqual(result.sentencePiece?.scores, [-10, 0, 0, -0.5])
+        XCTAssertEqual(result.sentencePiece?.tokenTypes, [2, 3, 3, 1])
         XCTAssertEqual(result.alignment, 32)
         XCTAssertEqual(result.llama?.layerCount, 1)
         XCTAssertEqual(result.llama?.contextLength, 128)
