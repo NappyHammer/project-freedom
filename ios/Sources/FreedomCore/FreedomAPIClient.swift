@@ -9,7 +9,7 @@ import FoundationNetworking
 public struct MemohChatSession: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let title: String?
-    public var displayTitle: String { title?.isEmpty == false ? title! : "Conversation" }
+    public var displayTitle: String { title.flatMap { $0.isEmpty ? nil : $0 } ?? "Conversation" }
 }
 
 public struct MemohSessionStatus: Decodable, Equatable, Sendable {
