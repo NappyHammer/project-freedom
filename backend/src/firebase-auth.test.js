@@ -53,3 +53,38 @@ test("rejects internally inconsistent Firebase token time claims", async () => {
   assert.equal(await verifyFirebaseIdToken(token({ iat: futureIssuedAt, exp: futureIssuedAt - 1 }), { projectId, fetcher, now }), null);
   assert.equal(await verifyFirebaseIdToken(token({ auth_time: issuedAt + 1 }), { projectId, fetcher, now }), null);
 });
+
+test("rejects mismatched or missing Firebase subject and user identity claims", async () => {
+  assert.equal(await verifyFirebaseIdToken(token({ user_id: "different-user" }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({ sub: "" }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({ user_id: undefined }), { projectId, fetcher, now }), null);
+});
+
+test("rejects token lifetimes and issue times outside Firebase bounds", async () => {
+  const issuedAt = Math.floor(now / 1000) - 10;
+  assert.equal(await verifyFirebaseIdToken(token({ iat: issuedAt, exp: issuedAt }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({ iat: issuedAt, exp: issuedAt + 3661 }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({
+    iat: Math.floor(now / 1000) + 61,
+    exp: Math.floor(now / 1000) + 3500
+  }), { projectId, fetcher, now }), null);
+});
+
+test("rejects malformed JWT headers and non-RS256 signing algorithms", async () => {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const claims = JSON.parse(Buffer.from(token().split(".")[1], "base64url").toString("utf8"));
+  for (const header of [
+    { alg: "none", typ: "JWT", kid: "firebase-test-key" },
+    { alg: "HS256", typ: "JWT", kid: "firebase-test-key" },
+    { alg: "RS256", typ: "JWT", kid: "" }
+  ]) {
+    const input = encode(header) + "." + encode(claims);
+    const signed = input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
+    assert.equal(await verifyFirebaseIdToken(signed, { projectId, fetcher, now }), null);
+  }
+});
+
+test("rejects oversized tokens and malformed Firebase project IDs", async () => {
+  assert.equal(await verifyFirebaseIdToken("a".repeat(16_385), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token(), { projectId: "INVALID_PROJECT_ID", fetcher, now }), null);
+});
