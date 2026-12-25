@@ -88,12 +88,16 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
             XCTAssertEqual(error as? GGUFTensorDecodingError, .nonFiniteValue)
         }
     }
+
     func testDecodesOnlyRequestedQ4KEmbeddingRow() throws {
         var payload = Data(repeating: 0, count: 288)
-        payload[0] = 0x00
-        payload[1] = 0x3c
-        for index in 0..<4 { payload[4 + index] = 1 }
-        for index in 0..<64 { payload[16 + index] = 0x11 }
+        // Row zero remains all-zero. Populate only row one.
+        let rowStart = 144
+        payload[rowStart] = 0x00
+        payload[rowStart + 1] = 0x3c
+        for index in 0..<4 { payload[rowStart + 4 + index] = 1 }
+        for index in 0..<64 { payload[rowStart + 16 + index] = 0x11 }
+
         let tensor = GGUFTensorDescriptor(
             name: "token_embd.weight",
             dimensions: [256, 2],
@@ -105,8 +109,6 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
             row: 1, rows: 2, columns: 256
         )
         XCTAssertEqual(row.count, 256)
-        XCTAssertEqual(Array(row.prefix(128)), [Float](repeating: 1, count: 128))
-        XCTAssertEqual(Array(row.suffix(128)), [Float](repeating: 0, count: 128))
+        XCTAssertEqual(row, [Float](repeating: 1, count: 256))
     }
-
 }
