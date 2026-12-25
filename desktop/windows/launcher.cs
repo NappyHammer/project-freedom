@@ -223,7 +223,9 @@ internal static class FreedomLauncher
                     !reader.ReadToEnd().Contains("Project Freedom"))
                     throw new InvalidOperationException("Desktop dashboard smoke test failed.");
             }
-            Console.WriteLine("Windows tray launcher successfully started the packaged host and verified HTTPS health and dashboard.");
+            host.Kill();
+            if (!host.WaitForExit(5000)) throw new InvalidOperationException("Desktop host did not stop after the launcher requested shutdown.");
+            Console.WriteLine("Windows tray launcher started the packaged host, verified HTTPS health and dashboard, and stopped the host cleanly.");
             return 0;
         }
         catch (Exception error)
