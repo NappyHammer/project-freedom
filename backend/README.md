@@ -60,7 +60,7 @@ The tests cover task validation, digest binding/redaction, approval and lease tr
 
 ## Deployment workflow
 
-The GitHub Actions workflow deploys on pushes to `main` and can also be started manually. It runs regression tests, validates the Worker bundle and identity configuration, deploys to the existing Workers Free service, and smoke-tests the public health endpoint. For the no-card Firebase + cloud-agent setup it requires:
+The GitHub Actions workflow is manual-only (`workflow_dispatch`); opening or merging a pull request does not deploy the Worker. Dispatch it only after a release review. It runs regression tests, validates the Worker bundle and identity configuration, deploys to the existing Workers Free service, and smoke-tests the public health endpoint. For the no-card Firebase + cloud-agent setup it requires:
 
 - Secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Use a scoped API token and keep the account on the Workers Free plan.
 - Repository variables: `FIREBASE_PROJECT_ID` and `FIREBASE_ALLOWED_EMAILS` (the verified email address allowed to use the Worker). The exact PWA origin is pinned in `backend/wrangler.toml`.
