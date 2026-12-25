@@ -1,5 +1,6 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
+import { unloadModelAndTerminate } from "./core/model-lifecycle.js";
 import { createSessionEpoch } from "./core/session-epoch.js";
 import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";
 import { MemoryStore, createWebStorageMemoryAdapter } from "./core/memory-store.js";
@@ -55,17 +56,16 @@ $("#unload-model").addEventListener("click",async()=>{
   const button=$("#unload-model"),status=$("#model-status");
   button.disabled=true;
   status.textContent="Unloading the local model and releasing GPU memory…";
-  let unloadError=null;
-  try{await engine.unload()}catch(error){unloadError=error}
+  const teardown=await unloadModelAndTerminate({engine,worker:modelWorker});
   engine=null;
-  if(modelWorker){modelWorker.terminate();modelWorker=null}
+  modelWorker=null;
   syncLocalChatAvailability();
   $("#stop-local-generation").disabled=true;
   $("#load-model").disabled=false;
   $("#local-model-choice").disabled=false;
   $("#load-model").textContent="Load local AI";
   $("#model-progress").style.width="0%";
-  status.textContent=unloadError?"Model worker was stopped after an unload error: "+(unloadError.message||unloadError):"Model unloaded. GPU memory has been released; load it again when you need it.";
+  status.textContent=teardown.timedOut?"The model did not finish unloading in time. Its worker was terminated to release resources; load it again if needed.":teardown.error?"Model unload reported an error; its worker was terminated: "+(teardown.error.message||teardown.error):"Model unloaded. GPU memory has been released; load it again when you need it.";
 });
 $("#note-form").addEventListener("submit",async e=>{e.preventDefault();try{if(localDataClearing)return;await localMemoryInitialization;if(localDataClearing)return;const value=$("#note-input").value.trim();if(!value)return;await localMemoryWrites.run(()=>runCorePlan([{id:"add-note",capabilityId:"memory.notes.add",task:"memory.add",input:{note:value}}]));$("#note-input").value="";await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error);}});
 const POCKETPAL_SETTINGS_KEY="freedom-pocketpal-settings-v1";
