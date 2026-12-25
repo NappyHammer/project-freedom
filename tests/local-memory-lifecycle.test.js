@@ -22,3 +22,15 @@ test("explicit local data clearing waits for migration and removes legacy record
   assert.ok(clearOperation >= 0 && removeLegacy > clearOperation,
     "legacy records are removed only after the namespaced clear succeeds");
 });
+
+test("local data clear forms a barrier against concurrent model and persistence writes", () => {
+  assert.match(app, /const localMemoryWrites = createSerialQueue\(\)/);
+  assert.ok(app.includes("localMemoryWrites.run(()=>runCorePlan("), "memory mutations must use the serial write queue");
+  const start = app.indexOf('$("#clear-data").onclick=');
+  const end = app.indexOf("async function migrateLegacyLocalMemory", start);
+  const handler = app.slice(start, end);
+  assert.ok(handler.includes("if(localGenerationActive||localTaskActive||localPlanningActive)"));
+  assert.ok(handler.indexOf("localDataClearing=true") < handler.indexOf("await localMemoryWrites.idle()"));
+  assert.ok(handler.indexOf("await localMemoryWrites.idle()") < handler.indexOf('await runCorePlan([{id:"clear-notes"'));
+  assert.ok(handler.includes("finally{localDataClearing=false"));
+});
