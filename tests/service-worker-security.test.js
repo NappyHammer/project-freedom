@@ -47,6 +47,7 @@ function harness(fetchImpl) {
   };
   const self = {
     location: base,
+    registration: { scope: base.href },
     clients: { async claim() {} },
     async skipWaiting() {},
     addEventListener(name, callback) { listeners.set(name, callback); }
