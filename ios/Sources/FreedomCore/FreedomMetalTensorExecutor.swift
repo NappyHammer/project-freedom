@@ -19,6 +19,7 @@ public enum FreedomMetalError: Error, Equatable {
 /// inference runtime. Higher-level transformer operations remain orchestrated
 /// by Project Freedom.
 public final class FreedomMetalTensorExecutor: @unchecked Sendable {
+    private static let maximumTensorElements = 64 * 1024 * 1024
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
@@ -83,7 +84,10 @@ public final class FreedomMetalTensorExecutor: @unchecked Sendable {
               columns <= Int(UInt32.max),
               rows <= Int.max / inner, inner <= Int.max / columns,
               rows <= Int.max / columns,
-              lhs.count == rows * inner, rhs.count == inner * columns else {
+              lhs.count == rows * inner, rhs.count == inner * columns,
+              lhs.count <= Self.maximumTensorElements,
+              rhs.count <= Self.maximumTensorElements,
+              rows * columns <= Self.maximumTensorElements else {
             throw FreedomMetalError.matrixDimensionsInvalid
         }
         guard lhs.allSatisfy(\.isFinite), rhs.allSatisfy(\.isFinite) else {
