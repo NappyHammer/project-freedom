@@ -70,6 +70,8 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
   const hasCert = await regularFileOrMissing(certPath);
 
   if (hasKey && hasCert) {
+    await chmod(keyPath, 0o600);
+    await chmod(certPath, 0o644);
     const key = await readFile(keyPath);
     const cert = await readFile(certPath);
     try {
