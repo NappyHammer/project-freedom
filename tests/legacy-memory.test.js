@@ -68,7 +68,7 @@ test("explicit clear removes legacy copies so they cannot resurrect deleted data
 
 test("the app waits for migration before clear and removes all legacy copies", async () => {
   const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
-  assert.ok(app.includes('await localMemoryInitialization.catch(()=>{});await runCorePlan([{id:"clear-notes"'));
+  assert.ok(app.includes('await localMemoryInitialization.catch(()=>{});await localMemoryWrites.idle();await runCorePlan([{id:"clear-notes"'));
   assert.match(app, /clearLegacyMemory\(localStorage\)/);
   assert.match(app, /localMemoryInitialization = initializeLocalMemory\(\)/);
   assert.match(app, /migrateLegacyMemory\(\{ storage: localStorage, memoryStore \}\)/);
