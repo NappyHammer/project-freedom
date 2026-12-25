@@ -35,12 +35,19 @@ jobs:
   ios-simulator-build:
     name: Unsigned iOS simulator build
     runs-on: macos-26-intel
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests on macOS
         run: swift test --package-path ios
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install --quiet xcodegen
+          fi
+          xcodegen --version
       - name: Generate Xcode project
         run: xcodegen generate --spec ios/project.yml
       - name: Build for iOS Simulator
