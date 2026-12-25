@@ -18,6 +18,10 @@ The app remains a draft and is not yet a downloadable or TestFlight-ready build.
 
 See [the native iOS roadmap](docs/NATIVE-IOS-ROADMAP.md), [native API contract](docs/NATIVE-API-CONTRACT.md), and [iPhone test plan](docs/IOS-TEST-PLAN.md).
 
+## Free iPhone-only setup
+
+Use the [no-hosting, no-subscription iPhone setup](docs/PHONE-ONLY-FREE-SETUP.md) to run local chat without Memoh, a paid AI provider, or a cloud server. Memoh and PocketPal are optional integrations, not prerequisites. The guide also explains the current iPhone background-execution and native-app release limits.
+
 ## Try it
 Open the GitHub Pages app in a WebGPU-capable browser, choose **Load local AI**, and wait for download/initialization. Keep the page open. If WebGPU is unavailable or memory is insufficient, inference may not run on that device. iPhone browser memory limits can still terminate even a small model; this has not yet been validated on the target phone.
 
