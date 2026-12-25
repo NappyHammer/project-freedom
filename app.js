@@ -152,7 +152,7 @@ $("#chat-form").addEventListener("submit",async e=>{
     const result=await modelRuntime.generate({
       task:"chat",
       prompt:value,
-      messages:[{role:"system",content:system},...recentHistory,{role:"user",content:value}]
+      messages:[{role:"system",content:system},...recentHistory]
     },{
       preferredExecution:usePocketPal?["user-hosted"]:["local"],
       max_tokens:450,
