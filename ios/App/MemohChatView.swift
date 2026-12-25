@@ -56,10 +56,6 @@ struct MemohChatView: View {
                             Picker("Agent", selection: $selectedBotID) {
                                 ForEach(bots) { bot in Text(bot.name).tag(bot.id) }
                             }
-                            .onChange(of: selectedBotID) { _, next in
-                                guard !next.isEmpty else { return }
-                                Task { await selectBot(next) }
-                            }
                             if !sessions.isEmpty {
                                 Picker("Conversation", selection: $selectedSessionID) {
                                     ForEach(sessions) { item in Text(item.displayTitle).tag(item.id) }
