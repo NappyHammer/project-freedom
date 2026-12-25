@@ -60,6 +60,20 @@ Response:
 
 History is limited to the most recent 40 messages in the user's isolated Durable Object.
 
+## Native Memoh connection and service management
+
+The native Connectors tab uses the signed-in Firebase ID token to call the same per-user Freedom Worker bridge used by the PWA. It does not connect directly to Memoh from the phone.
+
+- `GET /memoh/session` reads connection status.
+- `POST /memoh/session` sends the entered username/password to the configured Freedom Worker over HTTPS. The Worker forwards them only to its operator-configured Memoh HTTPS host, encrypts the returned bearer token with AES-GCM, and stores only the encrypted envelope in the user's Durable Object. The native app clears the password field after the attempt.
+- `GET /memoh/bots` lists the user's agents.
+- `GET /memoh/bots/{botId}/connectors` lists the selected agent's connected services.
+- `PATCH /memoh/bots/{botId}/connectors/{connectionId}` toggles the service's enabled state.
+- `POST /memoh/bots/{botId}/connectors/{connectionId}/reauth` requests a provider authorization URL. The app only exposes a returned HTTPS URL for the user to open.
+- `DELETE /memoh/session` removes Freedom's encrypted copy. It does not revoke the upstream Memoh JWT; the confirmation screen explains this limitation.
+
+The client validates agent and connection IDs before constructing paths, never stores the Memoh password or provider bearer token, and does not display provider credentials. Live Memoh/Connect-It contract and OAuth tests still require a configured staging server and provider accounts.
+
 ## PocketPal local provider
 
 The native app can optionally route chat to a PocketPal Local API server on the same iPhone.
