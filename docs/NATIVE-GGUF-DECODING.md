@@ -13,10 +13,6 @@ Project Freedom's native Swift decoder converts selected GGUF tensors into bound
 | 6 | Q5_0 | 22 bytes | 32 |
 | 7 | Q5_1 | 24 bytes | 32 |
 | 8 | Q8_0 | 34 bytes | 32 |
-| 3 | Q4_1 | 20 bytes | 32 |
-| 6 | Q5_0 | 22 bytes | 32 |
-| 7 | Q5_1 | 24 bytes | 32 |
-| 8 | Q8_0 | 34 bytes | 32 |
 
 All multibyte values are read little-endian. Quantized blocks are expanded in GGUF element order. Q4_0/Q5_0 use signed centered values; Q4_1/Q5_1 apply their per-block minimum; Q5 formats combine packed four-bit values with a high-bit plane; Q8_0 uses signed 8-bit values.
 
@@ -28,6 +24,12 @@ All multibyte values are read little-endian. Quantized blocks are expanded in GG
 - The inspector validates known tensor payload lengths and rejects overlapping payload ranges.
 - The decoder returns values only; it does not silently reshape or transpose the GGUF dimensions. Architecture-specific adapters must explicitly map GGUF dimensions into the model's matrix convention.
 
+## Native Llama execution
+
+`FreedomLlamaTransformer` implements a first-party single-token Llama decoder with RMSNorm, RoPE, grouped-query attention, SwiGLU, residual connections, logits, and an immutable per-layer KV cache. `FreedomLocalLlamaEngine` connects vault fingerprint verification, GGUF inspection, tensor decoding, SentencePiece tokenization, and greedy autoregressive generation. The Local Models screen exposes an experimental prompt/generation panel for supported models. Linear projections use the first-party Metal matrix executor when available and the first-party CPU path otherwise.
+
+The engine checks the decoded-weight element budget before allocating each tensor and validates expected tensor names and reversed GGUF dimensions. Model files and prompts remain on-device; no network or hosted inference fallback is introduced.
+
 ## Current limitations
 
-This is not yet a complete GGUF implementation. K-quant formats (including Q2_K through Q6_K), IQ formats, and other quantization types remain unsupported. The native SentencePiece implementation currently targets the GGUF `llama` tokenizer family and intentionally fails closed for other tokenizer families; full production normalization parity, broader byte fallback coverage, and model-specific special-token behavior still need validation. The native model vault, decoder, and tokenizer are not yet wired to the iOS chat generation path. Importing a model does not currently enable local chat.
+This is not yet a complete GGUF implementation. K-quant formats (including Q2_K through Q6_K), IQ formats, and other quantization types remain unsupported; many popular quantized GGUF releases therefore will not load yet. The native SentencePiece implementation currently targets the GGUF `llama` tokenizer family and intentionally fails closed for other tokenizer families; full production normalization parity, broader byte fallback coverage, and model-specific special-token behavior still need validation. The transformer currently supports the listed Llama tensor layout and greedy decoding only. Metal currently accelerates matrix projections; attention, normalization, activation, and KV-cache operations still use the native CPU reference path. End-to-end output parity against a known reference implementation and sustained physical-iPhone performance/thermal tests are still required before calling this production-ready.
