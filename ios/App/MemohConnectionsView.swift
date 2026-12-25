@@ -16,6 +16,7 @@ struct MemohConnectionsView: View {
     @State private var statusMessage: String?
     @State private var isWorking = false
     @State private var isConfirmingDisconnect = false
+    @State private var connectorToRemove: MemohConnector?
 
     init(authSession: FirebaseAuthSession?, firebaseClient: FirebaseAuthenticationClient?, apiClient: FreedomAPIClient?) {
         _currentSession = State(initialValue: authSession)
@@ -97,6 +98,10 @@ struct MemohConnectionsView: View {
                                         Task { await beginReauthorization(connector: connector) }
                                     }
                                     .disabled(isWorking)
+                                    Button("Remove", role: .destructive) {
+                                        connectorToRemove = connector
+                                    }
+                                    .disabled(isWorking)
                                 }
                                 if let reauthorizationURL,
                                    reauthorizationURL.host != nil {
@@ -133,6 +138,23 @@ struct MemohConnectionsView: View {
                 Button("Keep connected", role: .cancel) {}
             } message: {
                 Text("This removes the encrypted Memoh session stored by Project Freedom. It does not revoke the upstream Memoh token; that token remains valid until its expiry unless revoked at the Memoh server.")
+            }
+            .confirmationDialog(
+                "Remove connected service?",
+                isPresented: Binding(
+                    get: { connectorToRemove != nil },
+                    set: { if !$0 { connectorToRemove = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Remove service", role: .destructive) {
+                    guard let connector = connectorToRemove else { return }
+                    connectorToRemove = nil
+                    Task { await removeConnector(connector) }
+                }
+                Button("Keep service", role: .cancel) { connectorToRemove = nil }
+            } message: {
+                Text("This asks Memoh to disconnect the selected service for this agent. It may interrupt workflows that rely on it.")
             }
         }
         .task { await refreshSession() }
@@ -239,6 +261,24 @@ struct MemohConnectionsView: View {
             statusMessage = enabled ? "Connected service enabled." : "Connected service disabled."
         } catch {
             statusMessage = "Could not update connected service: " + error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func removeConnector(_ connector: MemohConnector) async {
+        guard let apiClient, !selectedBotID.isEmpty else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await apiClient.removeMemohConnector(
+                botID: selectedBotID,
+                connectionID: connector.connectionId,
+                firebaseIDToken: freshToken()
+            )
+            await loadConnectors(for: selectedBotID)
+            statusMessage = "Connected service removed from this agent."
+        } catch {
+            statusMessage = "Could not remove connected service: " + error.localizedDescription
         }
     }
 
