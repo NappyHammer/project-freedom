@@ -38,7 +38,7 @@ async function renderNotes(){
   $("#notes").innerHTML=notes.map((note,index)=>'<div class="tile"><span>'+String(note).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+index+'">Delete</button></div>').join("");
   $("#notes").querySelectorAll("[data-delete]").forEach(button=>button.onclick=async()=>{if(localDataClearing)return;try{await localMemoryWrites.run(()=>runCorePlan([{id:"delete-note",capabilityId:"memory.notes.delete",task:"memory.delete",input:{index:Number(button.dataset.delete)}}]));await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not delete note: "+(error.message||error);}});
 }
-let localGenerationActive=false,localStopRequested=false,localTaskActive=false;
+let localGenerationActive=false,localStopRequested=false,localTaskActive=false,activeGenerationController=null;
 function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#unload-model").disabled=false;$("#load-model").disabled=true;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
 const localModels={
   "SmolLM2-360M-Instruct-q4f16_1-MLC":{name:"SmolLM2 360M · lowest memory",vram:376.06,feature:"shader-f16"},
@@ -118,7 +118,7 @@ modelRuntime.register({
       settings.baseUrl,
       pocketPalApiKey(),
       request.messages || [{ role: "user", content: request.prompt }],
-      { max_tokens: options.max_tokens, temperature: options.temperature }
+      { max_tokens: options.max_tokens, temperature: options.temperature, signal: options.signal }
     );
     options.onToken?.(result.content);
     return { text: result.content, model: result.model };
@@ -140,8 +140,9 @@ $("#chat-form").addEventListener("submit",async e=>{
   input.value="";
   localGenerationActive=true;
   localStopRequested=false;
+  activeGenerationController=new AbortController();
   $("#send-button").disabled=true;
-  $("#stop-local-generation").disabled=usePocketPal;
+  $("#stop-local-generation").disabled=false;
   $("#unload-model").disabled=true;
   addBubble("user",value);
   const pending=addBubble("assistant","Thinking…",false);
@@ -167,6 +168,7 @@ $("#chat-form").addEventListener("submit",async e=>{
       messages:[{role:"system",content:system},...recentHistory]
     },{
       preferredExecution:usePocketPal?["user-hosted"]:["local"],
+      signal:activeGenerationController.signal,
       max_tokens:450,
       temperature:0.7,
       onToken(piece) {
@@ -192,9 +194,10 @@ $("#chat-form").addEventListener("submit",async e=>{
       await localMemoryWrites.run(()=>runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}]));
     }
   } catch(err) {
-    pending.textContent=(usePocketPal?"PocketPal error: ":"Local model error: ")+(err.message||err);
+    pending.textContent=err?.name==="AbortError"?"Generation stopped.":(usePocketPal?"PocketPal error: ":"Local model error: ")+(err.message||err);
   } finally {
     localGenerationActive=false;
+    activeGenerationController=null;
     $("#send-button").disabled=false;
     $("#stop-local-generation").disabled=true;
     $("#unload-model").disabled=!engine||localPlanningActive;
@@ -202,7 +205,7 @@ $("#chat-form").addEventListener("submit",async e=>{
     input.focus();
   }
 });
-$("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate();localStopRequested=true;}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error);if(localGenerationActive&&engine)$("#stop-local-generation").disabled=false;}});
+$("#stop-local-generation").addEventListener("click",async()=>{if(!localGenerationActive)return;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping generation…";localStopRequested=true;if(activeGenerationController){activeGenerationController.abort();return;}if(engine){try{await engine.interruptGenerate();}catch(error){localStopRequested=false;$("#model-status").textContent="Could not stop generation: "+(error.message||error);if(localGenerationActive)$("#stop-local-generation").disabled=false;}}});
 $("#clear-data").onclick=async()=>{if(localDataClearing)return;if(localGenerationActive||localTaskActive||localPlanningActive){const status=$("#model-status");if(status)status.textContent="Wait for the local model or task to finish before clearing data.";return;}if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;const button=$("#clear-data");localDataClearing=true;if(button)button.disabled=true;try{await localMemoryInitialization.catch(()=>{});await localMemoryWrites.idle();await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);clearLegacyMemory(localStorage);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}finally{localDataClearing=false;if(button)button.disabled=false;}};
 async function migrateLegacyLocalMemory(){
   const result = await migrateLegacyMemory({ storage: localStorage, memoryStore });
