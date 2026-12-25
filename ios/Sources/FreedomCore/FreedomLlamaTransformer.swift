@@ -69,34 +69,46 @@ public struct FreedomLlamaOutput: Sendable {
 /// embeddings [vocabulary, hidden], projections [output, input].
 /// GGUF tensor dimensions are reversed by the loader before constructing this core.
 public final class FreedomLlamaTransformer: @unchecked Sendable {
+    private enum MatrixWeights {
+        case float32([Float])
+        case q4k(GGUFTensorDescriptor)
+    }
+
     private struct LayerWeights {
         let attentionNorm: [Float]
-        let query: [Float]
-        let key: [Float]
-        let value: [Float]
-        let attentionOutput: [Float]
+        let query: MatrixWeights
+        let key: MatrixWeights
+        let value: MatrixWeights
+        let attentionOutput: MatrixWeights
         let ffnNorm: [Float]
-        let gate: [Float]
-        let up: [Float]
-        let down: [Float]
+        let gate: MatrixWeights
+        let up: MatrixWeights
+        let down: MatrixWeights
     }
 
     public let configuration: FreedomLlamaConfiguration
     private let embeddings: [Float]
     private let outputNorm: [Float]
-    private let output: [Float]
+    private let output: MatrixWeights
     private let layers: [LayerWeights]
+    private let quantizedData: Data?
+    private let tensorDataStart: Int
     private let matrixExecutor: (any FreedomMatrixMultiplying)?
 
     public init(
         configuration: FreedomLlamaConfiguration,
         weights: [String: [Float]],
         maximumWeightElements: Int = 64 * 1024 * 1024,
-        matrixExecutor: (any FreedomMatrixMultiplying)? = nil
+        matrixExecutor: (any FreedomMatrixMultiplying)? = nil,
+        quantizedTensors: [String: GGUFTensorDescriptor] = [:],
+        quantizedData: Data? = nil,
+        tensorDataStart: Int = 0
     ) throws {
         guard maximumWeightElements > 0 else { throw FreedomLlamaError.resourceLimit }
         self.configuration = configuration
         self.matrixExecutor = matrixExecutor
+        self.quantizedData = quantizedData
+        self.tensorDataStart = tensorDataStart
         let c = configuration
         let qWidth = c.attentionHeads * c.headDimension
         let kvWidth = c.kvHeads * c.headDimension
