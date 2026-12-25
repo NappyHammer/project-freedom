@@ -18,9 +18,11 @@ The provider-neutral core now includes:
 - `core/model-runtime.js`: explicit local, user-hosted, and opt-in hosted model adapters.
 - `core/capability-registry.js`: versioned capability contracts with readiness, permission, cancellation, progress, and output-validation checks.
 - `core/task-orchestrator.js`: bounded dependency plans with concurrent independent steps and failure-aware dependency handling.
-- `core/memory-store.js`: asynchronous, namespaced memory contract with a browser Web Storage adapter, explicit corruption handling, and bounded JSON records.
+- `core/memory-store.js`: asynchronous, namespaced memory contract with browser Web Storage support, explicit corruption handling, and bounded JSON records.
+- `core/node-file-memory-adapter.js`: private-permission Node.js file adapter for a user-owned workstation.
+- `ios/Sources/FreedomCore/MemoryStore.swift`: native Swift memory contract and protected app-local file adapter.
 
-The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. The browser local-chat path now stores notes and local conversation history through the memory contract, migrating the previous browser keys in place. These are narrow first integrations: the contracts do not yet govern all browser tools, the native iOS app, or the Cloudflare agent, and native/workstation memory adapters are still future work. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
+The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. The browser local-chat path stores notes and local conversation history through the memory contract, migrating the previous browser keys in place. The contract now also has a native Swift app-local file adapter and a Node.js workstation file adapter. These are storage foundations: the native chat store and desktop runtime have not yet been migrated to them, and the adapters do not provide cross-device sync or encryption at rest. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
 
 ## Native iOS app status
 
