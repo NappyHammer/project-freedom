@@ -1,102 +1,62 @@
-# Experimental desktop-to-iPhone pairing
+# Desktop host and iPhone pairing
 
-This describes the current protocol foundation. The desktop runtime is still a Node.js library; it is not yet a packaged desktop application, background service, or one-click installer.
+The repository includes a Node.js desktop host, browser-based owner dashboard, HTTPS certificate manager, per-device permission scopes, and an iPhone pairing client.
 
 ## Requirements
 
-- A desktop host running the Project Freedom runtime.
-- A TLS certificate whose Subject Alternative Name matches the HTTPS hostname or IP address used by the iPhone.
-- A strong owner bearer token (at least 32 characters), kept on the desktop.
-- A network path from the iPhone to the desktop.
-- The user must be able to compare the certificate fingerprint shown on the iPhone with the fingerprint displayed through a trusted local desktop channel.
+- Node.js 22 or later.
+- OpenSSL available on the desktop for first-run certificate generation.
+- iPhone and desktop on a mutually reachable network.
+- An operating-system firewall rule allowing the desktop host if prompted.
 
-Never put the desktop owner token in the iPhone app, a QR code, a pairing code, or a public repository.
+## Start the desktop host
 
-## Desktop host setup
+From the repository root:
 
-An embedding desktop application can create the runtime with HTTPS enabled:
-
-```js
-import { readFileSync } from "node:fs";
-import { createFreedomDesktopRuntime } from "./desktop/freedom-runtime.js";
-
-const runtime = createFreedomDesktopRuntime({
-  memoryDirectory: "/absolute/private/freedom-data",
-  host: "0.0.0.0",
-  port: 8443,
-  allowRemote: true,
-  token: process.env.FREEDOM_OWNER_TOKEN,
-  tlsOptions: {
-    key: readFileSync("/private/path/desktop-key.pem"),
-    cert: readFileSync("/private/path/desktop-cert.pem")
-  }
-});
-
-const address = await runtime.start();
-
-// Display these locally in the desktop owner UI. Do not log the owner token.
-console.log("HTTPS endpoint:", `https://<certificate-hostname>:${address.port}`);
-console.log("Certificate fingerprint:", runtime.certificateFingerprint);
-
-const session = runtime.pairing.createSession();
-// Display the session ID and one-time code through the trusted desktop UI.
-console.log("Pairing session:", session.sessionId);
-console.log("One-time code:", session.code);
+```sh
+npm run desktop:start
 ```
 
-The sample uses placeholders for private key and certificate material intentionally. The runtime does not yet generate or rotate certificates. Protect the private key with operating-system file permissions and do not commit it.
+The launcher creates `~/.project-freedom` (the current user's home directory on Windows), generates a private self-signed RSA certificate, and creates a random owner token. The private key and owner token are stored with owner-only file permissions. The owner token is printed only on first launch and is saved in `owner-token`; do not share it or commit it.
 
-## Approve a device
+The launcher binds HTTPS on port 8765. Set `FREEDOM_DESKTOP_PORT` to choose another port. It prints localhost and LAN URLs, the certificate SHA-256 fingerprint, and the owner-token file path. It does not alter firewall settings, configure router port forwarding, or bypass platform permissions.
 
-The iPhone first retrieves `GET /v1/security/identity`. That endpoint is intentionally unauthenticated because it sends no secrets; its fingerprint is not trusted until the user compares it with the desktop's locally displayed fingerprint.
+The certificate SAN includes localhost and the machine's current network addresses. It is renewed automatically when nearing expiry or when a new local address is not covered. The certificate manager uses the OpenSSL executable with fixed arguments (no shell) and stores the private key in the private TLS directory.
 
-After the user confirms the match, the iPhone submits the session ID, one-time code, device name, and a fresh random delivery secret to `POST /v1/pairing/request`. The desktop owner can inspect pending requests with:
+## Owner dashboard
 
-```http
-GET /v1/pairing/requests
-Authorization: Bearer <desktop-owner-token>
-```
+Open the localhost HTTPS URL printed by the launcher and enter the owner token. The dashboard:
 
-Approve only the intended device and grant the smallest useful permission set:
+- Creates one-time pairing sessions.
+- Displays the exact certificate fingerprint and one-time session code.
+- Lists pending device requests and lets the owner approve or reject them.
+- Lets the owner choose the minimum permission scopes for each device.
+- Lists paired devices and revokes device credentials.
 
-```http
-POST /v1/pairing/requests/<request-id>/decision
-Authorization: Bearer <desktop-owner-token>
-Content-Type: application/json
+The owner token is held only in the active browser tab and is not saved to browser storage. The dashboard is served locally with a restrictive Content Security Policy and no-store responses.
 
-{
-  "approved": true,
-  "scopes": ["chat.use", "models.list"]
-}
-```
+## Pair an iPhone
 
-A permission set must contain at least one supported scope. The approval response returns device metadata only. It does not return the mobile credential. The iPhone proves possession of its random delivery secret at `POST /v1/pairing/claim`; the desktop returns the credential only to that proof-holder, once. The iPhone stores the credential in Keychain.
+1. Unlock the desktop dashboard and choose **Create pairing code**.
+2. In Project Freedom on iPhone, open **Connect desktop** from the app menu.
+3. Enter the desktop's LAN HTTPS address, session ID, and one-time code.
+4. Tap **Inspect desktop identity**. Compare the full SHA-256 fingerprint shown on the iPhone with the value displayed by the desktop dashboard/startup output. Confirm the match only if every character matches.
+5. Tap **Pair this iPhone**. The iPhone submits a fresh random secret over the pinned HTTPS connection.
+6. Approve the pending request on the desktop and select only the permissions that device needs.
+7. The iPhone claims its credential once and stores it in Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
 
-## Device scopes and revocation
+The desktop stores only a digest of each device credential. Revoking a device in the dashboard immediately invalidates its token. Removing a device from iPhone deletes only its local Keychain item; revoke it in the dashboard as well when retiring or losing a device.
 
-Available scopes currently include:
+## Permission scopes
 
-- `chat.use`
-- `models.list`
-- `capabilities.list`
-- `capabilities.run`
-- `memory.notes.read`
-- `memory.notes.write`
+Supported scopes include `chat.use`, `models.list`, `capabilities.list`, `capabilities.run`, `memory.notes.read`, and `memory.notes.write`. The desktop grants only explicitly selected scopes. No paired device receives the desktop owner token.
 
-The desktop owner can inspect and revoke devices through the in-process pairing manager:
+## Security boundaries and limitations
 
-```js
-const devices = runtime.pairing.listDevices();
-runtime.pairing.revoke("<device-id>");
-```
-
-A device token is stored on the desktop only as a SHA-256 digest. Revocation invalidates the token immediately. Removing a device from the iPhone deletes its local Keychain item but does not revoke the desktop credential; perform both operations when retiring a device.
-
-## Security boundaries and current gaps
-
-- Pairing endpoints reject plaintext HTTP. Do not disable TLS validation or bypass the fingerprint comparison.
-- The fingerprint bootstrap connection is unverified by design; it is safe only because no credential is sent before the user compares the fingerprint against a trusted desktop display.
-- The iPhone then pins the exact leaf-certificate SHA-256 and performs trust evaluation before sending pairing secrets.
-- Pending sessions and requests are in memory and are lost if the desktop runtime restarts. Approved device digests and scopes persist in the private desktop data directory.
-- The desktop runtime does not yet provide a graphical pairing dashboard, QR presentation, managed certificate generation/rotation, a packaged installer, or automatic discovery.
-- The iPhone pairing flow has not yet been acceptance-tested against a physical workstation and iPhone. Simulator compilation is not physical-device validation.
+- The fingerprint endpoint sends no secrets and is initially read without trusting the certificate. The user must independently compare the fingerprint against the trusted desktop display before pairing.
+- After confirmation, the iPhone pins the leaf-certificate SHA-256 and evaluates the certificate for the requested endpoint before sending pairing secrets.
+- Pairing routes require HTTPS. No HTTP fallback is allowed.
+- Pairing sessions and pending requests are in memory and expire; restarting the desktop host invalidates in-progress pairings. Approved device records persist in the private data directory.
+- The host is a Node.js service and browser dashboard, not yet a native packaged desktop installer or background service. The user must start it, and firewall permission may be needed.
+- A self-signed certificate is used by default. The iPhone's explicit fingerprint comparison is the trust bootstrap; do not bypass it.
+- Physical iPhone-to-PC acceptance testing still requires a real workstation and iPhone on a reachable network. Simulator build success is not physical-device validation.
