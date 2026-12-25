@@ -307,7 +307,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                         descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                         input: input, rows: outputWidth, columns: input.count
                     ) {
-                        guard result.count == outputWidth, result.allSatisfy(\\.isFinite) else {
+                        guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
                             throw FreedomTensorMathError.nonFiniteInput
                         }
                         return result
