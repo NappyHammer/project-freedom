@@ -28,7 +28,7 @@ public struct LocalConversation: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-/// Persists unauthenticated, on-device conversations only.
+/// Persists PocketPal conversations on this device, independently of cloud sign-in.
 /// Local conversations never sync to the Freedom Worker.
 public actor LocalConversationStore {
     public static let maximumConversations = 50
