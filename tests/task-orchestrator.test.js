@@ -97,6 +97,22 @@ test("enforces bounded plan and concurrency configuration", () => {
   assert.throws(() => new TaskOrchestrator({}), /capability registry/);
 });
 
+test("skips dependents when a capability cancels independently", async () => {
+  const capabilities = registryWith({
+    "task.cancel": async () => { const error = new Error("stopped"); error.name = "AbortError"; throw error; },
+    "task.dependent": async () => ({ shouldNotRun: true })
+  });
+  const result = await new TaskOrchestrator({ capabilities }).run({
+    plan: [
+      { id: "cancelled", capabilityId: "task.cancel", task: "run" },
+      { id: "dependent", capabilityId: "task.dependent", task: "run", dependsOn: ["cancelled"] }
+    ]
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(result.steps[0].status, "cancelled");
+  assert.equal(result.steps[1].status, "skipped");
+});
+
 test("honors cancellation before scheduling work", async () => {
   let ran = false;
   const capabilities = registryWith({ "task.one": async () => { ran = true; return {}; } });
