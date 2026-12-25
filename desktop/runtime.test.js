@@ -151,3 +151,40 @@ test("local OpenAI-compatible adapter speaks the local chat-completions contract
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("paired device tokens are restricted to their granted route scopes", async () => {
+  const requestedScopes = [];
+  const pairingManager = {
+    authenticate(token, scope) {
+      requestedScopes.push({ token, scope });
+      if (token !== "device-token-with-enough-entropy-123456789") return null;
+      return ["models.list", "chat.use"].includes(scope) ? { id: "device-1", scopes: ["models.list", "chat.use"] } : null;
+    }
+  };
+  await withRuntime({
+    pairingManager,
+    capabilityRegistry: {
+      list: () => [],
+      async check() { return { available: true }; }
+    },
+    taskOrchestrator: { async run() { return { status: "completed" }; } }
+  }, async ({ base }) => {
+    const headers = { authorization: "Bearer device-token-with-enough-entropy-123456789" };
+    assert.equal((await fetch(base + "/v1/models", { headers })).status, 200);
+    assert.equal((await fetch(base + "/v1/chat", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "hello" })
+    })).status, 200);
+    assert.equal((await fetch(base + "/v1/capabilities", { headers })).status, 401);
+    assert.equal((await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ plan: [{ id: "step-1", capabilityId: "x", task: "x" }] })
+    })).status, 401);
+  });
+  assert.deepEqual(requestedScopes.map(item => item.scope), [
+    "models.list", "chat.use", "capabilities.list", "capabilities.run"
+  ]);
+});
