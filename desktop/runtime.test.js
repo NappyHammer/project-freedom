@@ -1,0 +1,153 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createDesktopRuntime, createOpenAICompatibleLocalAdapter } from "./runtime.js";
+
+function fakeModels() {
+  const calls = [];
+  return {
+    calls,
+    list: () => [{ id: "test.local", execution: "local", tasks: ["text.generate"] }],
+    async generate(request, options) {
+      calls.push({ request, options });
+      return { text: "local reply", model: "test-model", execution: "local", adapterId: "test.local" };
+    }
+  };
+}
+
+async function withRuntime(options, run) {
+  const models = options.modelRuntime || fakeModels();
+  const runtime = createDesktopRuntime({ modelRuntime: models, ...options });
+  const address = await runtime.start();
+  try {
+    await run({ runtime, models, base: `http://127.0.0.1:${address.port}` });
+  } finally {
+    await runtime.close();
+  }
+}
+
+test("desktop runtime binds to loopback, exposes minimal health, and authenticates model routes", async () => {
+  await withRuntime({}, async ({ runtime, base }) => {
+    const health = await fetch(base + "/health");
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true, runtime: "project-freedom-desktop" });
+
+    assert.equal((await fetch(base + "/v1/models")).status, 401);
+    assert.equal((await fetch(base + "/v1/models", {
+      headers: { authorization: "Bearer wrong-token" }
+    })).status, 401);
+
+    const models = await fetch(base + "/v1/models", {
+      headers: { authorization: `Bearer ${runtime.token}` }
+    });
+    assert.equal(models.status, 200);
+    assert.equal((await models.json()).models[0].id, "test.local");
+  });
+});
+
+test("chat uses the configured local model runtime and never opts into hosted inference", async () => {
+  await withRuntime({}, async ({ runtime, models, base }) => {
+    const response = await fetch(base + "/v1/chat", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${runtime.token}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ prompt: "hello" })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).text, "local reply");
+    assert.equal(models.calls.length, 1);
+    assert.equal(models.calls[0].request.task, "text.generate");
+    assert.equal(models.calls[0].options.allowHosted, false);
+    assert.deepEqual(models.calls[0].options.preferredExecution, ["local", "user-hosted"]);
+  });
+});
+
+test("chat rejects malformed and unexpected payload fields", async () => {
+  await withRuntime({}, async ({ runtime, base }) => {
+    const headers = {
+      authorization: `Bearer ${runtime.token}`,
+      "content-type": "application/json"
+    };
+    const malformed = await fetch(base + "/v1/chat", {
+      method: "POST", headers, body: "{"
+    });
+    assert.equal(malformed.status, 400);
+    const extra = await fetch(base + "/v1/chat", {
+      method: "POST", headers, body: JSON.stringify({ prompt: "hello", allowHosted: true })
+    });
+    assert.equal(extra.status, 400);
+  });
+});
+
+test("desktop runtime enforces CORS allowlist", async () => {
+  await withRuntime({ allowedOrigins: ["https://freedom.example"] }, async ({ runtime, base }) => {
+    const denied = await fetch(base + "/v1/models", {
+      headers: { origin: "https://untrusted.example", authorization: `Bearer ${runtime.token}` }
+    });
+    assert.equal(denied.status, 403);
+    const allowed = await fetch(base + "/v1/models", {
+      headers: { origin: "https://freedom.example", authorization: `Bearer ${runtime.token}` }
+    });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://freedom.example");
+  });
+});
+
+test("non-loopback binding requires explicit remote mode and a strong caller token", () => {
+  const modelRuntime = fakeModels();
+  assert.throws(() => createDesktopRuntime({ modelRuntime, host: "0.0.0.0" }), /allowRemote/);
+  assert.throws(() => createDesktopRuntime({
+    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "too-short"
+  }), /32 characters/);
+  assert.doesNotThrow(() => createDesktopRuntime({
+    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "x".repeat(40)
+  }));
+});
+
+test("local OpenAI-compatible adapter rejects non-loopback endpoints", () => {
+  assert.throws(() => createOpenAICompatibleLocalAdapter({
+    endpoint: "https://example.com/v1", model: "local-model"
+  }), /loopback/);
+  assert.throws(() => createOpenAICompatibleLocalAdapter({
+    endpoint: "http://127.0.0.1:11434/v1?token=secret", model: "local-model"
+  }), /loopback/);
+});
+
+test("local OpenAI-compatible adapter speaks the local chat-completions contract", async () => {
+  const server = createServer(async (request, response) => {
+    if (request.url === "/v1/models") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ data: [{ id: "tiny-local" }] }));
+      return;
+    }
+    if (request.url === "/v1/chat/completions") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      const parsed = JSON.parse(body);
+      assert.equal(parsed.model, "tiny-local");
+      assert.equal(parsed.messages[0].content, "hello");
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        model: "tiny-local",
+        choices: [{ message: { content: "hello from local inference" } }]
+      }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  try {
+    const adapter = createOpenAICompatibleLocalAdapter({
+      endpoint: `http://127.0.0.1:${port}/v1`,
+      model: "tiny-local"
+    });
+    assert.equal((await adapter.checkAvailability()).available, true);
+    const result = await adapter.generate({ prompt: "hello" });
+    assert.equal(result.text, "hello from local inference");
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
