@@ -5,6 +5,7 @@ on:
     paths:
       - "ios/**"
       - ".github/workflows/ios-build.yml"
+      - ".circleci/config.yml"
   push:
     branches: [main]
     paths:
