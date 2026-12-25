@@ -4,6 +4,7 @@ import { createSessionEpoch } from "./core/session-epoch.js";
 import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";
 import { MemoryStore, createWebStorageMemoryAdapter } from "./core/memory-store.js";
 import { migrateLegacyMemory, clearLegacyMemory } from "./core/legacy-memory.js";
+import { createSerialQueue } from "./core/serial-queue.js";
 import { readTextAttachments } from "./file-attachments.js";
 import { normalizePocketPalBaseUrl, fetchPocketPalModels, createPocketPalChatCompletion } from "./pocketpal-provider.js";
 const $=s=>document.querySelector(s);
@@ -16,10 +17,12 @@ $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[d
 const notesKey="notes",chatKey="chat";
 const memoryStore = new MemoryStore({ adapter: createWebStorageMemoryAdapter(localStorage) });
 let localMemoryInitialization = Promise.resolve();
+const localMemoryWrites = createSerialQueue();
+let localDataClearing = false;
 let engine=null,modelWorker=null,history=[],localPlanningActive=false;
 const {registry:capabilityRegistry,orchestrator:taskOrchestrator}=createBrowserCoreCapabilities({memoryStore,notesKey,chatKey,getHistory:()=>history,setHistory:value=>{history=value;}});
 async function runCorePlan(plan){const result=await taskOrchestrator.run({plan});if(result.status!=="completed"){const failed=result.steps.find(step=>step.status!=="succeeded");throw new Error(failed?.error||"The local operation did not complete.");}return result;}
-function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save){history.push({role:role==="user"?"user":"assistant",content:text});runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}]).catch(error=>{const status=$("#model-status");if(status)status.textContent="Could not save local conversation: "+(error.message||error)})}return el}
+function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save&&!localDataClearing){history.push({role:role==="user"?"user":"assistant",content:text});localMemoryWrites.run(()=>runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}])).catch(error=>{const status=$("#model-status");if(status)status.textContent="Could not save local conversation: "+(error.message||error)})}return el}
 async function restoreChat() {
   try { const result=await runCorePlan([{id:"history",capabilityId:"conversation.history.read",task:"conversation.read",input:{limit:30,maxMessageCharacters:12000}}]);history=result.steps[0].output.messages; }
   catch(error){history=[];const status=$("#model-status");if(status)status.textContent="Saved conversation could not be read: "+(error.message||error);}
@@ -32,7 +35,7 @@ async function renderNotes(){
   try{const result=await runCorePlan([{id:"notes",capabilityId:"memory.notes.read",task:"memory.read",input:{maxCharacters:4000}}]);notes=result.steps[0].output.notes;}
   catch(error){const status=$("#model-status");if(status)status.textContent="Saved notes could not be read: "+(error.message||error);}
   $("#notes").innerHTML=notes.map((note,index)=>'<div class="tile"><span>'+String(note).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+index+'">Delete</button></div>').join("");
-  $("#notes").querySelectorAll("[data-delete]").forEach(button=>button.onclick=async()=>{try{await runCorePlan([{id:"delete-note",capabilityId:"memory.notes.delete",task:"memory.delete",input:{index:Number(button.dataset.delete)}}]);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not delete note: "+(error.message||error);}});
+  $("#notes").querySelectorAll("[data-delete]").forEach(button=>button.onclick=async()=>{if(localDataClearing)return;try{await localMemoryWrites.run(()=>runCorePlan([{id:"delete-note",capabilityId:"memory.notes.delete",task:"memory.delete",input:{index:Number(button.dataset.delete)}}]));await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not delete note: "+(error.message||error);}});
 }
 let localGenerationActive=false,localStopRequested=false,localTaskActive=false;
 function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#unload-model").disabled=false;$("#load-model").disabled=true;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
@@ -66,7 +69,7 @@ $("#unload-model").addEventListener("click",async()=>{
   $("#model-progress").style.width="0%";
   status.textContent=unloadError?"Model worker was stopped after an unload error: "+(unloadError.message||unloadError):"Model unloaded. GPU memory has been released; load it again when you need it.";
 });
-$("#note-form").addEventListener("submit",async e=>{e.preventDefault();try{await localMemoryInitialization;const value=$("#note-input").value.trim();if(!value)return;await runCorePlan([{id:"add-note",capabilityId:"memory.notes.add",task:"memory.add",input:{note:value}}]);$("#note-input").value="";await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error);}});
+$("#note-form").addEventListener("submit",async e=>{e.preventDefault();try{if(localDataClearing)return;await localMemoryInitialization;if(localDataClearing)return;const value=$("#note-input").value.trim();if(!value)return;await localMemoryWrites.run(()=>runCorePlan([{id:"add-note",capabilityId:"memory.notes.add",task:"memory.add",input:{note:value}}]));$("#note-input").value="";await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error);}});
 const POCKETPAL_SETTINGS_KEY="freedom-pocketpal-settings-v1";
 const POCKETPAL_KEY_SESSION="freedom-pocketpal-api-key";
 function readPocketPalSettings(){try{const value=JSON.parse(localStorage.getItem(POCKETPAL_SETTINGS_KEY)||"{}");return {baseUrl:typeof value.baseUrl==="string"?value.baseUrl:"",enabled:value.enabled===true}}catch{return {baseUrl:"",enabled:false}}}
@@ -135,7 +138,7 @@ $("#pocketpal-disconnect")?.addEventListener("click",()=>{localStorage.removeIte
 $("#chat-form").addEventListener("submit",async e=>{
   e.preventDefault();
   const input=$("#message-input"), value=input.value.trim(), usePocketPal=pocketPalActive();
-  if(!value||(!engine&&!usePocketPal)||localGenerationActive||localTaskActive)return;
+  if(!value||(!engine&&!usePocketPal)||localGenerationActive||localTaskActive||localDataClearing)return;
   input.value="";
   localGenerationActive=true;
   localStopRequested=false;
@@ -145,6 +148,7 @@ $("#chat-form").addEventListener("submit",async e=>{
   addBubble("user",value);
   const pending=addBubble("assistant","Thinking…",false);
   try {
+    await localMemoryWrites.idle();
     const prepared=await taskOrchestrator.run({
       plan:[
         {id:"notes",capabilityId:"memory.notes.read",task:"memory.read",input:{maxCharacters:1600}},
@@ -187,7 +191,7 @@ $("#chat-form").addEventListener("submit",async e=>{
     }
     if(answer) {
       history.push({role:"assistant",content:answer});
-      await runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}]);
+      await localMemoryWrites.run(()=>runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}]));
     }
   } catch(err) {
     pending.textContent=(usePocketPal?"PocketPal error: ":"Local model error: ")+(err.message||err);
@@ -201,7 +205,7 @@ $("#chat-form").addEventListener("submit",async e=>{
   }
 });
 $("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate();localStopRequested=true;}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error);if(localGenerationActive&&engine)$("#stop-local-generation").disabled=false;}});
-$("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await localMemoryInitialization.catch(()=>{});await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);clearLegacyMemory(localStorage);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
+$("#clear-data").onclick=async()=>{if(localDataClearing)return;if(localGenerationActive||localTaskActive||localPlanningActive){const status=$("#model-status");if(status)status.textContent="Wait for the local model or task to finish before clearing data.";return;}if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;const button=$("#clear-data");localDataClearing=true;if(button)button.disabled=true;try{await localMemoryInitialization.catch(()=>{});await localMemoryWrites.idle();await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);clearLegacyMemory(localStorage);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}finally{localDataClearing=false;if(button)button.disabled=false;}};
 async function migrateLegacyLocalMemory(){
   const result = await migrateLegacyMemory({ storage: localStorage, memoryStore });
   if (result.preserved.length) {
