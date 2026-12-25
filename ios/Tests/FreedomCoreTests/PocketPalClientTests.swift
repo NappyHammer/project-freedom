@@ -87,6 +87,10 @@ final class PocketPalClientTests: XCTestCase {
         #endif
     }
 
+    func testPhotoVisionRequiresSameDevicePocketPalEndpoint() {
+        XCTAssertTrue(PocketPalError.imageEndpointMustBeLocal.localizedDescription.contains("same iPhone"))
+    }
+
     func testPocketPalErrorsExplainConfigurationAndServerFailures() {
         XCTAssertTrue(PocketPalError.noModelLoaded.localizedDescription.contains("no model is loaded"))
         XCTAssertTrue(PocketPalError.httpStatus(401, message: nil).localizedDescription.contains("API key"))
