@@ -147,7 +147,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
               rows <= Int.max / columns,
               tensor.dimensions.reversed().elementsEqual([rows, columns]),
               tensor.ggmlType == 12, input.count == columns,
-              input.allSatisfy(\\.isFinite),
+              input.allSatisfy(\.isFinite),
               tensorDataStart >= 0, tensor.offset >= 0,
               tensorDataStart <= data.count,
               tensor.offset <= data.count - tensorDataStart else {
@@ -237,7 +237,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         }
         let pointer = outputBuffer.contents().bindMemory(to: Float.self, capacity: outputCount)
         let result = Array(UnsafeBufferPointer(start: pointer, count: outputCount))
-        guard result.allSatisfy(\\.isFinite) else {
+        guard result.allSatisfy(\.isFinite) else {
             throw FreedomMetalError.tensorDataInvalid
         }
         return result
