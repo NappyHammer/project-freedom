@@ -226,7 +226,7 @@ test("conversation history UI is nested below the single main navigation menu", 
 test("Firebase client configuration is bundled and restored automatically by the PWA", async () => {
   const config = await readFile(new URL("../firebase-config.js", import.meta.url), "utf8");
   assert.match(app, /firebaseConfig as bundledFirebaseConfig/);
-  assert.match(app, /const saved = JSON\.parse\(localStorage\.getItem\("freedom-firebase-config"/);
+  assert.match(app, /const config = bundledFirebaseConfig/);
   assert.match(app, /: bundledFirebaseConfig/);
   assert.match(config, /project-freedom-6fc98/);
   assert.match(config, /1:485404431951:web:5cd8c9adf31063df847c3a/);
