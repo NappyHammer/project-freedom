@@ -76,13 +76,78 @@ public enum PocketPalError: Error, Equatable, LocalizedError {
     }
 }
 
+public enum PocketPalMessageContent: Codable, Equatable, Sendable {
+    case text(String)
+    case parts([PocketPalContentPart])
+
+    public var characterCount: Int {
+        switch self {
+        case .text(let value): return value.utf16.count
+        case .parts(let values):
+            return values.reduce(0) { total, part in
+                total + (part.text?.utf16.count ?? 0) + (part.imageURL?.url.utf16.count ?? 0)
+            }
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(String.self) {
+            self = .text(value)
+        } else {
+            self = .parts(try container.decode([PocketPalContentPart].self))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .text(let value): try container.encode(value)
+        case .parts(let values): try container.encode(values)
+        }
+    }
+}
+
+public struct PocketPalContentPart: Codable, Equatable, Sendable {
+    public let type: String
+    public let text: String?
+    public let imageURL: ImageURL?
+
+    enum CodingKeys: String, CodingKey {
+        case type, text
+        case imageURL = "image_url"
+    }
+
+    public struct ImageURL: Codable, Equatable, Sendable {
+        public let url: String
+        public init(dataURI: String) { self.url = dataURI }
+    }
+
+    public init(text: String) {
+        self.type = "text"
+        self.text = text
+        self.imageURL = nil
+    }
+
+    public init(imageDataURI: String) {
+        self.type = "image_url"
+        self.text = nil
+        self.imageURL = ImageURL(dataURI: imageDataURI)
+    }
+}
+
 public struct PocketPalChatMessage: Codable, Equatable, Sendable {
     public let role: String
-    public let content: String
+    public let content: PocketPalMessageContent
 
     public init(role: String, content: String) {
         self.role = role
-        self.content = content
+        self.content = .text(content)
+    }
+
+    public init(role: String, parts: [PocketPalContentPart]) {
+        self.role = role
+        self.content = .parts(parts)
     }
 }
 
@@ -214,7 +279,7 @@ public struct PocketPalClient: Sendable {
     ) throws -> URLRequest {
         guard !messages.isEmpty, messages.count <= 40,
               messages.allSatisfy({ ["system", "user", "assistant"].contains($0.role) &&
-                  !$0.content.isEmpty && $0.content.utf16.count <= 12_000 }),
+                  $0.content.characterCount > 0 && $0.content.characterCount <= 10_000_000 }),
               !model.isEmpty, model.utf8.count <= 256 else {
             throw PocketPalError.invalidMessages
         }
