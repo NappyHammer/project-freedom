@@ -74,6 +74,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case q4k(GGUFTensorDescriptor)
         case q5k(GGUFTensorDescriptor)
         case q2k(GGUFTensorDescriptor)
+        case q3k(GGUFTensorDescriptor)
     }
 
     private enum EmbeddingWeights {
@@ -145,7 +146,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
-                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13),
+                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13),
                   descriptor.dimensions.reversed().elementsEqual(shape),
                   quantizedData != nil,
                   shape.count == 2,
@@ -154,6 +155,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             }
             switch descriptor.ggmlType {
             case 10: return .q2k(descriptor)
+            case 11: return .q3k(descriptor)
             case 12: return .q4k(descriptor)
             default: return .q5k(descriptor)
             }
@@ -242,6 +244,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case .q2k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
             hidden = try FreedomQ2KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        case .q3k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ3KMatrixVector.decodeRow(
                 descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                 row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
             )
@@ -348,6 +356,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case .q2k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
             return try FreedomQ2KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .q3k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            return try FreedomQ3KMatrixVector.multiply(
                 descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                 input: input, rows: outputWidth, columns: input.count
             )
