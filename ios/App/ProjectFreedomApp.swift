@@ -727,6 +727,8 @@ private struct ConversationView: View {
         authSession = nil
         isLocalOnlyMode = false
         messages = []
+        draft = ""
+        attachments = []
         cloudConversations = []
         activeCloudConversationID = "default"
         localConversations = []
