@@ -214,6 +214,37 @@ export function createDesktopRuntime({
     if (request.method === "GET" && url.pathname === "/v1/models") {
       return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
     }
+    if (request.method === "GET" && url.pathname === "/v1/capabilities") {
+      if (!capabilityRegistry) return json(response, 404, { error: "Capability registry is not configured." }, corsOrigin);
+      const capabilities = await Promise.all(capabilityRegistry.list().map(async capability => {
+        const readiness = await capabilityRegistry.check({ id: capability.id, context: { grantedPermissions } });
+        return { ...capability, available: readiness.available, reason: readiness.reason || null, missingPermissions: readiness.missingPermissions || [] };
+      }));
+      return json(response, 200, { capabilities }, corsOrigin);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/tasks") {
+      if (!taskOrchestrator) return json(response, 404, { error: "Task orchestrator is not configured." }, corsOrigin);
+      if (active >= maxConcurrentRequests) return json(response, 429, { error: "Desktop runtime is at its concurrent request limit." }, corsOrigin);
+      active++;
+      try {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).some(key => key !== "plan") || !Array.isArray(body.plan) ||
+            body.plan.length < 1 || body.plan.length > 8) {
+          return json(response, 400, { error: "Task request requires a plan containing 1 to 8 steps." }, corsOrigin);
+        }
+        const result = await taskOrchestrator.run({
+          plan: body.plan,
+          context: { grantedPermissions }
+        });
+        return json(response, 200, result, corsOrigin);
+      } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 400;
+        return json(response, status, { error: error instanceof Error ? error.message : "Task request failed." }, corsOrigin);
+      } finally {
+        active--;
+      }
+    }
     if (request.method === "POST" && url.pathname === "/v1/chat") {
       if (active >= maxConcurrentRequests) {
         return json(response, 429, { error: "Desktop runtime is at its concurrent request limit." }, corsOrigin);
