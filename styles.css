@@ -174,3 +174,57 @@ nav button{font-weight:500}
   .status{font-size:8px;padding:6px 8px;max-width:112px}
   .unified-assistant form{border-radius:24px}
 }
+
+
+/* Full-page ChatGPT/Grok-style application shell: one workspace, persistent navigation. */
+body{min-height:100dvh;background:#212121}
+header{height:60px;padding:0 18px;gap:10px}
+#app-nav-toggle{display:inline-grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;border-radius:10px;background:transparent;color:#eee;border:0;font-size:20px}
+#app-nav-toggle:hover{background:#303030}
+header .brand{flex:1}
+#conversation-toggle{order:0}
+main{width:auto;max-width:none;margin:0 0 0 248px;padding:30px clamp(22px,4vw,64px) 48px}
+.view{width:100%;max-width:1120px;margin:0 auto;min-height:calc(100dvh - 110px)}
+#chat.view.active{height:calc(100dvh - 60px);min-height:calc(100dvh - 60px);display:flex;flex-direction:column}
+.chat-main{width:100%;max-width:900px;margin:0 auto}
+.chat-welcome{margin:clamp(58px,13vh,150px) 0 32px}
+.unified-assistant{width:100%;max-width:900px;margin:0 auto;min-height:0;flex:1}
+.unified-assistant>.messages{max-width:790px}
+.unified-assistant form{max-width:790px}
+nav[aria-label="Main navigation"]{position:fixed;z-index:25;top:60px;left:0;bottom:0;right:auto;transform:none;width:248px;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:5px;padding:20px 12px calc(20px + env(safe-area-inset-bottom));background:#171717;border:0;border-right:1px solid #353535;border-radius:0}
+nav[aria-label="Main navigation"] button{flex:0 0 auto;width:100%;text-align:left;padding:14px 16px;border-radius:11px;background:transparent;color:#b4b4b4;font-size:14px;font-weight:500}
+nav[aria-label="Main navigation"] button.active{background:#303030;color:#fff}
+nav[aria-label="Main navigation"] button:hover{background:#292929;color:#fff}
+#conversation-sidebar{left:248px;top:60px;bottom:0;width:280px;z-index:40}
+#new-conversation{font-size:14px}
+#conversation-list .conversation-item{font-size:14px;padding:13px}
+#memory.view.active,#tools.view.active,#approvals.view.active,#settings.view.active{max-width:1120px;padding:4px 0 48px}
+#memory h1,#tools h1,#approvals h1,#settings h1{font-size:clamp(30px,4vw,42px);margin:8px 0 18px}
+#memory .muted,#tools>.muted,#approvals>.muted,#settings>.muted{font-size:15px;max-width:850px}
+#tools .model-panel,#tools .tile,#approvals .model-panel,#approvals .tile{width:100%;max-width:none;padding:24px;border-radius:18px;margin:18px 0;background:#292929;border:1px solid #414141}
+#tools .model-panel>b,#tools .tile>b{font-size:17px}
+#tools label,#approvals label{font-size:14px}
+#tools input:not([type=checkbox]):not([type=file]),#tools textarea,#tools select,#approvals input,#approvals textarea,#approvals select,#memory textarea{width:100%;min-height:48px;padding:14px 16px;font-size:15px;border-radius:13px}
+#tools textarea,#approvals textarea{min-height:110px}
+#tools button,#approvals button,#memory button{min-height:44px;padding:12px 18px;font-size:14px}
+#tools details,#approvals details{border:1px solid #414141;border-radius:14px;padding:16px;margin:16px 0;background:#242424}
+#tools details>summary,#approvals details>summary{font-size:15px;font-weight:600;padding:8px;cursor:pointer}
+#tools .tiny,#approvals .tiny{font-size:13px;line-height:1.55}
+#tools .divider,#approvals .divider{margin:24px 0}
+#settings .tile{padding:20px;border-radius:14px}
+#conversation-toggle{order:0}
+@media(max-width:799px){
+  header{height:56px;padding:0 10px}
+  #app-nav-toggle{flex-basis:38px;width:38px;height:38px}
+  main{margin:0;padding:22px 14px calc(24px + env(safe-area-inset-bottom))}
+  nav[aria-label="Main navigation"]{top:56px;bottom:0;left:0;width:min(300px,86vw);transform:translateX(-105%);transition:transform .2s ease;box-shadow:12px 0 32px rgba(0,0,0,.35);padding-top:18px}
+  nav[aria-label="Main navigation"].open{transform:translateX(0)}
+  nav[aria-label="Main navigation"] button{font-size:15px;padding:15px 16px}
+  #chat.view.active{height:calc(100dvh - 56px);min-height:calc(100dvh - 56px)}
+  .chat-welcome{margin:clamp(44px,9vh,90px) 0 22px}
+  .unified-assistant{min-height:0}
+  .unified-assistant form{bottom:calc(10px + env(safe-area-inset-bottom))}
+  #conversation-sidebar{left:0;top:56px;bottom:0;width:min(310px,88vw);z-index:45}
+  #tools .model-panel,#approvals .model-panel{padding:18px}
+}
+@media(prefers-reduced-motion:reduce){nav[aria-label="Main navigation"]{transition:none}}
