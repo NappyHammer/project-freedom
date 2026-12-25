@@ -124,6 +124,18 @@ public actor LocalModelVault {
 
         try fileManager.copyItem(at: sourceURL, to: destination)
         do {
+            let copiedValues = try destination.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard copiedValues.isRegularFile == true,
+                  let copiedSize = copiedValues.fileSize,
+                  Int64(copiedSize) == Int64(size) else {
+                throw LocalModelVaultError.invalidStoredModel
+            }
+            let copiedHeader = try FileHandle(forReadingFrom: destination)
+            let copiedMagic = try copiedHeader.read(upToCount: 4)
+            try copiedHeader.close()
+            guard copiedMagic == Data([0x47, 0x47, 0x55, 0x46]) else {
+                throw LocalModelVaultError.invalidStoredModel
+            }
             let digest = try Self.sha256(fileURL: destination)
             let manifest = try LocalModelManifest(
                 modelId: id,
