@@ -301,7 +301,7 @@ private struct ConversationView: View {
                 Button(action: sendMessage) {
                     Image(systemName: isWorking ? "ellipsis" : "arrow.up")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color(uiColor: .systemBackground))
                         .frame(width: 40, height: 40)
                         .background(canSendMessage ? Color.primary : Color.secondary.opacity(0.35), in: Circle())
                 }
