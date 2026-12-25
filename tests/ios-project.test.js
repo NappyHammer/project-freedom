@@ -22,9 +22,12 @@ test('iOS workflow generates the project where xcodebuild looks for it', async (
 
 test('native iOS app uses a conversation-first layout and grouped Explore navigation', async () => {
   const app = await read('ios/App/ProjectFreedomApp.swift');
-  assert.match(app, /Label\("Chat", systemImage: "bubble\.left\.and\.bubble\.right"\)/);
+  assert.match(app, /WindowGroup \{ ConversationView\(\) \}/);
+  assert.match(app, /NavigationStack \{[\s\S]*?Group \{/);
   assert.match(app, /Label\("Explore", systemImage: "square\.grid\.2x2"\)/);
   assert.match(app, /Label\("Settings", systemImage: "gearshape"\)/);
+  assert.match(app, /\.accessibilityLabel\("App menu"\)/);
+  assert.doesNotMatch(app, /TabView\s*\{/);
   assert.match(app, /private struct ToolsHubView: View/);
   assert.match(app, /NavigationLink\s*\{\s*LocalCalendarView\(\)/);
   assert.match(app, /NavigationLink\s*\{\s*ActionApprovalsView/);
