@@ -60,12 +60,10 @@ struct MemohChatView: View {
                                 Picker("Conversation", selection: $selectedSessionID) {
                                     ForEach(sessions) { item in Text(item.displayTitle).tag(item.id) }
                                 }
-                                .onChange(of: selectedSessionID) { _, next in
-                                    guard !next.isEmpty else { return }
-                                    Task { await selectSession(next) }
-                                }
                             }
                             HStack {
+                                Button("Open conversation") { Task { await selectSession(selectedSessionID) } }
+                                    .disabled(isWorking || selectedSessionID.isEmpty)
                                 Button("New conversation") { Task { await createSession() } }
                                     .disabled(isWorking || selectedBotID.isEmpty)
                                 Spacer()
