@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-const CACHE_NAME = "project-freedom-shell-v100";
+const CACHE_NAME = source.match(/const CACHE=["\']([^"\']+)["\']/)?.[1];
+const APP_VERSION = source.match(/app\.js\?v=(\d+)/)?.[1];
 
 function response(body, ok = true) {
   return { body, ok, clone() { return response(body, ok); } };
