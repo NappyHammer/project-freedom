@@ -49,6 +49,26 @@ final class PocketPalClientTests: XCTestCase {
         XCTAssertEqual(messages, [["role": "user", "content": "Hello"]])
     }
 
+    func testCompletionRequestEncodesOpenAICompatibleImageAndTextParts() throws {
+        let configuration = try PocketPalConfiguration(baseURL: XCTUnwrap(URL(string: "http://127.0.0.1:8080")))
+        let client = PocketPalClient(configuration: configuration)
+        let message = PocketPalChatMessage(role: "user", parts: [
+            PocketPalContentPart(text: "Describe this photo."),
+            PocketPalContentPart(imageDataURI: "data:image/jpeg;base64,ZmFrZQ==")
+        ])
+        let request = try client.makeCompletionRequest(messages: [message], model: "vision-model")
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let messages = try XCTUnwrap(object["messages"] as? [[String: Any]])
+        let content = try XCTUnwrap(messages.first?["content"] as? [[String: Any]])
+        XCTAssertEqual(content.count, 2)
+        XCTAssertEqual(content[0]["type"] as? String, "text")
+        XCTAssertEqual(content[0]["text"] as? String, "Describe this photo.")
+        XCTAssertEqual(content[1]["type"] as? String, "image_url")
+        let imageURL = try XCTUnwrap(content[1]["image_url"] as? [String: String])
+        XCTAssertEqual(imageURL["url"], "data:image/jpeg;base64,ZmFrZQ==")
+    }
+
     func testCompletionRequestRejectsInvalidMessagesAndAPIKeys() throws {
         let configuration = try PocketPalConfiguration(baseURL: XCTUnwrap(URL(string: "https://pocketpal.example")))
         let client = PocketPalClient(configuration: configuration)
