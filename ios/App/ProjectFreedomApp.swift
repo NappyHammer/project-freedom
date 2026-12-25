@@ -277,6 +277,7 @@ private struct ConversationView: View {
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Attach files")
+                .accessibilityHint("Adds text or code files to your next message.")
 
                 TextField("Message Freedom", text: $draft, axis: .vertical)
                     .font(.body)
@@ -297,6 +298,7 @@ private struct ConversationView: View {
                 }
                 .disabled(!canSendMessage)
                 .accessibilityLabel("Send message")
+                .accessibilityHint("Sends your message to the selected AI provider.")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
