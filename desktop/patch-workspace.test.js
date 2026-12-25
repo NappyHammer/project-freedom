@@ -64,3 +64,18 @@ test("does not copy symlink targets and removes its temporary workspace on close
 test("requires an explicit project directory", async () => {
   await assert.rejects(() => createIsolatedPatchWorkspace(" "), /explicit project directory/);
 });
+
+
+test("rejects workspace parents inside the selected project", async t => {
+  const project = await fixture(t);
+  await assert.rejects(
+    () => createIsolatedPatchWorkspace(project, { workspaceParent: project }),
+    /cannot be inside the selected project/
+  );
+  const nested = path.join(project, "nested");
+  await fs.mkdir(nested);
+  await assert.rejects(
+    () => createIsolatedPatchWorkspace(project, { workspaceParent: nested }),
+    /cannot be inside the selected project/
+  );
+});
