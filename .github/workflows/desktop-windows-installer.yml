@@ -2,8 +2,14 @@ name: Windows desktop installer
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "package.json"
+      - ".github/workflows/desktop-windows-installer.yml"
   push:
-    branches: [feat/multi-conversation-history]
+    branches: [main, feat/multi-conversation-history]
     paths:
       - "desktop/**"
       - "core/**"
@@ -42,6 +48,8 @@ jobs:
           node --check desktop/certificate-manager.js
           node --check desktop/runtime.js
           node --check desktop/freedom-runtime.js
+      - name: Run Windows pairing-store regression tests
+        run: node --test desktop/pairing-device-store.test.js
       - name: Verify runner packaging tools
         shell: pwsh
         run: |

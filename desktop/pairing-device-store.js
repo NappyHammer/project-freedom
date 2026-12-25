@@ -83,9 +83,9 @@ export function createNodePairingDeviceStore(filePath) {
       fsyncSync(fd);
       closeSync(fd);
       fd = undefined;
+      // The temporary file was flushed before the atomic rename. Reopening the
+      // destination read-only and calling fsync is not supported on Windows.
       renameSync(temporary, target);
-      const finalFd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-      try { fsyncSync(finalFd); } finally { closeSync(finalFd); }
     } catch (error) {
       if (fd !== undefined) closeSync(fd);
       try { unlinkSync(temporary); } catch {}
