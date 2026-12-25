@@ -96,7 +96,7 @@ export function createPairingManager({
   function prune() {
     const time = now();
     for (const [id, session] of sessions) if (session.expiresAt <= time || session.consumed) sessions.delete(id);
-    for (const [id, request] of requests) if (request.expiresAt <= time || request.status !== "pending") requests.delete(id);
+    for (const [id, request] of requests) if (request.expiresAt <= time || request.status === "claimed") requests.delete(id);
   }
 
   function createSession() {
@@ -117,7 +117,7 @@ export function createPairingManager({
     });
   }
 
-  function requestPairing({ sessionId, code, deviceName }) {
+  function requestPairing({ sessionId, code, deviceName, deliverySecret }) {
     prune();
     const session = sessions.get(boundedText(sessionId, "Session ID", 64));
     if (!session || session.consumed || session.expiresAt <= now()) {
@@ -135,11 +135,14 @@ export function createPairingManager({
     }
     session.consumed = true;
     if (requests.size >= maxPendingRequests) throw new Error("Too many pending pairing requests.");
+    const secret = boundedText(deliverySecret, "Delivery secret", 64);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) throw new TypeError("Delivery secret must be 32 bytes encoded as base64url.");
     const id = randomBytes(16).toString("base64url");
     const name = boundedText(deviceName, "Device name", 80);
     requests.set(id, {
       id,
       name,
+      deliverySecretDigest: digest(secret),
       createdAt: now(),
       expiresAt: now() + requestTtlMs,
       status: "pending"
@@ -177,6 +180,8 @@ export function createPairingManager({
       request.status = "pending";
       throw error;
     }
+    request.token = token;
+    request.device = Object.freeze({ id: deviceId, name: request.name, scopes: [...scopes], createdAt: now() });
     return Object.freeze({
       approved: true,
       device: Object.freeze({
@@ -189,6 +194,22 @@ export function createPairingManager({
     });
   }
 
+  function claimApprovedPairing({ requestId, deliverySecret }) {
+    prune();
+    const request = requests.get(boundedText(requestId, "Request ID", 64));
+    if (!request) throw new Error("Pairing request is unavailable or expired.");
+    const secret = boundedText(deliverySecret, "Delivery secret", 64);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(secret) || !safeDigestEqual(digest(secret), request.deliverySecretDigest)) {
+      throw new Error("Pairing delivery proof is invalid.");
+    }
+    if (request.status === "pending") return Object.freeze({ status: "pending" });
+    if (request.status === "rejected") { request.status = "claimed"; return Object.freeze({ status: "rejected" }); }
+    if (request.status !== "approved" || typeof request.token !== "string" || !request.device) throw new Error("Pairing credential is unavailable.");
+    const result = Object.freeze({ status: "approved", device: request.device, token: request.token });
+    request.token = null;
+    request.status = "claimed";
+    return result;
+  }
   function authenticate(token, requiredScope) {
     if (typeof token !== "string" || token.length < 32) return null;
     const supplied = digest(token);
@@ -235,5 +256,5 @@ export function createPairingManager({
     }));
   }
 
-  return Object.freeze({ createSession, requestPairing, approveRequest, authenticate, revoke, listDevices, listPendingRequests });
+  return Object.freeze({ createSession, requestPairing, approveRequest, claimApprovedPairing, authenticate, revoke, listDevices, listPendingRequests });
 }
