@@ -31,6 +31,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Project Freedom connects to your PocketPal local AI server when you choose a local network endpoint.
+        NSCalendarsFullAccessUsageDescription: Project Freedom reads your upcoming events and adds events only when you ask it to.
+        NSRemindersFullAccessUsageDescription: Project Freedom reads your reminders and adds or completes reminders only when you ask it to.
     dependencies:
       - package: FreedomCore
     settings:
