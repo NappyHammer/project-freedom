@@ -284,8 +284,13 @@ export function createDesktopRuntime({
       if (!tlsEnabled) return json(response, 404, { error: "HTTPS certificate is not configured." }, corsOrigin);
       const certificate = new X509Certificate(tlsOptions.cert);
       if (!certificate.ca) return json(response, 503, { error: "Desktop certificate is not a trusted-root certificate. Restart the desktop host to regenerate it." }, corsOrigin);
-      const id = createHash("sha256").update(certificate.raw).digest("hex").slice(0, 32);
-      const uuid = id.slice(0, 8) + "-" + id.slice(8, 12) + "-" + id.slice(12, 16) + "-" + id.slice(16, 20) + "-" + id.slice(20);
+      const id = createHash("sha256").update(certificate.raw).digest("hex");
+      const makeUuid = suffix => {
+        const value = createHash("sha256").update(id + suffix).digest("hex").slice(0, 32);
+        return value.slice(0, 8) + "-" + value.slice(8, 12) + "-" + value.slice(12, 16) + "-" + value.slice(16, 20) + "-" + value.slice(20);
+      };
+      const rootUuid = makeUuid(":root");
+      const profileUuid = makeUuid(":profile");
       const encoded = certificate.raw.toString("base64");
       const profile = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -296,7 +301,7 @@ export function createDesktopRuntime({
 <key>PayloadDisplayName</key><string>Project Freedom Desktop Root</string>
 <key>PayloadIdentifier</key><string>com.projectfreedom.desktop.root</string>
 <key>PayloadType</key><string>com.apple.security.root</string>
-<key>PayloadUUID</key><string>${uuid}</string>
+<key>PayloadUUID</key><string>${rootUuid}</string>
 <key>PayloadVersion</key><integer>1</integer>
 </dict></array>
 <key>PayloadDisplayName</key><string>Project Freedom Desktop Trust</string>
@@ -304,7 +309,7 @@ export function createDesktopRuntime({
 <key>PayloadOrganization</key><string>Project Freedom</string>
 <key>PayloadRemovalDisallowed</key><false/>
 <key>PayloadType</key><string>Configuration</string>
-<key>PayloadUUID</key><string>${uuid}</string>
+<key>PayloadUUID</key><string>${profileUuid}</string>
 <key>PayloadVersion</key><integer>1</integer>
 </dict></plist>`;
       response.writeHead(200, {
