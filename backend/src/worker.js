@@ -144,6 +144,13 @@ export class FreedomState {
       const now = new Date().toISOString();
       const current = (await this.state.storage.get("agentConversations")) || [];
       const existing = current.find(item => item.id === conversationId);
+      const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
+      const hasUnlistedLegacyDefault = legacyMessages.length > 0 && !current.some(item => item.id === "default");
+      const effectiveConversationCount = current.length + (hasUnlistedLegacyDefault ? 1 : 0);
+      if (!existing && !(conversationId === "default" && hasUnlistedLegacyDefault) &&
+          effectiveConversationCount >= 50) {
+        return json({ error: "Conversation limit reached. Delete an old conversation before creating another." }, 409);
+      }
       const firstUserMessage = body.messages.find(item => item.role === "user")?.content || "";
       const generatedTitle = firstUserMessage.trim().slice(0, 64);
       const title = existing?.title && existing.title !== "New chat"
@@ -156,8 +163,7 @@ export class FreedomState {
         updatedAt: now,
         messageCount: body.messages.length
       };
-      const conversations = [metadata, ...current.filter(item => item.id !== conversationId)]
-        .slice(0, 50);
+      const conversations = [metadata, ...current.filter(item => item.id !== conversationId)];
       await this.state.storage.put("agentConversation:" + conversationId, body.messages);
       await this.state.storage.put("agentConversations", conversations);
       if (conversationId === "default") await this.state.storage.put("agentMessages", body.messages);
