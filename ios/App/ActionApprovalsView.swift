@@ -39,11 +39,7 @@ struct ActionApprovalsView: View {
             get: { actionToApprove != nil },
             set: { if !$0 { actionToApprove = nil } }
         ), titleVisibility: .visible) {
-            Button("Approve & run") {
-                guard let action = actionToApprove else { return }
-                actionToApprove = nil
-                Task { await perform(.approve, for: action) }
-            }
+            Button("Approve & run", action: approveSelectedAction)
             Button("Not now", role: .cancel) { actionToApprove = nil }
         } message: {
             Text(actionToApprove.map(approvalDescription) ?? "")
@@ -52,11 +48,7 @@ struct ActionApprovalsView: View {
             get: { actionToCancel != nil },
             set: { if !$0 { actionToCancel = nil } }
         ), titleVisibility: .visible) {
-            Button("Cancel action", role: .destructive) {
-                guard let action = actionToCancel else { return }
-                actionToCancel = nil
-                Task { await perform(.cancel, for: action) }
-            }
+            Button("Cancel action", role: .destructive, action: cancelSelectedAction)
             Button("Keep action", role: .cancel) { actionToCancel = nil }
         } message: {
             Text(actionToCancel.map(approvalDescription) ?? "")
@@ -110,6 +102,18 @@ struct ActionApprovalsView: View {
             }
             .accessibilityLabel("Refresh action approvals")
         }
+    }
+
+    private func approveSelectedAction() {
+        guard let action = actionToApprove else { return }
+        actionToApprove = nil
+        Task { await perform(.approve, for: action) }
+    }
+
+    private func cancelSelectedAction() {
+        guard let action = actionToCancel else { return }
+        actionToCancel = nil
+        Task { await perform(.cancel, for: action) }
     }
 
     private func isSupportedReadOnly(_ action: FreedomAction) -> Bool {
