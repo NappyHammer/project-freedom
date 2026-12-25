@@ -42,7 +42,8 @@ export async function verifyFirebaseIdToken(token, { projectId, fetcher = fetch,
         claims.sub.length > 128 || claims.user_id !== claims.sub || claims.email_verified !== true) return null;
     if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= now ||
         !Number.isFinite(claims.iat) || claims.iat * 1000 > now + 60_000 ||
-        !Number.isFinite(claims.auth_time) || claims.auth_time * 1000 > now + 60_000) return null;
+        !Number.isFinite(claims.auth_time) || claims.auth_time * 1000 > now + 60_000 ||
+        claims.exp <= claims.iat || claims.auth_time > claims.iat) return null;
     if (claims.exp - claims.iat > 3600 + 60) return null;
     const provider = claims.firebase?.sign_in_provider;
     if (!["password", "google.com", "apple.com", "github.com", "microsoft.com"].includes(provider)) return null;
