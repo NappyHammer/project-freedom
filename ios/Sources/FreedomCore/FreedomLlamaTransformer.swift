@@ -78,6 +78,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
     private enum EmbeddingWeights {
         case float32([Float])
+        case q2k(GGUFTensorDescriptor)
         case q4k(GGUFTensorDescriptor)
         case q5k(GGUFTensorDescriptor)
     }
