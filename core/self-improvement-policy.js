@@ -10,7 +10,7 @@ const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
 const PROTECTED_PATHS = [
   /^\.github\/workflows\//,
-  /^core\/(?:permissions|security|self-improvement-policy)(?:\/|$)/,
+  /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
