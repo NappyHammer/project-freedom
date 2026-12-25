@@ -1,6 +1,7 @@
 import Combine
 import EventKit
 import SwiftUI
+import UIKit
 
 @MainActor
 private final class LocalCalendarModel: ObservableObject {
@@ -142,11 +143,16 @@ struct LocalCalendarView: View {
                         systemImage: "calendar.badge.clock",
                         description: Text("Project Freedom can read your upcoming events and reminders and add new ones after you grant permission. Your data stays in Apple's Calendar and Reminders apps.")
                     )
-                    Button("Grant Calendar & Reminders Access") {
-                        Task { await model.requestAccessAndRefresh() }
+                    if selectedPermissionNeedsSettings {
+                        Button("Open iPhone Settings", action: openAppSettings)
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Grant Calendar & Reminders Access") {
+                            Task { await model.requestAccessAndRefresh() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.isWorking)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.isWorking)
                 } else {
                     List {
                         if selectedSection == .events {
@@ -262,6 +268,17 @@ struct LocalCalendarView: View {
 
     private var hasAccess: Bool {
         selectedSection == .events ? model.eventsAuthorized : model.remindersAuthorized
+    }
+
+    private var selectedPermissionNeedsSettings: Bool {
+        let kind: EKEntityType = selectedSection == .events ? .event : .reminder
+        let status = EKEventStore.authorizationStatus(for: kind)
+        return status == .denied || status == .restricted
+    }
+
+    private func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     private func saveItem() {
