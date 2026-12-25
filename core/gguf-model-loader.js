@@ -60,6 +60,24 @@ class Reader {
     if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("GGUF numeric metadata must be finite.");
     return value;
   }
+  value(type) {
+    if (type === 8) return this.string();
+    if (type !== 9) return this.scalar(type);
+    const elementType = this.u32();
+    const count = this.u64();
+    if (count > 1_000_000) throw new RangeError("GGUF tokenizer metadata array exceeds the configured element limit.");
+    if (elementType === 8) {
+      const values = [];
+      for (let i = 0; i < count; i += 1) values.push(this.string());
+      return values;
+    }
+    if (elementType === 9 || !SCALAR_SIZES.has(elementType)) {
+      throw new TypeError("GGUF metadata array uses an unsupported element type.");
+    }
+    const values = [];
+    for (let i = 0; i < count; i += 1) values.push(this.scalar(elementType));
+    return values;
+  }
   skipValue(type) {
     if (type === 8) { this.string(); return; }
     if (type !== 9) { this.scalar(type); return; }
@@ -120,15 +138,18 @@ export function inspectGGUFModel({
   const metadata = Object.create(null);
   const selected = new Set([
     "general.architecture", "general.name", "general.alignment",
-    "tokenizer.ggml.model"
+    "tokenizer.ggml.model", "tokenizer.ggml.tokens",
+    "tokenizer.ggml.scores", "tokenizer.ggml.token_type",
+    "tokenizer.ggml.unknown_token_id", "tokenizer.ggml.bos_token_id",
+    "tokenizer.ggml.eos_token_id", "tokenizer.ggml.add_bos_token",
+    "tokenizer.ggml.add_eos_token"
   ]);
   for (let i = 0; i < metadataCount; i += 1) {
     const key = reader.string();
     const type = reader.u32();
     if (selected.has(key)) {
       if (Object.hasOwn(metadata, key)) throw new TypeError("GGUF contains duplicate required metadata keys.");
-      if (type === 8) metadata[key] = reader.string();
-      else metadata[key] = reader.scalar(type);
+      metadata[key] = reader.value(type);
     } else {
       reader.skipValue(type);
     }
@@ -137,6 +158,40 @@ export function inspectGGUFModel({
   const architecture = metadata["general.architecture"];
   if (typeof architecture !== "string" || !/^[a-z0-9_-]{1,64}$/i.test(architecture)) {
     throw new TypeError("GGUF must declare a valid general.architecture value.");
+  }
+  const vocab = metadata["tokenizer.ggml.tokens"];
+  const scores = metadata["tokenizer.ggml.scores"];
+  const tokenTypes = metadata["tokenizer.ggml.token_type"];
+  if (vocab !== undefined && (!Array.isArray(vocab) || vocab.length < 2 ||
+      vocab.some(token => typeof token !== "string"))) {
+    throw new TypeError("GGUF tokenizer vocabulary must be an array of at least two strings.");
+  }
+  if (scores !== undefined && (!Array.isArray(scores) || scores.length !== vocab?.length ||
+      scores.some(score => typeof score !== "number" || !Number.isFinite(score)))) {
+    throw new TypeError("GGUF tokenizer scores must be finite and match the vocabulary length.");
+  }
+  if (tokenTypes !== undefined && (!Array.isArray(tokenTypes) || tokenTypes.length !== vocab?.length ||
+      tokenTypes.some(type => !Number.isInteger(type) || type < 0 || type > 6))) {
+    throw new TypeError("GGUF tokenizer token types must match the vocabulary length.");
+  }
+  const specialTokenIds = {};
+  for (const [key, output] of [
+    ["tokenizer.ggml.unknown_token_id", "unknown"],
+    ["tokenizer.ggml.bos_token_id", "bos"],
+    ["tokenizer.ggml.eos_token_id", "eos"]
+  ]) {
+    if (metadata[key] !== undefined) {
+      if (!Number.isInteger(metadata[key]) || metadata[key] < 0 ||
+          metadata[key] >= (vocab?.length ?? 0)) {
+        throw new TypeError("GGUF tokenizer special-token ID is outside the vocabulary.");
+      }
+      specialTokenIds[output] = metadata[key];
+    }
+  }
+  for (const key of ["tokenizer.ggml.add_bos_token", "tokenizer.ggml.add_eos_token"]) {
+    if (metadata[key] !== undefined && typeof metadata[key] !== "boolean") {
+      throw new TypeError("GGUF tokenizer add-special-token metadata must be boolean.");
+    }
   }
   const alignment = metadata["general.alignment"] ?? 32;
   if (!Number.isInteger(alignment) || alignment < 1 || alignment > 4096 ||
@@ -182,6 +237,15 @@ export function inspectGGUFModel({
     name: typeof metadata["general.name"] === "string" ? metadata["general.name"] : null,
     tokenizerModel: typeof metadata["tokenizer.ggml.model"] === "string"
       ? metadata["tokenizer.ggml.model"] : null,
+    tokenizer: vocab ? Object.freeze({
+      model: metadata["tokenizer.ggml.model"] ?? null,
+      tokens: Object.freeze(vocab),
+      scores: Object.freeze(scores ?? vocab.map(() => 0)),
+      tokenTypes: Object.freeze(tokenTypes ?? vocab.map(() => 1)),
+      specialTokenIds: Object.freeze(specialTokenIds),
+      addBosToken: metadata["tokenizer.ggml.add_bos_token"] === true,
+      addEosToken: metadata["tokenizer.ggml.add_eos_token"] === true
+    }) : null,
     alignment,
     tensorCount,
     dataStart,
