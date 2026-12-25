@@ -14,16 +14,34 @@ permissions:
   contents: read
 
 jobs:
-  build-windows-installer:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  validate:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
       - name: Run regression tests
         run: npm test
+
+  build-windows-installer:
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Validate desktop package inputs
+        run: npm run desktop:package:windows
+      - name: Syntax-check desktop runtime
+        shell: pwsh
+        run: |
+          node --check desktop/start.js
+          node --check desktop/certificate-manager.js
+          node --check desktop/runtime.js
+          node --check desktop/freedom-runtime.js
       - name: Install packaging tools
         shell: pwsh
         run: |
@@ -65,7 +83,7 @@ jobs:
           & $compiler "desktop/windows/installer.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ProjectFreedom-Windows-x64-Installer
           path: dist/installer/ProjectFreedom-Setup-Windows-x64.exe
