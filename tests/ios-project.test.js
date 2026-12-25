@@ -24,12 +24,12 @@ test('iOS workflow generates the project where xcodebuild looks for it', async (
 test('iPhone distribution uses guarded Apple cloud signing', async () => {
   const workflow = await read('.github/workflows/ios-testflight.yml');
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /upload_to_testflight:[\\s\\S]*?default: false/);
+  assert.match(workflow, /upload_to_testflight:[\s\\S]*?default: false/);
   assert.match(workflow, /authenticationKeyPath/);
   assert.match(workflow, /-allowProvisioningUpdates/);
   assert.match(workflow, /CODE_SIGN_STYLE=Automatic/);
   assert.match(workflow, /APP_STORE_CONNECT_PRIVATE_KEY/);
-  assert.match(workflow, /if: inputs\\.upload_to_testflight/);
+  assert.match(workflow, /if: inputs\.upload_to_testflight/);
   assert.match(workflow, /iTMSTransporter -m upload/);
   assert.doesNotMatch(workflow, /IOS_DISTRIBUTION_CERTIFICATE|PROVISIONING_PROFILE_BASE64/);
 });
