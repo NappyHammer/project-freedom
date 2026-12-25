@@ -18,8 +18,9 @@ The provider-neutral core now includes:
 - `core/model-runtime.js`: explicit local, user-hosted, and opt-in hosted model adapters.
 - `core/capability-registry.js`: versioned capability contracts with readiness, permission, cancellation, progress, and output-validation checks.
 - `core/task-orchestrator.js`: bounded dependency plans with concurrent independent steps and failure-aware dependency handling.
+- `core/memory-store.js`: asynchronous, namespaced memory contract with a browser Web Storage adapter, explicit corruption handling, and bounded JSON records.
 
-The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. These are narrow first integrations: the contracts do not yet govern all browser tools, the native iOS app, or the Cloudflare agent. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
+The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. The browser local-chat path now stores notes and local conversation history through the memory contract, migrating the previous browser keys in place. These are narrow first integrations: the contracts do not yet govern all browser tools, the native iOS app, or the Cloudflare agent, and native/workstation memory adapters are still future work. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
 
 ## Native iOS app status
 
