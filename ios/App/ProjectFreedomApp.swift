@@ -26,12 +26,24 @@ private struct ConversationView: View {
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
     @State private var rawNonce = ""
-    @State private var isWorking = false
+    @State private var workingOperationCount = 0
+
+    private var isWorking: Bool { workingOperationCount > 0 }
     @State private var errorMessage: String?
     @AppStorage("pocketPalBaseURL") private var pocketPalBaseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
     @AppStorage("firebaseAPIKey") private var firebaseAPIKey = ""
     @AppStorage("freedomAPIBaseURL") private var freedomAPIBaseURL = ""
+
+    @MainActor
+    private func beginWorking() {
+        workingOperationCount += 1
+    }
+
+    @MainActor
+    private func endWorking() {
+        workingOperationCount = max(0, workingOperationCount - 1)
+    }
 
     private var accessMode: FreedomAccessMode {
         authSession == nil ? .localOnly : .authenticated
@@ -184,9 +196,9 @@ private struct ConversationView: View {
     @MainActor
     private func enterLocalMode() {
         isLocalOnlyMode = true
-        isWorking = true
+        beginWorking()
         Task {
-            defer { isWorking = false }
+            defer { endWorking() }
             do {
                 localConversations = try await localConversationStore.loadConversations()
                 if let first = localConversations.first {
@@ -207,8 +219,8 @@ private struct ConversationView: View {
     @MainActor
     private func selectLocalConversation(_ id: UUID) async {
         guard !isWorking else { return }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             let conversations = try await localConversationStore.loadConversations()
             guard let selected = conversations.first(where: { $0.id == id }) else { return }
@@ -225,8 +237,8 @@ private struct ConversationView: View {
     @MainActor
     private func createLocalConversation() async {
         guard !isWorking else { return }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             let conversation = try await localConversationStore.createConversation()
             localConversations = try await localConversationStore.loadConversations()
@@ -577,8 +589,8 @@ private struct ConversationView: View {
             else { errorMessage = "Apple sign-in could not be completed. Check the app configuration." }
             return
         }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             authSession = try await client.signInWithApple(identityToken: identityToken, rawNonce: rawNonce)
             rawNonce = ""
@@ -609,8 +621,8 @@ private struct ConversationView: View {
             errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
             return
         }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             let conversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
             cloudConversations = conversations
@@ -625,8 +637,8 @@ private struct ConversationView: View {
     @MainActor
     private func selectCloudConversation(_ conversationID: String) async {
         guard let authSession, let client = freedomClient else { return }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             let history = try await client.loadHistory(firebaseIDToken: authSession.idToken, conversationID: conversationID)
             activeCloudConversationID = conversationID
@@ -641,8 +653,8 @@ private struct ConversationView: View {
     @MainActor
     private func deleteCloudConversation(_ conversation: AgentConversationSummary) async {
         guard let authSession, let client = freedomClient else { return }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             try await client.deleteConversation(conversationID: conversation.id, firebaseIDToken: authSession.idToken)
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
@@ -661,8 +673,8 @@ private struct ConversationView: View {
     @MainActor
     private func createCloudConversation() async {
         guard let authSession, let client = freedomClient else { return }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         let conversationID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         do {
             try await client.saveHistory([], conversationID: conversationID, firebaseIDToken: authSession.idToken)
@@ -704,9 +716,9 @@ private struct ConversationView: View {
         draft = ""
         attachments = []
         messages.append(ChatMessage(role: .user, text: prompt))
-        isWorking = true
+        beginWorking()
         Task {
-            defer { isWorking = false }
+            defer { endWorking() }
             do {
                 if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
                     _ = try await localConversationStore.save(messages, for: conversationID)
