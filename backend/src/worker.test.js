@@ -1340,6 +1340,17 @@ test("failed local task execution releases its lease for a retry", async () => {
   assert.equal(failed.response.status, 200);
   assert.equal(failed.data.task.status, "approved_waiting_for_executor");
   assert.equal(failed.data.task.lastError, "Local model unavailable.");
+
+  const earlyRetry = await call(env, `/tasks/${created.data.task.id}/retry`, { method: "POST" });
+  assert.equal(earlyRetry.response.status, 200);
+  assert.equal(earlyRetry.data.task.status, "approved_waiting_for_executor");
+  assert.equal("lastError" in earlyRetry.data.task, false);
+  assert.ok(earlyRetry.data.task.retryRequestedAt);
+  assert.ok(await env.FREEDOM_STATE.instance.state.storage.getAlarm());
+
+  const duplicateRetry = await call(env, `/tasks/${created.data.task.id}/retry`, { method: "POST" });
+  assert.equal(duplicateRetry.response.status, 409);
+
   const second = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
   assert.equal(second.response.status, 200);
   assert.equal(second.data.task.attempts, 2);
