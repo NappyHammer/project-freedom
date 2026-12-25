@@ -200,10 +200,12 @@ public actor LocalConversationStore {
     public func clear() async throws {
         await acquireMutation()
         defer { releaseMutation() }
-        try await memoryStore.delete(storageKey)
+        // Remove the legacy copy first. If that fails, keep the current record
+        // intact so a later launch cannot resurrect history after a partial clear.
         if FileManager.default.fileExists(atPath: legacyFileURL.path) {
             try FileManager.default.removeItem(at: legacyFileURL)
         }
+        try await memoryStore.delete(storageKey)
     }
 
     private func persist(_ conversations: [LocalConversation]) async throws {
