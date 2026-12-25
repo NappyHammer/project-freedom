@@ -26,7 +26,6 @@ $("verify-certificate").addEventListener("click",async()=>{
   const xml=new DOMParser().parseFromString(await profile.text(),"application/xml");
   if(xml.querySelector("parsererror"))throw new Error("The downloaded trust profile is not valid XML.");
   const keys=Array.from(xml.querySelectorAll("key"));
-  const contentKey=keys.find(node=>node.textContent==="PayloadContent");
   const payload=keys.find(node=>node.textContent==="PayloadContent"&&node.nextElementSibling?.tagName==="data")?.nextElementSibling;
   if(payload?.tagName!=="data")throw new Error("The trust profile does not contain a certificate payload.");
   const embedded=payload.textContent.replace(/\s/g,"");
