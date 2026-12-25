@@ -832,8 +832,12 @@ private struct ConversationView: View {
 
     @MainActor
     private func signOut() {
+        guard let client = firebaseClient else {
+            errorMessage = "Could not securely sign out because Firebase authentication is not configured."
+            return
+        }
         do {
-            try firebaseClient?.signOut()
+            try client.signOut()
         } catch {
             errorMessage = "Could not securely sign out because the saved session could not be removed. Please try again. \(error.localizedDescription)"
             return
