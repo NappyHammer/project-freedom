@@ -88,6 +88,11 @@ private struct ConversationView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             NavigationLink {
+                                LocalModelsView()
+                            } label: {
+                                Label("Local models", systemImage: "cpu")
+                            }
+                            NavigationLink {
                                 ToolsHubView(
                                     authSession: authSession,
                                     firebaseClient: firebaseClient,
