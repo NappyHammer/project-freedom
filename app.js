@@ -33,8 +33,7 @@ async function restoreChat() {
     addBubble("assistant", "Hello. I'm Project Freedom. Load the local AI model to start chatting. Your notes can be used as memory.", false);
   }
 }
-void restoreChat();
-async function renderNotes(){let a=[];try{a=await read(notesKey)}catch(error){const status=$("#model-status");if(status)status.textContent="Saved notes could not be read: "+(error.message||error)}$("#notes").innerHTML=a.map((n,i)=>'<div class="tile"><span>'+String(n).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+i+'">Delete</button></div>').join("");$("#notes").querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>{const n=await read(notesKey);n.splice(+b.dataset.delete,1);await memoryStore.set(notesKey,n);renderNotes()})}
+async function renderNotes(){let a=[];try{a=await read(notesKey)}catch(error){const status=$("#model-status");if(status)status.textContent="Saved notes could not be read: "+(error.message||error)}$("#notes").innerHTML=a.map((n,i)=>'<div class="tile"><span>'+String(n).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+i+'">Delete</button></div>').join("");$("#notes").querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{try{const n=await read(notesKey);n.splice(+b.dataset.delete,1);await memoryStore.set(notesKey,n);await renderNotes()}catch(error){const status=$("#model-status");if(status)status.textContent="Could not delete note: "+(error.message||error)}})}
 let localGenerationActive=false,localStopRequested=false,localTaskActive=false;
 function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#unload-model").disabled=false;$("#load-model").disabled=true;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
 const localModels={
@@ -245,7 +244,28 @@ $("#chat-form").addEventListener("submit",async e=>{
 });
 $("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;localStopRequested=true;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate()}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error)}});
 $("#clear-data").onclick=async()=>{if(confirm("Delete all Project Freedom notes and chat history stored in this browser?")){await memoryStore.delete(notesKey);await memoryStore.delete(chatKey);history=[];$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes()}};
-renderNotes();if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});
+async function migrateLegacyLocalMemory(){
+  const legacy=[["freedom-notes-v1",notesKey],["freedom-chat-v1",chatKey]];
+  for(const [oldKey,newKey] of legacy){
+    if(localStorage.getItem(oldKey)===null)continue;
+    if(localStorage.getItem("project-freedom:"+newKey)!==null)continue;
+    try{
+      const value=JSON.parse(localStorage.getItem(oldKey));
+      await memoryStore.set(newKey,value);
+      localStorage.removeItem(oldKey);
+    }catch(error){
+      const status=$("#model-status");
+      if(status)status.textContent="Legacy local memory was preserved but could not be migrated: "+(error.message||error);
+    }
+  }
+}
+async function initializeLocalMemory(){
+  await migrateLegacyLocalMemory();
+  await restoreChat();
+  await renderNotes();
+}
+void initializeLocalMemory();
+if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});
 
 // Memoh account connection bootstrap. Credentials are never persisted; the
 // short-lived access token is scoped to this browser tab via sessionStorage.
