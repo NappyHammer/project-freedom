@@ -423,6 +423,7 @@ private struct TasksView: View {
     @State private var errorMessage: String?
     @State private var taskToApprove: FreedomTask?
     @State private var taskToCancel: FreedomTask?
+    @State private var taskToRetry: FreedomTask?
 
     private let firebaseClient: FirebaseAuthenticationClient?
     private let apiClient: FreedomAPIClient?
@@ -508,6 +509,23 @@ private struct TasksView: View {
             Text(taskToApprove?.title ?? "This will queue the task for background AI work.")
         }
         .confirmationDialog(
+            "Retry this task?",
+            isPresented: Binding(
+                get: { taskToRetry != nil },
+                set: { if !$0 { taskToRetry = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Retry approved task") {
+                guard let task = taskToRetry else { return }
+                taskToRetry = nil
+                Task { await perform(.retry, for: task) }
+            }
+            Button("Not now", role: .cancel) { taskToRetry = nil }
+        } message: {
+            Text(taskToRetry?.title ?? "Retry the task using its existing approval. No new external-action permissions are granted.")
+        }
+        .confirmationDialog(
             "Cancel this task?",
             isPresented: Binding(
                 get: { taskToCancel != nil },
@@ -539,9 +557,11 @@ private struct TasksView: View {
             HStack(alignment: .top) {
                 Text(task.title).font(.headline)
                 Spacer()
-                Text(task.status.replacingOccurrences(of: "_", with: " ").capitalized)
+                Text(task.lastError == nil
+                    ? task.status.replacingOccurrences(of: "_", with: " ").capitalized
+                    : "Retry available")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(statusColor(task.status))
+                    .foregroundStyle(task.lastError == nil ? statusColor(task.status) : .red)
             }
             if !task.details.isEmpty {
                 Text(task.details).font(.subheadline).foregroundStyle(.secondary)
@@ -555,6 +575,11 @@ private struct TasksView: View {
             HStack {
                 if task.status == "awaiting_approval" {
                     Button("Approve & run") { taskToApprove = task }
+                        .buttonStyle(.borderedProminent)
+                }
+                if task.status == "approved_waiting_for_executor",
+                   let error = task.lastError, !error.isEmpty {
+                    Button("Retry") { taskToRetry = task }
                         .buttonStyle(.borderedProminent)
                 }
                 if !["completed", "cancelled"].contains(task.status) {
