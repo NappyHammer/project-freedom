@@ -184,7 +184,9 @@ private struct ConversationView: View {
     @MainActor
     private func enterLocalMode() {
         isLocalOnlyMode = true
+        isWorking = true
         Task {
+            defer { isWorking = false }
             do {
                 localConversations = try await localConversationStore.loadConversations()
                 if let first = localConversations.first {
@@ -601,6 +603,8 @@ private struct ConversationView: View {
             errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
             return
         }
+        isWorking = true
+        defer { isWorking = false }
         do {
             let conversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
             cloudConversations = conversations
