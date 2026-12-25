@@ -203,6 +203,17 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(response.dataUri, "data:image/jpeg;base64,aGVsbG8=")
     }
 
+    func testMemohWebSocketTicketRequestUsesAuthenticatedWorkerContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeMemohWebSocketTicketRequest(botID: "bot-1", firebaseIDToken: "firebase-token")
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/memoh/ws-ticket")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+        let payload = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: String])
+        XCTAssertEqual(object, ["botId": "bot-1"])
+    }
+
     func testMemohWebSocketRequestUsesSingleUseTicketAndConfiguredOrigin() throws {
         let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example/api"))))
         let request = try client.makeMemohWebSocketRequest(
