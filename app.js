@@ -1195,16 +1195,40 @@ function renderCloudConversations(items) {
   if (!conversationList) return;
   conversationList.replaceChildren();
   for (const conversation of items) {
+    const title = conversation.title || "New chat";
+    const row = document.createElement("div");
+    row.className = "conversation-row";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "conversation-item" + (conversation.id === activeConversationId ? " active" : "");
-    button.textContent = conversation.title || "New chat";
+    button.textContent = title;
     button.setAttribute("aria-current", conversation.id === activeConversationId ? "page" : "false");
     button.addEventListener("click", () => {
       selectCloudConversation(conversation.id).catch(error =>
         setCloudAgentStatus("Could not load that conversation: " + (error.message || String(error))));
     });
-    conversationList.append(button);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "conversation-delete";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Delete conversation: " + title);
+    remove.addEventListener("click", () => {
+      deleteCloudConversation(conversation.id).catch(error =>
+        setCloudAgentStatus("Could not delete that conversation: " + (error.message || String(error))));
+    });
+    row.append(button, remove);
+    conversationList.append(row);
+  }
+}
+async function deleteCloudConversation(conversationId) {
+  const conversation = (await refreshCloudConversations()).find(item => item.id === conversationId);
+  if (!conversation) return;
+  if (!window.confirm("Delete “" + (conversation.title || "New chat") + "”? This cannot be undone.")) return;
+  await freedomWorkerRequest("/agent/conversations/" + encodeURIComponent(conversationId), { method: "DELETE" });
+  const remaining = await refreshCloudConversations();
+  if (activeConversationId === conversationId) {
+    if (remaining.length) await selectCloudConversation(remaining[0].id);
+    else await createCloudConversation();
   }
 }
 async function refreshCloudConversations() {
