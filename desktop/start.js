@@ -1,9 +1,16 @@
 import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
+
+const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
+if (process.platform === "win32" && existsSync(bundledOpenSSL)) {
+  process.env.FREEDOM_OPENSSL_PATH = bundledOpenSSL;
+}
 
 const dataDirectory = path.join(homedir(), ".project-freedom");
 await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
@@ -61,7 +68,12 @@ const runtime = createFreedomDesktopRuntime({
 });
 const address = await runtime.start();
 console.log("\nProject Freedom desktop host is running.");
-console.log("Dashboard: https://localhost:" + address.port);
+const dashboardUrl = "https://localhost:" + address.port;
+console.log("Dashboard: " + dashboardUrl);
+if (process.platform === "win32") {
+  const browser = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", dashboardUrl], { detached: true, stdio: "ignore", windowsHide: true });
+  browser.unref();
+}
 for (const host of networkAddresses()) console.log("iPhone / LAN: https://" + host + ":" + address.port);
 console.log("Desktop name: " + hostname());
 console.log("Certificate SHA-256: " + runtime.certificateFingerprint);
