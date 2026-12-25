@@ -11,12 +11,25 @@ function secureEndpoint(){const u=new URL($("endpoint").value.trim());if(u.proto
 $("endpoint").addEventListener("change",()=>{try{const base=secureEndpoint();$("certificate-download").href=base+"/desktop-certificate.cer";$("profile-download").href=base+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";$("profile-download").href="#";}});
 $("verify-certificate").addEventListener("click",async()=>{
  const file=$("certificate-file").files?.[0],expected=hex($("expected-fingerprint").value);
- $("profile-download").classList.add("hidden");$("certificate-status").textContent="";
- if(!file||expected.length!==64){$("certificate-status").textContent="Enter the full 64-character SHA-256 fingerprint from the desktop dashboard and select the downloaded .cer file.";return;}
- try{const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
-  if(actual!==expected)throw new Error("Fingerprint mismatch. Do not install this certificate or trust profile.");
-  $("certificate-status").textContent="Exact fingerprint match. The iPhone trust profile is now available.";
-  $("profile-download").classList.remove("hidden");
+ $("certificate-status").textContent="";
+ const profile=$("profile-file").files?.[0];
+ if(!file||!profile||expected.length!==64){$("certificate-status").textContent="Enter the full 64-character SHA-256 fingerprint and select both downloaded files (.cer and .mobileconfig).";return;}
+ try{
+  const certBytes=await file.arrayBuffer();
+  const digest=await crypto.subtle.digest("SHA-256",certBytes);
+  const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  if(actual!==expected)throw new Error("Certificate fingerprint mismatch. Do not install either file.");
+  const xml=new DOMParser().parseFromString(await profile.text(),"application/xml");
+  if(xml.querySelector("parsererror"))throw new Error("The downloaded trust profile is not valid XML.");
+  const keys=Array.from(xml.querySelectorAll("key"));
+  const contentKey=keys.find(node=>node.textContent==="PayloadContent");
+  const payload=contentKey?.nextElementSibling;
+  if(payload?.tagName!=="data")throw new Error("The trust profile does not contain a certificate payload.");
+  const embedded=payload.textContent.replace(/\\s/g,"");
+  const bytes=Array.from(new Uint8Array(certBytes),b=>String.fromCharCode(b)).join("");
+  const actualBase64=btoa(bytes);
+  if(embedded!==actualBase64||!xml.documentElement.textContent.includes("com.apple.security.root"))throw new Error("The profile does not embed the exact verified desktop root certificate. Do not install it.");
+  $("certificate-status").textContent="Verified: certificate fingerprint matches the Windows dashboard, and the profile embeds those exact certificate bytes. You may now install the profile.";
  }catch(e){$("certificate-status").textContent=e.message||"Certificate verification failed.";}
 });
 $("inspect").addEventListener("click",async()=>{
