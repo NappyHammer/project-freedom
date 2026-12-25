@@ -17,6 +17,8 @@ private struct ConversationView: View {
     @State private var messages: [ChatMessage] = []
     @State private var cloudConversations: [AgentConversationSummary] = []
     @State private var activeCloudConversationID = "default"
+    @State private var localConversations: [LocalConversation] = []
+    @State private var selectedLocalConversationID: UUID?
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
     private let localConversationStore = LocalConversationStore()
@@ -108,8 +110,38 @@ private struct ConversationView: View {
                         Button("Sign Out", action: signOut)
                     }
                 } else if isLocalOnlyMode {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Button {
+                                Task { await createLocalConversation() }
+                            } label: {
+                                Label("New chat", systemImage: "square.and.pencil")
+                            }
+                            if !localConversations.isEmpty {
+                                Divider()
+                                ForEach(localConversations) { conversation in
+                                    Button {
+                                        Task { await selectLocalConversation(conversation.id) }
+                                    } label: {
+                                        if conversation.id == selectedLocalConversationID {
+                                            Label(conversation.title, systemImage: "checkmark")
+                                        } else {
+                                            Text(conversation.title)
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "line.3.horizontal")
+                        }
+                        .accessibilityLabel("Local conversation history")
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Exit local mode") { isLocalOnlyMode = false }
+                        Button("Exit local mode") {
+                            isLocalOnlyMode = false
+                            localConversations = []
+                            selectedLocalConversationID = nil
+                        }
                     }
                 }
             }
@@ -160,10 +192,50 @@ private struct ConversationView: View {
         isLocalOnlyMode = true
         Task {
             do {
-                messages = try await localConversationStore.load()
+                localConversations = try await localConversationStore.loadConversations()
+                if let first = localConversations.first {
+                    selectedLocalConversationID = first.id
+                    messages = first.messages
+                } else {
+                    let conversation = try await localConversationStore.createConversation()
+                    localConversations = [conversation]
+                    selectedLocalConversationID = conversation.id
+                    messages = []
+                }
             } catch {
                 errorMessage = "Could not restore local chat history: \(error.localizedDescription)"
             }
+        }
+    }
+
+    @MainActor
+    private func selectLocalConversation(_ id: UUID) async {
+        guard !isWorking else { return }
+        do {
+            let conversations = try await localConversationStore.loadConversations()
+            guard let selected = conversations.first(where: { $0.id == id }) else { return }
+            localConversations = conversations
+            selectedLocalConversationID = id
+            messages = selected.messages
+        } catch {
+            errorMessage = "Could not open that local conversation: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func createLocalConversation() async {
+        guard !isWorking else { return }
+        do {
+            let conversation = try await localConversationStore.createConversation()
+            localConversations = try await localConversationStore.loadConversations()
+            selectedLocalConversationID = conversation.id
+            messages = []
+            draft = ""
+            attachments = []
+        } catch LocalConversationStoreError.conversationLimitReached {
+            errorMessage = "You have reached the 50-conversation local history limit. Clear old local history in Settings to make room."
+        } catch {
+            errorMessage = "Could not create a new local conversation: \(error.localizedDescription)"
         }
     }
 
@@ -529,8 +601,9 @@ private struct ConversationView: View {
         Task {
             defer { isWorking = false }
             do {
-                if isLocalOnlyMode {
-                    try await localConversationStore.save(messages)
+                if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
+                    _ = try await localConversationStore.save(messages, for: conversationID)
+                    localConversations = try await localConversationStore.loadConversations()
                 }
                 if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
@@ -545,8 +618,9 @@ private struct ConversationView: View {
                         apiKey: apiKey
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
-                    if isLocalOnlyMode {
-                        try await localConversationStore.save(messages)
+                    if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
+                        _ = try await localConversationStore.save(messages, for: conversationID)
+                        localConversations = try await localConversationStore.loadConversations()
                     }
                 } else {
                     guard let freshSession = try await ensureFreshSession(),
@@ -603,7 +677,14 @@ private struct ConversationView: View {
         Task {
             do {
                 try await localConversationStore.clear()
-                if isLocalOnlyMode { messages = [] }
+                localConversations = []
+                selectedLocalConversationID = nil
+                if isLocalOnlyMode {
+                    messages = []
+                    let conversation = try await localConversationStore.createConversation()
+                    localConversations = [conversation]
+                    selectedLocalConversationID = conversation.id
+                }
             } catch {
                 errorMessage = "Could not clear local chat history: \(error.localizedDescription)"
             }
