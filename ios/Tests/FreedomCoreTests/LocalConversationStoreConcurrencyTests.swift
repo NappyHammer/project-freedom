@@ -66,6 +66,7 @@ final class LocalConversationStoreConcurrencyTests: XCTestCase {
 
         try await save.value
         try await clear.value
-        XCTAssertEqual(try await store.load(), [])
+        let restored = try await store.load()
+        XCTAssertEqual(restored, [])
     }
 }
