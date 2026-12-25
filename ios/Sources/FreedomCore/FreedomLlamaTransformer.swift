@@ -249,7 +249,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 inner: input.count,
                 columns: 1
             )
-            guard result.count == outputWidth, result.allSatisfy(\\.isFinite) else {
+            guard result.count == outputWidth, result.allSatisfy(\.isFinite) else {
                 throw FreedomTensorMathError.nonFiniteInput
             }
             return result
