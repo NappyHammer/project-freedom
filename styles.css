@@ -390,3 +390,39 @@ main{width:100%!important;max-width:none!important;margin:0!important;padding:22
   #chat.view.active{height:calc(100dvh - 56px)!important}
 }
 @media(prefers-reduced-motion:reduce){nav[aria-label="Main navigation"]{transition:none!important}}
+
+
+/* Unified navigation + history drawer: one top-left control, no bottom bar or nested hamburger. */
+header{justify-content:flex-start!important;gap:10px!important}
+#app-nav-toggle{display:inline-grid!important;place-items:center!important;flex:0 0 42px!important;width:42px!important;height:42px!important;padding:0!important;border:0!important;border-radius:10px!important;background:transparent!important;color:var(--text)!important;font-size:22px!important}
+#conversation-toggle{display:none!important}
+nav[aria-label="Main navigation"]{
+  position:fixed!important;z-index:100!important;top:56px!important;left:0!important;right:auto!important;bottom:0!important;
+  width:min(320px,88vw)!important;height:auto!important;display:flex!important;flex-direction:column!important;
+  justify-content:flex-start!important;align-items:stretch!important;gap:5px!important;
+  padding:14px 12px calc(18px + env(safe-area-inset-bottom))!important;
+  overflow-y:auto!important;overflow-x:hidden!important;background:#171a22!important;
+  border:0!important;border-right:1px solid var(--line)!important;border-radius:0!important;
+  transform:translateX(-110%)!important;transition:transform .2s ease!important;box-shadow:12px 0 32px rgba(0,0,0,.35)!important;
+}
+nav[aria-label="Main navigation"].open{transform:translateX(0)!important}
+nav[aria-label="Main navigation"]>.nav{display:block!important;flex:0 0 auto!important;width:100%!important;min-height:46px!important;text-align:left!important;padding:13px 15px!important;border-radius:10px!important;background:transparent!important;color:var(--muted)!important;font-size:14px!important}
+nav[aria-label="Main navigation"]>.nav.active{background:#303747!important;color:var(--text)!important}
+.drawer-history-title{flex:0 0 auto;margin:20px 12px 8px;padding-top:15px;border-top:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#conversation-sidebar{position:static!important;z-index:auto!important;display:flex!important;flex:1 0 auto!important;flex-direction:column!important;width:100%!important;min-height:100px!important;max-height:none!important;bottom:auto!important;left:auto!important;top:auto!important;padding:0!important;overflow:visible!important;transform:none!important;transition:none!important;box-shadow:none!important;border:0!important;background:transparent!important}
+#conversation-sidebar #new-conversation{width:100%;margin:0 0 10px;text-align:left;background:#252d3b;color:var(--text)}
+#conversation-list{display:flex;flex-direction:column;gap:5px;max-height:42vh;overflow-y:auto}
+#conversation-list button{width:100%;text-align:left;background:transparent;color:var(--muted);font-weight:500;padding:10px 12px;border-radius:9px}
+#conversation-list button:hover{background:#252d3b;color:var(--text)}
+main{padding-bottom:24px!important}
+.view{display:none!important}
+main>.view.active{display:block!important;visibility:visible!important;opacity:1!important}
+main>#chat.view.active{display:flex!important;flex-direction:column!important}
+@media(max-width:799px){
+ header{height:56px!important;min-height:56px!important;padding:0 10px!important}
+ nav[aria-label="Main navigation"]{top:56px!important;width:min(320px,88vw)!important}
+ main{height:calc(100dvh - 56px)!important;min-height:0!important;overflow-y:auto!important;padding:0 12px calc(12px + env(safe-area-inset-bottom))!important}
+ main>#chat.view.active{height:calc(100dvh - 56px)!important;min-height:0!important;overflow:visible!important}
+ main>#memory.view.active,main>#tools.view.active,main>#approvals.view.active,main>#settings.view.active{height:auto!important;min-height:calc(100dvh - 56px)!important;overflow:visible!important;padding:12px 0 40px!important}
+}
+@media(prefers-reduced-motion:reduce){nav[aria-label="Main navigation"]{transition:none!important}}

@@ -1322,9 +1322,7 @@ let cloudAgentWorkEpoch = 0;
 function setCloudAgentWorking(isWorking) {
   cloudAgentIsWorking = isWorking;
   const newConversationButton = document.querySelector("#new-conversation");
-  const conversationToggle = document.querySelector("#conversation-toggle");
   if (newConversationButton) newConversationButton.disabled = isWorking;
-  if (conversationToggle) conversationToggle.disabled = isWorking;
   conversationList?.querySelectorAll("button").forEach(button => { button.disabled = isWorking; });
 }
 
@@ -1352,7 +1350,6 @@ function clearCloudAgentHistory() {
   if (conversationList) conversationList.replaceChildren();
   activeConversationId = "default";
   conversationSidebar?.classList.remove("open");
-  document.querySelector("#conversation-toggle")?.setAttribute("aria-expanded", "false");
   if (!cloudAgentMessages) return;
   cloudAgentMessages.replaceChildren();
   document.querySelector("#chat")?.classList.remove("has-messages");
@@ -1491,11 +1488,7 @@ document.querySelector("#new-conversation")?.addEventListener("click", () => {
   if (cloudAgentIsWorking) return;
   createCloudConversation().catch(error => setCloudAgentStatus(error.message || String(error)));
 });
-document.querySelector("#conversation-toggle")?.addEventListener("click", () => {
-  if (cloudAgentIsWorking) return;
-  const open = conversationSidebar?.classList.toggle("open") || false;
-  document.querySelector("#conversation-toggle")?.setAttribute("aria-expanded", String(open));
-});
+
 
 const improvementProposalButton = document.querySelector("#load-improvement-proposals");
 const improvementProposalList = document.querySelector("#improvement-proposals");

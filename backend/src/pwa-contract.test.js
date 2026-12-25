@@ -35,6 +35,20 @@ test("service worker precaches iOS icons and layout respects safe areas", () => 
   assert.match(css, /env\(safe-area-inset-bottom\)/);
 });
 
+test("main navigation and chat history share one drawer with no bottom bar or duplicate toggle", () => {
+  const html = readText("index.html");
+  const css = readText("styles.css");
+  assert.match(html, /id="app-nav-toggle"[^>]+aria-controls="main-navigation"/);
+  assert.doesNotMatch(html, /id="conversation-toggle"/);
+  assert.ok(html.indexOf('data-view="settings"') < html.indexOf('class="drawer-history-title">Chat history</div>'));
+  assert.ok(html.indexOf('class="drawer-history-title">Chat history</div>') < html.indexOf('id="conversation-sidebar"'));
+  assert.ok(css.includes('nav[aria-label="Main navigation"].open'));
+  assert.ok(css.includes('#conversation-sidebar{position:static!important'));
+  assert.ok(css.includes('transform:translateX(-110%)!important'));
+  assert.ok(css.includes('main>.view.active{display:block!important'));
+  assert.ok(css.includes('main>#chat.view.active{display:flex!important'));
+});
+
 test("main navigation targets real, unique application views", () => {
   const html = readText("index.html");
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
