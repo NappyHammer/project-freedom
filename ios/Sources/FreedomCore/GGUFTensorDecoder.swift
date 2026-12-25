@@ -9,7 +9,7 @@ public enum GGUFTensorDecodingError: Error, Equatable {
 }
 
 /// First-party decoder for common GGUF tensor encodings.
-/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K, Q4_K, and Q5_K GGML tensor blocks.
+/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K, Q3_K, Q4_K, and Q5_K GGML tensor blocks.
 public enum GGUFTensorDecoder {
     public static let maximumTensorElements = 64 * 1024 * 1024
 
@@ -54,11 +54,12 @@ public enum GGUFTensorDecoder {
             let (bytes, overflow) = (elementCount / 32).multipliedReportingOverflow(by: 18)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
-        case 10:
+        case 10, 11:
             guard elementCount % 256 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
             }
-            let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: 84)
+            let blockBytes = tensor.ggmlType == 10 ? 84 : 110
+            let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
         case 12, 13:
@@ -115,6 +116,8 @@ public enum GGUFTensorDecoder {
                 guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                 values.append(value)
             }
+        case 11:
+            values = try decodeQ3K(data, payloadStart: payloadStart, elementCount: elementCount)
         case 10:
             values = try decodeQ2K(
                 data,
@@ -302,6 +305,64 @@ public enum GGUFTensorDecoder {
                         d * Float(scale0) * low - dmin * Float(minimum0)
                     output[outputStart + group * 64 + index + 32] =
                         d * Float(scale1) * high - dmin * Float(minimum1)
+                }
+            }
+        }
+        guard output.allSatisfy(\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+        return output
+    }
+
+    /// Q3_K is hmask[32], qs[64], sixteen packed 6-bit scales[12], d[2].
+    /// The reference layout stores 256 signed 3-bit values per 110-byte block.
+    private static func decodeQ3K(
+        _ data: Data,
+        payloadStart: Int,
+        elementCount: Int
+    ) throws -> [Float] {
+        var output = [Float](repeating: 0, count: elementCount)
+        for block in 0..<(elementCount / 256) {
+            let base = payloadStart + block * 110
+            let dBits = UInt16(data[base + 108]) | (UInt16(data[base + 109]) << 8)
+            let d = Float(Float16(bitPattern: dBits))
+            guard d.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+            let hmaskStart = base
+            let quantStart = base + 32
+            let scalesStart = base + 96
+            let outputStart = block * 256
+
+            func signedScale(_ index: Int) -> Int {
+                let low: Int
+                if index < 8 {
+                    low = Int(data[scalesStart + index]) & 0x0f
+                } else {
+                    low = Int(data[scalesStart + index - 8]) >> 4
+                }
+                let high = (Int(data[scalesStart + 8 + index % 4]) >> (2 * (index / 4))) & 0x03
+                return (low | (high << 4)) - 32
+            }
+
+            var mask: UInt8 = 1
+            var scaleIndex = 0
+            for half in 0..<2 {
+                var shift = 0
+                for group in 0..<4 {
+                    for lane in 0..<2 {
+                        let scale = d * Float(signedScale(scaleIndex))
+                        scaleIndex += 1
+                        for index in 0..<16 {
+                            let quantIndex = lane * 16 + index
+                            let packed = Int(data[quantStart + half * 32 + quantIndex])
+                            let low = (packed >> shift) & 0x03
+                            let hasHighBit = (data[hmaskStart + quantIndex] & mask) != 0
+                            let signed = low - (hasHighBit ? 0 : 4)
+                            let outputIndex = outputStart + half * 128 + group * 32 + lane * 16 + index
+                            output[outputIndex] = scale * Float(signed)
+                        }
+                    }
+                    shift += 2
+                    mask <<= 1
                 }
             }
         }
