@@ -220,7 +220,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         q4kBufferLock.lock()
         let cached = q4kBuffers[key]
         if cached == nil {
-            guard payloadBytes <= Self.maximumCachedQ4KBytes - q4kBufferBytes else {
+            guard payloadBytes <= Self.maximumCachedQ4KBytes - q4kBufferBytes - q5kBufferBytes else {
                 q4kBufferLock.unlock()
                 return nil
             }
@@ -333,7 +333,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         q4kBufferLock.lock()
         let cached = q5kBuffers[key]
         if cached == nil {
-            guard payloadBytes <= Self.maximumCachedQ5KBytes - q5kBufferBytes else {
+            guard payloadBytes <= Self.maximumCachedQ5KBytes - q5kBufferBytes - q4kBufferBytes else {
                 q4kBufferLock.unlock()
                 return nil
             }
