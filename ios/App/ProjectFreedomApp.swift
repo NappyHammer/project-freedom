@@ -656,6 +656,7 @@ private struct SettingsView: View {
     @State private var isConfirmingHistoryDeletion = false
     @State private var isConfirmingCloudDeletion = false
     @State private var accountExportText: String?
+    @State private var cloudDataStatus: String?
     @State private var isExportingAccountFile = false
 
     private let keyStore = KeychainPocketPalAPIKeyStore()
@@ -717,6 +718,9 @@ private struct SettingsView: View {
                     Text("Deleting cloud data clears this account's Freedom Worker records and encrypted Memoh session. It does not delete your Firebase sign-in, local iPhone chat history, or data retained by external providers.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if let cloudDataStatus {
+                        Text(cloudDataStatus).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 } else {
                     Text("Sign in with Apple to export or delete cloud account data. Local-only data controls remain available below.")
                         .font(.footnote)
@@ -808,7 +812,7 @@ private struct SettingsView: View {
     @MainActor
     private func exportCloudData() async {
         guard let apiClient else {
-            statusMessage = "Freedom API configuration is missing."
+            cloudDataStatus = "Freedom API configuration is missing."
             return
         }
         isWorking = true
@@ -822,16 +826,16 @@ private struct SettingsView: View {
                 throw FreedomAPIError.invalidResponse
             }
             accountExportText = value
-            statusMessage = "Cloud account export is ready. Save a JSON file to Files or share the export text."
+            cloudDataStatus = "Cloud account export is ready. Save a JSON file to Files or share the export text."
         } catch {
-            statusMessage = "Cloud data export failed: " + error.localizedDescription
+            cloudDataStatus = "Cloud data export failed: " + error.localizedDescription
         }
     }
 
     @MainActor
     private func deleteCloudData() async {
         guard let apiClient else {
-            statusMessage = "Freedom API configuration is missing."
+            cloudDataStatus = "Freedom API configuration is missing."
             return
         }
         isWorking = true
@@ -840,9 +844,9 @@ private struct SettingsView: View {
             let token = try await freshCloudToken()
             try await apiClient.deleteAccountData(firebaseIDToken: token)
             accountExportText = nil
-            statusMessage = "Cloud account data was deleted. Your sign-in and local iPhone data remain."
+            cloudDataStatus = "Cloud account data was deleted. Your sign-in and local iPhone data remain."
         } catch {
-            statusMessage = "Cloud data deletion failed: " + error.localizedDescription
+            cloudDataStatus = "Cloud data deletion failed: " + error.localizedDescription
         }
     }
 
