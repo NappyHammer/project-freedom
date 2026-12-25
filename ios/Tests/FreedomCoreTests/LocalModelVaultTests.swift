@@ -36,7 +36,8 @@ final class LocalModelVaultTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? LocalModelVaultError, .unsupportedFileType)
         }
-        XCTAssertEqual(try await vault.listModels(), [])
+        let models = try await vault.listModels()
+        XCTAssertEqual(models, [])
     }
 
     func testVaultRejectsOversizedModelFiles() async throws {
