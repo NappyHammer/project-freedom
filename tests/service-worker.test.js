@@ -86,7 +86,8 @@ test("install precaches the current shell and activates only after all assets ar
   assert.equal(harness.skippedWaiting, true);
   const cache = harness.cacheStore.get(CACHE_NAME);
   assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
-  assert.ok(cache.precachedFiles.includes("./app.js?v=100"));
+  assert.ok(cache.precachedFiles.includes("./app.js?v=" + APP_VERSION));
+  assert.ok(cache.precachedFiles.includes("./firebase-config.js"));
   assert.ok(cache.precachedFiles.includes("./core/model-lifecycle.js"));
 });
 
