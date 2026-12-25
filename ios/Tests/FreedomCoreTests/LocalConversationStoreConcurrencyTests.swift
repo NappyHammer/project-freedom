@@ -115,5 +115,6 @@ final class LocalConversationStoreConcurrencyTests: XCTestCase {
         }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
-        XCTAssertEqual(try await store.load(), currentMessages)
+        let restoredMessages = try await store.load()
+        XCTAssertEqual(restoredMessages, currentMessages)
     }
