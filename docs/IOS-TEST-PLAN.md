@@ -134,6 +134,44 @@ The native app is developed separately from the Safari/PWA checklist below. It o
 - Background/foreground the app and verify the socket disconnects cleanly; reconnect by refreshing/reselecting the conversation.
 - Verify an invalid/expired ticket, unconfigured Memoh server, or expired upstream session fails closed with a visible error.
 
+### Native iPhone-to-Windows desktop pairing acceptance
+
+This is a physical-device acceptance test. The unsigned simulator build and unit tests do not prove LAN reachability, iOS trust prompts, Keychain persistence, or Windows firewall behavior.
+
+**Test setup**
+
+- Install the current signed development build on a physical iPhone.
+- Install the current Windows x64 Project Freedom artifact on a Windows 10/11 workstation.
+- Connect both devices to the same trusted Wi-Fi network. Do not use a guest network that isolates clients.
+- Keep the Windows workstation awake and the Project Freedom tray host running.
+- Allow Project Freedom through Windows Defender Firewall for the private network only if Windows prompts. Do not create public-network or router port-forwarding rules.
+
+**Successful pairing path**
+
+1. Start Project Freedom from the Windows Start Menu. Confirm the tray icon appears and the local dashboard opens over HTTPS.
+2. Open the dashboard and save the displayed certificate SHA-256 fingerprint for comparison. Do not share the owner token or pairing code.
+3. Create a new one-time pairing session in the dashboard.
+4. On the iPhone, open **Connect desktop** and enter the workstation's LAN HTTPS address, session ID, and code.
+5. Tap **Inspect desktop identity**. Compare every fingerprint character with the Windows dashboard. Confirm only an exact match.
+6. Tap **Pair this iPhone**. Confirm the pending request appears in the Windows dashboard with the correct device name.
+7. Approve the request with only the minimum scopes required for the test. Confirm the owner token is never displayed in the iPhone UI or returned to the phone.
+8. Confirm pairing completes and the iPhone stores the per-device credential in Keychain. Force-quit and relaunch the iPhone app; confirm the paired-device entry persists.
+9. Confirm the Windows dashboard lists the paired device and selected scopes. Test only the capabilities granted by those scopes.
+10. Revoke the device from the Windows dashboard. Confirm authenticated requests from that iPhone are rejected. Remove the local iPhone entry and confirm it does not restore access.
+
+**Negative and recovery paths**
+
+1. Enter an incorrect pairing code. Confirm no pending device is approved and no credential is stored.
+2. Create a new session and let it expire. Confirm the expired code cannot be reused.
+3. Inspect a desktop fingerprint, then change one character before confirmation. Confirm the UI does not permit pairing with a mismatched fingerprint.
+4. Stop the Windows host during pairing. Confirm the iPhone reports a visible connection failure and does not create a partial Keychain credential.
+5. Disable Wi-Fi or move the iPhone to an isolated guest network. Confirm the app reports the host as unreachable and does not attempt plaintext HTTP.
+6. Restart the Windows host during an unfinished pairing. Confirm the in-memory session is invalidated and a new code is required.
+7. Confirm revocation persists after restarting the Windows host and that the old device token remains invalid.
+8. Confirm no owner token, pairing code, delivery secret, or device bearer token appears in screenshots, app logs, activity logs, or shared diagnostic output.
+
+Record Windows version, iPhone model, iOS version, Wi-Fi topology (without SSIDs or private addresses), firewall prompt/result, pairing outcome, and redacted errors. Do not mark this acceptance test complete until every required step has been performed on the physical devices.
+
 ### Native security checks
 
 - Confirm the PocketPal key is never stored in UserDefaults, chat history, logs, or screenshots.
