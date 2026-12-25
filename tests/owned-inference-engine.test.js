@@ -113,3 +113,27 @@ test("does not permit concurrent generations or unload during generation", async
   await running;
   await engine.unload();
 });
+
+
+test("sampling is deterministic for a fixed seed and respects the model context window", async () => {
+  const sequence = [[0, 4, 3, -2], [0, 1, 5, -2], [0, 4, 3, -2]];
+  const first = create(mockBackend(sequence));
+  const second = create(mockBackend(sequence));
+  await first.load();
+  await second.load();
+  const options = { maxTokens: 5, temperature: 0.8, topK: 2, topP: 0.8, seed: 1234 };
+  const [a, b] = await Promise.all([
+    first.generate("x", options),
+    second.generate("x", options)
+  ]);
+  assert.deepEqual(a.tokenIds, b.tokenIds);
+
+  const limited = create(mockBackend([[0, 4, 3, -2]]));
+  await limited.load();
+  const result = await limited.generate("x".repeat(31), {
+    maxTokens: 5,
+    temperature: 0
+  });
+  assert.equal(result.tokenIds.length, 1);
+  assert.equal(result.finishReason, "length");
+});
