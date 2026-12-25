@@ -574,7 +574,7 @@ private struct ConversationView: View {
             } else {
                 await createCloudConversation()
             }
-        } catch { errorMessage = "Could not load conversation history: \\(error.localizedDescription)" }
+        } catch { errorMessage = "Could not load conversation history: \(error.localizedDescription)" }
     }
 
     @MainActor
@@ -585,7 +585,7 @@ private struct ConversationView: View {
             activeCloudConversationID = conversationID
             messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
         } catch {
-            errorMessage = "Could not open that conversation: \\(error.localizedDescription)"
+            errorMessage = "Could not open that conversation: \(error.localizedDescription)"
         }
     }
 
@@ -617,7 +617,7 @@ private struct ConversationView: View {
             messages = []
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
         } catch {
-            errorMessage = "Could not create a new conversation: \\(error.localizedDescription)"
+            errorMessage = "Could not create a new conversation: \(error.localizedDescription)"
         }
     }
 
