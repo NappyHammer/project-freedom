@@ -53,6 +53,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen"
           echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen" --version
+      - name: Run Swift core tests on Apple platforms
+        run: swift test --package-path ios
       - name: Generate Xcode project
         timeout-minutes: 5
         run: xcodegen generate --spec ios/project.yml
