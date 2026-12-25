@@ -77,6 +77,8 @@ public actor LocalConversationStore {
             }
         } catch MemoryStoreError.corruptRecord {
             throw LocalConversationStoreError.invalidMessage
+        } catch MemoryStoreError.valueTooLarge {
+            throw LocalConversationStoreError.historyTooLarge
         }
 
         guard FileManager.default.fileExists(atPath: legacyFileURL.path) else { return [] }
