@@ -220,6 +220,11 @@ export function createPairingManager({
     return true;
   }
 
+  function listPendingRequests() {
+    prune();
+    return [...requests.values()].filter(request => request.status === "pending").map(request => Object.freeze({ id: request.id, name: request.name, createdAt: request.createdAt, expiresAt: request.expiresAt }));
+  }
+
   function listDevices() {
     return [...devices.values()].map(device => Object.freeze({
       id: device.id,
@@ -230,5 +235,5 @@ export function createPairingManager({
     }));
   }
 
-  return Object.freeze({ createSession, requestPairing, approveRequest, authenticate, revoke, listDevices });
+  return Object.freeze({ createSession, requestPairing, approveRequest, authenticate, revoke, listDevices, listPendingRequests });
 }
