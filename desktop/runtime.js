@@ -7,7 +7,7 @@
  */
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
 
 const MAX_BODY_BYTES = 1_048_576;
@@ -187,7 +187,7 @@ export function createDesktopRuntime({
   const origins = new Set(allowedOrigins);
   const tlsEnabled = !isLoopback(host);
   const certificateFingerprint = tlsEnabled
-    ? createHash("sha256").update(Buffer.from(tlsOptions.cert.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64")).digest("hex")
+    ? createHash("sha256").update(new X509Certificate(tlsOptions.cert).raw).digest("hex")
     : null;
   function authenticateRequest(request, requiredScope) {
     const header = request.headers.authorization || "";
