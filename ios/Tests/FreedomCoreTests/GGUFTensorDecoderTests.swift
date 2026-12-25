@@ -154,4 +154,33 @@ final class GGUFTensorDecoderTests: XCTestCase {
         XCTAssertEqual(result[0], -0.5)
         XCTAssertEqual(result[1], 1)
     }
+
+    func testDecodesQ4KSuperBlockScaleAndNibbleOrder() throws {
+        var data = Data()
+        appendUInt16(Float16(1).bitPattern, to: &data) // d
+        appendUInt16(Float16(0).bitPattern, to: &data) // dmin
+        data.append(contentsOf: [1, 1, 1, 1, 0, 0, 0, 0])
+        data.append(contentsOf: repeatElement(UInt8(0), count: 4))
+        data.append(contentsOf: repeatElement(UInt8(0x11), count: 32))
+        data.append(contentsOf: repeatElement(UInt8(0), count: 96))
+
+        let tensor = GGUFTensorDescriptor(
+            name: "q4_k", dimensions: [256], ggmlType: 12, offset: 0
+        )
+        let result = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
+        XCTAssertEqual(result.count, 256)
+        XCTAssertEqual(Array(result.prefix(64)), Array(repeating: 1, count: 64))
+        XCTAssertEqual(Array(result.suffix(192)), Array(repeating: 0, count: 192))
+    }
+
+    func testRejectsIncompleteQ4KSuperBlock() {
+        let tensor = GGUFTensorDescriptor(
+            name: "q4_k", dimensions: [255], ggmlType: 12, offset: 0
+        )
+        XCTAssertThrowsError(
+            try GGUFTensorDecoder.decode(tensor, from: Data(), tensorDataStart: 0)
+        ) {
+            XCTAssertEqual($0 as? GGUFTensorDecodingError, .invalidShape)
+        }
+    }
 }
