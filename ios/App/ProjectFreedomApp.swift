@@ -57,6 +57,8 @@ private struct ConversationView: View {
                                 .tabItem { Label("Tasks", systemImage: "checklist") }
                             ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
+                            MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
+                                .tabItem { Label("Connectors", systemImage: "puzzlepiece.extension") }
                         }
                         SettingsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient, onClearLocalHistory: clearLocalHistory)
                             .tabItem { Label("Settings", systemImage: "gearshape") }
