@@ -1,0 +1,53 @@
+import Foundation
+import XCTest
+@testable import FreedomCore
+
+final class FreedomQ6KMatrixVectorTests: XCTestCase {
+    private func fixture(rows: Int = 1, columns: Int = 256) -> Data {
+        var data = Data(repeating: 0, count: rows * (columns / 256) * 210)
+        let blocks = rows * (columns / 256)
+        for block in 0..<blocks {
+            let base = block * 210
+            // ql=0x98 gives low/high nibbles 8 and 9.
+            data.replaceSubrange((base)..<(base + 128), with: repeatElement(UInt8(0x98), count: 128))
+            // qh remains zero; every signed subgroup scale is +1.
+            data.replaceSubrange((base + 192)..<(base + 208), with: repeatElement(UInt8(1), count: 16))
+            data[base + 208] = 0x00
+            data[base + 209] = 0x3c // d = 1
+        }
+        return data
+    }
+
+    func testDecodesQ6KLowAndHighNibblesWithTwoBitPlane() throws {
+        let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256], ggmlType: 14, offset: 0)
+        let decoded = try GGUFTensorDecoder.decode(tensor, from: fixture(), tensorDataStart: 0)
+        XCTAssertEqual(decoded.filter { $0 == -24 }.count, 128)
+        XCTAssertEqual(decoded.filter { $0 == -23 }.count, 128)
+        let matrix = GGUFTensorDescriptor(name: "q6_k", dimensions: [256, 1], ggmlType: 14, offset: 0)
+        let row = try FreedomQ6KMatrixVector.decodeRow(
+            matrix, from: fixture(), tensorDataStart: 0, row: 0, rows: 1, columns: 256
+        )
+        XCTAssertEqual(row, decoded)
+    }
+
+    func testMultipliesCompressedQ6KRowsWithoutExpandingMatrix() throws {
+        let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256, 2], ggmlType: 14, offset: 0)
+        let result = try FreedomQ6KMatrixVector.multiply(
+            tensor, from: fixture(rows: 2), tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 2, columns: 256
+        )
+        XCTAssertEqual(result, [-6016, -6016])
+    }
+
+    func testRejectsTruncatedQ6KPayloadAndInvalidInput() {
+        let tensor = GGUFTensorDescriptor(name: "q6_k", dimensions: [256, 1], ggmlType: 14, offset: 0)
+        XCTAssertThrowsError(try FreedomQ6KMatrixVector.multiply(
+            tensor, from: Data(), tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        ))
+        XCTAssertThrowsError(try FreedomQ6KMatrixVector.multiply(
+            tensor, from: fixture(), tensorDataStart: 0,
+            input: [Float](repeating: .nan, count: 256), rows: 1, columns: 256
+        ))
+    }
+}
