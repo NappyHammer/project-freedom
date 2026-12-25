@@ -1,3 +1,5 @@
+import Foundation
+
 /// Narrow matrix-multiplication boundary for first-party CPU or Metal execution.
 public protocol FreedomMatrixMultiplying: Sendable {
     func multiply(
@@ -8,8 +10,6 @@ public protocol FreedomMatrixMultiplying: Sendable {
         columns: Int
     ) throws -> [Float]
 }
-
-import Foundation
 
 public enum FreedomTensorMathError: Error, Equatable {
     case invalidShape
