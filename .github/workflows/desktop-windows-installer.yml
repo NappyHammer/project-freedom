@@ -1,0 +1,73 @@
+name: Windows desktop installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/multi-conversation-history]
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "package.json"
+      - ".github/workflows/desktop-windows-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run regression tests
+        run: npm test
+      - name: Install packaging tools
+        shell: pwsh
+        run: |
+          choco install openssl --yes --no-progress
+          choco install innosetup --yes --no-progress
+      - name: Stage self-contained desktop runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $PWD "dist/ProjectFreedom"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item (Get-Command node).Source (Join-Path $stage "node.exe")
+          $nodeDir = Split-Path (Get-Command node).Source
+          if (Test-Path (Join-Path $nodeDir "LICENSE")) {
+            Copy-Item (Join-Path $nodeDir "LICENSE") (Join-Path $stage "NODE-LICENSE")
+          }
+          Copy-Item "desktop" (Join-Path $stage "desktop") -Recurse
+          Copy-Item "core" (Join-Path $stage "core") -Recurse
+          $opensslDir = "C:\Program Files\OpenSSL-Win64\bin"
+          if (!(Test-Path (Join-Path $opensslDir "openssl.exe"))) {
+            throw "OpenSSL executable was not found after installation."
+          }
+          Get-ChildItem $opensslDir -Filter "*.dll" | Copy-Item -Destination $stage
+          Copy-Item (Join-Path $opensslDir "openssl.exe") (Join-Path $stage "openssl.exe")
+          Set-Content -Path (Join-Path $stage "INSTALL-NOTES.txt") -Value @(
+            "Project Freedom desktop host",
+            "Launch using the Start Menu or desktop shortcut.",
+            "The first launch creates private data under your Windows user profile.",
+            "Keep the owner token private. The console displays it only on first launch.",
+            "The desktop host must remain running while paired devices use it.",
+            "No router or firewall settings are changed automatically."
+          )
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found." }
+          & $compiler "desktop/windows/installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectFreedom-Windows-x64-Installer
+          path: dist/installer/ProjectFreedom-Setup-Windows-x64.exe
+          if-no-files-found: error
+          retention-days: 14
