@@ -92,6 +92,32 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertThrowsError(try client.makeTaskActionRequest(taskID: "task/123", action: .approve, firebaseIDToken: "token"))
     }
 
+    func testActionListAndApprovalRequestsUseAuthenticatedWorkerContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let list = try client.makeActionsRequest(firebaseIDToken: "firebase-token")
+        XCTAssertEqual(list.url?.absoluteString, "https://freedom.example/actions")
+        XCTAssertEqual(list.httpMethod, "GET")
+        XCTAssertEqual(list.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+
+        let approve = try client.makeActionOperationRequest(actionID: "action-123", operation: .approve, explicitConfirmation: true, firebaseIDToken: "firebase-token")
+        XCTAssertEqual(approve.url?.absoluteString, "https://freedom.example/actions/action-123/approve")
+        XCTAssertEqual(approve.httpMethod, "POST")
+        XCTAssertEqual(approve.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+        let body = try XCTUnwrap(approve.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Bool])
+        XCTAssertEqual(object, ["explicitConfirmation": true])
+
+        let cancel = try client.makeActionOperationRequest(actionID: "action-123", operation: .cancel, firebaseIDToken: "firebase-token")
+        XCTAssertEqual(cancel.url?.absoluteString, "https://freedom.example/actions/action-123/cancel")
+        XCTAssertNil(cancel.httpBody)
+    }
+
+    func testActionRequestsRejectUnsafeIDsAndInvalidTokens() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeActionOperationRequest(actionID: "../account", operation: .approve, firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeActionOperationRequest(actionID: "action/123", operation: .cancel, firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeActionsRequest(firebaseIDToken: "token with spaces"))
+    }
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
         let json = """
         {
