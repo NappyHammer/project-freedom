@@ -1,5 +1,6 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
+import { createSessionEpoch } from "./core/session-epoch.js";
 import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";
 import { MemoryStore, createWebStorageMemoryAdapter } from "./core/memory-store.js";
 import { readTextAttachments } from "./file-attachments.js";
@@ -1151,6 +1152,7 @@ async function initializeFreedomFirebase() {
     freedomFirebaseAuth = auth;
     freedomFirebaseReady = true;
     authSdk.onAuthStateChanged(auth, user => {
+      const authEpoch = cloudAuthSession.advance();
       const signedIn = Boolean(user);
       if (firebaseSignOutButton) firebaseSignOutButton.disabled = !signedIn;
       if (user) {
@@ -1162,7 +1164,9 @@ async function initializeFreedomFirebase() {
         showFirebaseAuthStatus("Firebase configured. Sign in or create an account.");
         clearCloudAgentHistory();
       }
-      if (user?.emailVerified) loadCloudAgentHistory().catch(error => setCloudAgentStatus(error.message || String(error)));
+      if (user?.emailVerified) loadCloudAgentHistory(authEpoch).catch(error => {
+        if (cloudAuthSession.isCurrent(authEpoch)) setCloudAgentStatus(error.message || String(error));
+      });
     });
     return auth;
   })();
@@ -1262,7 +1266,12 @@ async function freedomWorkerRequest(path, options = {}) {
     freedomApiToken = "";
   } else if (freedomFirebaseAuth?.currentUser) {
     freedomApiToken = "";
-    headers.Authorization = "Bearer " + await freedomFirebaseAuth.currentUser.getIdToken();
+    const firebaseUser = freedomFirebaseAuth.currentUser;
+    const idToken = await firebaseUser.getIdToken();
+    if (freedomFirebaseAuth?.currentUser !== firebaseUser) {
+      throw new Error("The Firebase account changed while preparing this request. Retry it from the current account.");
+    }
+    headers.Authorization = "Bearer " + idToken;
   } else {
     if (freedomFirebaseReady) throw new Error("Sign in to your verified Firebase account first.");
     if (!freedomApiToken) freedomApiToken = freedomTokenInput?.value.trim() || "";
@@ -1290,6 +1299,7 @@ const cloudAgentStatus = document.querySelector("#cloud-agent-status");
 const conversationList = document.querySelector("#conversation-list");
 const conversationSidebar = document.querySelector("#conversation-sidebar");
 let activeConversationId = "default";
+const cloudAuthSession = createSessionEpoch();
 let cloudConversationSelectionVersion = 0;
 let cloudAgentIsWorking = false;
 
@@ -1315,6 +1325,7 @@ function addCloudAgentBubble(role, content) {
   return bubble;
 }
 function clearCloudAgentHistory() {
+  cloudConversationSelectionVersion += 1;
   if (conversationList) conversationList.replaceChildren();
   activeConversationId = "default";
   conversationSidebar?.classList.remove("open");
@@ -1386,59 +1397,72 @@ function renderCloudConversations(items) {
 }
 async function deleteCloudConversation(conversationId) {
   if (cloudAgentIsWorking) return;
-  const conversation = (await refreshCloudConversations()).find(item => item.id === conversationId);
-  if (!conversation) return;
-  if (!window.confirm("Delete “" + (conversation.title || "New chat") + "”? This cannot be undone.")) return;
-  await freedomWorkerRequest("/agent/conversations/" + encodeURIComponent(conversationId), { method: "DELETE" });
-  const remaining = await refreshCloudConversations();
+  const authEpoch = cloudAuthSession.capture();
+  const items = await refreshCloudConversations(authEpoch);
+  if (!cloudAuthSession.isCurrent(authEpoch)) return;
+  const conversation = items.find(item => item.id === conversationId);
+  if (!conversation || !window.confirm("Delete “”" + (conversation.title || "New chat") + "”? This cannot be undone.")) return;
+  if (!cloudAuthSession.isCurrent(authEpoch)) return;
+  const deletion = await cloudAuthSession.run(authEpoch, () =>
+    freedomWorkerRequest("/agent/conversations/" + encodeURIComponent(conversationId), { method: "DELETE" }));
+  if (!deletion.current) return;
+  const remaining = await refreshCloudConversations(authEpoch);
+  if (!cloudAuthSession.isCurrent(authEpoch)) return;
   if (activeConversationId === conversationId) {
-    if (remaining.length) await selectCloudConversation(remaining[0].id);
-    else await createCloudConversation();
+    if (remaining.length) await selectCloudConversation(remaining[0].id, authEpoch);
+    else await createCloudConversation(authEpoch);
   }
 }
-async function refreshCloudConversations() {
-  const data = await freedomWorkerRequest("/agent/conversations");
-  const items = Array.isArray(data.conversations) ? data.conversations : [];
-  renderCloudConversations(items);
+async function refreshCloudConversations(authEpoch = cloudAuthSession.capture()) {
+  const response = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/agent/conversations"));
+  if (!response.current) return [];
+  const items = Array.isArray(response.value.conversations) ? response.value.conversations : [];
+  if (cloudAuthSession.isCurrent(authEpoch)) renderCloudConversations(items);
   return items;
 }
-async function selectCloudConversation(conversationId) {
-  if (cloudAgentIsWorking) return;
+async function selectCloudConversation(conversationId, authEpoch = cloudAuthSession.capture()) {
+  if (cloudAgentIsWorking || !cloudAuthSession.isCurrent(authEpoch)) return;
   if (typeof conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(conversationId)) return;
   const selectionVersion = ++cloudConversationSelectionVersion;
   activeConversationId = conversationId;
-  const data = await freedomWorkerRequest("/agent/history?conversationId=" + encodeURIComponent(conversationId));
-  // Ignore stale responses when the user has already selected or created another conversation.
-  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId) return;
+  const response = await cloudAuthSession.run(authEpoch, () =>
+    freedomWorkerRequest("/agent/history?conversationId=" + encodeURIComponent(conversationId)));
+  if (!response.current) return;
+  const data = response.value;
+  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId ||
+      !cloudAuthSession.isCurrent(authEpoch)) return;
   renderCloudAgentHistory(Array.isArray(data.messages) ? data.messages : []);
-  await refreshCloudConversations();
-  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId) return;
+  await refreshCloudConversations(authEpoch);
+  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId ||
+      !cloudAuthSession.isCurrent(authEpoch)) return;
   conversationSidebar?.classList.remove("open");
 }
-async function createCloudConversation() {
-  if (cloudAgentIsWorking) return;
+async function createCloudConversation(authEpoch = cloudAuthSession.capture()) {
+  if (cloudAgentIsWorking || !cloudAuthSession.isCurrent(authEpoch)) return;
   const selectionVersion = ++cloudConversationSelectionVersion;
   const conversationId = crypto.randomUUID().replace(/-/g, "");
-  await freedomWorkerRequest("/agent/history", {
+  const creation = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/agent/history", {
     method: "POST",
     body: { conversationId, messages: [] }
-  });
-  if (selectionVersion !== cloudConversationSelectionVersion) return;
+  }));
+  if (!creation.current || selectionVersion !== cloudConversationSelectionVersion) return;
   activeConversationId = conversationId;
   renderCloudAgentHistory([]);
-  await refreshCloudConversations();
-  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId) return;
+  await refreshCloudConversations(authEpoch);
+  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId ||
+      !cloudAuthSession.isCurrent(authEpoch)) return;
   conversationSidebar?.classList.remove("open");
   cloudAgentInput?.focus();
 }
-async function loadCloudAgentHistory() {
-  const items = await refreshCloudConversations();
-  if (items.length) {
-    await selectCloudConversation(items[0].id);
-  } else {
-    await createCloudConversation();
+async function loadCloudAgentHistory(authEpoch = cloudAuthSession.capture()) {
+  if (!cloudAuthSession.isCurrent(authEpoch)) return;
+  const items = await refreshCloudConversations(authEpoch);
+  if (!cloudAuthSession.isCurrent(authEpoch)) return;
+  if (items.length) await selectCloudConversation(items[0].id, authEpoch);
+  else await createCloudConversation(authEpoch);
+  if (cloudAuthSession.isCurrent(authEpoch)) {
+    setCloudAgentStatus("Connected · Cloudflare Workers AI · free daily allowance.");
   }
-  setCloudAgentStatus("Connected · Cloudflare Workers AI · free daily allowance.");
 }
 document.querySelector("#new-conversation")?.addEventListener("click", () => {
   if (cloudAgentIsWorking) return;
@@ -1490,13 +1514,14 @@ function renderImprovementProposals(items) {
   }
 }
 improvementProposalButton?.addEventListener("click", async () => {
+  const authEpoch = cloudAuthSession.capture();
   improvementProposalButton.disabled = true;
   improvementProposalButton.textContent = "Loading…";
   try {
-    const data = await freedomWorkerRequest("/improvements");
-    renderImprovementProposals(Array.isArray(data.improvements) ? data.improvements : []);
+    const response = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/improvements"));
+    if (response.current) renderImprovementProposals(Array.isArray(response.value.improvements) ? response.value.improvements : []);
   } catch (error) {
-    if (improvementProposalList) {
+    if (cloudAuthSession.isCurrent(authEpoch) && improvementProposalList) {
       improvementProposalList.replaceChildren();
       const message = document.createElement("p");
       message.className = "muted";
@@ -1578,16 +1603,16 @@ function renderCodePatchCandidates(items) {
   }
 }
 let codePatchRefreshInFlight = false;
-async function refreshCodePatchCandidates() {
-  if (!codePatchLoadButton || codePatchRefreshInFlight) return;
+async function refreshCodePatchCandidates(authEpoch = cloudAuthSession.capture()) {
+  if (!codePatchLoadButton || codePatchRefreshInFlight || !cloudAuthSession.isCurrent(authEpoch)) return;
   codePatchRefreshInFlight = true;
   codePatchLoadButton.disabled = true;
   codePatchLoadButton.textContent = "Loading…";
   try {
-    const data = await freedomWorkerRequest("/code-patches");
-    renderCodePatchCandidates(Array.isArray(data.codePatches) ? data.codePatches : []);
+    const response = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/code-patches"));
+    if (response.current) renderCodePatchCandidates(Array.isArray(response.value.codePatches) ? response.value.codePatches : []);
   } catch (error) {
-    if (codePatchCandidateList) {
+    if (cloudAuthSession.isCurrent(authEpoch) && codePatchCandidateList) {
       codePatchCandidateList.replaceChildren();
       const message = document.createElement("p");
       message.className = "muted";
@@ -1634,8 +1659,9 @@ window.setInterval(() => {
 cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
   if (cloudAgentIsWorking) return;
+  const authEpoch = cloudAuthSession.capture();
   const message = cloudAgentInput?.value.trim() || "";
-  if (!message) return;
+  if (!message || !cloudAuthSession.isCurrent(authEpoch)) return;
   setCloudAgentWorking(true);
   if (cloudAgentSend) cloudAgentSend.disabled = true;
   if (cloudAgentInput) cloudAgentInput.value = "";
@@ -1643,10 +1669,12 @@ cloudAgentForm?.addEventListener("submit", async event => {
   const pending = addCloudAgentBubble("assistant", "Thinking…");
   setCloudAgentStatus("Working on your request.");
   try {
-    const data = await freedomWorkerRequest("/agent/chat", {
+    const response = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/agent/chat", {
       method: "POST",
       body: { message, conversationId: activeConversationId }
-    });
+    }));
+    if (!response.current) return;
+    const data = response.value;
     pending.textContent = data.reply || "The cloud agent returned an empty response.";
     if (data.workflow?.type === "code_candidate") {
       const steps = Array.isArray(data.workflow.steps) ? data.workflow.steps : [];
@@ -1660,15 +1688,19 @@ cloudAgentForm?.addEventListener("submit", async event => {
         "\nQueued for isolated validation: " + (data.workflow.queuedForValidation ? "yes" : "no"));
     }
     addCloudAgentSources(data.sources);
-    await refreshCloudConversations();
-    await refreshCodePatchCandidates();
+    await refreshCloudConversations(authEpoch);
+    if (!cloudAuthSession.isCurrent(authEpoch)) return;
+    await refreshCodePatchCandidates(authEpoch);
+    if (!cloudAuthSession.isCurrent(authEpoch)) return;
     setCloudAgentStatus("Answered by " + (data.model || "Cloudflare Workers AI") +
       (data.workflow?.type === "code_candidate"
         ? (data.workflow.submitted ? " · code candidate submitted" : " · candidate workflow did not complete")
         : "") + ". Daily free usage limits apply.");
   } catch (error) {
-    pending.textContent = "I couldn't complete that request: " + (error.message || String(error));
-    setCloudAgentStatus("Check sign-in and the Worker connection, then try again.");
+    if (cloudAuthSession.isCurrent(authEpoch)) {
+      pending.textContent = "I couldn't complete that request: " + (error.message || String(error));
+      setCloudAgentStatus("Check sign-in and the Worker connection, then try again.");
+    }
   } finally {
     setCloudAgentWorking(false);
     if (cloudAgentSend) cloudAgentSend.disabled = false;
