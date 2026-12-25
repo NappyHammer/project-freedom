@@ -3,6 +3,9 @@ import Foundation
 #if canImport(Security)
 import Security
 #endif
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 public struct PairedDesktopDevice: Codable, Equatable, Sendable, Identifiable {
     public let id: String
@@ -75,6 +78,8 @@ public enum DevicePairingError: Error, Equatable {
     case notFound
     case secureStorageUnavailable
     case storageFailure
+    case certificatePinMismatch
+    case pinnedTransportUnavailable
 }
 
 /// Stores per-device credentials. Implementations must never persist credentials in preferences or logs.
@@ -176,3 +181,56 @@ public actor KeychainDeviceCredentialStore: DeviceCredentialStore {
     }
     #endif
 }
+
+/// Creates an ephemeral URLSession that accepts only a normally trusted HTTPS
+/// server whose leaf-certificate SHA-256 matches a fingerprint obtained out of band.
+public final class PinnedDesktopTransport: @unchecked Sendable {
+    public let session: URLSession
+
+    public init(certificateSHA256: String) throws {
+        let normalized = certificateSHA256.lowercased().replacingOccurrences(of: "sha256:", with: "")
+        guard PairedDesktopDevice.isSHA256Fingerprint(normalized) else {
+            throw DevicePairingError.invalidDevice
+        }
+        #if canImport(Security) && canImport(CryptoKit)
+        let delegate = DesktopCertificatePinDelegate(expectedFingerprint: normalized)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        self.session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        #else
+        throw DevicePairingError.pinnedTransportUnavailable
+        #endif
+    }
+}
+
+#if canImport(Security) && canImport(CryptoKit)
+private final class DesktopCertificatePinDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
+    private let expectedFingerprint: String
+
+    init(expectedFingerprint: String) { self.expectedFingerprint = expectedFingerprint }
+
+    func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              SecTrustEvaluateWithError(trust, nil),
+              let certificate = SecTrustGetCertificateAtIndex(trust, 0) else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        let certificateData = SecCertificateCopyData(certificate) as Data
+        let actual = SHA256.hash(data: certificateData).map { String(format: "%02x", $0) }.joined()
+        guard actual == expectedFingerprint else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+}
+#endif
