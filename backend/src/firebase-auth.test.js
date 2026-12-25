@@ -47,6 +47,9 @@ test("rejects a forged signature", async () => {
 
 test("rejects internally inconsistent Firebase token time claims", async () => {
   const issuedAt = Math.floor(now / 1000) - 10;
-  assert.equal(await verifyFirebaseIdToken(token({ exp: issuedAt - 1 }), { projectId, fetcher, now }), null);
+  // Keep exp in the future while making it earlier than a slightly future iat;
+  // otherwise the ordinary expiration check would reject this token first.
+  const futureIssuedAt = Math.floor(now / 1000) + 30;
+  assert.equal(await verifyFirebaseIdToken(token({ iat: futureIssuedAt, exp: futureIssuedAt - 1 }), { projectId, fetcher, now }), null);
   assert.equal(await verifyFirebaseIdToken(token({ auth_time: issuedAt + 1 }), { projectId, fetcher, now }), null);
 });
