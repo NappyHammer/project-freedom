@@ -1900,6 +1900,11 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     });
     assert.equal(emptyConversation.response.status, 200);
     assert.equal(emptyConversation.data.conversation.id, "empty_thread");
+    const firstEmptyThreadMessage = await call("/agent/chat", {
+      method: "POST",
+      body: { message: "First message after creating a blank chat", conversationId: "empty_thread" }
+    });
+    assert.equal(firstEmptyThreadMessage.response.status, 200);
 
     const secondChat = await call("/agent/chat", {
       method: "POST",
@@ -1913,6 +1918,8 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     const conversations = await call("/agent/conversations");
     assert.deepEqual(conversations.data.conversations.map(item => item.id).sort(), ["default", "empty_thread", "thread_2"]);
     assert.equal(conversations.data.conversations.find(item => item.id === "thread_2").title, "A separate conversation");
+    assert.equal(conversations.data.conversations.find(item => item.id === "empty_thread").title,
+      "First message after creating a blank chat", "the initial placeholder title should be replaced after the first message");
     const invalidConversation = await call("/agent/chat", {
       method: "POST",
       body: { message: "Bad ID", conversationId: "../other-user" }
