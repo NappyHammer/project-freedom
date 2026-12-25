@@ -7,6 +7,7 @@
  */
 
 const EXECUTION_KINDS = new Set(["local", "user-hosted", "hosted"]);
+const ADAPTER_OWNERS = new Set(["project-freedom", "third-party"]);
 
 function validId(value) {
   return typeof value === "string" && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(value);
@@ -18,6 +19,9 @@ function validateAdapter(adapter) {
   }
   if (!EXECUTION_KINDS.has(adapter.execution)) {
     throw new TypeError(`Unsupported execution kind for adapter ${adapter.id}.`);
+  }
+  if (adapter.owner !== undefined && !ADAPTER_OWNERS.has(adapter.owner)) {
+    throw new TypeError(`Unsupported adapter owner for ${adapter.id}.`);
   }
   if (!Array.isArray(adapter.tasks) || !adapter.tasks.length ||
       adapter.tasks.some(task => typeof task !== "string" || !task.trim())) {
@@ -56,7 +60,8 @@ export class ModelRuntimeRegistry {
       id: adapter.id,
       execution: adapter.execution,
       tasks: [...adapter.tasks],
-      provider: adapter.provider || adapter.id
+      provider: adapter.provider || adapter.id,
+      owner: adapter.owner || "third-party"
     }));
   }
 
@@ -64,7 +69,8 @@ export class ModelRuntimeRegistry {
     task,
     allowHosted = false,
     preferredExecution = ["local", "user-hosted"],
-    context = {}
+    context = {},
+    independenceMode = false
   } = {}) {
     if (typeof task !== "string" || !task.trim()) {
       throw new TypeError("A model task is required.");
@@ -82,6 +88,11 @@ export class ModelRuntimeRegistry {
       if (execution === "hosted" && !allowHosted) continue;
       for (const adapter of this.#adapters.values()) {
         if (adapter.execution !== execution || !adapter.tasks.includes(task)) continue;
+        if (independenceMode && (adapter.owner !== "project-freedom" || execution === "hosted")) {
+          diagnostics.push({ adapterId: adapter.id, available: false,
+            reason: "Independence mode permits only Project Freedom-owned local runtimes." });
+          continue;
+        }
         let readiness;
         try {
           readiness = await adapter.checkAvailability(context);
@@ -114,9 +125,11 @@ export class ModelRuntimeRegistry {
       adapter: null,
       adapterId: null,
       execution: null,
-      reason: allowHosted
-        ? "No configured model adapter is ready for this task."
-        : "No local or user-hosted model adapter is ready. Hosted inference was not enabled.",
+      reason: independenceMode
+        ? "No Project Freedom-owned local model runtime is ready. Third-party and hosted adapters are disabled in independence mode."
+        : allowHosted
+          ? "No configured model adapter is ready for this task."
+          : "No local or user-hosted model adapter is ready. Hosted inference was not enabled.",
       diagnostics
     };
   }
@@ -130,7 +143,8 @@ export class ModelRuntimeRegistry {
       task: request.task,
       allowHosted: options.allowHosted === true,
       preferredExecution: options.preferredExecution || ["local", "user-hosted"],
-      context: options.context || {}
+      context: options.context || {},
+      independenceMode: options.independenceMode === true
     });
     if (!selection.available) {
       const error = new Error(selection.reason);
