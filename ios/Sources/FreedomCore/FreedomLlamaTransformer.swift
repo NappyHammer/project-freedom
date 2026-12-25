@@ -352,10 +352,9 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             pendingCache.append((key: rotatedKey, value: value))
         }
 
-        nextCache.append(pendingCache)
-
         let finalHidden = try FreedomTensorMath.rmsNorm(hidden, weights: outputNorm)
         let logits = try linear(finalHidden, weights: output, outputWidth: c.vocabularySize)
+        nextCache.append(pendingCache)
         return FreedomLlamaOutput(
             logits: logits,
             cache: nextCache
