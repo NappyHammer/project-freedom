@@ -58,4 +58,6 @@ test("cloud Firebase account changes invalidate all pending account-bound UI wor
   assert.match(app, /async function selectCloudConversation\(conversationId, authEpoch = cloudAuthSession\.capture\(\)\)/);
   assert.match(app, /cloudAuthSession\.run\(authEpoch, \(\) => freedomWorkerRequest\("\/agent\/chat"/);
   assert.match(app, /freedomFirebaseAuth\?\.currentUser !== firebaseUser/);
+  assert.match(app, /cloudAgentWorkEpoch \+= 1;\s*setCloudAgentWorking\(false\);/);
+  assert.match(app, /if \(workEpoch === cloudAgentWorkEpoch\)/);
 });
