@@ -183,6 +183,25 @@ test("PocketPal provider is available in the UI and cached for offline app loadi
 });
 
 
+test("Photos and Files are distinct in the PWA and photos stay on same-device PocketPal", async () => {
+  const provider = await readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
+  const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
+  assert.match(html, /id="unified-photos-button"/);
+  assert.match(html, /id="unified-photos" type="file" accept="image\/\*" multiple/);
+  assert.match(html, /id="unified-files-button"/);
+  assert.match(html, /id="unified-files" type="file" multiple/);
+  assert.match(app, /async function preparePocketPalPhoto/);
+  assert.match(app, /type: "image_url", image_url: \{ url \}/);
+  assert.match(app, /Remote endpoints are blocked for image attachments/);
+  assert.match(app, /No cloud fallback was attempted/);
+  assert.match(provider, /data:image\\\/(?:jpeg|png|webp);base64/);
+  assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos/);
+  assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
+  assert.match(nativeApp, /data:image\/jpeg;base64,/);
+  assert.match(nativeApp, /PocketPalError.imageEndpointMustBeLocal/);
+  assert.match(nativeApp, /selectedPhotoData\.isEmpty/);
+});
+
 test("PocketPal credentials remain tab-scoped and requests have a bounded timeout", () => {
   const provider = readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
   return provider.then(source => {
