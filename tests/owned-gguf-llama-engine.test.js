@@ -182,3 +182,13 @@ test("requires local byte and hash adapters and rejects unsupported manifest arc
   const { engine } = setup({ architecture: "other" });
   await assert.rejects(() => engine.load(), /fingerprinted Llama model manifest/);
 });
+
+test("accepts a stable vault identifier independent of the GGUF display name", async () => {
+  const { engine } = setup({ modelId: "d34db33f-0000-4000-8000-000000000001" });
+  const loaded = await engine.load();
+  assert.equal(loaded.loaded, true);
+  assert.equal(loaded.modelId, "d34db33f-0000-4000-8000-000000000001");
+  assert.equal(engine.backendInfo.name, "tiny-llama");
+  await engine.unload();
+});
+
