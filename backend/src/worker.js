@@ -145,7 +145,10 @@ export class FreedomState {
       const current = (await this.state.storage.get("agentConversations")) || [];
       const existing = current.find(item => item.id === conversationId);
       const firstUserMessage = body.messages.find(item => item.role === "user")?.content || "";
-      const title = existing?.title || (firstUserMessage.trim().slice(0, 64) || "New chat");
+      const generatedTitle = firstUserMessage.trim().slice(0, 64);
+      const title = existing?.title && existing.title !== "New chat"
+        ? existing.title
+        : (generatedTitle || existing?.title || "New chat");
       const metadata = {
         id: conversationId,
         title,
