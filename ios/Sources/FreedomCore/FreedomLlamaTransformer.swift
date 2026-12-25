@@ -379,6 +379,21 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             )
         case .q6k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            if let quantizedExecutor = matrixExecutor as? any FreedomQ6KMatrixVectorExecuting {
+                do {
+                    if let result = try quantizedExecutor.multiplyQ6K(
+                        descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                        input: input, rows: outputWidth, columns: input.count
+                    ) {
+                        guard result.count == outputWidth, result.allSatisfy(\\.isFinite) else {
+                            throw FreedomTensorMathError.nonFiniteInput
+                        }
+                        return result
+                    }
+                } catch {
+                    // Device failures fall back to Freedom's CPU reference implementation.
+                }
+            }
             return try FreedomQ6KMatrixVector.multiply(
                 descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                 input: input, rows: outputWidth, columns: input.count
