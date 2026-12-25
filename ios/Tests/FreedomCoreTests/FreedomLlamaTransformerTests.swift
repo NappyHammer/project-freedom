@@ -1,0 +1,89 @@
+import XCTest
+@testable import FreedomCore
+
+final class FreedomLlamaTransformerTests: XCTestCase {
+    private func configuration(contextLength: Int = 8) throws -> FreedomLlamaConfiguration {
+        try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1,
+            contextLength: contextLength,
+            hiddenSize: 4,
+            intermediateSize: 8,
+            attentionHeads: 2,
+            kvHeads: 1,
+            headDimension: 2,
+            vocabularySize: 4,
+            ropeTheta: 10_000
+        ))
+    }
+
+    private func weights() -> [String: [Float]] {
+        [
+            "token_embd.weight": [Float](repeating: 0, count: 16),
+            "output_norm.weight": [Float](repeating: 1, count: 4),
+            "output.weight": [Float](repeating: 0, count: 16),
+            "blk.0.attn_norm.weight": [Float](repeating: 1, count: 4),
+            "blk.0.attn_q.weight": [Float](repeating: 0, count: 8),
+            "blk.0.attn_k.weight": [Float](repeating: 0, count: 4),
+            "blk.0.attn_v.weight": [Float](repeating: 0, count: 4),
+            "blk.0.attn_output.weight": [Float](repeating: 0, count: 8),
+            "blk.0.ffn_norm.weight": [Float](repeating: 1, count: 4),
+            "blk.0.ffn_gate.weight": [Float](repeating: 0, count: 32),
+            "blk.0.ffn_up.weight": [Float](repeating: 0, count: 32),
+            "blk.0.ffn_down.weight": [Float](repeating: 0, count: 32)
+        ]
+    }
+
+    func testRunsSingleTokenAndAdvancesGroupedQueryKVCache() throws {
+        let model = try FreedomLlamaTransformer(
+            configuration: configuration(),
+            weights: weights()
+        )
+        let first = try model.forward(tokenID: 1, position: 0)
+        XCTAssertEqual(first.logits.count, 4)
+        XCTAssertEqual(first.logits, [0, 0, 0, 0])
+        XCTAssertEqual(first.cache.position, 1)
+        XCTAssertEqual(first.cache.layers.count, 1)
+        XCTAssertEqual(first.cache.layers[0].keys.count, 2)
+        XCTAssertEqual(first.cache.layers[0].values.count, 2)
+
+        let second = try model.forward(tokenID: 2, position: 1, cache: first.cache)
+        XCTAssertEqual(second.logits.count, 4)
+        XCTAssertEqual(second.cache.position, 2)
+        XCTAssertEqual(second.cache.layers[0].keys.count, 4)
+        XCTAssertEqual(second.cache.layers[0].values.count, 4)
+    }
+
+    func testRejectsInvalidTokenPositionAndCache() throws {
+        let model = try FreedomLlamaTransformer(
+            configuration: configuration(contextLength: 1),
+            weights: weights()
+        )
+        XCTAssertThrowsError(try model.forward(tokenID: 4, position: 0))
+        XCTAssertThrowsError(try model.forward(tokenID: 0, position: 1))
+        XCTAssertThrowsError(try model.forward(tokenID: 0, position: 0, cache:
+            FreedomLlamaKVCache(position: 1, layers: [])
+        ))
+    }
+
+    func testRejectsMissingMalformedAndNonFiniteWeights() throws {
+        var missing = weights()
+        missing.removeValue(forKey: "blk.0.attn_q.weight")
+        XCTAssertThrowsError(try FreedomLlamaTransformer(
+            configuration: configuration(), weights: missing
+        )) {
+            XCTAssertEqual($0 as? FreedomLlamaError, .missingWeight("blk.0.attn_q.weight"))
+        }
+
+        var malformed = weights()
+        malformed["blk.0.attn_q.weight"] = [0]
+        XCTAssertThrowsError(try FreedomLlamaTransformer(
+            configuration: configuration(), weights: malformed
+        ))
+
+        var nonFinite = weights()
+        nonFinite["output.weight"]?[0] = .infinity
+        XCTAssertThrowsError(try FreedomLlamaTransformer(
+            configuration: configuration(), weights: nonFinite
+        ))
+    }
+}
