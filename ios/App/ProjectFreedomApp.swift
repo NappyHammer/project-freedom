@@ -362,21 +362,32 @@ private struct ConversationView: View {
     }
 
     private func messageBubble(_ message: ChatMessage) -> some View {
-        HStack {
-            if message.role == .assistant {
-                bubble(message, color: Color(uiColor: .secondarySystemBackground))
-                Spacer(minLength: 36)
-            } else {
-                Spacer(minLength: 36)
-                bubble(message, color: Color.accentColor.opacity(0.16))
+        if message.role == .assistant {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 28, height: 28)
+                    .background(Color(uiColor: .secondarySystemBackground), in: Circle())
+                Text(message.text)
+                    .font(.body)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: 720, alignment: .leading)
+        } else {
+            HStack {
+                Spacer(minLength: 42)
+                Text(message.text)
+                    .font(.body)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
+                    .frame(maxWidth: 520, alignment: .trailing)
+            }
+            .frame(maxWidth: 720)
         }
-    }
-
-    private func bubble(_ message: ChatMessage, color: Color) -> some View {
-        Text(message.text).padding(12)
-            .background(color, in: RoundedRectangle(cornerRadius: 16))
-            .frame(maxWidth: 300, alignment: .leading)
     }
 
     @MainActor
