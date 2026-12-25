@@ -7,7 +7,7 @@ const SKIP = new Set([".git", "node_modules", "dist", "build", "coverage", ".nex
 const SECRET = /(?:^|[._-])(?:secrets?|credentials?|private|signing|certificates?)(?:[._-]|$)|(?:^|\/)(?:\.env(?:\..*)?|.*\.pem|.*\.key)$/i;
 const PROTECTED = [
   /^\.github\/workflows\//,
-  /^core\/(?:permissions|security|self-improvement-policy)(?:\/|$)/,
+  /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
