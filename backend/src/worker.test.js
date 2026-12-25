@@ -1840,7 +1840,7 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
     delete env.FREEDOM_API_TOKEN;
     env.FIREBASE_PROJECT_ID = "freedom-test-12345";
-    env.FIREBASE_ALLOWED_EMAILS = "agent-user@example.test";
+    env.FIREBASE_ALLOWED_EMAILS = "agent-user@example.test,other-user@example.test";
     env.AI = { async run(model, options) {
       if (model === "@cf/black-forest-labs/flux-1-schnell") {
         assert.deepEqual(options, { prompt: "A red fox in a snowy forest", steps: 4 });
@@ -1894,16 +1894,86 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     assert.deepEqual(history.data.messages.map(item => item.role), ["user", "assistant"]);
     assert.equal(history.data.messages[0].content, "Hello");
 
+    const emptyConversation = await call("/agent/history", {
+      method: "POST",
+      body: { conversationId: "empty_thread", messages: [] }
+    });
+    assert.equal(emptyConversation.response.status, 200);
+    assert.equal(emptyConversation.data.conversation.id, "empty_thread");
+    const firstEmptyThreadMessage = await call("/agent/chat", {
+      method: "POST",
+      body: { message: "First message after creating a blank chat", conversationId: "empty_thread" }
+    });
+    assert.equal(firstEmptyThreadMessage.response.status, 200);
+
+    const secondChat = await call("/agent/chat", {
+      method: "POST",
+      body: { message: "A separate conversation", conversationId: "thread_2" }
+    });
+    assert.equal(secondChat.response.status, 200);
+    const defaultHistory = await call("/agent/history");
+    assert.equal(defaultHistory.data.messages[0].content, "Hello", "the default conversation must remain unchanged");
+    const secondHistory = await call("/agent/history?conversationId=thread_2");
+    assert.equal(secondHistory.data.messages[0].content, "A separate conversation");
+    const conversations = await call("/agent/conversations");
+    assert.deepEqual(conversations.data.conversations.map(item => item.id).sort(), ["default", "empty_thread", "thread_2"]);
+    assert.equal(conversations.data.conversations.find(item => item.id === "thread_2").title, "A separate conversation");
+    assert.equal(conversations.data.conversations.find(item => item.id === "empty_thread").title,
+      "First message after creating a blank chat", "the initial placeholder title should be replaced after the first message");
+    const invalidConversation = await call("/agent/chat", {
+      method: "POST",
+      body: { message: "Bad ID", conversationId: "../other-user" }
+    });
+    assert.equal(invalidConversation.response.status, 400);
+
+    const otherUserToken = await createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/freedom-test-12345",
+      aud: "freedom-test-12345",
+      sub: "other-user",
+      user_id: "other-user",
+      email: "other-user@example.test",
+      email_verified: true,
+      iat: now - 10,
+      auth_time: now - 20,
+      exp: now + 3500,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-agent-key");
+    const otherUserHistoryResponse = await worker.fetch(new Request("https://freedom.test/agent/history?conversationId=thread_2", {
+      headers: { authorization: "Bearer " + otherUserToken, origin: env.FREEDOM_APP_ORIGIN }
+    }), env);
+    assert.equal(otherUserHistoryResponse.status, 200);
+    assert.deepEqual((await otherUserHistoryResponse.json()).messages, [],
+      "a different authenticated account must never see another user's conversation");
+    const otherUserListResponse = await worker.fetch(new Request("https://freedom.test/agent/conversations", {
+      headers: { authorization: "Bearer " + otherUserToken, origin: env.FREEDOM_APP_ORIGIN }
+    }), env);
+    assert.deepEqual((await otherUserListResponse.json()).conversations, []);
+
     const exported = await call("/account/export");
     assert.equal(exported.data.agentMessages.length, 2);
+    assert.equal(exported.data.agentConversations.length, 3);
+    assert.equal(exported.data.agentConversations.find(item => item.id === "thread_2").messages[0].content, "A separate conversation");
     assert.deepEqual(exported.data.agentNotes, []);
+
     const longMessage = "A".repeat(10_000);
     const longChat = await call("/agent/chat", { method: "POST", body: { message: longMessage } });
     assert.equal(longChat.response.status, 200);
     const longHistory = await call("/agent/history");
     assert.equal(longHistory.data.messages.at(-2).content.length, 10_000);
+    const secondHistoryAfterLongChat = await call("/agent/history?conversationId=thread_2");
+    assert.equal(secondHistoryAfterLongChat.data.messages[0].content, "A separate conversation",
+      "long messages in one thread must not leak into another thread");
     const tooLong = await call("/agent/chat", { method: "POST", body: { message: "A".repeat(12_001) } });
     assert.equal(tooLong.response.status, 400);
+
+    const deletedConversation = await call("/agent/conversations/thread_2", { method: "DELETE" });
+    assert.equal(deletedConversation.response.status, 200);
+    const deletedHistory = await call("/agent/history?conversationId=thread_2");
+    assert.deepEqual(deletedHistory.data.messages, []);
+    const afterDeleteList = await call("/agent/conversations");
+    assert.ok(!afterDeleteList.data.conversations.some(item => item.id === "thread_2"));
+    const deleteMissing = await call("/agent/conversations/not_found", { method: "DELETE" });
+    assert.equal(deleteMissing.response.status, 404);
 
     const imagePreflight = await worker.fetch(new Request("https://freedom.test/agent/image", {
       method: "OPTIONS",
@@ -1914,6 +1984,37 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
       }
     }), env);
     assert.equal(imagePreflight.status, 204);
+
+    const historyPreflight = await worker.fetch(new Request("https://freedom.test/agent/history", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization,content-type"
+      }
+    }), env);
+    assert.equal(historyPreflight.status, 204);
+    assert.match(historyPreflight.headers.get("access-control-allow-methods") || "", /GET, POST/);
+    const deletePreflight = await worker.fetch(new Request("https://freedom.test/agent/conversations/thread_2", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "DELETE",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(deletePreflight.status, 204);
+    assert.match(deletePreflight.headers.get("access-control-allow-methods") || "", /DELETE/);
+
+    const conversationsPreflight = await worker.fetch(new Request("https://freedom.test/agent/conversations", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(conversationsPreflight.status, 204);
 
     const preflight = await worker.fetch(new Request("https://freedom.test/agent/chat", {
       method: "OPTIONS",
@@ -2350,4 +2451,26 @@ test("native clients without a browser Origin reach the Firebase-authenticated A
     Date.now = realNow;
     globalThis.fetch = originalFetch;
   }
+});
+
+test("cloud conversation storage refuses overflow instead of silently pruning older chats", async () => {
+  const state = new MemoryNamespace().instance;
+  for (let index = 0; index < 50; index++) {
+    const response = await state.fetch(new Request("https://state/agent/history", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ conversationId: "thread_" + index, messages: [] })
+    }));
+    assert.equal(response.status, 200);
+  }
+  const overflow = await state.fetch(new Request("https://state/agent/history", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ conversationId: "thread_overflow", messages: [] })
+  }));
+  assert.equal(overflow.status, 409);
+  const listed = await state.fetch(new Request("https://state/agent/conversations"));
+  const conversations = await listed.json();
+  assert.equal(conversations.conversations.length, 50);
+  assert.ok(conversations.conversations.some(item => item.id === "thread_0"));
 });

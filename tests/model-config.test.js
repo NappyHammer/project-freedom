@@ -118,7 +118,12 @@ test("unified assistant routes plain-language image, video, compilation, and res
   assert.match(html, /id="unified-form"/);
   assert.match(html, /id="unified-input"/);
   assert.match(html, /id="unified-messages"/);
-  assert.ok(app.includes("Advanced controls and connection settings"));
+  const toolsView = html.slice(html.indexOf('<section class="view" id="tools">'), html.indexOf('<section class="view" id="approvals">'));
+  assert.ok(toolsView.includes('id="local-model-choice"'));
+  assert.ok(toolsView.includes('id="image-gen-form"'));
+  assert.ok(toolsView.includes('id="cloud-agent-form"'));
+  assert.doesNotMatch(app, /chatView\.append\(advanced\)/);
+  assert.match(app, /thread\.append\(cloudAgentMessages\)/);
   const intent = await readFile(new URL("../unified-intent.js", import.meta.url), "utf8");
   assert.ok(app.includes('import { classifyUnifiedRequest } from "./unified-intent.js";'));
   assert.ok(app.includes('const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);'));
@@ -187,4 +192,29 @@ test("PocketPal credentials remain tab-scoped and requests have a bounded timeou
     assert.match(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY,JSON\.stringify\(\{baseUrl,enabled\}\)\)/);
     assert.doesNotMatch(app, /localStorage\.setItem\(POCKETPAL_SETTINGS_KEY[^;]*apiKey/);
   });
+});
+
+
+test("conversation history UI exposes real server-backed conversation switching", () => {
+  assert.match(html, /id="conversation-sidebar"/);
+  assert.match(html, /id="conversation-toggle"/);
+  assert.match(html, /id="new-conversation"/);
+  assert.match(html, /id="conversation-list"/);
+  assert.match(app, /freedomWorkerRequest\("\/agent\/conversations"\)/);
+  assert.match(app, /freedomWorkerRequest\("\/agent\/history\?conversationId="/);
+  assert.match(app, /body: \{ message, conversationId: activeConversationId \}/);
+  assert.match(app, /function createCloudConversation\(\)/);
+  assert.match(app, /async function deleteCloudConversation\(conversationId\)/);
+  assert.match(app, /cloudConversationSelectionVersion/);
+  assert.match(app, /function setCloudAgentWorking\(isWorking\)/);
+  assert.match(app, /if \(cloudAgentIsWorking\) return;/);
+  assert.match(app, /button\.disabled = cloudAgentIsWorking/);
+  assert.match(app, /setCloudAgentWorking\(true\)/);
+  assert.match(app, /setCloudAgentWorking\(false\)/);
+  assert.match(app, /selectionVersion !== cloudConversationSelectionVersion/);
+  assert.match(app, /Ignore stale responses when the user has already selected or created another conversation/);
+  assert.match(app, /\/agent\/conversations\//);
+  const appVersion = html.match(/app\.js\?v=(\d+)/)?.[1];
+  assert.ok(appVersion, "index.html must declare the current app version");
+  assert.ok(serviceWorker.includes("project-freedom-shell-v" + appVersion));
 });

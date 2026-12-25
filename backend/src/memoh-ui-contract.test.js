@@ -50,6 +50,10 @@ test("service worker pre-cache follows the app script cache-busting version", ()
   const script = html.match(/src="(app\.js\?v=\d+)"/)?.[1];
   assert.ok(script, "index.html must declare a versioned app.js URL");
   assert.ok(sw.includes("./" + script), "service worker must pre-cache the same app.js URL");
+  assert.ok(sw.includes('"./core/model-runtime.js"'));
+  assert.ok(sw.includes('"./core/capability-registry.js"'));
+  assert.ok(sw.includes('"./core/task-orchestrator.js"'));
+  assert.ok(sw.includes('"./core/memory-store.js"'));
 });
 
 test("Memoh connection and bot changes invalidate stale asynchronous responses", () => {
@@ -165,21 +169,32 @@ test("local model checks for a usable WebGPU adapter before downloading", () => 
   assert.match(app, /could not create a WebGPU adapter/i);
 });
 
-test("local chat streams tokens and exposes a stop-generation control", () => {
+test("local chat streams through the provider-neutral runtime and exposes a stop-generation control", () => {
   assert.match(html, /id="stop-local-generation"/);
+  assert.match(app, /modelRuntime\.register\(\{/);
+  assert.match(app, /id: "local\.webgpu"/);
   assert.match(app, /stream:true/);
-  assert.match(app, /for await\(const chunk of stream\)/);
+  assert.match(app, /for await\s*\(const chunk of stream\)/);
   assert.match(app, /engine\.interruptGenerate\(\)/);
+  assert.match(app, /modelRuntime\.generate\(/);
   assert.match(app, /localGenerationActive/);
 });
 
 
-test("local model prompt bounds saved notes and recent conversation to its small context window", () => {
-  assert.match(app, /noteContext=notes\.map\(n=>"- "\+n\)\.join\("\\n"\)\.slice\(0,1600\)/);
-  assert.match(app, /recentHistory=history\.slice\(-8\)/);
-  assert.match(app, /\.\.\.recentHistory\],temperature/);
-  assert.match(app, /String\(m\.content\)\.slice\(0,1000\)/);
+test("local chat prepares bounded memory and history through registered capabilities", () => {
+  assert.ok(app.includes('import { CapabilityRegistry } from "./core/capability-registry.js";'));
+  assert.ok(app.includes('import { TaskOrchestrator } from "./core/task-orchestrator.js";'));
+  assert.ok(app.includes('id: "memory.notes.read"'));
+  assert.ok(app.includes('notes.map(note => "- " + note).join("\\n").slice(0, maxCharacters)'));
+  assert.ok(app.includes('maxCharacters:1600'));
+  assert.ok(app.includes('id: "conversation.history.read"'));
+  assert.ok(app.includes('history.slice(-limit)'));
+  assert.ok(app.includes('maxMessageCharacters:1000'));
+  assert.ok(app.includes('taskOrchestrator.run({'));
+  assert.ok(app.includes('messages:[{role:"system",content:system},...recentHistory]'));
+  assert.ok(app.includes('preferredExecution:usePocketPal?["user-hosted"]:["local"]'));
 });
+
 
 test("Memoh browser bootstrap displays its development-only credential warning", () => {
   assert.match(html, /Direct browser mode is development-only/);
@@ -444,3 +459,15 @@ test("Memoh connected services use bot-scoped APIs and safe DOM rendering", () =
   assert.ok(!app.includes("memohConnectors.innerHTML"));
 });
 
+
+
+test("local notes and chat use the provider-neutral memory contract with legacy migration", () => {
+  assert.match(app, /import \{ MemoryStore, createWebStorageMemoryAdapter \} from "\.\/core\/memory-store\.js"/);
+  assert.match(app, /new MemoryStore\(\{ adapter: createWebStorageMemoryAdapter\(localStorage\) \}\)/);
+  assert.match(app, /memoryStore\.get\(notesKey, \[\]\)/);
+  assert.match(app, /memoryStore\.set\(chatKey,\s*history\.slice\(-30\)\)/);
+  assert.match(app, /async function migrateLegacyLocalMemory\(\)/);
+  assert.match(app, /freedom-notes-v1/);
+  assert.match(app, /freedom-chat-v1/);
+  assert.match(app, /memoryStore\.delete\(notesKey\)/);
+});

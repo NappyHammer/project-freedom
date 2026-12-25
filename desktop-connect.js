@@ -1,0 +1,82 @@
+const $=id=>document.getElementById(id);
+let endpoint="",deviceToken="",requestId="",deliverySecret="",certificateVerified=false;
+const hex=s=>String(s||"").toLowerCase().replace(/^sha256:/,"").replace(/[^a-f0-9]/g,"");
+async function api(path,body,token=""){
+ const response=await fetch(endpoint+path,{method:body?"POST":"GET",headers:{...(body?{"content-type":"application/json"}:{}),...(token?{authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined,cache:"no-store",credentials:"omit",redirect:"error"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||("Desktop returned HTTP "+response.status));
+ return data;
+}
+function secureEndpoint(){const u=new URL($("endpoint").value.trim());if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)throw new Error("Use a plain HTTPS desktop URL with no username, password, query, or fragment.");return u.origin;}
+function invalidateTrustCheck(){certificateVerified=false;$("pair").disabled=true;$("fingerprint").textContent="";$("certificate-status").textContent="Re-verify the certificate and live HTTPS identity after changing these values.";}
+$("endpoint").addEventListener("change",()=>{invalidateTrustCheck();try{const base=secureEndpoint();$("certificate-download").href=base+"/desktop-certificate.cer";$("profile-download").href=base+"/desktop-trust.mobileconfig";}catch{$("certificate-download").href="#";$("profile-download").href="#";}});
+$("expected-fingerprint").addEventListener("input",invalidateTrustCheck);
+$("certificate-file").addEventListener("change",invalidateTrustCheck);
+$("profile-file").addEventListener("change",invalidateTrustCheck);
+$("verify-certificate").addEventListener("click",async()=>{
+ const file=$("certificate-file").files?.[0],expected=hex($("expected-fingerprint").value);
+ $("certificate-status").textContent="";
+ const profile=$("profile-file").files?.[0];
+ if(!file||!profile||expected.length!==64){$("certificate-status").textContent="Enter the full 64-character SHA-256 fingerprint and select both downloaded files (.cer and .mobileconfig).";return;}
+ try{
+  const certBytes=await file.arrayBuffer();
+  const digest=await crypto.subtle.digest("SHA-256",certBytes);
+  const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  if(actual!==expected)throw new Error("Certificate fingerprint mismatch. Do not install either file.");
+  const xml=new DOMParser().parseFromString(await profile.text(),"application/xml");
+  if(xml.querySelector("parsererror"))throw new Error("The downloaded trust profile is not valid XML.");
+  const keys=Array.from(xml.querySelectorAll("key"));
+  const payload=keys.find(node=>node.textContent==="PayloadContent"&&node.nextElementSibling?.tagName==="data")?.nextElementSibling;
+  if(payload?.tagName!=="data")throw new Error("The trust profile does not contain a certificate payload.");
+  const embedded=payload.textContent.replace(/\s/g,"");
+  const bytes=Array.from(new Uint8Array(certBytes),b=>String.fromCharCode(b)).join("");
+  const actualBase64=btoa(bytes);
+  if(embedded!==actualBase64||!xml.documentElement.textContent.includes("com.apple.security.root"))throw new Error("The profile does not embed the exact verified desktop root certificate. Do not install it.");
+  certificateVerified=true; $("pair").disabled=true;
+  $("certificate-status").textContent="Verified: certificate fingerprint matches the Windows dashboard, and the profile embeds those exact certificate bytes. Install the profile and enable full trust in iPhone Settings, then verify the live HTTPS identity below.";
+ }catch(e){certificateVerified=false;$("pair").disabled=true;$("certificate-status").textContent=e.message||"Certificate verification failed.";}
+});
+$("inspect").addEventListener("click",async()=>{
+ $("pair").disabled=true;$("fingerprint").textContent="Checking the desktop's HTTPS identity…";
+ try{
+  endpoint=secureEndpoint();
+  if(!certificateVerified)throw new Error("Verify the downloaded certificate and matching iPhone profile first.");
+  const identity=await api("/v1/security/identity");
+  if(identity.transport!=="https"||!/^sha256:[a-f0-9]{64}$/i.test(identity.certificateFingerprint||""))throw new Error("The desktop returned an invalid TLS identity.");
+  if(hex(identity.certificateFingerprint)!==hex($("expected-fingerprint").value))throw new Error("The live desktop HTTPS certificate does not match the fingerprint verified from the desktop dashboard. Stop and check the endpoint.");
+  $("fingerprint").textContent="Live HTTPS identity verified. Its SHA-256 fingerprint matches the desktop dashboard and the downloaded, verified trust profile.";
+  $("pair").disabled=false;
+ }catch(e){$("fingerprint").textContent=e.message+" If the browser reports a certificate error, stop and complete the iPhone certificate-trust setup first.";}
+});
+$("pair").addEventListener("click",async()=>{
+ $("pair").disabled=true;$("pair-status").textContent="Submitting a limited device request…";
+ try{
+  endpoint=secureEndpoint();
+  const sessionId=$("session").value.trim(),code=$("code").value.trim();
+  if(!sessionId||!code)throw new Error("Enter the session ID and one-time code from the desktop dashboard.");
+  const secretBytes=crypto.getRandomValues(new Uint8Array(32));deliverySecret=btoa(Array.from(secretBytes,b=>String.fromCharCode(b)).join("")).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const request=await api("/v1/pairing/request",{sessionId,code,deviceName:"Project Freedom iPhone browser",deliverySecret});
+  requestId=request.requestId;$("pair-status").textContent="Request submitted. Approve this device in the Windows desktop dashboard. Waiting for approval…";
+  const started=Date.now();
+  while(Date.now()-started<180000){
+   await new Promise(r=>setTimeout(r,2500));
+   const result=await api("/v1/pairing/claim",{requestId,deliverySecret});
+   if(result.status==="approved"&&typeof result.token==="string"){
+    deviceToken=result.token;deliverySecret="";$("setup").classList.add("hidden");$("connected").classList.remove("hidden");$("pair-status").textContent="";$("device-status").textContent="Paired successfully. Device token is memory-only.";loadModels().catch(e=>$("device-status").textContent="Paired, but model discovery failed: "+e.message);return;
+   }
+   if(result.status==="rejected")throw new Error("The desktop owner rejected this pairing request.");
+   $("pair-status").textContent="Waiting for desktop owner approval…";
+  }
+  throw new Error("Pairing timed out. Create a fresh session and code on the desktop.");
+ }catch(e){deviceToken="";deliverySecret="";$("pair-status").textContent=e.message;$("pair").disabled=false;}
+});
+async function loadModels(){const data=await api("/v1/models",null,deviceToken);$("models-list").textContent=(data.models||[]).map(m=>m.name||m.id||"Local model").join(", ")||"No local models are currently available.";}
+$("models").addEventListener("click",()=>loadModels().catch(e=>$("device-status").textContent=e.message));
+$("send").addEventListener("click",async()=>{
+ const prompt=$("prompt").value.trim();if(!prompt)return;
+ $("send").disabled=true;$("chat").insertAdjacentHTML("beforeend",'<div class="bubble user"></div>');$("chat").lastElementChild.textContent=prompt;$("prompt").value="";
+ try{const result=await api("/v1/chat",{prompt},deviceToken);const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=result.text||"The model returned no text."; $("chat").append(bubble);}
+ catch(e){const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent="Desktop request failed: "+e.message;$("chat").append(bubble);}
+ finally{$("send").disabled=false;$("chat").scrollTop=$("chat").scrollHeight;}
+});
+$("disconnect").addEventListener("click",()=>{deviceToken="";deliverySecret="";requestId="";endpoint="";$("connected").classList.add("hidden");$("setup").classList.remove("hidden");$("pair").disabled=true;$("fingerprint").textContent="";$("pair-status").textContent="Disconnected. The device credential has been cleared from this page.";$("endpoint").value="";});

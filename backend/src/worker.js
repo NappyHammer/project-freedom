@@ -106,8 +106,38 @@ export class FreedomState {
       });
       return json({ ok: true });
     }
+    const conversationDeleteMatch = url.pathname.match(/^\/agent\/conversations\/([A-Za-z0-9_-]{1,64})$/);
+    if (conversationDeleteMatch && request.method === "DELETE") {
+      const conversationId = conversationDeleteMatch[1];
+      const conversations = (await this.state.storage.get("agentConversations")) || [];
+      const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
+      const exists = conversations.some(item => item.id === conversationId) ||
+        (conversationId === "default" && legacyMessages.length > 0);
+      if (!exists) return json({ error: "Conversation not found." }, 404);
+      await this.state.storage.delete("agentConversation:" + conversationId);
+      await this.state.storage.put("agentConversations", conversations.filter(item => item.id !== conversationId));
+      if (conversationId === "default") await this.state.storage.delete("agentMessages");
+      return json({ ok: true, conversationId });
+    }
+    if (url.pathname === "/agent/conversations" && request.method === "GET") {
+      const conversations = (await this.state.storage.get("agentConversations")) || [];
+      const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
+      const hasLegacy = legacyMessages.length > 0 && !conversations.some(item => item.id === "default");
+      const items = hasLegacy
+        ? [{ id: "default", title: "Previous conversation", createdAt: null,
+            updatedAt: legacyMessages.at(-1)?.createdAt || null, messageCount: legacyMessages.length }, ...conversations]
+        : conversations;
+      return json({ conversations: items.slice(0, 50).sort((a, b) =>
+        String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""))) });
+    }
     if (url.pathname === "/agent/history" && request.method === "GET") {
-      return json({ messages: ((await this.state.storage.get("agentMessages")) || []).slice(-40) });
+      const conversationId = url.searchParams.get("conversationId") || "default";
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(conversationId)) {
+        return json({ error: "Conversation ID is invalid." }, 400);
+      }
+      const stored = await this.state.storage.get("agentConversation:" + conversationId);
+      const legacy = conversationId === "default" ? (await this.state.storage.get("agentMessages")) || [] : [];
+      return json({ messages: (stored || legacy).slice(-40) });
     }
     if (url.pathname === "/agent/history" && request.method === "POST") {
       let body;
@@ -115,14 +145,42 @@ export class FreedomState {
       catch { return json({ error: "Agent history must be valid JSON." }, 400); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           !Array.isArray(body.messages) || body.messages.length > 40 ||
-          Object.keys(body).some(key => key !== "messages") ||
+          Object.keys(body).some(key => !["messages", "conversationId"].includes(key)) ||
+          (body.conversationId !== undefined &&
+            (typeof body.conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(body.conversationId))) ||
           body.messages.some(item => !item || typeof item !== "object" ||
             !["user", "assistant"].includes(item.role) ||
             typeof item.content !== "string" || item.content.length > 12_000)) {
         return json({ error: "Agent history is invalid." }, 400);
       }
-      await this.state.storage.put("agentMessages", body.messages);
-      return json({ ok: true, count: body.messages.length });
+      const conversationId = body.conversationId || "default";
+      const now = new Date().toISOString();
+      const current = (await this.state.storage.get("agentConversations")) || [];
+      const existing = current.find(item => item.id === conversationId);
+      const legacyMessages = (await this.state.storage.get("agentMessages")) || [];
+      const hasUnlistedLegacyDefault = legacyMessages.length > 0 && !current.some(item => item.id === "default");
+      const effectiveConversationCount = current.length + (hasUnlistedLegacyDefault ? 1 : 0);
+      if (!existing && !(conversationId === "default" && hasUnlistedLegacyDefault) &&
+          effectiveConversationCount >= 50) {
+        return json({ error: "Conversation limit reached. Delete an old conversation before creating another." }, 409);
+      }
+      const firstUserMessage = body.messages.find(item => item.role === "user")?.content || "";
+      const generatedTitle = firstUserMessage.trim().slice(0, 64);
+      const title = existing?.title && existing.title !== "New chat"
+        ? existing.title
+        : (generatedTitle || existing?.title || "New chat");
+      const metadata = {
+        id: conversationId,
+        title,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+        messageCount: body.messages.length
+      };
+      const conversations = [metadata, ...current.filter(item => item.id !== conversationId)];
+      await this.state.storage.put("agentConversation:" + conversationId, body.messages);
+      await this.state.storage.put("agentConversations", conversations);
+      if (conversationId === "default") await this.state.storage.put("agentMessages", body.messages);
+      return json({ ok: true, count: body.messages.length, conversation: metadata });
     }
     if (url.pathname === "/agent/rate-limit" && request.method === "POST") {
       const allowed = await this.state.storage.transaction(async storage =>
@@ -388,6 +446,19 @@ export class FreedomState {
       const actions = (await this.state.storage.get("actions")) || [];
       const auditEvents = (await this.state.storage.get("auditEvents")) || [];
       const agentMessages = (await this.state.storage.get("agentMessages")) || [];
+      const storedConversations = (await this.state.storage.get("agentConversations")) || [];
+      const agentConversations = await Promise.all(storedConversations.map(async conversation => ({
+        ...conversation,
+        messages: ((await this.state.storage.get("agentConversation:" + conversation.id)) ||
+          (conversation.id === "default" ? agentMessages : [])).slice(-40)
+      })));
+      if (agentMessages.length && !agentConversations.some(item => item.id === "default")) {
+        agentConversations.push({
+          id: "default", title: "Previous conversation", createdAt: null,
+          updatedAt: agentMessages.at(-1)?.createdAt || null,
+          messageCount: agentMessages.length, messages: agentMessages.slice(-40)
+        });
+      }
       const agentNotes = (await this.state.storage.get("agentNotes")) || [];
       const improvementProposals = (await this.state.storage.get("improvementProposals")) || [];
       const codePatches = (await this.state.storage.get("codePatches")) || [];
@@ -398,6 +469,7 @@ export class FreedomState {
         actions: actions.slice(0, 200).map(publicAction),
         auditEvents: auditEvents.slice(0, 2000).map(publicAuditEvent),
         agentMessages: agentMessages.slice(-40),
+        agentConversations: agentConversations.slice(0, 50),
         agentNotes: agentNotes.slice(0, 100),
         improvementProposals: improvementProposals.slice(0, 50),
         codePatches: codePatches.slice(0, 20).map(({ patch, ...candidate }) => candidate),
@@ -1427,8 +1499,12 @@ export default {
       const actionApprovalRoute = /^\/actions\/[\w-]+\/(approve|cancel)$/.test(url.pathname);
       const routeMethods = url.pathname === "/agent/chat" || url.pathname === "/agent/image"
         ? ["POST"]
-        : url.pathname === "/agent/history"
+        : url.pathname === "/agent/conversations"
           ? ["GET"]
+          : /^\/agent\/conversations\/[A-Za-z0-9_-]{1,64}$/.test(url.pathname)
+            ? ["DELETE"]
+          : url.pathname === "/agent/history"
+            ? ["GET", "POST"]
           : url.pathname === "/account/export" || url.pathname === "/improvements" || url.pathname === "/code-patches"
         ? ["GET"]
         : url.pathname === "/actions"
@@ -1597,9 +1673,30 @@ export default {
     }
     const id = env.FREEDOM_STATE.idFromName(namespaceName);
     const stub = env.FREEDOM_STATE.get(id);
+    const publicConversationDeleteMatch = url.pathname.match(/^\/agent\/conversations\/([A-Za-z0-9_-]{1,64})$/);
+    if (publicConversationDeleteMatch && request.method === "DELETE") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud conversations require per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/agent/conversations/" + publicConversationDeleteMatch[1], { method: "DELETE" })));
+    }
+    if (url.pathname === "/agent/conversations" && request.method === "GET") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud conversations require per-user authentication." }, 403));
+      return respond(await stub.fetch(new Request("https://state/agent/conversations")));
+    }
     if (url.pathname === "/agent/history" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
-      return respond(await stub.fetch(new Request("https://state/agent/history")));
+      const conversationId = url.searchParams.get("conversationId");
+      const suffix = conversationId ? "?conversationId=" + encodeURIComponent(conversationId) : "";
+      return respond(await stub.fetch(new Request("https://state/agent/history" + suffix)));
+    }
+    if (url.pathname === "/agent/history" && request.method === "POST") {
+      if (!perUserAuthConfigured) return respond(json({ error: "Cloud agent history requires per-user authentication." }, 403));
+      const raw = await readBodyLimited(request, 65_536);
+      if (raw === null) return respond(json({ error: "Cloud agent history exceeds the 64 KB limit." }, 413));
+      return respond(await stub.fetch(new Request("https://state/agent/history", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: raw
+      })));
     }
     if (url.pathname === "/code-patches" && request.method === "GET") {
       if (!perUserAuthConfigured) return respond(json({ error: "Code candidates require per-user authentication." }, 403));
@@ -1654,12 +1751,15 @@ export default {
       catch { return respond(json({ error: "Cloud agent message must be valid JSON." }, 400)); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           typeof body.message !== "string" || !body.message.trim() || body.message.length > 12_000 ||
-          Object.keys(body).some(key => key !== "message")) {
-        return respond(json({ error: "Cloud agent message must contain only a message of 1–12,000 characters." }, 400));
+          Object.keys(body).some(key => !["message", "conversationId"].includes(key)) ||
+          (body.conversationId !== undefined &&
+            (typeof body.conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(body.conversationId)))) {
+        return respond(json({ error: "Cloud agent message must contain a message of 1–12,000 characters and an optional valid conversation ID." }, 400));
       }
+      const conversationId = body.conversationId || "default";
       const limited = await stub.fetch(new Request("https://state/agent/rate-limit", { method: "POST" }));
       if (limited.status === 429) return respond(json(await limited.json(), 429));
-      const historyResponse = await stub.fetch(new Request("https://state/agent/history"));
+      const historyResponse = await stub.fetch(new Request("https://state/agent/history?conversationId=" + encodeURIComponent(conversationId)));
       const historyData = await historyResponse.json();
       try {
         const result = await runAgentTurn({ env, stub, history: historyData.messages || [], message: body.message, userId: namespaceName });
@@ -1671,7 +1771,7 @@ export default {
         await stub.fetch(new Request("https://state/agent/history", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ messages })
+          body: JSON.stringify({ conversationId, messages })
         }));
         await stub.fetch(new Request("https://state/audit", {
           method: "POST",

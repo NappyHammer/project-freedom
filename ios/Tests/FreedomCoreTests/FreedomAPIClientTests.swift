@@ -19,6 +19,26 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertFalse(request.url?.absoluteString.contains("firebase-id-token") ?? true)
     }
 
+    func testChatRequestSupportsValidatedConversationIDs() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeChatRequest(message: "Hello", firebaseIDToken: "token", conversationID: "thread_123")
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+        XCTAssertEqual(object, ["message": "Hello", "conversationId": "thread_123"])
+        XCTAssertThrowsError(try client.makeChatRequest(message: "Hello", firebaseIDToken: "token", conversationID: "../other-user"))
+        XCTAssertThrowsError(try client.makeChatRequest(message: "Hello", firebaseIDToken: "token", conversationID: String(repeating: "x", count: 65)))
+    }
+
+    func testDeleteConversationRequestUsesAuthenticatedValidatedRoute() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeDeleteConversationRequest(conversationID: "thread_123", firebaseIDToken: "token")
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/agent/conversations/thread_123")
+        XCTAssertEqual(request.httpMethod, "DELETE")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token")
+        XCTAssertThrowsError(try client.makeDeleteConversationRequest(conversationID: "../account", firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeDeleteConversationRequest(conversationID: String(repeating: "x", count: 65), firebaseIDToken: "token"))
+    }
+
     func testChatRequestRejectsEmptyMessageAndMissingToken() throws {
         let baseURL = try XCTUnwrap(URL(string: "https://freedom.example"))
         let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))

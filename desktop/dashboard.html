@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Project Freedom · Desktop</title>
+<link rel="stylesheet" href="/dashboard.css">
+<script src="/dashboard-config.js" defer></script>
+<script src="/dashboard.js" defer></script>
+</head>
+<body>
+<header><div><p class="eyebrow">PROJECT FREEDOM</p><h1>Desktop control center</h1><p class="muted">Manage trusted devices and local AI access.</p></div><span id="connection" class="pill">Not connected</span></header>
+<main>
+<section class="panel" id="auth-panel">
+<h2>Desktop owner access</h2>
+<p>Enter the owner token created on this computer. It stays in this browser tab and is never saved by this page.</p>
+<form id="login-form"><label for="owner-token">Owner token</label><input id="owner-token" type="password" autocomplete="current-password" required><button type="submit">Unlock dashboard</button></form>
+<p id="auth-message" class="message" role="status"></p>
+</section>
+<div id="workspace" hidden>
+<section class="panel">
+<div class="section-head"><div><h2>Pair a new device</h2><p class="muted">Create a short-lived code. Enter it in Project Freedom on the iPhone.</p></div><button id="create-session">Create pairing code</button></div>
+<div id="session-result" class="session" hidden>
+<p>Server fingerprint — compare this exact value with the iPhone:</p><code id="fingerprint"></code>
+<p>Pairing session ID</p><code id="session-id"></code>
+<p>One-time code</p><code id="pairing-code"></code>
+<p class="muted" id="session-expiry"></p>
+</div>
+</section>
+<section class="panel">
+<div class="section-head"><div><h2>Pending requests</h2><p class="muted">Approve only devices you recognize.</p></div><button id="refresh">Refresh</button></div>
+<div id="pending" class="empty">No pending requests.</div>
+</section>
+<section class="panel">
+<div class="section-head"><div><h2>Trusted devices</h2><p class="muted">Revoke access immediately when a device is lost or no longer trusted.</p></div><button id="refresh-devices" class="secondary">Refresh</button></div>
+<div id="devices" class="empty">No paired devices.</div>
+</section>
+<p class="footnote">This dashboard is served by the desktop runtime. Keep the owner token private. Removing a device from an iPhone does not revoke its desktop credential; revoke it here as well.</p>
+</div>
+<p id="global-message" class="message" role="status"></p>
+</main>
+</body>
+</html>

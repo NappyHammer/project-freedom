@@ -334,7 +334,7 @@ struct MemohChatView: View {
             do {
                 let message = try await task.receive()
                 guard case .string(let text) = message else { continue }
-                await handleSocketMessage(text)
+                handleSocketMessage(text)
             } catch {
                 await MainActor.run {
                     if socket === task {

@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# Versioned group avoids an orphaned run from the previous group blocking fresh validation.
+# New runs in this group still supersede older runs for the same pull request.
+concurrency:
+  group: native-ios-v2-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
@@ -24,6 +29,7 @@ jobs:
     name: Swift core tests (Linux)
     runs-on: ubuntu-latest
     container: swift:6.1.2
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests
@@ -47,6 +53,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen"
           echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen" --version
+      - name: Run Swift core tests on Apple platforms
+        run: swift test --package-path ios
       - name: Generate Xcode project
         timeout-minutes: 5
         run: xcodegen generate --spec ios/project.yml

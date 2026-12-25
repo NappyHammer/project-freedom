@@ -11,7 +11,7 @@ This is a manual test checklist for the current draft branch. It is not evidence
 
 ## Native SwiftUI app (draft; physical-device validation pending)
 
-The native app is developed separately from the Safari/PWA checklist below. It currently includes Apple sign-in, cloud chat/history, task management, and an optional PocketPal local provider. The unsigned simulator build and a signed physical-device install are separate gates.
+The native app is developed separately from the Safari/PWA checklist below. It opens directly into a conversation-first chat screen. Use the top-right app menu to open Explore or Settings; use the top-left conversation-history menu to create or switch chats. Explore contains Calendar & Reminders, Image generation, Background tasks, Approvals, Connected agent, and Connectors. It includes Apple sign-in, cloud chat/history, and an optional PocketPal local provider. The unsigned simulator build and a signed physical-device install are separate gates.
 
 ### Before installing
 
@@ -19,6 +19,19 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 - Set `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL` in the native Xcode build configuration. Configure the Worker `FIREBASE_PROJECT_ID` and `FIREBASE_ALLOWED_EMAILS` for the Firebase project and the email claim issued for the Apple-linked account.
 - If Apple private relay is selected, allowlist the exact relay address in the Worker configuration.
 - Generate the Xcode project from `ios/project.yml`, sign it with the correct Apple Developer team, and install on a physical iPhone. Do not treat Linux Swift tests or an unsigned simulator build as a physical-device pass.
+
+### Native chat and conversation-history isolation
+
+1. Enter local-only mode and configure PocketPal. Create two conversations with clearly different first messages; confirm each receives its own title in the history menu.
+2. Send messages in the first conversation, switch to the second, send different messages, then switch back. Confirm each thread shows only its own messages.
+3. Force-quit Project Freedom and relaunch. Re-enter local-only mode and confirm both conversations and their messages are restored.
+4. Start typing a draft and attach a text file, then switch conversations. Confirm the draft and pending attachment do not leak into the newly selected thread.
+5. In Settings, clear local chat history. Confirm the local history is empty and a fresh conversation is available; relaunch and confirm the deleted threads do not return.
+6. Sign in and create two cloud conversations. Switch between them and verify their histories remain separate after relaunch.
+7. Sign out and enter local-only mode. Confirm cloud messages are not displayed in local mode. Sign back in and confirm local-only messages are not uploaded into cloud history.
+8. Delete one cloud conversation and confirm only that thread disappears. Confirm the other cloud thread and all local-only threads remain intact.
+9. Repeat the local history checks with network access disabled. Local conversations must remain usable with the configured on-device provider, and no local-only conversation data should be sent to the Freedom Worker.
+10. Record results separately for simulator and physical iPhone. App-process recreation is not a substitute for a physical-device persistence and permission check.
 
 ### Cloud account export and deletion
 
@@ -34,7 +47,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 ### Native Calendar, Reminders, Siri, and Shortcuts
 
 1. Install a signed development build on a physical iPhone running a supported iOS version. Simulator compilation alone is not a pass.
-2. Open the Calendar tab and grant Calendar and Reminders access. Confirm upcoming events and incomplete reminders load from the device's Apple data stores.
+2. From the chat screen, open the top-right app menu, choose Explore, then Calendar & Reminders. Grant Calendar and Reminders access. Confirm upcoming events and incomplete reminders load from the device's Apple data stores.
 3. Deny one permission and confirm the app shows the appropriate unavailable state without exposing the other data type. Revoke permission in iPhone Settings and confirm the app directs the user to Settings rather than repeatedly prompting.
 4. Add a harmless calendar event. Confirm the app creates a one-hour event in the default calendar and refreshes the list.
 5. Add a reminder with a due date. Confirm it appears in the default Reminders list; mark it complete and confirm its removal from the incomplete list.
@@ -47,7 +60,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 ### Native Memoh chat
 
 - Confirm connector removal requires an explicit destructive confirmation and refreshes the selected agent's connector list after success.
-1. Sign in with Apple and connect a staging Memoh account from the Connectors tab.
+1. Sign in with Apple, open the app menu, choose Explore, then Connectors to connect a staging Memoh account.
 2. Confirm the app lists only the signed-in user's agents and chat sessions.
 3. Create a new conversation, load its history, and send a harmless message after enabling the external-tool approval safeguard.
 4. Confirm the WebSocket connects through the Freedom Worker with a single-use ticket in the subprotocol, not in the URL or browser-visible provider token.
@@ -65,7 +78,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 
 ### Native action approvals
 
-1. Sign in with Apple using the configured Firebase test account and open the Approvals tab.
+1. Sign in with Apple using the configured Firebase test account, open the app menu, choose Explore, then Approvals.
 2. Confirm the queue loads only the current account's actions and displays the tool, exact target, risk, expiry, and result/error.
 3. Create or seed a test `web.search` proposal through the authenticated API. Confirm it can be reviewed and approved, then reaches completed/failed status and shows its result.
 4. Create a test `web.open` proposal with a public HTTPS target. Confirm the exact target is displayed before approval.
@@ -79,7 +92,8 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 1. Open Chat and tap the paperclip button.
 2. Select one or more TXT, Markdown, CSV, JSON, YAML, XML, or supported source/config text files from Files.
 3. Confirm the selected filenames appear above the message composer and can be cleared before sending.
-4. Send a question about the selected files. Confirm the attachment text is included in the user message for the selected chat provider.
+4. With a text file attached and the message field empty, confirm Send is enabled; send the file by itself and verify the provider receives its contents. Then attach a file with a question and confirm both are included.
+5. Send a question about the selected files. Confirm the attachment text is included in the user message for the selected chat provider.
 5. Try a binary image/PDF, unsupported extension, file larger than 200 KB, more than four files, and combined text over 6,000 characters. Confirm each is rejected before sending.
 6. Confirm imported files are read only: Project Freedom does not edit, delete, or upload them to a file-storage provider. When using cloud chat, the selected text is included in the chat request and stored as part of chat history; use local PocketPal if the content should remain on-device.
 7. Clear the attachment list before sending and confirm no file content is included.
@@ -98,10 +112,10 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 ### Native PocketPal provider
 
 1. In PocketPal, load a small model and enable its Local API server. Keep PocketPal active during testing.
-2. In Project Freedom's **Settings** tab, enter PocketPal's same-device loopback URL and API key.
+2. In Project Freedom, open the top-right app menu and choose **Settings**. Enter PocketPal's same-device loopback URL and API key.
 3. Save the key and confirm the UI reports that it is stored securely in iOS Keychain.
 4. Tap **Test PocketPal connection** and confirm the loaded model is discovered.
-5. Enable **Use PocketPal for chat**. Confirm the Chat tab shows the local-provider indicator and a harmless prompt receives a response.
+5. Enable **Use PocketPal for chat**. Confirm the main conversation screen shows the local-provider indicator and a harmless prompt receives a response.
 6. Stop PocketPal's Local API server and send another prompt. Confirm the app reports the PocketPal failure and does **not** silently send the message to cloud chat.
 7. Restart PocketPal and confirm local chat works again.
 8. Remove the saved API key. Confirm local chat is disabled and the key is no longer available.
@@ -119,6 +133,44 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 - Confirm the Worker WebSocket handshake uses the single-use ticket subprotocol and exact configured Origin; confirm the ticket never appears in the URL.
 - Background/foreground the app and verify the socket disconnects cleanly; reconnect by refreshing/reselecting the conversation.
 - Verify an invalid/expired ticket, unconfigured Memoh server, or expired upstream session fails closed with a visible error.
+
+### Native iPhone-to-Windows desktop pairing acceptance
+
+This is a physical-device acceptance test. The unsigned simulator build and unit tests do not prove LAN reachability, iOS trust prompts, Keychain persistence, or Windows firewall behavior.
+
+**Test setup**
+
+- Install the current signed development build on a physical iPhone.
+- Install the current Windows x64 Project Freedom artifact on a Windows 10/11 workstation.
+- Connect both devices to the same trusted Wi-Fi network. Do not use a guest network that isolates clients.
+- Keep the Windows workstation awake and the Project Freedom tray host running.
+- Allow Project Freedom through Windows Defender Firewall for the private network only if Windows prompts. Do not create public-network or router port-forwarding rules.
+
+**Successful pairing path**
+
+1. Start Project Freedom from the Windows Start Menu. Confirm the tray icon appears and the local dashboard opens over HTTPS.
+2. Open the dashboard and save the displayed certificate SHA-256 fingerprint for comparison. Do not share the owner token or pairing code.
+3. Create a new one-time pairing session in the dashboard.
+4. On the iPhone, open **Connect desktop** and enter the workstation's LAN HTTPS address, session ID, and code.
+5. Tap **Inspect desktop identity**. Compare every fingerprint character with the Windows dashboard. Confirm only an exact match.
+6. Tap **Pair this iPhone**. Confirm the pending request appears in the Windows dashboard with the correct device name.
+7. Approve the request with only the minimum scopes required for the test. Confirm the owner token is never displayed in the iPhone UI or returned to the phone.
+8. Confirm pairing completes and the iPhone stores the per-device credential in Keychain. Force-quit and relaunch the iPhone app; confirm the paired-device entry persists.
+9. Confirm the Windows dashboard lists the paired device and selected scopes. Test only the capabilities granted by those scopes.
+10. Revoke the device from the Windows dashboard. Confirm authenticated requests from that iPhone are rejected. Remove the local iPhone entry and confirm it does not restore access.
+
+**Negative and recovery paths**
+
+1. Enter an incorrect pairing code. Confirm no pending device is approved and no credential is stored.
+2. Create a new session and let it expire. Confirm the expired code cannot be reused.
+3. Inspect a desktop fingerprint, then change one character before confirmation. Confirm the UI does not permit pairing with a mismatched fingerprint.
+4. Stop the Windows host during pairing. Confirm the iPhone reports a visible connection failure and does not create a partial Keychain credential.
+5. Disable Wi-Fi or move the iPhone to an isolated guest network. Confirm the app reports the host as unreachable and does not attempt plaintext HTTP.
+6. Restart the Windows host during an unfinished pairing. Confirm the in-memory session is invalidated and a new code is required.
+7. Confirm revocation persists after restarting the Windows host and that the old device token remains invalid.
+8. Confirm no owner token, pairing code, delivery secret, or device bearer token appears in screenshots, app logs, activity logs, or shared diagnostic output.
+
+Record Windows version, iPhone model, iOS version, Wi-Fi topology (without SSIDs or private addresses), firewall prompt/result, pairing outcome, and redacted errors. Do not mark this acceptance test complete until every required step has been performed on the physical devices.
 
 ### Native security checks
 
@@ -251,7 +303,7 @@ The local planner only drafts proposals. It is not an autonomous executor and do
 
 ## Native iPhone Calendar & Reminders
 
-1. Launch the native app in local-only mode and open the Calendar tab. Confirm it is available without Firebase sign-in, Memoh, or a cloud Worker.
+1. Launch the native app in local-only mode, open the app menu, choose Explore, then Calendar & Reminders. Confirm it is available without Firebase sign-in, Memoh, or a cloud Worker.
 2. Tap **Grant Calendar & Reminders Access**. Confirm iOS presents the system permission prompts and the app explains why access is requested.
 3. Grant access and confirm upcoming Calendar events and incomplete Reminders appear.
 4. Add a harmless test event. Confirm it is created in the default iPhone calendar for the displayed one-hour duration.

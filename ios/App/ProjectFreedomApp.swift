@@ -15,18 +15,35 @@ struct ProjectFreedomApp: App {
 private struct ConversationView: View {
     @State private var draft = ""
     @State private var messages: [ChatMessage] = []
+    @State private var cloudConversations: [AgentConversationSummary] = []
+    @State private var activeCloudConversationID = "default"
+    @State private var pendingCloudConversationDeletion: AgentConversationSummary?
+    @State private var localConversations: [LocalConversation] = []
+    @State private var selectedLocalConversationID: UUID?
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
     private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
     @State private var rawNonce = ""
-    @State private var isWorking = false
+    @State private var workingOperationCount = 0
+
+    private var isWorking: Bool { workingOperationCount > 0 }
     @State private var errorMessage: String?
     @AppStorage("pocketPalBaseURL") private var pocketPalBaseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
     @AppStorage("firebaseAPIKey") private var firebaseAPIKey = ""
     @AppStorage("freedomAPIBaseURL") private var freedomAPIBaseURL = ""
+
+    @MainActor
+    private func beginWorking() {
+        workingOperationCount += 1
+    }
+
+    @MainActor
+    private func endWorking() {
+        workingOperationCount = max(0, workingOperationCount - 1)
+    }
 
     private var accessMode: FreedomAccessMode {
         authSession == nil ? .localOnly : .authenticated
@@ -55,50 +72,108 @@ private struct ConversationView: View {
                 if authSession == nil && !isLocalOnlyMode {
                     signInView
                 } else {
-                    TabView {
-                        conversation
-                            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        LocalCalendarView()
-                            .tabItem { Label("Calendar", systemImage: "calendar") }
-                        if accessMode.canUseCloudFeatures {
-                            ImageGenerationView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Images", systemImage: "photo.badge.plus") }
-                        }
-                        if accessMode.canUseCloudFeatures {
-                            TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Tasks", systemImage: "checklist") }
-                            ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
-                            MemohChatView(
-                                authSession: authSession,
-                                firebaseClient: firebaseClient,
-                                apiClient: freedomClient,
-                                appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
-                            )
-                            .tabItem { Label("Agent Chat", systemImage: "bubble.left.and.bubble.right.fill") }
-                            MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
-                                .tabItem { Label("Connectors", systemImage: "puzzlepiece.extension") }
-                        }
-                        SettingsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient, onClearLocalHistory: clearLocalHistory)
-                            .tabItem { Label("Settings", systemImage: "gearshape") }
-                    }
+                    conversation
                 }
             }
-            .navigationTitle("Project Freedom")
+            .navigationTitle("Freedom")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if authSession != nil {
+                if authSession != nil || isLocalOnlyMode {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Sign Out", action: signOut)
+                        Menu {
+                            NavigationLink {
+                                ToolsHubView(
+                                    authSession: authSession,
+                                    firebaseClient: firebaseClient,
+                                    apiClient: freedomClient,
+                                    appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
+                                )
+                            } label: {
+                                Label("Explore", systemImage: "square.grid.2x2")
+                            }
+                            NavigationLink {
+                                DesktopPairingView()
+                            } label: {
+                                Label("Connect desktop", systemImage: "desktopcomputer")
+                            }
+                            NavigationLink {
+                                SettingsView(
+                                    authSession: authSession,
+                                    firebaseClient: firebaseClient,
+                                    apiClient: freedomClient,
+                                    onClearLocalHistory: clearLocalHistory
+                                )
+                            } label: {
+                                Label("Settings", systemImage: "gearshape")
+                            }
+                            Divider()
+                            if authSession != nil {
+                                Button("Sign Out", action: signOut)
+                            } else {
+                                Button("Exit local mode") {
+                                    isLocalOnlyMode = false
+                                    localConversations = []
+                                    selectedLocalConversationID = nil
+                                    messages = []
+                                    draft = ""
+                                    attachments = []
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("App menu")
+                        .disabled(isWorking)
                     }
-                } else if isLocalOnlyMode {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Exit local mode") { isLocalOnlyMode = false }
+                }
+                if isLocalOnlyMode || (authSession != nil && usePocketPalForChat) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Button {
+                                Task { await createLocalConversation() }
+                            } label: {
+                                Label("New chat", systemImage: "square.and.pencil")
+                            }
+                            if !localConversations.isEmpty {
+                                Divider()
+                                ForEach(localConversations) { item in
+                                    Button {
+                                        Task { await selectLocalConversation(item.id) }
+                                    } label: {
+                                        if item.id == selectedLocalConversationID {
+                                            Label(item.title, systemImage: "checkmark")
+                                        } else {
+                                            Text(item.title)
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "line.3.horizontal")
+                        }
+                        .accessibilityLabel("Local conversation history")
+                        .disabled(isWorking)
                     }
                 }
             }
         }
         .task { await restoreSession() }
+        .onChange(of: usePocketPalForChat) { _, enabled in
+            guard authSession != nil, !isLocalOnlyMode else { return }
+            Task {
+                if enabled {
+                    selectedLocalConversationID = nil
+                    localConversations = []
+                    messages = []
+                    await loadLocalChatHistoryIfNeeded()
+                } else {
+                    selectedLocalConversationID = nil
+                    localConversations = []
+                    messages = []
+                    await loadHistory()
+                }
+            }
+        }
         .alert("Project Freedom", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -142,12 +217,60 @@ private struct ConversationView: View {
     @MainActor
     private func enterLocalMode() {
         isLocalOnlyMode = true
+        beginWorking()
         Task {
+            defer { endWorking() }
             do {
-                messages = try await localConversationStore.load()
+                localConversations = try await localConversationStore.loadConversations()
+                if let first = localConversations.first {
+                    selectedLocalConversationID = first.id
+                    messages = first.messages
+                } else {
+                    let conversation = try await localConversationStore.createConversation()
+                    localConversations = [conversation]
+                    selectedLocalConversationID = conversation.id
+                    messages = []
+                }
             } catch {
                 errorMessage = "Could not restore local chat history: \(error.localizedDescription)"
             }
+        }
+    }
+
+    @MainActor
+    private func selectLocalConversation(_ id: UUID) async {
+        guard !isWorking else { return }
+        beginWorking()
+        defer { endWorking() }
+        do {
+            let conversations = try await localConversationStore.loadConversations()
+            guard let selected = conversations.first(where: { $0.id == id }) else { return }
+            localConversations = conversations
+            selectedLocalConversationID = id
+            messages = selected.messages
+            draft = ""
+            attachments = []
+        } catch {
+            errorMessage = "Could not open that local conversation: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func createLocalConversation() async {
+        guard !isWorking else { return }
+        beginWorking()
+        defer { endWorking() }
+        do {
+            let conversation = try await localConversationStore.createConversation()
+            localConversations = try await localConversationStore.loadConversations()
+            selectedLocalConversationID = conversation.id
+            messages = []
+            draft = ""
+            attachments = []
+        } catch LocalConversationStoreError.conversationLimitReached {
+            errorMessage = "You have reached the 50-conversation local history limit. Clear old local history in Settings to make room."
+        } catch {
+            errorMessage = "Could not create a new local conversation: \(error.localizedDescription)"
         }
     }
 
@@ -155,55 +278,263 @@ private struct ConversationView: View {
         VStack(spacing: 0) {
             if usePocketPalForChat {
                 Label("Local chat via PocketPal", systemImage: "iphone")
-                    .font(.footnote.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
+                    .padding(.horizontal, 18)
                     .padding(.top, 8)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(messages) { message in messageBubble(message) }
-                }.padding()
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 22) {
+                        if messages.isEmpty {
+                            welcomeView
+                        } else {
+                            ForEach(messages) { message in
+                                messageBubble(message)
+                            }
+                            if isWorking {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "sparkle")
+                                        .foregroundStyle(.secondary)
+                                    ProgressView()
+                                    Text("Freedom is thinking…")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 8)
+                            }
+                        }
+                        Color.clear
+                            .frame(height: 1)
+                            .id("conversation-bottom")
+                    }
+                    .frame(maxWidth: 720)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 18)
+                    .padding(.top, messages.isEmpty ? 30 : 20)
+                    .padding(.bottom, 24)
+                }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: messages) { _, _ in
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                    }
+                }
+                .onChange(of: isWorking) { _, _ in
+                    proxy.scrollTo("conversation-bottom", anchor: .bottom)
+                }
             }
+
             if !attachments.isEmpty {
-                HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
                     Text("Attached: " + attachments.map(\.name).joined(separator: ", "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                         .lineLimit(2)
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button("Clear") { attachments = [] }
-                        .font(.caption)
+                        .font(.caption.weight(.medium))
                         .disabled(isWorking)
                 }
-                .padding(.horizontal)
-                .padding(.top, 6)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
             }
-            Divider()
-            HStack(alignment: .bottom, spacing: 10) {
-                Button {
-                    isImportingFiles = true
-                } label: {
-                    Image(systemName: "paperclip").font(.system(size: 22))
-                }
-                .disabled(isWorking)
-                .accessibilityLabel("Attach text files")
-                TextField("Message Project Freedom", text: $draft, axis: .vertical)
-                    .lineLimit(1...5).textFieldStyle(.roundedBorder)
-                Button(action: sendMessage) {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
-                }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
-                .accessibilityLabel("Send message")
-            }.padding()
+
+            composer
         }
+        .background(Color(uiColor: .systemBackground))
         .fileImporter(
             isPresented: $isImportingFiles,
             allowedContentTypes: [.item],
             allowsMultipleSelection: true,
             onCompletion: importFiles
         )
+        .toolbar {
+            if authSession != nil && !usePocketPalForChat {
+                ToolbarItem(placement: .topBarLeading) {
+                    conversationHistoryMenu
+                }
+            }
+        }
+        .confirmationDialog(
+            "Delete this conversation?",
+            isPresented: Binding(
+                get: { pendingCloudConversationDeletion != nil },
+                set: { if !$0 { pendingCloudConversationDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let conversation = pendingCloudConversationDeletion {
+                    Task { await deleteCloudConversation(conversation) }
+                }
+                pendingCloudConversationDeletion = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingCloudConversationDeletion = nil
+            }
+        } message: {
+            if let conversation = pendingCloudConversationDeletion {
+                Text("“" + conversation.displayTitle + "” will be permanently deleted.")
+            }
+        }
+    }
+
+    private var conversationHistoryMenu: some View {
+        Menu {
+            Button {
+                Task { await createCloudConversation() }
+            } label: {
+                Label("New chat", systemImage: "plus")
+            }
+            if !cloudConversations.isEmpty {
+                Divider()
+                ForEach(cloudConversations) { item in
+                    Button {
+                        Task { await selectCloudConversation(item.id) }
+                    } label: {
+                        if item.id == activeCloudConversationID {
+                            Label(item.displayTitle, systemImage: "checkmark")
+                        } else {
+                            Text(item.displayTitle)
+                        }
+                    }
+                    Button(role: .destructive) {
+                        pendingCloudConversationDeletion = item
+                    } label: {
+                        Label("Delete " + item.displayTitle, systemImage: "trash")
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+        }
+        .accessibilityLabel("Conversation history")
+        .disabled(isWorking)
+    }
+
+    private var welcomeView: some View {
+        VStack(spacing: 22) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 68, height: 68)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
+
+            VStack(spacing: 8) {
+                Text("What can I help with?")
+                    .font(.largeTitle.weight(.semibold))
+                    .tracking(-0.7)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Ask a question, explore an idea, or get something done.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: 10) {
+                promptSuggestion("Explain something to me", icon: "lightbulb")
+                promptSuggestion("Help me write or brainstorm", icon: "pencil")
+                promptSuggestion("Research a topic on the web", icon: "globe")
+            }
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 42)
+        .padding(.horizontal, 4)
+    }
+
+    private func promptSuggestion(_ title: String, icon: String) -> some View {
+        Button {
+            draft = title
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "arrow.up.left")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 15)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .disabled(isWorking)
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
+                Button {
+                    isImportingFiles = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 40, height: 40)
+                        .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
+                }
+                .disabled(isWorking)
+                .accessibilityLabel("Attach files")
+                .accessibilityHint("Adds text or code files to your next message.")
+
+                TextField("Message Freedom", text: $draft, axis: .vertical)
+                    .font(.body)
+                    .lineLimit(1...6)
+                    .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.send)
+                    .onSubmit { if canSendMessage { sendMessage() } }
+                    .padding(.vertical, 10)
+                    .accessibilityLabel("Message Project Freedom")
+
+                Button(action: sendMessage) {
+                    Image(systemName: isWorking ? "ellipsis" : "arrow.up")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color(uiColor: .systemBackground))
+                        .frame(width: 40, height: 40)
+                        .background(canSendMessage ? Color.primary : Color.secondary.opacity(0.35), in: Circle())
+                }
+                .disabled(!canSendMessage)
+                .accessibilityLabel("Send message")
+                .accessibilityHint("Sends your message to the selected AI provider.")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 28))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28)
+                    .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.7)
+            }
+
+            Text("Freedom can make mistakes. Check important information.")
+                .font(.footnote)
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.bar)
+    }
+
+    private var canSendMessage: Bool {
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && !isWorking
     }
 
     @MainActor
@@ -235,22 +566,38 @@ private struct ConversationView: View {
         }
     }
 
+    @ViewBuilder
     private func messageBubble(_ message: ChatMessage) -> some View {
-        HStack {
-            if message.role == .assistant {
-                bubble(message, color: Color(uiColor: .secondarySystemBackground))
-                Spacer(minLength: 36)
-            } else {
-                Spacer(minLength: 36)
-                bubble(message, color: Color.accentColor.opacity(0.16))
+        if message.role == .assistant {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 28, height: 28)
+                    .background(Color(uiColor: .secondarySystemBackground), in: Circle())
+                Text(formattedAssistantText(message.text))
+                    .font(.body)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: 720, alignment: .leading)
+        } else {
+            HStack {
+                Spacer(minLength: 42)
+                Text(message.text)
+                    .font(.body)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
+                    .frame(maxWidth: 520, alignment: .trailing)
+            }
+            .frame(maxWidth: 720)
         }
     }
 
-    private func bubble(_ message: ChatMessage, color: Color) -> some View {
-        Text(message.text).padding(12)
-            .background(color, in: RoundedRectangle(cornerRadius: 16))
-            .frame(maxWidth: 300, alignment: .leading)
+    private func formattedAssistantText(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text)) ?? AttributedString(text)
     }
 
     @MainActor
@@ -264,21 +611,31 @@ private struct ConversationView: View {
             else { errorMessage = "Apple sign-in could not be completed. Check the app configuration." }
             return
         }
-        isWorking = true
-        defer { isWorking = false }
+        beginWorking()
+        defer { endWorking() }
         do {
             authSession = try await client.signInWithApple(identityToken: identityToken, rawNonce: rawNonce)
             rawNonce = ""
-            await loadHistory()
+            if usePocketPalForChat {
+                await loadLocalChatHistoryIfNeeded()
+            } else {
+                await loadHistory()
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 
     @MainActor
     private func restoreSession() async {
-        guard authSession == nil, let client = firebaseClient else { return }
+        guard authSession == nil, let client = firebaseClient, !isWorking else { return }
+        beginWorking()
+        defer { endWorking() }
         do {
             authSession = try await client.refreshIDToken()
-            await loadHistory()
+            if usePocketPalForChat {
+                await loadLocalChatHistoryIfNeeded()
+            } else {
+                await loadHistory()
+            }
         } catch FirebaseAuthenticationError.noStoredSession {
             // First launch or signed out: show the Apple sign-in button.
         } catch {
@@ -291,21 +648,103 @@ private struct ConversationView: View {
     }
 
     @MainActor
+    private func loadLocalChatHistoryIfNeeded() async {
+        guard usePocketPalForChat, selectedLocalConversationID == nil else { return }
+        beginWorking()
+        defer { endWorking() }
+        do {
+            localConversations = try await localConversationStore.loadConversations()
+            if let first = localConversations.first {
+                selectedLocalConversationID = first.id
+                messages = first.messages
+            } else {
+                let conversation = try await localConversationStore.createConversation()
+                localConversations = [conversation]
+                selectedLocalConversationID = conversation.id
+                messages = []
+            }
+        } catch {
+            errorMessage = "Could not restore local PocketPal history: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
     private func loadHistory() async {
         guard let authSession, let client = freedomClient else {
             errorMessage = "Freedom API configuration is missing. Add FREEDOM_API_BASE_URL to the iOS build settings."
             return
         }
+        beginWorking()
+        defer { endWorking() }
         do {
-            let history = try await client.loadHistory(firebaseIDToken: authSession.idToken)
-            messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
+            let conversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
+            cloudConversations = conversations
+            if let mostRecent = conversations.first {
+                await selectCloudConversation(mostRecent.id)
+            } else {
+                await createCloudConversation()
+            }
         } catch { errorMessage = "Could not load conversation history: \(error.localizedDescription)" }
+    }
+
+    @MainActor
+    private func selectCloudConversation(_ conversationID: String) async {
+        guard let authSession, let client = freedomClient else { return }
+        beginWorking()
+        defer { endWorking() }
+        do {
+            let history = try await client.loadHistory(firebaseIDToken: authSession.idToken, conversationID: conversationID)
+            activeCloudConversationID = conversationID
+            messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
+            draft = ""
+            attachments = []
+        } catch {
+            errorMessage = "Could not open that conversation: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func deleteCloudConversation(_ conversation: AgentConversationSummary) async {
+        guard let authSession, let client = freedomClient else { return }
+        beginWorking()
+        defer { endWorking() }
+        do {
+            try await client.deleteConversation(conversationID: conversation.id, firebaseIDToken: authSession.idToken)
+            cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
+            if activeCloudConversationID == conversation.id {
+                if let next = cloudConversations.first {
+                    await selectCloudConversation(next.id)
+                } else {
+                    await createCloudConversation()
+                }
+            }
+        } catch {
+            errorMessage = "Could not delete that conversation: " + error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func createCloudConversation() async {
+        guard let authSession, let client = freedomClient else { return }
+        beginWorking()
+        defer { endWorking() }
+        let conversationID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        do {
+            try await client.saveHistory([], conversationID: conversationID, firebaseIDToken: authSession.idToken)
+            activeCloudConversationID = conversationID
+            messages = []
+            draft = ""
+            attachments = []
+            cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
+        } catch {
+            errorMessage = "Could not create a new conversation: \(error.localizedDescription)"
+        }
     }
 
     @MainActor
     private func sendMessage() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !attachments.isEmpty else { return }
         let prompt: String
         do {
             prompt = text + (try TextFileAttachment.context(from: attachments))
@@ -327,15 +766,18 @@ private struct ConversationView: View {
                 return
             }
         }
+        let pendingAttachments = attachments
         draft = ""
         attachments = []
         messages.append(ChatMessage(role: .user, text: prompt))
-        isWorking = true
+        beginWorking()
         Task {
-            defer { isWorking = false }
+            defer { endWorking() }
+            var receivedReply = false
             do {
-                if isLocalOnlyMode {
-                    try await localConversationStore.save(messages)
+                if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                    _ = try await localConversationStore.save(messages, for: conversationID)
+                    localConversations = try await localConversationStore.loadConversations()
                 }
                 if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
@@ -350,17 +792,36 @@ private struct ConversationView: View {
                         apiKey: apiKey
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
-                    if isLocalOnlyMode {
-                        try await localConversationStore.save(messages)
+                    receivedReply = true
+                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                        _ = try await localConversationStore.save(messages, for: conversationID)
+                        localConversations = try await localConversationStore.loadConversations()
                     }
                 } else {
-                    guard let freshSession = try await ensureFreshSession(),
-                          let client = freedomClient else { return }
-                    let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken)
+                    guard let freshSession = try await ensureFreshSession() else {
+                        throw FirebaseAuthenticationError.noStoredSession
+                    }
+                    guard let client = freedomClient else { throw FreedomAPIError.invalidResponse }
+                    let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken, conversationID: activeCloudConversationID)
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
+                    receivedReply = true
+                    cloudConversations = try await client.loadConversations(firebaseIDToken: freshSession.idToken)
                 }
             } catch {
-                errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+                if receivedReply {
+                    errorMessage = "Your reply was received, but conversation history could not refresh: " + error.localizedDescription
+                } else {
+                    if messages.last?.role == .user && messages.last?.text == prompt {
+                        messages.removeLast()
+                    }
+                    draft = text
+                    attachments = pendingAttachments
+                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                        _ = try? await localConversationStore.save(messages, for: conversationID)
+                        localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
+                    }
+                    errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+                }
             }
         }
     }
@@ -376,11 +837,25 @@ private struct ConversationView: View {
 
     @MainActor
     private func signOut() {
-        do { try firebaseClient?.signOut() }
-        catch { errorMessage = "Local sign-out failed: \(error.localizedDescription)" }
+        guard let client = firebaseClient else {
+            errorMessage = "Could not securely sign out because Firebase authentication is not configured."
+            return
+        }
+        do {
+            try client.signOut()
+        } catch {
+            errorMessage = "Could not securely sign out because the saved session could not be removed. Please try again. \(error.localizedDescription)"
+            return
+        }
         authSession = nil
         isLocalOnlyMode = false
         messages = []
+        draft = ""
+        attachments = []
+        cloudConversations = []
+        activeCloudConversationID = "default"
+        localConversations = []
+        selectedLocalConversationID = nil
     }
 
     private static func makeNonce() throws -> String {
@@ -402,14 +877,84 @@ private struct ConversationView: View {
             errorMessage = "Wait for the current message to finish before clearing local chat history."
             return
         }
+        beginWorking()
         Task {
+            defer { endWorking() }
             do {
                 try await localConversationStore.clear()
-                if isLocalOnlyMode { messages = [] }
+                localConversations = []
+                selectedLocalConversationID = nil
+                if isLocalOnlyMode || usePocketPalForChat {
+                    messages = []
+                    let conversation = try await localConversationStore.createConversation()
+                    localConversations = [conversation]
+                    selectedLocalConversationID = conversation.id
+                }
             } catch {
                 errorMessage = "Could not clear local chat history: \(error.localizedDescription)"
             }
         }
+    }
+}
+
+
+private struct ToolsHubView: View {
+    let authSession: FirebaseAuthSession?
+    let firebaseClient: FirebaseAuthenticationClient?
+    let apiClient: FreedomAPIClient?
+    let appOrigin: String
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    LocalCalendarView()
+                } label: {
+                    Label("Calendar & Reminders", systemImage: "calendar")
+                }
+            } header: {
+                Text("On this iPhone")
+            } footer: {
+                Text("Calendar and reminders stay on your device and use Apple's system permissions.")
+            }
+
+            if authSession != nil {
+                Section("AI tools") {
+                    NavigationLink {
+                        ImageGenerationView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Image generation", systemImage: "photo.badge.plus")
+                    }
+                    NavigationLink {
+                        TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Background tasks", systemImage: "checklist")
+                    }
+                    NavigationLink {
+                        ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Approvals", systemImage: "checkmark.shield")
+                    }
+                    NavigationLink {
+                        MemohChatView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient, appOrigin: appOrigin)
+                    } label: {
+                        Label("Connected agent", systemImage: "bubble.left.and.bubble.right.fill")
+                    }
+                    NavigationLink {
+                        MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: apiClient)
+                    } label: {
+                        Label("Connectors", systemImage: "puzzlepiece.extension")
+                    }
+                }
+            } else {
+                Section("Cloud tools") {
+                    Label("Sign in to unlock cloud tools", systemImage: "lock")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Explore")
     }
 }
 
