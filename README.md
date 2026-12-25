@@ -115,18 +115,49 @@ The image studio can optionally send image jobs to a ComfyUI server controlled b
 Project Freedom's self-improvement roadmap is documented in [`docs/SELF-IMPROVEMENT.md`](docs/SELF-IMPROVEMENT.md). Scheduled Dependabot updates now propose dependency and GitHub Actions updates through pull requests. The app can submit bounded AI-generated code candidates to an isolated GitHub Actions runner for validation and reviewable pull-request creation. This does not authorize automatic merging or deployment; the model does not receive repository write credentials. A real authenticated app-to-PR-to-status end-to-end acceptance test and human review remain outstanding.
 
 
-## Experimental desktop device pairing
+## Desktop host and device pairing
 
-The desktop pairing API and iPhone client now have an end-to-end protocol foundation:
+The desktop runtime now includes a browser-based owner dashboard and managed local HTTPS certificate setup.
 
-- The desktop creates a short-lived, high-entropy pairing session. The owner must deliver its session ID and one-time code to the iPhone.
-- The iPhone first reads the desktop's HTTPS certificate fingerprint without sending credentials. The user must compare the full SHA-256 fingerprint with the value shown through a trusted desktop-side channel before confirming it.
-- All pairing secrets and credentials are sent only after the iPhone pins the exact leaf-certificate fingerprint and validates the TLS trust evaluation.
-- The iPhone submits a 256-bit random delivery secret. The desktop stores only its digest with the pending request. After explicit owner approval and selection of at least one permission scope, the requesting device proves possession of that secret to retrieve its credential once.
-- The desktop approval HTTP response contains device metadata only; it never returns the mobile bearer token. Device tokens are stored on the desktop only as digests and on iPhone only in Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
-- Each device is restricted to its approved route scopes. The desktop owner can list pending requests, approve or reject them, list paired devices, and revoke device credentials.
-- Pairing routes reject plaintext HTTP. Remote desktop binding requires explicit opt-in, TLS key/certificate material, and a strong owner token.
+### Start the desktop host
 
-The iPhone app exposes **Connect desktop** from its app menu. The screen accepts an HTTPS endpoint, session ID, and one-time code; displays the fingerprint for manual comparison; requests approval; stores the credential in Keychain; and lists/removes locally stored pairings.
+Requirements: Node.js 22 or later and OpenSSL available on the desktop. From the repository root:
 
-**Current limitations:** the desktop host is still an experimental Node.js library, not a packaged desktop app or background service. It does not yet generate/manage TLS certificates or provide a desktop pairing dashboard/QR display. An embedding desktop owner must create the session, display the fingerprint and code through a trusted local channel, and approve pending requests through the owner-authenticated pairing API or the exposed `runtime.pairing` manager. Removing a pairing from the iPhone deletes its local Keychain credential; the desktop owner must separately revoke the desktop-side credential. Pairing has not yet been acceptance-tested between a physical iPhone and a running workstation. A successful simulator build does not prove physical-device networking or installation.
+```sh
+npm run desktop:start
+```
+
+On first launch the host:
+
+- Creates a private data directory at `~/.project-freedom` (Windows uses the current user's home directory).
+- Generates a self-signed RSA HTTPS certificate covering localhost and the machine's current network addresses. The private key is stored with owner-only permissions; certificates renew automatically when they approach expiry or no longer cover the current addresses.
+- Generates a random owner token and stores it in the private data directory. The token is printed only once; keep it private.
+- Starts the HTTPS dashboard on port 8765 (override with `FREEDOM_DESKTOP_PORT`).
+
+Open the dashboard at the HTTPS localhost URL printed by the launcher. Paste the owner token from the first-launch output. For iPhone pairing, use the LAN HTTPS address printed by the launcher. The iPhone and desktop must be able to reach each other; allow the host through the operating-system firewall if prompted. The launcher does not change firewall rules or expose ports through a router.
+
+The generated certificate is self-signed. The iPhone displays its SHA-256 fingerprint before sending secrets. Compare that value against the fingerprint shown in the desktop dashboard/startup output and explicitly confirm the match on the iPhone. Do not accept a fingerprint sent only through the network connection being verified.
+
+### Pair an iPhone
+
+1. Unlock the desktop dashboard with the owner token.
+2. Choose **Create pairing code**. Keep the one-time session ID and code private and use them promptly.
+3. In Project Freedom on iPhone, open **Connect desktop** from the app menu. Enter the desktop's LAN HTTPS address, session ID, and one-time code.
+4. Inspect the certificate identity on the iPhone. Compare the complete SHA-256 fingerprint with the desktop dashboard. Confirm only if they match exactly.
+5. Select **Pair this iPhone**. The iPhone submits a random device secret over pinned HTTPS and waits for owner approval.
+6. In the desktop dashboard, review the pending device name and approve only the permissions it needs. The iPhone receives its credential once and stores it in Keychain.
+
+The dashboard lists paired devices and can revoke their credentials. Removing a desktop from the iPhone only deletes its local Keychain record; revoke it in the desktop dashboard as well when retiring or losing a device.
+
+### Security and current boundaries
+
+- The owner token is separate from per-device credentials and is never sent to the iPhone.
+- The desktop stores device credential digests, not plaintext device tokens.
+- The iPhone stores its credential in Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
+- Pairing requests are short-lived; pairing codes are single-use; credential delivery is bound to a random secret held by the requesting iPhone.
+- Each device receives only the explicitly approved route scopes. Revocation invalidates the device token.
+- The dashboard keeps the owner token only in the active browser tab and does not persist it in browser storage.
+- The self-signed certificate is pinned by the iPhone after explicit out-of-band fingerprint comparison. Do not disable pinning or bypass the comparison.
+- Pending sessions and requests are held in memory and are lost if the desktop host restarts. Persistent approved device records remain in the private data directory.
+- The desktop host is a Node.js service and browser dashboard, not yet a native packaged desktop installer or background service. The host must be started by the user, and firewall permission may be needed.
+- Physical iPhone-to-PC acceptance testing still requires an actual workstation and iPhone on a reachable network. Simulator build success is not physical-device validation.
