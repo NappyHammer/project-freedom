@@ -200,7 +200,7 @@ $("#chat-form").addEventListener("submit",async e=>{
     input.focus();
   }
 });
-$("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;localStopRequested=true;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate()}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error)}});
+$("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate();localStopRequested=true;}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error);if(localGenerationActive&&engine)$("#stop-local-generation").disabled=false;}});
 $("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await localMemoryInitialization.catch(()=>{});await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);clearLegacyMemory(localStorage);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
 async function migrateLegacyLocalMemory(){
   const result = await migrateLegacyMemory({ storage: localStorage, memoryStore });
