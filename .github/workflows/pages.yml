@@ -1,8 +1,7 @@
 name: Deploy Project Freedom to GitHub Pages
 
 on:
-  push:
-    branches: ["main"]
+  # Publishing the public PWA is a production deployment. Keep it explicit.
   workflow_dispatch:
 
 permissions:
