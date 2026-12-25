@@ -1,9 +1,10 @@
 import { verifyCloudflareAccessJwt } from "./access-auth.js";
 import { verifyFreedomRunnerToken } from "./github-actions-auth.js";
 import { verifyFirebaseIdToken } from "./firebase-auth.js";
-import { runAgentTurn, generateAgentImage } from "./agent-runtime.js";
+import { runAgentTurn, generateAgentImage, webSearch, openUrl } from "./agent-runtime.js";
 import { decryptSecret, encryptSecret } from "./secret-vault.js";
 import { actionApprovalDigest, checkActionExecution, validateActionProposal } from "./action-policy.js";
+import { executeApprovedReadOnlyAction } from "./read-only-action-adapters.js";
 
 /**
  * Project Freedom background-agent foundation.
@@ -639,6 +640,7 @@ export class FreedomState {
         return { status: 200, action };
       });
       if (result.error) return json({ error: result.error }, result.status);
+      if (operation === "approve") await this.state.storage.setAlarm(Date.now() + 1000);
       return json({
         action: publicAction(result.action),
         ...(result.leaseToken ? { leaseToken: result.leaseToken } : {})
@@ -895,8 +897,55 @@ export class FreedomState {
       }
     }));
 
+    // Typed read-only actions share the atomic approval-consumption and lease lifecycle.
+    const pendingActions = (await this.state.storage.get("actions")) || [];
+    const actionCandidates = pendingActions
+      .filter(action => action.status === "approved_waiting_for_executor")
+      .slice(0, 2);
+    await Promise.all(actionCandidates.map(async candidate => {
+      const claimResponse = await this.fetch(new Request(
+        "https://state/actions/" + candidate.id + "/claim", { method: "POST" }
+      ));
+      if (!claimResponse.ok) return;
+      const claim = await claimResponse.json();
+      try {
+        const approvalValue = await this.state.storage.get("actionApprovals");
+        const approvals = approvalValue instanceof Map ? approvalValue : new Map(Object.entries(approvalValue || {}));
+        const approval = approvals.get(candidate.id);
+        const action = { ...candidate.proposal };
+        const output = await executeApprovedReadOnlyAction({
+          action,
+          approval: { ...approval, usedAt: null },
+          grantedScopes: approval?.grantedScopes || [],
+          adapters: {
+            search: ({ query }) => webSearch(query),
+            open: ({ url }) => openUrl(url)
+          }
+        });
+        const completed = await this.fetch(new Request(
+          "https://state/actions/" + candidate.id + "/complete", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ leaseToken: claim.leaseToken, output })
+          }
+        ));
+        if (!completed.ok) throw new Error("The approved action result could not be stored.");
+      } catch (error) {
+        await this.fetch(new Request("https://state/actions/" + candidate.id + "/fail", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            leaseToken: claim.leaseToken,
+            error: String(error?.message || "Read-only action failed.").slice(0, 1000)
+          })
+        }));
+      }
+    }));
+
     const remaining = (await this.state.storage.get("tasks")) || [];
-    if (remaining.some(task => task.status === "approved_waiting_for_executor" && !task.lastError)) {
+    const actionsAfterExecution = (await this.state.storage.get("actions")) || [];
+    if (remaining.some(task => task.status === "approved_waiting_for_executor" && !task.lastError) ||
+        actionsAfterExecution.some(action => action.status === "approved_waiting_for_executor")) {
       await this.state.storage.setAlarm(Date.now() + 1000);
     }
   }

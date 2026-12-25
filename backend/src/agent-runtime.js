@@ -216,7 +216,7 @@ function safePublicHttpsUrl(raw) {
       /^172\.(1[6-9]|2\d|3[01])\./.test(host)) return null;
   return url;
 }
-async function webSearch(query) {
+export async function webSearch(query) {
   const q = String(query || "").trim();
   if (q.length < 3 || q.length > 200) throw new Error("Search query must be 3–200 characters.");
 
@@ -408,7 +408,7 @@ function formatDirectSearchReply(query, results) {
     ).join("\n\n");
 }
 
-async function openUrl(raw) {
+export async function openUrl(raw) {
   const url = safePublicHttpsUrl(raw);
   if (!url) throw new Error("Only public HTTPS webpages on standard ports can be opened.");
   const response = await fetch(url.href, {
