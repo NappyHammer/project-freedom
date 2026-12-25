@@ -160,7 +160,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             case 10: return .q2k(descriptor)
             case 11: return .q3k(descriptor)
             case 12: return .q4k(descriptor)
-            default: return .q5k(descriptor)
+            case 13: return .q5k(descriptor)
+            default: return .q6k(descriptor)
             }
         }
 
@@ -169,7 +170,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
-                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13),
+                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14),
                   descriptor.dimensions.reversed().elementsEqual(shape),
                   quantizedData != nil,
                   shape.count == 2,
@@ -180,7 +181,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             case 10: return .q2k(descriptor)
             case 11: return .q3k(descriptor)
             case 12: return .q4k(descriptor)
-            default: return .q5k(descriptor)
+            case 13: return .q5k(descriptor)
+            default: return .q6k(descriptor)
             }
         }
 
