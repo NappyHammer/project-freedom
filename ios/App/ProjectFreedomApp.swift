@@ -25,20 +25,26 @@ private struct ConversationView: View {
     @State private var errorMessage: String?
     @AppStorage("pocketPalBaseURL") private var pocketPalBaseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
+    @AppStorage("firebaseAPIKey") private var firebaseAPIKey = ""
+    @AppStorage("freedomAPIBaseURL") private var freedomAPIBaseURL = ""
 
     private var accessMode: FreedomAccessMode {
         authSession == nil ? .localOnly : .authenticated
     }
 
     private var firebaseClient: FirebaseAuthenticationClient? {
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String,
-              let configuration = try? FirebaseAuthConfiguration(apiKey: key) else { return nil }
+        let configuredKey = firebaseAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String ?? "")
+            : firebaseAPIKey
+        guard let configuration = try? FirebaseAuthConfiguration(apiKey: configuredKey) else { return nil }
         return FirebaseAuthenticationClient(configuration: configuration)
     }
 
     private var freedomClient: FreedomAPIClient? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: "FREEDOM_API_BASE_URL") as? String,
-              let url = URL(string: value),
+        let configuredURL = freedomAPIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (Bundle.main.object(forInfoDictionaryKey: "FREEDOM_API_BASE_URL") as? String ?? "")
+            : freedomAPIBaseURL
+        guard let url = URL(string: configuredURL),
               let configuration = try? FreedomAPIConfiguration(baseURL: url) else { return nil }
         return FreedomAPIClient(configuration: configuration)
     }
@@ -61,6 +67,13 @@ private struct ConversationView: View {
                                 .tabItem { Label("Tasks", systemImage: "checklist") }
                             ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
+                            MemohChatView(
+                                authSession: authSession,
+                                firebaseClient: firebaseClient,
+                                apiClient: freedomClient,
+                                appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
+                            )
+                            .tabItem { Label("Agent Chat", systemImage: "bubble.left.and.bubble.right.fill") }
                             MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Connectors", systemImage: "puzzlepiece.extension") }
                         }
@@ -96,7 +109,7 @@ private struct ConversationView: View {
         VStack(spacing: 20) {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(.tint)
             Text("Your personal AI assistant").font(.title2.bold())
-            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using PocketPal on this device.")
+            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using PocketPal on this device. Cloud connection details can be entered in Settings.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             SignInWithAppleButton(.signIn) { request in
                 guard let nonce = try? Self.makeNonce() else {
@@ -267,7 +280,11 @@ private struct ConversationView: View {
         } catch FirebaseAuthenticationError.noStoredSession {
             // First launch or signed out: show the Apple sign-in button.
         } catch {
-            try? client.signOut()
+            if (error as? FirebaseAuthenticationError)?.invalidatesStoredSession == true {
+                try? client.signOut()
+            } else {
+                errorMessage = "Could not restore your session. Your sign-in is saved; reopen the app to try again."
+            }
         }
     }
 
@@ -563,7 +580,7 @@ private struct TasksView: View {
         if session.expiresAt.timeIntervalSinceNow > 300 { return session.idToken }
         guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
         let refreshed = try await firebaseClient.refreshIDToken()
-        currentSession = refreshed
+        self.currentSession = refreshed
         return refreshed.idToken
     }
 
@@ -655,6 +672,8 @@ private struct SettingsView: View {
 
     @AppStorage("pocketPalBaseURL") private var baseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
+    @AppStorage("firebaseAPIKey") private var firebaseAPIKey = ""
+    @AppStorage("freedomAPIBaseURL") private var freedomAPIBaseURL = ""
     @State private var apiKey = ""
     @State private var hasSavedKey = false
     @State private var isWorking = false
@@ -669,6 +688,29 @@ private struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Cloud connection") {
+                TextField("Firebase Web API key", text: $firebaseAPIKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Freedom Worker HTTPS URL", text: $freedomAPIBaseURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Text("Enter the public Web API key from Firebase project settings and the HTTPS base URL of your deployed Freedom Worker. These are client configuration values, not passwords. Keep provider secrets and the Firebase email allowlist on the server.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if firebaseClient == nil {
+                    Text("A valid Firebase Web API key is required for Sign in with Apple.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if apiClient == nil {
+                    Text("A valid HTTPS Worker URL is required for cloud chat, tasks, images, account controls, and Memoh.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section("PocketPal local model") {
                 TextField("PocketPal server URL", text: $baseURL)
                     .keyboardType(.URL)
@@ -807,11 +849,11 @@ private struct SettingsView: View {
 
     @MainActor
     private func freshCloudToken() async throws -> String {
-        guard let currentSession else { throw FirebaseAuthenticationError.noStoredSession }
-        if currentSession.expiresAt.timeIntervalSinceNow > 300 { return currentSession.idToken }
+        guard let session = currentSession else { throw FirebaseAuthenticationError.noStoredSession }
+        if session.expiresAt.timeIntervalSinceNow > 300 { return session.idToken }
         guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
         let refreshed = try await firebaseClient.refreshIDToken()
-        currentSession = refreshed
+        self.currentSession = refreshed
         return refreshed.idToken
     }
 

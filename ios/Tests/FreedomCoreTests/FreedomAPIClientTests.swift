@@ -163,6 +163,31 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertThrowsError(try client.makeMemohSessionRequest(firebaseIDToken: "token with spaces"))
     }
 
+    func testMemohConnectorRemovalUsesAuthenticatedDeleteContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example/api"))))
+        let request = try client.makeRemoveMemohConnectorRequest(
+            botID: "bot-1",
+            connectionID: "connector_2",
+            firebaseIDToken: "firebase-token"
+        )
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/api/memoh/bots/bot-1/connectors/connector_2")
+        XCTAssertEqual(request.httpMethod, "DELETE")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+    }
+
+    func testMemohConnectorRemovalRejectsUnsafeIdentifiersAndTokens() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeRemoveMemohConnectorRequest(
+            botID: "../bot", connectionID: "connector", firebaseIDToken: "token"
+        ))
+        XCTAssertThrowsError(try client.makeRemoveMemohConnectorRequest(
+            botID: "bot", connectionID: "connector/../../other", firebaseIDToken: "token"
+        ))
+        XCTAssertThrowsError(try client.makeRemoveMemohConnectorRequest(
+            botID: "bot", connectionID: "connector", firebaseIDToken: "token with spaces"
+        ))
+    }
+
     func testMemohModelsDecodeWorkerConnectorContract() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -201,6 +226,44 @@ final class FreedomAPIClientTests: XCTestCase {
         let response = try JSONDecoder().decode(AgentImageResponse.self, from: json)
         XCTAssertEqual(response.model, "@cf/black-forest-labs/flux-1-schnell")
         XCTAssertEqual(response.dataUri, "data:image/jpeg;base64,aGVsbG8=")
+    }
+
+    func testMemohWebSocketTicketRequestUsesAuthenticatedWorkerContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeMemohWebSocketTicketRequest(botID: "bot-1", firebaseIDToken: "firebase-token")
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/memoh/ws-ticket")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+        let payload = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: String])
+        XCTAssertEqual(object, ["botId": "bot-1"])
+    }
+
+    func testMemohWebSocketRequestUsesSingleUseTicketAndConfiguredOrigin() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example/api"))))
+        let request = try client.makeMemohWebSocketRequest(
+            botID: "bot-1",
+            ticket: "encrypted_ticket-123",
+            appOrigin: "https://nappyhammer.github.io/"
+        )
+        XCTAssertEqual(request.url?.absoluteString, "wss://freedom.example/api/memoh/bots/bot-1/web/ws")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://nappyhammer.github.io")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"), "freedom-chat-v1, freedom-auth.encrypted_ticket-123")
+        XCTAssertFalse(request.url?.absoluteString.contains("encrypted_ticket") ?? true)
+    }
+
+    func testMemohWebSocketRequestRejectsUnsafeBotTicketAndOrigin() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "../bot", ticket: "ticket", appOrigin: "https://nappyhammer.github.io"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "bot-1", ticket: "bad ticket", appOrigin: "https://nappyhammer.github.io"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "bot-1", ticket: "ticket", appOrigin: "http://nappyhammer.github.io"))
+        XCTAssertThrowsError(try client.makeMemohWebSocketRequest(botID: "bot-1", ticket: "ticket", appOrigin: "https://user:pass@nappyhammer.github.io"))
+    }
+
+    func testMemohChatSessionDecodesWorkerResponse() throws {
+        let session = try JSONDecoder().decode(MemohChatSession.self, from: Data(#"{"id":"session-1","title":"My conversation"}"#.utf8))
+        XCTAssertEqual(session.id, "session-1")
+        XCTAssertEqual(session.displayTitle, "My conversation")
     }
 
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
