@@ -183,23 +183,22 @@ test("PocketPal provider is available in the UI and cached for offline app loadi
 });
 
 
-test("Photos and Files are distinct in the PWA and photos stay on same-device PocketPal", async () => {
-  const provider = await readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
+test("Photos and Files are distinct and native photo analysis stays on-device", async () => {
   const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
   assert.match(html, /id="unified-photos-button"/);
   assert.match(html, /id="unified-photos" type="file" accept="image\/\*" multiple/);
   assert.match(html, /id="unified-files-button"/);
-  assert.match(html, /id="unified-files" type="file" multiple/);
-  assert.match(app, /async function preparePocketPalPhoto/);
-  assert.match(app, /type: "image_url", image_url: \{ url \}/);
-  assert.match(app, /Remote endpoints are blocked for image attachments/);
-  assert.match(app, /No cloud fallback was attempted/);
-  assert.match(provider, /data:image\\\/(?:jpeg|png|webp);base64/);
+  assert.match(html, /id="unified-files" type="file" multiple hidden/);
+  assert.match(app, /The web app does not yet include a bundled on-device image model/);
+  assert.match(app, /Your photos have not been sent anywhere/);
+  assert.doesNotMatch(app, /image_url/);
   assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos/);
+  assert.match(nativeApp, /VNClassifyImageRequest\(\)/);
   assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
-  assert.match(nativeApp, /data:image\/jpeg;base64,/);
-  assert.match(nativeApp, /PocketPalError.imageEndpointMustBeLocal/);
-  assert.match(nativeApp, /selectedPhotoData\.isEmpty/);
+  assert.match(nativeApp, /On-device photo analysis by Apple Vision/);
+  assert.match(nativeApp, /Photo analysis is available only with local PocketPal chat/);
+  assert.match(nativeApp, /Photo-analysis text will not be sent to a remote endpoint/);
+  assert.match(nativeApp, /allowedContentTypes: \[\.item\]/);
 });
 
 test("PocketPal credentials remain tab-scoped and requests have a bounded timeout", () => {
