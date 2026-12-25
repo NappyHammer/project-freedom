@@ -253,7 +253,8 @@ export function createDesktopRuntime({
       const session = pairingManager.createSession();
       return json(response, 201, { sessionId: session.sessionId, code: session.code, expiresAt: session.expiresAt }, corsOrigin);
     }
-\n    if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
+
+    if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
       if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
       try {
         const body = await readJson(request);
