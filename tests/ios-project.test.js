@@ -53,6 +53,12 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /deleteCloudConversation\(conversation\)/);
   assert.match(app, /permanently deleted/);
   assert.equal(app.includes('\\\\('), false, 'Swift interpolation must not be escaped into a literal backslash');
+  const enterLocalMode = app.slice(app.indexOf('private func enterLocalMode()'), app.indexOf('private func selectLocalConversation'));
+  assert.match(enterLocalMode, /isWorking = true/);
+  assert.match(enterLocalMode, /defer \{ isWorking = false \}/);
+  const loadHistory = app.slice(app.indexOf('private func loadHistory()'), app.indexOf('private func selectCloudConversation'));
+  assert.match(loadHistory, /isWorking = true/);
+  assert.match(loadHistory, /defer \{ isWorking = false \}/);
   assert.match(app, /Local conversation history/);
   assert.match(app, /accessibilityLabel\("Local conversation history"\)\s+\.disabled\(isWorking\)/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
