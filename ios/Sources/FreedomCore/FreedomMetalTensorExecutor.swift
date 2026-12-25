@@ -328,13 +328,13 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
             throw FreedomMetalError.tensorDataInvalid
         }
 
-        guard let q5kCacheNamespace, !q5kCacheNamespace.isEmpty else { return nil }
-        let key = "\(q5kCacheNamespace)|\(tensor.name)|\(tensor.offset)|\(tensorDataStart)|\(rows)|\(columns)"
-        q5kBufferLock.lock()
+        guard let q4kCacheNamespace, !q4kCacheNamespace.isEmpty else { return nil }
+        let key = "\(q4kCacheNamespace)|\(tensor.name)|\(tensor.offset)|\(tensorDataStart)|\(rows)|\(columns)"
+        q4kBufferLock.lock()
         let cached = q5kBuffers[key]
         if cached == nil {
             guard payloadBytes <= Self.maximumCachedQ5KBytes - q5kBufferBytes else {
-                q5kBufferLock.unlock()
+                q4kBufferLock.unlock()
                 return nil
             }
             // Validate block scales once before caching device memory.
@@ -344,7 +344,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
                 let minBits = UInt16(data[base + 2]) | (UInt16(data[base + 3]) << 8)
                 guard Float16(bitPattern: dBits).isFinite,
                       Float16(bitPattern: minBits).isFinite else {
-                    q5kBufferLock.unlock()
+                    q4kBufferLock.unlock()
                     throw FreedomMetalError.tensorDataInvalid
                 }
             }
@@ -357,14 +357,14 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
                 )
             }
             guard let created else {
-                q5kBufferLock.unlock()
+                q4kBufferLock.unlock()
                 return nil
             }
             q5kBuffers[key] = created
             q5kBufferBytes += payloadBytes
         }
         let weightsBuffer = cached ?? q5kBuffers[key]!
-        q5kBufferLock.unlock()
+        q4kBufferLock.unlock()
 
         let inputBytes = input.count * MemoryLayout<Float>.stride
         let outputCount = rows
