@@ -229,6 +229,7 @@ export function createDesktopRuntime({
     }
     const pairingRoute = url.pathname.startsWith("/v1/pairing/");
     const isPairingRequest = request.method === "POST" && url.pathname === "/v1/pairing/request";
+    const isPairingClaim = request.method === "POST" && url.pathname === "/v1/pairing/claim";
     const isIdentityRead = request.method === "GET" && url.pathname === "/v1/security/identity";
     const scopeByRoute = {
       "GET /v1/models": "models.list",
@@ -238,7 +239,7 @@ export function createDesktopRuntime({
     };
     const requiredScope = scopeByRoute[request.method + " " + url.pathname];
     if (pairingRoute && !tlsEnabled) return json(response, 403, { error: "Pairing requires HTTPS transport." }, corsOrigin);
-    if (!isPairingRequest && !isIdentityRead && !authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null))) {
+    if (!isPairingRequest && !isPairingClaim && !isIdentityRead && !authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null))) {
       return json(response, 401, { error: "Bearer authentication required for this route and permission scope." }, corsOrigin);
     }
 
@@ -258,10 +259,19 @@ export function createDesktopRuntime({
       if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
       try {
         const body = await readJson(request);
-        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["sessionId", "code", "deviceName"].includes(key))) return json(response, 400, { error: "Unsupported pairing fields." }, corsOrigin);
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["sessionId", "code", "deviceName", "deliverySecret"].includes(key))) return json(response, 400, { error: "Unsupported pairing fields." }, corsOrigin);
         const result = pairingManager.requestPairing(body);
         return json(response, 202, { requestId: result.requestId, deviceName: result.deviceName, status: "pending" }, corsOrigin);
       } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing failed." }, corsOrigin); }
+    }
+    if (request.method === "POST" && url.pathname === "/v1/pairing/claim") {
+      if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
+      try {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["requestId", "deliverySecret"].includes(key))) return json(response, 400, { error: "Unsupported claim fields." }, corsOrigin);
+        const result = pairingManager.claimApprovedPairing(body);
+        return json(response, 200, result, corsOrigin);
+      } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing claim failed." }, corsOrigin); }
     }
     if (request.method === "GET" && url.pathname === "/v1/pairing/requests") {
       if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
