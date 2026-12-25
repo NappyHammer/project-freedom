@@ -65,7 +65,7 @@ $("#unload-model").addEventListener("click",async()=>{
   $("#model-progress").style.width="0%";
   status.textContent=unloadError?"Model worker was stopped after an unload error: "+(unloadError.message||unloadError):"Model unloaded. GPU memory has been released; load it again when you need it.";
 });
-$("#note-form").addEventListener("submit",async e=>{e.preventDefault();await localMemoryInitialization;const value=$("#note-input").value.trim();if(!value)return;try{await runCorePlan([{id:"add-note",capabilityId:"memory.notes.add",task:"memory.add",input:{note:value}}]);$("#note-input").value="";await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error);}});
+$("#note-form").addEventListener("submit",async e=>{e.preventDefault();try{await localMemoryInitialization;const value=$("#note-input").value.trim();if(!value)return;await runCorePlan([{id:"add-note",capabilityId:"memory.notes.add",task:"memory.add",input:{note:value}}]);$("#note-input").value="";await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error);}});
 const POCKETPAL_SETTINGS_KEY="freedom-pocketpal-settings-v1";
 const POCKETPAL_KEY_SESSION="freedom-pocketpal-api-key";
 function readPocketPalSettings(){try{const value=JSON.parse(localStorage.getItem(POCKETPAL_SETTINGS_KEY)||"{}");return {baseUrl:typeof value.baseUrl==="string"?value.baseUrl:"",enabled:value.enabled===true}}catch{return {baseUrl:"",enabled:false}}}
@@ -200,7 +200,7 @@ $("#chat-form").addEventListener("submit",async e=>{
   }
 });
 $("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;localStopRequested=true;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate()}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error)}});
-$("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await localMemoryInitialization;await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);localStorage.removeItem("freedom-notes-v1");localStorage.removeItem("freedom-chat-v1");$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
+$("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await localMemoryInitialization.catch(()=>{});await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);localStorage.removeItem("freedom-notes-v1");localStorage.removeItem("freedom-chat-v1");$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
 async function migrateLegacyLocalMemory(){
   const legacy=[["freedom-notes-v1",notesKey],["freedom-chat-v1",chatKey]];
   for(const [oldKey,newKey] of legacy){
