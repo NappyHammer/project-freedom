@@ -1142,6 +1142,7 @@ const cloudAgentStatus = document.querySelector("#cloud-agent-status");
 const conversationList = document.querySelector("#conversation-list");
 const conversationSidebar = document.querySelector("#conversation-sidebar");
 let activeConversationId = "default";
+let cloudConversationSelectionVersion = 0;
 
 function setCloudAgentStatus(message) {
   if (cloudAgentStatus) cloudAgentStatus.textContent = message;
@@ -1239,21 +1240,28 @@ async function refreshCloudConversations() {
 }
 async function selectCloudConversation(conversationId) {
   if (typeof conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(conversationId)) return;
+  const selectionVersion = ++cloudConversationSelectionVersion;
   activeConversationId = conversationId;
   const data = await freedomWorkerRequest("/agent/history?conversationId=" + encodeURIComponent(conversationId));
+  // Ignore stale responses when the user has already selected or created another conversation.
+  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId) return;
   renderCloudAgentHistory(Array.isArray(data.messages) ? data.messages : []);
   await refreshCloudConversations();
+  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId) return;
   conversationSidebar?.classList.remove("open");
 }
 async function createCloudConversation() {
+  const selectionVersion = ++cloudConversationSelectionVersion;
   const conversationId = crypto.randomUUID().replace(/-/g, "");
   await freedomWorkerRequest("/agent/history", {
     method: "POST",
     body: { conversationId, messages: [] }
   });
+  if (selectionVersion !== cloudConversationSelectionVersion) return;
   activeConversationId = conversationId;
   renderCloudAgentHistory([]);
   await refreshCloudConversations();
+  if (selectionVersion !== cloudConversationSelectionVersion || activeConversationId !== conversationId) return;
   conversationSidebar?.classList.remove("open");
   cloudAgentInput?.focus();
 }
