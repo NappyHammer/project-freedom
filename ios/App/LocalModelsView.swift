@@ -4,6 +4,10 @@ import FreedomCore
 
 struct LocalModelsView: View {
     @State private var vault: LocalModelVault?
+    @State private var localEngine: FreedomLocalLlamaEngine?
+    @State private var activeModelID: String?
+    @State private var localPrompt = ""
+    @State private var localResponse: String?
     @State private var models: [LocalModelManifest] = []
     @State private var modelDetails: [String: String] = [:]
     @State private var licenseIdentifier = ""
@@ -65,16 +69,38 @@ struct LocalModelsView: View {
                                     .foregroundStyle(.secondary)
                             }
                             HStack {
-                                Button("Inspect GGUF") {
+                                Button("Inspect") {
                                     Task { await inspectModel(model) }
                                 }
                                 .font(.caption)
                                 .disabled(isWorking)
+                                Button(activeModelID == model.modelId ? "Loaded" : "Load") {
+                                    Task { await loadModel(model) }
+                                }
+                                .font(.caption)
+                                .disabled(isWorking || activeModelID == model.modelId)
                                 Spacer()
                                 Button("Delete model", role: .destructive) {
                                     pendingDelete = model
                                 }
                                 .font(.caption)
+                            }
+                            if activeModelID == model.modelId {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    TextField("Ask this on-device model", text: $localPrompt, axis: .vertical)
+                                        .lineLimit(2...4)
+                                        .textFieldStyle(.roundedBorder)
+                                    Button("Generate locally") {
+                                        Task { await generateLocalResponse() }
+                                    }
+                                    .disabled(isWorking || localPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                    if let localResponse {
+                                        Text(localResponse)
+                                            .font(.body)
+                                            .textSelection(.enabled)
+                                    }
+                                }
+                                .padding(.top, 6)
                             }
                         }
                         .padding(.vertical, 4)
@@ -85,7 +111,7 @@ struct LocalModelsView: View {
             Section {
                 Label("Local storage only", systemImage: "lock.shield")
                     .foregroundStyle(.secondary)
-                Text("Model import and fingerprinting are implemented. Connecting the native model vault to the full on-device inference engine is still in development; importing a file does not yet make it available for chat.")
+                Text("Experimental local inference is available for supported Llama GGUF models. Weights are decoded on this iPhone and matrix projections use Metal when available, with a first-party CPU fallback. Unsupported quantization formats and model layouts are rejected; there is no cloud fallback.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -174,6 +200,39 @@ struct LocalModelsView: View {
     }
 
     @MainActor
+    private func loadModel(_ model: LocalModelManifest) async {
+        guard let vault, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let engine = try localEngine ?? FreedomLocalLlamaEngine()
+            if let activeModelID, activeModelID != model.modelId {
+                await engine.unload()
+            }
+            let info = try await engine.load(manifest: model, from: vault)
+            localEngine = engine
+            activeModelID = model.modelId
+            localResponse = nil
+            modelDetails[model.modelId] = "Ready · \(info.tensorCount) tensors · \(info.decodedWeightElements) decoded weights · local inference"
+            statusMessage = "Loaded \(model.fileName) for experimental on-device generation."
+        } catch {
+            errorMessage = "Could not load this model for local inference: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func generateLocalResponse() async {
+        guard let localEngine, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            localResponse = try await localEngine.generate(prompt: localPrompt, maximumNewTokens: 96)
+        } catch {
+            errorMessage = "Local generation failed: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
     private func inspectModel(_ model: LocalModelManifest) async {
         guard let vault, !isWorking else { return }
         isWorking = true
@@ -200,6 +259,12 @@ struct LocalModelsView: View {
         defer { isWorking = false }
         do {
             try await vault.removeModel(model)
+            if activeModelID == model.modelId {
+                await localEngine?.unload()
+                localEngine = nil
+                activeModelID = nil
+                localResponse = nil
+            }
             models = try await vault.listModels()
             statusMessage = "The app's local model copy was deleted."
         } catch {
