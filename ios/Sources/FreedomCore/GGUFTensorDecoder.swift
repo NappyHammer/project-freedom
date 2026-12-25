@@ -9,7 +9,7 @@ public enum GGUFTensorDecodingError: Error, Equatable {
 }
 
 /// First-party decoder for common GGUF tensor encodings.
-/// Supported GGML types: F32 (0), F16 (1), and Q4_0 (2).
+/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, and Q8_0 GGML tensor blocks.
 public enum GGUFTensorDecoder {
     public static let maximumTensorElements = 64 * 1024 * 1024
 
