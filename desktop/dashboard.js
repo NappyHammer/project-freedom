@@ -75,10 +75,15 @@
     for(const item of devices){
       const card=document.createElement("article");card.className="device";
       const title=document.createElement("h3");title.textContent=item.name;
-      const meta=document.createElement("p");meta.className="muted";meta.textContent="ID "+item.id+" · "+item.scopes.join(", ");
-      const revoke=document.createElement("button");revoke.className="danger";revoke.textContent="Revoke access";
-      revoke.addEventListener("click",async()=>{if(!confirm("Revoke this device's access immediately?"))return;revoke.disabled=true;try{await api("/v1/pairing/devices/"+encodeURIComponent(item.id)+"/revoke",{method:"POST",body:"{}"});message("Device access revoked.");await refreshDevices();}catch(error){message(error.message,true);revoke.disabled=false;}});
-      card.append(title,meta,revoke);root.append(card);
+      const revoked = item.revokedAt !== null;
+      const meta=document.createElement("p");meta.className="muted";meta.textContent="ID "+item.id+" · "+item.scopes.join(", ")+" · "+(revoked ? "Revoked" : "Active");
+      card.append(title,meta);
+      if (!revoked) {
+        const revoke=document.createElement("button");revoke.className="danger";revoke.textContent="Revoke access";
+        revoke.addEventListener("click",async()=>{if(!confirm("Revoke this device's access immediately?"))return;revoke.disabled=true;try{await api("/v1/pairing/devices/"+encodeURIComponent(item.id)+"/revoke",{method:"POST",body:"{}"});message("Device access revoked.");await refreshDevices();}catch(error){message(error.message,true);revoke.disabled=false;}});
+        card.append(revoke);
+      }
+      root.append(card);
     }
   }
   async function refreshAll(){await Promise.all([refreshPending(),refreshDevices()]);}
