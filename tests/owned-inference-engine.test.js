@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOwnedInferenceEngine } from "./owned-inference-engine.js";
+import { createOwnedInferenceEngine } from "../core/owned-inference-engine.js";
 
 const manifest = {
   modelId: "freedom-test-model",
