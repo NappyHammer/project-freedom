@@ -221,3 +221,15 @@ test("conversation history UI is nested below the single main navigation menu", 
   assert.ok(appVersion, "index.html must declare the current app version");
   assert.ok(serviceWorker.includes("project-freedom-shell-v" + appVersion));
 });
+
+
+test("chat composer opens distinct Photos and Files pickers and never silently sends unsupported photos", async () => {
+  assert.match(html, /id="unified-photos-button"[^>]*>Photos/);
+  assert.match(html, /id="unified-files-button"[^>]*>Files/);
+  assert.match(html, /id="unified-photos" type="file" accept="image\/\*"[^>]*hidden/);
+  assert.match(html, /id="unified-files" type="file"[^>]*hidden/);
+  assert.match(app, /photoButton\?\.addEventListener\("click", \(\) => photoInput\?\.click\(\)\)/);
+  assert.match(app, /filesButton\?\.addEventListener\("click", \(\) => fileInput\?\.click\(\)\)/);
+  assert.match(app, /if \(selectedPhotos\.length\)[\s\S]*?Your photos have not been sent/);
+  assert.match(sw, /project-freedom-shell-v101/);
+});
