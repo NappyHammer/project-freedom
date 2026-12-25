@@ -119,7 +119,64 @@ public struct FreedomAPIClient: Sendable {
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
     }
 
-    public func makeActionsRequest(firebaseIDToken: String) throws -> URLRequest {\n        let token = try validatedToken(firebaseIDToken)\n        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("actions"))\n        request.httpMethod = "GET"\n        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")\n        return request\n    }\n\n    public func loadActions(firebaseIDToken: String) async throws -> [FreedomAction] {\n        let request = try makeActionsRequest(firebaseIDToken: firebaseIDToken)\n        let (data, response) = try await session.data(for: request)\n        try Self.validate(response: response, data: data)\n        return try JSONDecoder().decode(ActionsResponse.self, from: data).actions\n    }\n\n    public func makeActionOperationRequest(\n        actionID: String,\n        operation: FreedomActionOperation,\n        explicitConfirmation: Bool = false,\n        firebaseIDToken: String\n    ) throws -> URLRequest {\n        guard !actionID.isEmpty, actionID.count <= 128,\n              actionID.unicodeScalars.allSatisfy({\n                  (48...57).contains($0.value) || (65...90).contains($0.value) ||\n                  (97...122).contains($0.value) || $0.value == 45 || $0.value == 95\n              }) else { throw RequestError.invalidInput }\n        let token = try validatedToken(firebaseIDToken)\n        var request = URLRequest(\n            url: configuration.baseURL\n                .appendingPathComponent("actions")\n                .appendingPathComponent(actionID)\n                .appendingPathComponent(operation.rawValue)\n        )\n        request.httpMethod = "POST"\n        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")\n        if operation == .approve {\n            request.setValue("application/json", forHTTPHeaderField: "Content-Type")\n            request.httpBody = try JSONEncoder().encode(ActionApprovalBody(explicitConfirmation: explicitConfirmation))\n        }\n        return request\n    }\n\n    public func performAction(\n        actionID: String,\n        operation: FreedomActionOperation,\n        explicitConfirmation: Bool = false,\n        firebaseIDToken: String\n    ) async throws -> FreedomAction {\n        let request = try makeActionOperationRequest(\n            actionID: actionID, operation: operation,\n            explicitConfirmation: explicitConfirmation, firebaseIDToken: firebaseIDToken\n        )\n        let (data, response) = try await session.data(for: request)\n        try Self.validate(response: response, data: data)\n        return try JSONDecoder().decode(ActionResponse.self, from: data).action\n    }\n\n    public func makeTasksRequest(firebaseIDToken: String) throws -> URLRequest {
+    public func makeActionsRequest(firebaseIDToken: String) throws -> URLRequest {
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("actions"))
+        request.httpMethod = "GET"
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    public func loadActions(firebaseIDToken: String) async throws -> [FreedomAction] {
+        let request = try makeActionsRequest(firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(ActionsResponse.self, from: data).actions
+    }
+
+    public func makeActionOperationRequest(
+        actionID: String,
+        operation: FreedomActionOperation,
+        explicitConfirmation: Bool = false,
+        firebaseIDToken: String
+    ) throws -> URLRequest {
+        guard !actionID.isEmpty, actionID.count <= 128,
+              actionID.unicodeScalars.allSatisfy({
+                  (48...57).contains($0.value) || (65...90).contains($0.value) ||
+                  (97...122).contains($0.value) || $0.value == 45 || $0.value == 95
+              }) else { throw RequestError.invalidInput }
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(
+            url: configuration.baseURL
+                .appendingPathComponent("actions")
+                .appendingPathComponent(actionID)
+                .appendingPathComponent(operation.rawValue)
+        )
+        request.httpMethod = "POST"
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        if operation == .approve {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(ActionApprovalBody(explicitConfirmation: explicitConfirmation))
+        }
+        return request
+    }
+
+    public func performAction(
+        actionID: String,
+        operation: FreedomActionOperation,
+        explicitConfirmation: Bool = false,
+        firebaseIDToken: String
+    ) async throws -> FreedomAction {
+        let request = try makeActionOperationRequest(
+            actionID: actionID, operation: operation,
+            explicitConfirmation: explicitConfirmation, firebaseIDToken: firebaseIDToken
+        )
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(ActionResponse.self, from: data).action
+    }
+
+    public func makeTasksRequest(firebaseIDToken: String) throws -> URLRequest {
         let token = try validatedToken(firebaseIDToken)
         let url = configuration.baseURL.appendingPathComponent("tasks")
         var request = URLRequest(url: url)
