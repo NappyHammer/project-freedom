@@ -288,6 +288,9 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.equal(trustProfile.status, 200);
     assert.ok(trustProfile.text.includes("com.apple.security.root"));
     assert.ok(trustProfile.text.includes(new X509Certificate(certificate.cert).raw.toString("base64")));
+    const profileUuids = [...trustProfile.text.matchAll(/<key>PayloadUUID<\/key><string>([^<]+)<\/string>/g)].map(match => match[1]);
+    assert.equal(profileUuids.length, 2);
+    assert.equal(new Set(profileUuids).size, 2);
     assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);
 
     const sessionResponse = await requestPinnedTestHttps(base + "/v1/pairing/session", {
