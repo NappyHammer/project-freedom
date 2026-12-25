@@ -25,7 +25,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     private let pipeline: MTLComputePipelineState
     private let q4kPipeline: MTLComputePipelineState
     private let q5kPipeline: MTLComputePipelineState?
-    private let q6kPipeline: MTLComputePipelineState
+    private let q6kPipeline: MTLComputePipelineState?
     private let q4kCacheNamespace: String?
     private let q4kBufferLock = NSLock()
     private var q4kBuffers: [String: MTLBuffer] = [:]
@@ -236,10 +236,11 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
                 throw FreedomMetalError.shaderCompilationFailed
             }
             self.q4kPipeline = try device.makeComputePipelineState(function: q4kFunction)
-            guard let q6kFunction = library.makeFunction(name: "freedom_q6k_matvec") else {
-                throw FreedomMetalError.shaderCompilationFailed
+            if let q6kFunction = library.makeFunction(name: "freedom_q6k_matvec") {
+                self.q6kPipeline = try? device.makeComputePipelineState(function: q6kFunction)
+            } else {
+                self.q6kPipeline = nil
             }
-            self.q6kPipeline = try device.makeComputePipelineState(function: q6kFunction)
             if let q5kLibrary = try? device.makeLibrary(source: Self.q5kShader, options: nil),
                let q5kFunction = q5kLibrary.makeFunction(name: "freedom_q5k_matvec") {
                 self.q5kPipeline = try? device.makeComputePipelineState(function: q5kFunction)
@@ -492,6 +493,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         rows: Int,
         columns: Int
     ) throws -> [Float]? {
+        guard let q6kPipeline else { return nil }
         guard rows > 0, columns > 0, columns.isMultiple(of: 256),
               rows <= Int(UInt32.max), columns <= Int(UInt32.max),
               rows <= Int.max / columns,
