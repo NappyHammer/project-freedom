@@ -87,28 +87,20 @@ public enum GGUFTensorDecoder {
                 values.append(value)
             }
         case 2:
+            values = [Float](repeating: 0, count: elementCount)
             for block in 0..<(elementCount / 32) {
                 let offset = payloadStart + block * 18
                 let scaleBits = UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
                 let scale = Float(Float16(bitPattern: scaleBits))
                 guard scale.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+                let blockStart = block * 32
                 for index in 0..<16 {
                     let packed = data[offset + 2 + index]
                     let low = Int(packed & 0x0f) - 8
                     let high = Int(packed >> 4) - 8
-                    values.append(scale * Float(low))
-                    values.append(scale * Float(high))
+                    values[blockStart + index] = scale * Float(low)
+                    values[blockStart + index + 16] = scale * Float(high)
                 }
-                // Q4_0 stores the low nibbles for elements 0...15 and the
-                // high nibbles for elements 16...31; restore that order.
-                let blockStart = values.count - 32
-                let interleaved = values[blockStart...]
-                var ordered = [Float](repeating: 0, count: 32)
-                for index in 0..<16 {
-                    ordered[index] = interleaved[index * 2]
-                    ordered[index + 16] = interleaved[index * 2 + 1]
-                }
-                values.replaceSubrange(blockStart..<values.count, with: ordered)
             }
         default:
             throw GGUFTensorDecodingError.unsupportedType(tensor.ggmlType)
