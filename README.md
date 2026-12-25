@@ -31,6 +31,11 @@ An initial Node.js desktop host now lives in `desktop/runtime.js`. It reuses the
 
 Run its tests with `npm test` (Node.js 22 or newer). No server starts automatically; an embedding application must explicitly create and start the runtime.
 
+
+### Desktop memory and capability integration
+
+The experimental desktop composition in `desktop/freedom-runtime.js` now wires the Node file adapter into the shared `MemoryStore`, registers bounded note read/write capabilities, and runs them through the shared `CapabilityRegistry` and `TaskOrchestrator`. Authenticated endpoints expose capability availability and bounded task plans. Memory permissions are configured by the embedding owner and default to none; clients cannot grant themselves permissions. The initial capability set only reads/writes JSON notes under the configured private memory directory—there is no shell, arbitrary file, or operating-system command capability.
+
 ## Native iOS app status
 
 The SwiftUI iPhone app opens directly into a conversation-first chat screen. Its compact app menu leads to Explore and Settings, while a separate history menu switches or creates conversations. Explore groups on-device Calendar & Reminders, image generation, background tasks, approvals, connected-agent chat, and connectors. The app includes Sign in with Apple through Firebase, authenticated cloud chat/history, local PocketPal chat with Keychain-backed credentials, explicit task approval and retry controls, cloud account export/deletion, Memoh account and connector management, streaming Memoh agent chat with one-time tool approvals and structured user-input forms, and EventKit Calendar & Reminders. Siri and Shortcuts can create a reminder or a one-hour calendar event through App Intents; each write requires iOS permission and an explicit confirmation.
