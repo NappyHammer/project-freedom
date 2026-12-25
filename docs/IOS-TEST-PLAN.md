@@ -33,6 +33,7 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 
 ### Native Memoh chat
 
+- Confirm connector removal requires an explicit destructive confirmation and refreshes the selected agent's connector list after success.
 1. Sign in with Apple and connect a staging Memoh account from the Connectors tab.
 2. Confirm the app lists only the signed-in user's agents and chat sessions.
 3. Create a new conversation, load its history, and send a harmless message after enabling the external-tool approval safeguard.
