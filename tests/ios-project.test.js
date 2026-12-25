@@ -29,6 +29,8 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /\.accessibilityLabel\("App menu"\)/);
   assert.doesNotMatch(app, /TabView\s*\{/);
   assert.match(app, /private struct ToolsHubView: View/);
+  assert.match(app, /@State private var workingOperationCount = 0/);
+  assert.match(app, /private var isWorking: Bool \{ workingOperationCount > 0 \}/);
   assert.match(app, /NavigationLink\s*\{\s*LocalCalendarView\(\)/);
   assert.match(app, /NavigationLink\s*\{\s*ActionApprovalsView/);
   assert.match(app, /What can I help with\?/);
