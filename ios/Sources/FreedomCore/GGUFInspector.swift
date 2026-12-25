@@ -235,6 +235,11 @@ public enum GGUFInspector {
                   tensor.offset <= data.count - dataStart else {
                 throw GGUFInspectionError.invalidTensorIndex
             }
+            if let payloadLength = try knownTensorPayloadLength(tensor) {
+                guard payloadLength <= data.count - dataStart - tensor.offset else {
+                    throw GGUFInspectionError.invalidTensorIndex
+                }
+            }
             previousOffset = tensor.offset
         }
 
@@ -320,6 +325,33 @@ public enum GGUFInspector {
         case .integer(let number): return Double(number)
         case .unsigned(let number): return Double(number)
         default: throw GGUFInspectionError.invalidMetadata
+        }
+    }
+
+    private static func knownTensorPayloadLength(_ tensor: GGUFTensorDescriptor) throws -> Int? {
+        var elementCount = 1
+        for dimension in tensor.dimensions {
+            let (next, overflow) = elementCount.multipliedReportingOverflow(by: dimension)
+            guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
+            elementCount = next
+        }
+        switch tensor.ggmlType {
+        case 0:
+            let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 4)
+            guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
+            return bytes
+        case 1:
+            let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
+            guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
+            return bytes
+        case 2:
+            guard elementCount % 32 == 0 else { throw GGUFInspectionError.invalidTensorIndex }
+            let blocks = elementCount / 32
+            let (bytes, overflow) = blocks.multipliedReportingOverflow(by: 18)
+            guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
+            return bytes
+        default:
+            return nil
         }
     }
 
