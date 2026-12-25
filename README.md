@@ -134,6 +134,8 @@ On first launch the host:
 - Generates a random owner token and stores it in the private data directory. The token is printed only once; keep it private.
 - Starts the HTTPS dashboard on port 8765 (override with `FREEDOM_DESKTOP_PORT`).
 
+On POSIX systems, the launcher applies owner-only directory and key/token file modes. On Windows, Node.js cannot set full NTFS ACLs; protection relies on the current user's home-directory ACLs, so keep the Windows account profile private. If the certificate must be regenerated because it is expiring or no longer covers a current network address, its fingerprint changes and iPhones must be paired again.
+
 Open the dashboard at the HTTPS localhost URL printed by the launcher. Paste the owner token from the first-launch output. For iPhone pairing, use the LAN HTTPS address printed by the launcher. The iPhone and desktop must be able to reach each other; allow the host through the operating-system firewall if prompted. The launcher does not change firewall rules or expose ports through a router.
 
 The generated certificate is self-signed. The iPhone displays its SHA-256 fingerprint before sending secrets. Compare that value against the fingerprint shown in the desktop dashboard/startup output and explicitly confirm the match on the iPhone. Do not accept a fingerprint sent only through the network connection being verified.
