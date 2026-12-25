@@ -5,3 +5,4 @@ ios/.build/
 
 # Generated from ios/project.yml by XcodeGen
 ios/ProjectFreedom.xcodeproj/
+ios/App/Info.plist

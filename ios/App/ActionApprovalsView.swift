@@ -20,34 +20,16 @@ struct ActionApprovalsView: View {
 
     var body: some View {
         List {
-            Section {
-                Text("Review exact proposed actions. Only public web search and webpage reading are currently executable. Other tools remain blocked until their provider adapters are implemented.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Action proposals") {
-                if actions.isEmpty && !isWorking {
-                    ContentUnavailableView("No proposed actions", systemImage: "checkmark.shield",
-                        description: Text("Actions proposed by the assistant will appear here for review."))
-                }
-                ForEach(actions) { action in actionRow(action) }
-            } header: {
-                HStack {
-                    Text("Review queue")
-                    Spacer()
-                    Button(action: { Task { await loadActions() } }) {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .accessibilityLabel("Refresh action approvals")
-                }
-            } footer: {
-                Text("Approval is single-use and expires. Approving a read-only web action does not authorize sending messages, changing files, purchases, payments, or account changes.")
-            }
+            capabilityNotice
+            actionQueueSection
         }
         .navigationTitle("Approvals")
         .refreshable { await loadActions() }
-        .overlay {
-            if isWorking { ProgressView().padding().background(.regularMaterial, in: Capsule()) }
+        .overlay(alignment: .center) {
+            ProgressView()
+                .padding()
+                .background(.regularMaterial, in: Capsule())
+                .opacity(isWorking ? 1 : 0)
         }
         .task {
             await loadActions()
@@ -57,11 +39,7 @@ struct ActionApprovalsView: View {
             get: { actionToApprove != nil },
             set: { if !$0 { actionToApprove = nil } }
         ), titleVisibility: .visible) {
-            Button("Approve & run") {
-                guard let action = actionToApprove else { return }
-                actionToApprove = nil
-                Task { await perform(.approve, for: action) }
-            }
+            Button("Approve & run", action: approveSelectedAction)
             Button("Not now", role: .cancel) { actionToApprove = nil }
         } message: {
             Text(actionToApprove.map(approvalDescription) ?? "")
@@ -70,11 +48,7 @@ struct ActionApprovalsView: View {
             get: { actionToCancel != nil },
             set: { if !$0 { actionToCancel = nil } }
         ), titleVisibility: .visible) {
-            Button("Cancel action", role: .destructive) {
-                guard let action = actionToCancel else { return }
-                actionToCancel = nil
-                Task { await perform(.cancel, for: action) }
-            }
+            Button("Cancel action", role: .destructive, action: cancelSelectedAction)
             Button("Keep action", role: .cancel) { actionToCancel = nil }
         } message: {
             Text(actionToCancel.map(approvalDescription) ?? "")
@@ -89,6 +63,59 @@ struct ActionApprovalsView: View {
         }
     }
 
+    private var capabilityNotice: some View {
+        Section {
+            Text("Review exact proposed actions. Only public web search and webpage reading are currently executable. Other tools remain blocked until their provider adapters are implemented.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var actionQueueSection: some View {
+        Section {
+            actionQueueContent
+        } header: {
+            actionQueueHeader
+        } footer: {
+            Text("Approval is single-use and expires. Approving a read-only web action does not authorize sending messages, changing files, purchases, payments, or account changes.")
+        }
+    }
+
+    @ViewBuilder
+    private var actionQueueContent: some View {
+        if actions.isEmpty && !isWorking {
+            emptyActionsPlaceholder
+        }
+        ForEach(actions) { action in
+            actionRow(action)
+        }
+    }
+
+    private var actionQueueHeader: some View {
+        HStack {
+            Text("Review queue")
+            Spacer()
+            Button {
+                Task { await loadActions() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .accessibilityLabel("Refresh action approvals")
+        }
+    }
+
+    private func approveSelectedAction() {
+        guard let action = actionToApprove else { return }
+        actionToApprove = nil
+        Task { await perform(.approve, for: action) }
+    }
+
+    private func cancelSelectedAction() {
+        guard let action = actionToCancel else { return }
+        actionToCancel = nil
+        Task { await perform(.cancel, for: action) }
+    }
+
     private func isSupportedReadOnly(_ action: FreedomAction) -> Bool {
         action.risk == "read_only" && ["web.search", "web.open"].contains(action.tool)
     }
@@ -99,6 +126,22 @@ struct ActionApprovalsView: View {
         }.joined(separator: "; ")
         return "Tool: " + action.tool + "; Target: " + action.target +
             "; Parameters: " + parameterLines + "; Expires: " + action.expiresAt
+    }
+
+    private var emptyActionsPlaceholder: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.shield")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("No proposed actions")
+                .font(.headline)
+            Text("Actions proposed by the assistant will appear here for review.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
     }
 
     private func actionRow(_ action: FreedomAction) -> some View {
@@ -138,8 +181,8 @@ struct ActionApprovalsView: View {
 
     @MainActor
     private func freshToken() async throws -> String {
-        guard let currentSession else { throw FirebaseAuthenticationError.noStoredSession }
-        if currentSession.expiresAt.timeIntervalSinceNow > 300 { return currentSession.idToken }
+        guard let session = currentSession else { throw FirebaseAuthenticationError.noStoredSession }
+        if session.expiresAt.timeIntervalSinceNow > 300 { return session.idToken }
         guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
         let refreshed = try await firebaseClient.refreshIDToken()
         currentSession = refreshed
