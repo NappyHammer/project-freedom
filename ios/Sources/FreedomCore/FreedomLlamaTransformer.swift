@@ -72,6 +72,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
     private enum MatrixWeights {
         case float32([Float])
         case q4k(GGUFTensorDescriptor)
+        case q5k(GGUFTensorDescriptor)
     }
 
     private enum EmbeddingWeights {
@@ -141,14 +142,14 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
-                  descriptor.ggmlType == 12,
+                  (descriptor.ggmlType == 12 || descriptor.ggmlType == 13),
                   descriptor.dimensions.reversed().elementsEqual(shape),
                   quantizedData != nil,
                   shape.count == 2,
                   shape[1].isMultiple(of: 256) else {
                 throw FreedomLlamaError.missingWeight(name)
             }
-            return .q4k(descriptor)
+            return descriptor.ggmlType == 12 ? .q4k(descriptor) : .q5k(descriptor)
         }
 
         func loadMatrix(_ name: String, shape: [Int]) throws -> MatrixWeights {
@@ -218,6 +219,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case .q4k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
             hidden = try FreedomQ4KMatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
+        case .q5k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ5KMatrixVector.decodeRow(
                 descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                 row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
             )
@@ -318,6 +325,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 }
             }
             return try FreedomQ4KMatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
+        case .q5k(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            return try FreedomQ5KMatrixVector.multiply(
                 descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
                 input: input, rows: outputWidth, columns: input.count
             )
