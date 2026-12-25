@@ -656,6 +656,7 @@ private struct SettingsView: View {
     @State private var isConfirmingHistoryDeletion = false
     @State private var isConfirmingCloudDeletion = false
     @State private var accountExportText: String?
+    @State private var isExportingAccountFile = false
 
     private let keyStore = KeychainPocketPalAPIKeyStore()
 
@@ -700,8 +701,13 @@ private struct SettingsView: View {
                     }
                     .disabled(isWorking)
                     if let accountExportText {
+                        Button {
+                            isExportingAccountFile = true
+                        } label: {
+                            Label("Save JSON export to Files", systemImage: "square.and.arrow.down")
+                        }
                         ShareLink(item: accountExportText) {
-                            Label("Share or save export", systemImage: "square.and.arrow.up")
+                            Label("Share export text", systemImage: "square.and.arrow.up")
                         }
                     }
                     Button("Delete cloud account data", role: .destructive) {
@@ -733,6 +739,19 @@ private struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .fileExporter(
+            isPresented: $isExportingAccountFile,
+            document: JSONExportDocument(text: accountExportText ?? "{}"),
+            contentType: .json,
+            defaultFilename: "project-freedom-account-export"
+        ) { result in
+            switch result {
+            case .success:
+                statusMessage = "Cloud account JSON export saved."
+            case .failure(let error):
+                statusMessage = "Could not save the cloud export: " + error.localizedDescription
+            }
+        }
         .task { refreshKeyStatus() }
         .confirmationDialog(
             "Delete cloud account data?",
@@ -803,7 +822,7 @@ private struct SettingsView: View {
                 throw FreedomAPIError.invalidResponse
             }
             accountExportText = value
-            statusMessage = "Cloud account export is ready. Use Share or save export to store a copy."
+            statusMessage = "Cloud account export is ready. Save a JSON file to Files or share the export text."
         } catch {
             statusMessage = "Cloud data export failed: " + error.localizedDescription
         }
@@ -869,5 +888,29 @@ private struct SettingsView: View {
         } catch {
             statusMessage = "PocketPal connection failed: \(error.localizedDescription)"
         }
+    }
+}
+
+
+private struct JSONExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    static var writableContentTypes: [UTType] { [.json] }
+
+    let text: String
+
+    init(text: String) {
+        self.text = text
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents,
+              let value = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        text = value
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
