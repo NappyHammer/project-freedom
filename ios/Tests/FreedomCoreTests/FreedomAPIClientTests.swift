@@ -163,6 +163,31 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertThrowsError(try client.makeMemohSessionRequest(firebaseIDToken: "token with spaces"))
     }
 
+    func testMemohConnectorRemovalUsesAuthenticatedDeleteContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example/api"))))
+        let request = try client.makeRemoveMemohConnectorRequest(
+            botID: "bot-1",
+            connectionID: "connector_2",
+            firebaseIDToken: "firebase-token"
+        )
+        XCTAssertEqual(request.url?.absoluteString, "https://freedom.example/api/memoh/bots/bot-1/connectors/connector_2")
+        XCTAssertEqual(request.httpMethod, "DELETE")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+    }
+
+    func testMemohConnectorRemovalRejectsUnsafeIdentifiersAndTokens() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeRemoveMemohConnectorRequest(
+            botID: "../bot", connectionID: "connector", firebaseIDToken: "token"
+        ))
+        XCTAssertThrowsError(try client.makeRemoveMemohConnectorRequest(
+            botID: "bot", connectionID: "connector/../../other", firebaseIDToken: "token"
+        ))
+        XCTAssertThrowsError(try client.makeRemoveMemohConnectorRequest(
+            botID: "bot", connectionID: "connector", firebaseIDToken: "token with spaces"
+        ))
+    }
+
     func testMemohModelsDecodeWorkerConnectorContract() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
