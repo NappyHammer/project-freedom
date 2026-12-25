@@ -23,6 +23,8 @@ test("eligible improvement is reviewable but never self-authorizes application",
 test("rejects changes to protected security, workflow, dependency, and credential paths", () => {
   for (const path of [
     "core/permissions/grants.js",
+    "core/self-improvement-policy.js",
+    "core/security.js",
     ".github/workflows/release.yml",
     "package.json",
     "config/secrets.json"
