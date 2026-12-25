@@ -5,6 +5,54 @@ import FoundationNetworking
 #endif
 
 
+
+public struct MemohSessionStatus: Decodable, Equatable, Sendable {
+    public let connected: Bool
+    public let connectedAt: String?
+    public let baseUrl: String?
+    private enum CodingKeys: String, CodingKey {
+        case connected, connectedAt, baseUrl
+    }
+}
+
+public struct MemohBot: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+}
+
+public struct MemohConnector: Decodable, Equatable, Identifiable, Sendable {
+    public let connectionId: String
+    public let name: String?
+    public let enabled: Bool
+    public let status: String?
+    public var id: String { connectionId }
+    public var displayName: String { name?.isEmpty == false ? name! : connectionId }
+
+    private enum CodingKeys: String, CodingKey {
+        case connectionId
+        case id
+        case name
+        case provider
+        case enabled
+        case status
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        connectionId = try values.decodeIfPresent(String.self, forKey: .connectionId)
+            ?? values.decode(String.self, forKey: .id)
+        name = try values.decodeIfPresent(String.self, forKey: .name)
+            ?? values.decodeIfPresent(String.self, forKey: .provider)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        status = try values.decodeIfPresent(String.self, forKey: .status)
+    }
+}
+
+public struct MemohReauthorization: Decodable, Equatable, Sendable {
+    public let authorizationUrl: URL?
+    private enum CodingKeys: String, CodingKey { case authorizationUrl }
+}
+
 /// A user-owned background task. The server strips internal lease and approval data.
 public struct FreedomTask: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
@@ -147,6 +195,102 @@ public struct FreedomAPIClient: Sendable {
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
     }
+
+    public func makeMemohSessionRequest(method: String = "GET", username: String? = nil, password: String? = nil, firebaseIDToken: String) throws -> URLRequest {
+        guard ["GET", "POST", "DELETE"].contains(method) else { throw RequestError.invalidInput }
+        if method == "POST" {
+            guard let username, !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  username.utf16.count <= 256, let password, !password.isEmpty, password.utf16.count <= 1024 else {
+                throw RequestError.invalidInput
+            }
+        }
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("memoh/session"))
+        request.httpMethod = method
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if method == "POST" {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(MemohLoginBody(username: username!.trimmingCharacters(in: .whitespacesAndNewlines), password: password!))
+        }
+        return request
+    }
+
+    public func loadMemohSession(firebaseIDToken: String) async throws -> MemohSessionStatus {
+        let request = try makeMemohSessionRequest(firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(MemohSessionStatus.self, from: data)
+    }
+
+    public func connectMemoh(username: String, password: String, firebaseIDToken: String) async throws {
+        let request = try makeMemohSessionRequest(method: "POST", username: username, password: password, firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+    }
+
+    public func disconnectMemoh(firebaseIDToken: String) async throws {
+        let request = try makeMemohSessionRequest(method: "DELETE", firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+    }
+
+    public func loadMemohBots(firebaseIDToken: String) async throws -> [MemohBot] {
+        let request = try makeMemohRequest(path: "memoh/bots", firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(MemohItemsResponse<MemohBot>.self, from: data).items
+    }
+
+    public func loadMemohConnectors(botID: String, firebaseIDToken: String) async throws -> [MemohConnector] {
+        let request = try makeMemohRequest(path: "memoh/bots/\\(try validatedResourceID(botID))/connectors", firebaseIDToken: firebaseIDToken)
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(MemohItemsResponse<MemohConnector>.self, from: data).items
+    }
+
+    public func setMemohConnector(botID: String, connectionID: String, enabled: Bool, firebaseIDToken: String) async throws {
+        let path = "memoh/bots/\\(try validatedResourceID(botID))/connectors/\\(try validatedResourceID(connectionID))"
+        var request = try makeMemohRequest(path: path, firebaseIDToken: firebaseIDToken)
+        request.httpMethod = "PATCH"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(MemohConnectorUpdate(enabled: enabled))
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+    }
+
+    public func reauthorizeMemohConnector(botID: String, connectionID: String, firebaseIDToken: String) async throws -> URL? {
+        let path = "memoh/bots/\\(try validatedResourceID(botID))/connectors/\\(try validatedResourceID(connectionID))/reauth"
+        var request = try makeMemohRequest(path: path, firebaseIDToken: firebaseIDToken)
+        request.httpMethod = "POST"
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let result = try decoder.decode(MemohReauthorization.self, from: data)
+        guard let url = result.authorizationUrl, url.scheme == "https", url.host != nil,
+              url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    private func makeMemohRequest(path: String, firebaseIDToken: String) throws -> URLRequest {
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent(path))
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    private func validatedResourceID(_ value: String) throws -> String {
+        guard !value.isEmpty, value.count <= 128,
+              value.unicodeScalars.allSatisfy({
+                  (48...57).contains($0.value) || (65...90).contains($0.value) ||
+                  (97...122).contains($0.value) || $0.value == 45 || $0.value == 95
+              }) else { throw RequestError.invalidInput }
+        return value
+    }
+
     public func makeActionsRequest(firebaseIDToken: String) throws -> URLRequest {
         let token = try validatedToken(firebaseIDToken)
         var request = URLRequest(url: configuration.baseURL.appendingPathComponent("actions"))
@@ -279,6 +423,9 @@ public struct FreedomAPIClient: Sendable {
         }
     }
 
+    private struct MemohLoginBody: Encodable { let username: String; let password: String }
+    private struct MemohConnectorUpdate: Encodable { let enabled: Bool }
+    private struct MemohItemsResponse<Item: Decodable>: Decodable { let items: [Item] }
     private struct ChatRequest: Encodable { let message: String }
     private struct CreateTaskBody: Encodable { let title: String; let details: String }
     private struct HistoryResponse: Decodable { let messages: [AgentHistoryMessage] }
