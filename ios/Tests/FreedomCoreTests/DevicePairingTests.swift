@@ -58,3 +58,26 @@ final class DevicePairingTests: XCTestCase {
         #endif
     }
 }
+
+    func testPinnedTransportRejectsMalformedFingerprintBeforeNetworking() {
+        XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: "not-valid"))
+    }
+
+    func testPinnedTransportIsExplicitlyUnavailableOutsideAppleSecurityPlatforms() {
+        #if !canImport(Security) || !canImport(CryptoKit)
+        XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: fingerprint)) { error in
+            XCTAssertEqual(error as? DevicePairingError, .pinnedTransportUnavailable)
+        }
+        #endif
+        func testPinnedTransportRejectsMalformedFingerprintBeforeNetworking() {
+        XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: "not-valid"))
+    }
+
+    func testPinnedTransportIsExplicitlyUnavailableOutsideAppleSecurityPlatforms() {
+        #if !canImport(Security) || !canImport(CryptoKit)
+        XCTAssertThrowsError(try PinnedDesktopTransport(certificateSHA256: fingerprint)) { error in
+            XCTAssertEqual(error as? DevicePairingError, .pinnedTransportUnavailable)
+        }
+        #endif
+    }
+}
