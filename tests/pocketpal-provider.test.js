@@ -31,6 +31,39 @@ test("discovers the loaded model and sends an authenticated non-streaming comple
   assert.ok(completion.options.signal instanceof AbortSignal, "requests should be cancellable on timeout");
 });
 
+test("sends bounded data-URI images as OpenAI-compatible local vision content", async () => {
+  let completionBody;
+  const fakeFetch = async (url, options) => {
+    if (url.endsWith("/v1/models")) return new Response(JSON.stringify({ data: [{ id: "local-vision-model" }] }), { status: 200 });
+    completionBody = JSON.parse(options.body);
+    return new Response(JSON.stringify({ model: "local-vision-model", choices: [{ message: { content: "A red bicycle." } }] }), { status: 200 });
+  };
+  const result = await createPocketPalChatCompletion("http://127.0.0.1:8080", "", [{
+    role: "user",
+    content: [
+      { type: "text", text: "Describe this photo." },
+      { type: "image_url", image_url: { url: "data:image/jpeg;base64,ZmFrZQ==" } }
+    ]
+  }], {}, fakeFetch);
+  assert.equal(result.content, "A red bicycle.");
+  assert.equal(completionBody.messages[0].content[1].image_url.url, "data:image/jpeg;base64,ZmFrZQ==");
+});
+
+test("rejects remote image URLs, excessive image counts, and oversized local image data", async () => {
+  const fetchNever = async () => { throw new Error("invalid request must not reach PocketPal"); };
+  await assert.rejects(createPocketPalChatCompletion("http://127.0.0.1:8080", "", [{
+    role: "user", content: [{ type: "image_url", image_url: { url: "https://example.com/photo.jpg" } }]
+  }], {}, fetchNever), /attachment limits/);
+  await assert.rejects(createPocketPalChatCompletion("http://127.0.0.1:8080", "", [{
+    role: "user", content: Array.from({ length: 5 }, () => ({
+      type: "image_url", image_url: { url: "data:image/jpeg;base64,ZmFrZQ==" }
+    }))
+  }], {}, fetchNever), /attachment limits/);
+  await assert.rejects(createPocketPalChatCompletion("http://127.0.0.1:8080", "", [{
+    role: "user", content: [{ type: "image_url", image_url: { url: "data:image/jpeg;base64," + "A".repeat(2_100_001) } }]
+  }], {}, fetchNever), /attachment limits/);
+});
+
 test("explains PocketPal browser permission and authentication failures", async () => {
   await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async () =>
     new Response(JSON.stringify({ error: "web_apps_off" }), { status: 403 })), /Allow web apps/);
