@@ -14,10 +14,10 @@ The experimental browser client is `/desktop-connect.html`. It pairs the website
 Browsers cannot implement the native iOS client's certificate pinning. This browser flow therefore relies on iOS system certificate trust, with an explicit out-of-band fingerprint check:
 
 1. On the Windows desktop dashboard, record the complete **Certificate SHA-256** fingerprint.
-2. On the iPhone, open Safari and navigate to `https://DESKTOP-LAN-IP:8765/desktop-certificate.cer` (replace the address with one printed by the desktop host). Safari may first show a certificate warning because this is a private self-signed certificate. Do not proceed unless you are physically controlling the trusted desktop and can compare its fingerprint out of band.
-3. Compare the certificate's SHA-256 fingerprint with the desktop dashboard/startup value before installing it. If they do not match exactly, stop.
-4. If they match, use Safari's certificate/profile installation prompt. Open Settings and install the downloaded Project Freedom Desktop profile.
-5. Open **Settings → General → About → Certificate Trust Settings** and enable full trust for the Project Freedom Desktop root certificate. Return to Safari and reload the page.
+2. On the iPhone, open the browser pairing page and enter the desktop LAN HTTPS address. Download the desktop `.cer` file. If Safari displays a certificate warning for the first connection, stop unless you can independently compare the downloaded file before installing anything.
+3. On the pairing page, enter the fingerprint from the desktop dashboard and select the downloaded `.cer` file. Tap **Verify certificate fingerprint**. The page hashes the file locally with Web Crypto; it reveals the profile download link only on an exact 256-bit match.
+4. Download the verified `.mobileconfig` profile and install it from iPhone Settings → Profile Downloaded.
+5. Open **Settings → General → About → Certificate Trust Settings** and enable full trust for the Project Freedom Desktop root certificate. Return to Safari and reload the pairing page.
 
 The desktop certificate is a locally generated root certificate with the server names/IP addresses in its SAN. It is renewed if it expires or no longer covers the machine's current addresses; renewal changes its fingerprint and requires repeating the trust setup. Remove the profile from iPhone Settings when you no longer trust that desktop.
 
