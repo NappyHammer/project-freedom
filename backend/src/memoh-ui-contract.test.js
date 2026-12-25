@@ -403,7 +403,7 @@ test("local task runner renews leases, stops on cancellation, and invalidates it
 test("saved local chat history is restored safely after an app reload", () => {
   assert.ok(app.includes("function restoreChat()"));
   assert.ok(app.includes('runCorePlan([{id:"history",capabilityId:"conversation.history.read"'));
-  assert.match(browserCapabilities,/filter\\(m=>m&&\\["user","assistant"\\]\\.includes\\(m\\.role\\)/);
+  assert.ok(browserCapabilities.includes('.filter(m=>m&&["user","assistant"].includes(m.role)'));
   assert.ok(app.includes("restoreChat();"));
   assert.ok(app.includes("addBubble(message.role, message.content, false)"));
   assert.ok(!app.includes('history=read(chatKey);history.forEach'));
