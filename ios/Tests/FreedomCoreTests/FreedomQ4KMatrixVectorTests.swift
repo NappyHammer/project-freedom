@@ -105,8 +105,8 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
             row: 1, rows: 2, columns: 256
         )
         XCTAssertEqual(row.count, 256)
-        XCTAssertEqual(row.prefix(128), [Float](repeating: 1, count: 128))
-        XCTAssertEqual(row.suffix(128), [Float](repeating: 0, count: 128))
+        XCTAssertEqual(Array(row.prefix(128)), [Float](repeating: 1, count: 128))
+        XCTAssertEqual(Array(row.suffix(128)), [Float](repeating: 0, count: 128))
     }
 
 }
