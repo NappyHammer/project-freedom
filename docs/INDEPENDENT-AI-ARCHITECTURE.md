@@ -111,9 +111,9 @@ The repository now contains initial platform-neutral building blocks:
 - `core/model-runtime.js` defines replaceable local, user-hosted, and hosted model adapters. Hosted inference is excluded unless the caller explicitly opts in.
 - `core/capability-registry.js` defines versioned capability contracts, task support, readiness checks, explicit permission requirements, cancellation, progress reporting, and output validation.
 - `core/task-orchestrator.js` executes bounded dependency plans, runs independent steps concurrently, skips dependents after failures, and reports partial completion.
-- The browser's legacy local-chat path now routes WebLLM and PocketPal through the model registry.
+- The browser's local-chat path routes WebLLM and PocketPal through the model registry. Before inference, it now uses the capability registry and task orchestrator to retrieve bounded local notes and recent conversation context as two independent local steps.
 
-These are tested foundations, not a completed end-to-end migration. The capability registry and task orchestrator are not yet the active execution path for the browser UI, native iOS app, or Cloudflare agent. The current cloud agent still has its own Worker-specific tool loop. The next integration work is to move existing supported tools behind capability adapters, then connect the same contracts to the iPhone and user-owned workstation clients without making Cloudflare or Apple a core dependency.
+These are tested foundations and a narrow first integration, not a completed end-to-end migration. The capability registry and task orchestrator do not yet govern all browser tools, the native iOS app, or the Cloudflare agent. The current cloud agent still has its own Worker-specific tool loop, and browser notes/history still use browser-local storage. The next integration work is to put memory behind a replaceable store contract, move existing supported tools behind capability adapters, then connect the same contracts to the iPhone and user-owned workstation clients without making Cloudflare or Apple a core dependency.
 
 ## Current-state warning
 
