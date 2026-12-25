@@ -47,8 +47,8 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(sendMessage, /let pendingAttachments = attachments/);
   assert.match(sendMessage, /var receivedReply = false/);
   assert.match(sendMessage, /receivedReply = true/);
-  assert.match(sendMessage, /draft = text[\\s\\S]*?attachments = pendingAttachments/);
-  assert.match(sendMessage, /if receivedReply[\\s\\S]*?reply was received, but conversation history could not refresh/);
+  assert.match(sendMessage, /draft = text[\s\S]*?attachments = pendingAttachments/);
+  assert.match(sendMessage, /if receivedReply[\s\S]*?reply was received, but conversation history could not refresh/);
   assert.match(app, /\(!draft\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\.isEmpty \|\| !attachments\.isEmpty\) && !isWorking/);
   assert.match(app, /AgentConversationSummary/);
   assert.match(app, /Conversation history/);
