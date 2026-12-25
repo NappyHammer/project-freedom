@@ -228,3 +228,63 @@ nav[aria-label="Main navigation"] button:hover{background:#292929;color:#fff}
   #tools .model-panel,#approvals .model-panel{padding:18px}
 }
 @media(prefers-reduced-motion:reduce){nav[aria-label="Main navigation"]{transition:none}}
+
+
+/* Unified ChatGPT-style product shell: the conversation is the app. */
+body{min-height:100dvh;overflow-x:hidden;background:#212121}
+header{height:58px;min-height:58px;padding:0 18px;gap:12px;border:0;background:#212121}
+header .brand{flex:1;min-width:0}
+header .brand strong{font-size:15px;font-weight:650;letter-spacing:-.02em}
+#conversation-toggle{order:-1;width:40px;height:40px;flex:0 0 40px;border:0;background:transparent;border-radius:10px;color:#eee;font-size:0}
+#conversation-toggle::before{content:"☰";font-size:20px}
+#conversation-toggle:hover{background:#303030}
+.status{max-width:130px;font-size:9px}
+main{width:100%;max-width:none;height:calc(100dvh - 58px);min-height:0;margin:0;padding:0 20px 12px;overflow:hidden}
+.view{display:none!important}
+#chat.view.active{display:flex!important;position:relative;width:100%;height:100%;min-height:0;max-width:none;margin:0;padding:0;flex-direction:column}
+.chat-main{display:flex;flex:1;width:100%;max-width:820px;min-width:0;min-height:0;margin:0 auto;flex-direction:column}
+.chat-welcome{margin:auto 0 22px;padding-top:8vh;text-align:center}
+.chat-welcome .eyebrow{display:none}
+.chat-welcome h1{font-size:clamp(25px,4vw,34px);font-weight:600;letter-spacing:-.04em}
+.unified-assistant{display:flex;flex:1;flex-direction:column;width:100%;max-width:820px;min-height:0;margin:0 auto;padding:0;background:transparent;border:0}
+.unified-assistant>.messages{flex:1;width:100%;max-width:760px;min-height:0;max-height:none;margin:0 auto 12px;padding:12px 8px 24px;overflow-y:auto;overscroll-behavior:contain}
+.unified-assistant .bubble{max-width:min(88%,680px);padding:12px 16px;border:0;border-radius:20px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.unified-assistant .bubble.assistant{align-self:flex-start;background:transparent;padding-left:2px}
+.unified-assistant .bubble.user{align-self:flex-end;background:#303030}
+.unified-assistant form{position:sticky;bottom:0;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;width:100%;max-width:760px;margin:0 auto;padding:12px 14px 10px;border:1px solid #4b4b4b;border-radius:28px;background:#303030;box-shadow:0 5px 24px rgba(0,0,0,.2)}
+.unified-assistant textarea{grid-column:1/-1;width:100%;min-height:38px;max-height:180px;margin:0;padding:8px 5px;resize:vertical;border:0!important;background:transparent;box-shadow:none!important;font:inherit;line-height:1.45}
+.unified-assistant form label{grid-column:1;grid-row:2;align-self:center;width:max-content;max-width:100%;margin:0;padding:6px 8px;border-radius:999px;background:#3b3b3b;color:#c6c6c6;font-size:11px}
+#unified-files{grid-column:1;grid-row:3;max-width:100%;margin:0;padding:4px 0;background:transparent;border:0;font-size:11px}
+#unified-files-status{display:none}
+#unified-send{grid-column:2;grid-row:2/span 2;align-self:center;justify-self:end;width:42px;min-width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#f5f5f5;color:#202020;font-size:0}
+#unified-send::after{content:"↑";font-size:23px;line-height:1}
+#unified-status{max-width:760px;margin:8px auto 0;text-align:center;font-size:10px;opacity:.7}
+#unified-results{width:100%;max-width:760px;margin:12px auto 0;overflow-wrap:anywhere}
+#unified-results img,#unified-results video{display:block;width:100%;max-height:65vh;object-fit:contain;margin:12px 0;border-radius:14px;background:#080a10}
+#conversation-sidebar{position:fixed;z-index:50;top:58px;left:0;bottom:0;width:min(300px,86vw);padding:16px 12px;background:#171717;border-right:1px solid #414141;box-shadow:12px 0 36px rgba(0,0,0,.35);transform:translateX(-110%);transition:transform .2s ease}
+#conversation-sidebar.open{transform:translateX(0)}
+#new-conversation{width:100%;margin-bottom:14px;padding:12px 14px;border:1px solid #484848;border-radius:999px;background:#252525;color:#eee;text-align:left}
+#conversation-list .conversation-item{padding:12px;border-radius:11px;font-size:13px}
+#conversation-list .conversation-item.active,#conversation-list .conversation-item:hover{background:#303030;color:#fff}
+#conversation-list .conversation-delete{opacity:.7}
+#unified-results:empty{display:none}
+#chat.has-messages .chat-welcome{display:none}
+@media(min-width:800px){
+  main{padding:0 28px 16px}
+  .chat-main{max-width:860px}
+  .unified-assistant{max-width:860px}
+  .unified-assistant>.messages,.unified-assistant form,#unified-results,#unified-status{max-width:760px}
+  .chat-welcome{padding-top:12vh}
+  #conversation-sidebar{width:280px}
+}
+@media(max-width:799px){
+  header{height:56px;min-height:56px;padding:0 10px}
+  main{height:calc(100dvh - 56px);padding:0 12px calc(8px + env(safe-area-inset-bottom))}
+  #conversation-sidebar{top:56px;bottom:0;width:min(310px,88vw)}
+  .chat-welcome{margin:auto 0 18px;padding-top:5vh}
+  .chat-welcome h1{font-size:26px}
+  .unified-assistant form{bottom:0;padding:10px 12px 8px;border-radius:24px}
+  .unified-assistant>.messages{padding-left:2px;padding-right:2px}
+  #unified-status{font-size:9px}
+}
+@media(prefers-reduced-motion:reduce){#conversation-sidebar{transition:none}}
