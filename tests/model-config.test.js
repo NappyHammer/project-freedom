@@ -206,6 +206,11 @@ test("conversation history UI exposes real server-backed conversation switching"
   assert.match(app, /function createCloudConversation\(\)/);
   assert.match(app, /async function deleteCloudConversation\(conversationId\)/);
   assert.match(app, /cloudConversationSelectionVersion/);
+  assert.match(app, /function setCloudAgentWorking\(isWorking\)/);
+  assert.match(app, /if \(cloudAgentIsWorking\) return;/);
+  assert.match(app, /button\.disabled = cloudAgentIsWorking/);
+  assert.match(app, /setCloudAgentWorking\(true\)/);
+  assert.match(app, /setCloudAgentWorking\(false\)/);
   assert.match(app, /selectionVersion !== cloudConversationSelectionVersion/);
   assert.match(app, /Ignore stale responses when the user has already selected or created another conversation/);
   assert.match(app, /\/agent\/conversations\//);
