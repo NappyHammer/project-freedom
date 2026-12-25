@@ -1911,7 +1911,7 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     const secondHistory = await call("/agent/history?conversationId=thread_2");
     assert.equal(secondHistory.data.messages[0].content, "A separate conversation");
     const conversations = await call("/agent/conversations");
-    assert.deepEqual(conversations.data.conversations.map(item => item.id).sort(), ["default", "thread_2"]);
+    assert.deepEqual(conversations.data.conversations.map(item => item.id).sort(), ["default", "empty_thread", "thread_2"]);
     assert.equal(conversations.data.conversations.find(item => item.id === "thread_2").title, "A separate conversation");
     const invalidConversation = await call("/agent/chat", {
       method: "POST",
@@ -1921,7 +1921,7 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
 
     const exported = await call("/account/export");
     assert.equal(exported.data.agentMessages.length, 2);
-    assert.equal(exported.data.agentConversations.length, 2);
+    assert.equal(exported.data.agentConversations.length, 3);
     assert.equal(exported.data.agentConversations.find(item => item.id === "thread_2").messages[0].content, "A separate conversation");
     assert.deepEqual(exported.data.agentNotes, []);
     const longMessage = "A".repeat(10_000);
