@@ -562,7 +562,6 @@ export class FreedomState {
           action.status = "approved_waiting_for_executor";
           action.approvedAt = new Date(now).toISOString();
           await storage.put("actionApprovals", approvals);
-          await this.state.storage.setAlarm(now + 1000);
         } else if (operation === "claim") {
           if (action.status !== "approved_waiting_for_executor") {
             return { status: 409, error: "Action is not approved and available for execution." };
@@ -641,6 +640,7 @@ export class FreedomState {
         return { status: 200, action };
       });
       if (result.error) return json({ error: result.error }, result.status);
+      if (operation === "approve") await this.state.storage.setAlarm(Date.now() + 1000);
       return json({
         action: publicAction(result.action),
         ...(result.leaseToken ? { leaseToken: result.leaseToken } : {})
