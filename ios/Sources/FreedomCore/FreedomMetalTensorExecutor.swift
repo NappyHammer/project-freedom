@@ -62,46 +62,6 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     }
 
     
-    kernel void freedom_q6k_matvec(
-        device const uchar *weights [[buffer(0)]],
-        device const float *input [[buffer(1)]],
-        device float *output [[buffer(2)]],
-        constant uint &rows [[buffer(3)]],
-        constant uint &columns [[buffer(4)]],
-        uint row [[thread_position_in_grid]]
-    ) {
-        if (row >= rows) return;
-        const uint blocksPerRow = columns / 256;
-        float sum = 0.0f;
-        for (uint blockIndex = 0; blockIndex < blocksPerRow; ++blockIndex) {
-            const uint base = (row * blocksPerRow + blockIndex) * 210;
-            const ushort dBits = ushort(weights[base + 208]) | (ushort(weights[base + 209]) << 8);
-            const float d = float(as_type<half>(dBits));
-            const uint inputStart = blockIndex * 256;
-            for (uint halfIndex = 0; halfIndex < 2; ++halfIndex) {
-                for (uint lane = 0; lane < 32; ++lane) {
-                    const uint ql0 = uint(weights[base + halfIndex * 64 + lane]);
-                    const uint ql1 = uint(weights[base + halfIndex * 64 + lane + 32]);
-                    const uint qh = uint(weights[base + 128 + halfIndex * 32 + lane]);
-                    const uint scaleBase = halfIndex * 8 + lane / 16;
-                    const int q1 = int((ql0 & 0x0f) | ((qh & 0x03) << 4)) - 32;
-                    const int q2 = int((ql1 & 0x0f) | (((qh >> 2) & 0x03) << 4)) - 32;
-                    const int q3 = int((ql0 >> 4) | (((qh >> 4) & 0x03) << 4)) - 32;
-                    const int q4 = int((ql1 >> 4) | (((qh >> 6) & 0x03) << 4)) - 32;
-                    const int s1 = int(as_type<char>(weights[base + 192 + scaleBase]));
-                    const int s2 = int(as_type<char>(weights[base + 192 + scaleBase + 2]));
-                    const int s3 = int(as_type<char>(weights[base + 192 + scaleBase + 4]));
-                    const int s4 = int(as_type<char>(weights[base + 192 + scaleBase + 6]));
-                    const uint start = inputStart + halfIndex * 128 + lane;
-                    sum += d * float(s1 * q1) * input[start];
-                    sum += d * float(s2 * q2) * input[start + 32];
-                    sum += d * float(s3 * q3) * input[start + 64];
-                    sum += d * float(s4 * q4) * input[start + 96];
-                }
-            }
-        }
-        output[row] = sum;
-    }
 
     inline uint2 freedom_q4k_scale_min(device const uchar *packed, uint index) {
         if (index < 4) {
@@ -153,6 +113,52 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     }
 
 
+    """
+
+    private static let q6kShader = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    kernel void freedom_q6k_matvec(
+        device const uchar *weights [[buffer(0)]],
+        device const float *input [[buffer(1)]],
+        device float *output [[buffer(2)]],
+        constant uint &rows [[buffer(3)]],
+        constant uint &columns [[buffer(4)]],
+        uint row [[thread_position_in_grid]]
+    ) {
+        if (row >= rows) return;
+        const uint blocksPerRow = columns / 256;
+        float sum = 0.0f;
+        for (uint blockIndex = 0; blockIndex < blocksPerRow; ++blockIndex) {
+            const uint base = (row * blocksPerRow + blockIndex) * 210;
+            const ushort dBits = ushort(weights[base + 208]) | (ushort(weights[base + 209]) << 8);
+            const float d = float(as_type<half>(dBits));
+            const uint inputStart = blockIndex * 256;
+            for (uint halfIndex = 0; halfIndex < 2; ++halfIndex) {
+                for (uint lane = 0; lane < 32; ++lane) {
+                    const uint ql0 = uint(weights[base + halfIndex * 64 + lane]);
+                    const uint ql1 = uint(weights[base + halfIndex * 64 + lane + 32]);
+                    const uint qh = uint(weights[base + 128 + halfIndex * 32 + lane]);
+                    const uint scaleBase = halfIndex * 8 + lane / 16;
+                    const int q1 = int((ql0 & 0x0f) | ((qh & 0x03) << 4)) - 32;
+                    const int q2 = int((ql1 & 0x0f) | (((qh >> 2) & 0x03) << 4)) - 32;
+                    const int q3 = int((ql0 >> 4) | (((qh >> 4) & 0x03) << 4)) - 32;
+                    const int q4 = int((ql1 >> 4) | (((qh >> 6) & 0x03) << 4)) - 32;
+                    const int s1 = int(as_type<char>(weights[base + 192 + scaleBase]));
+                    const int s2 = int(as_type<char>(weights[base + 192 + scaleBase + 2]));
+                    const int s3 = int(as_type<char>(weights[base + 192 + scaleBase + 4]));
+                    const int s4 = int(as_type<char>(weights[base + 192 + scaleBase + 6]));
+                    const uint start = inputStart + halfIndex * 128 + lane;
+                    sum += d * float(s1 * q1) * input[start];
+                    sum += d * float(s2 * q2) * input[start + 32];
+                    sum += d * float(s3 * q3) * input[start + 64];
+                    sum += d * float(s4 * q4) * input[start + 96];
+                }
+            }
+        }
+        output[row] = sum;
+    }
     """
 
     private static let q5kShader = """
@@ -236,7 +242,8 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
                 throw FreedomMetalError.shaderCompilationFailed
             }
             self.q4kPipeline = try device.makeComputePipelineState(function: q4kFunction)
-            if let q6kFunction = library.makeFunction(name: "freedom_q6k_matvec") {
+            if let q6kLibrary = try? device.makeLibrary(source: Self.q6kShader, options: nil),
+               let q6kFunction = q6kLibrary.makeFunction(name: "freedom_q6k_matvec") {
                 self.q6kPipeline = try? device.makeComputePipelineState(function: q6kFunction)
             } else {
                 self.q6kPipeline = nil
