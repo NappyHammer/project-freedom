@@ -874,6 +874,12 @@ private struct ConversationView: View {
                 if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
                     let configuration = try PocketPalConfiguration(baseURL: url)
+                    if !pendingPhotoData.isEmpty {
+                        let host = configuration.baseURL.host?.lowercased() ?? ""
+                        guard ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else {
+                            throw PocketPalError.imageEndpointMustBeLocal
+                        }
+                    }
                     let keyStore = KeychainPocketPalAPIKeyStore()
                     guard let apiKey = try keyStore.load(), !apiKey.isEmpty else { throw PocketPalError.invalidAPIKey }
                     var localMessages = messages.suffix(40).map {
