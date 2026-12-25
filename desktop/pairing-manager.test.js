@@ -99,6 +99,11 @@ test("pairing rejects unsupported scopes and locks a session after repeated gues
   assert.throws(() => pairing.approveRequest({
     requestId: request.requestId,
     approved: true,
+    scopes: []
+  }), /unsupported/);
+  assert.throws(() => pairing.approveRequest({
+    requestId: request.requestId,
+    approved: true,
     scopes: ["filesystem.root"]
   }), /unsupported/);
   const guesses = pairing.createSession();
