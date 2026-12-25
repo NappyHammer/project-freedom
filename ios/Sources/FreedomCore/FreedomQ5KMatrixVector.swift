@@ -1,5 +1,17 @@
 import Foundation
 
+/// Optional device execution boundary for compressed Q5_K matrix-vector projections.
+public protocol FreedomQ5KMatrixVectorExecuting: Sendable {
+    func multiplyQ5K(
+        _ tensor: GGUFTensorDescriptor,
+        from data: Data,
+        tensorDataStart: Int,
+        input: [Float],
+        rows: Int,
+        columns: Int
+    ) throws -> [Float]?
+}
+
 /// Direct CPU reference path for compressed Q5_K matrices and embedding rows.
 /// Q5_K weights remain in their 176-byte GGUF super-block representation.
 public enum FreedomQ5KMatrixVector {
