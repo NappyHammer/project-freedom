@@ -219,14 +219,16 @@ private final class DesktopCertificatePinDelegate: NSObject, URLSessionDelegate,
     ) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust,
-              SecTrustEvaluateWithError(trust, nil),
               let certificate = SecTrustGetCertificateAtIndex(trust, 0) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
         let certificateData = SecCertificateCopyData(certificate) as Data
         let actual = SHA256.hash(data: certificateData).map { String(format: "%02x", $0) }.joined()
-        guard actual == expectedFingerprint else {
+        guard actual == expectedFingerprint,
+              SecTrustSetAnchorCertificates(trust, [certificate] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+              SecTrustEvaluateWithError(trust, nil) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
