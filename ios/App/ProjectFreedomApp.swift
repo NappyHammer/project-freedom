@@ -603,18 +603,18 @@ private struct ConversationView: View {
                 request.usesLanguageCorrection = true
                 try VNImageRequestHandler(cgImage: cgImage).perform([request])
                 let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                let extractedText = recognized.joined(separator: "\\n")
+                let extractedText = recognized.joined(separator: "\n")
                 guard !extractedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw PhotoTextExtractionError.noReadableText
                 }
-                let attachmentText = "On-device OCR from photo \\(index + 1):\\n\\(extractedText)"
-                imported.append(try TextFileAttachment(name: "Photo \\(index + 1) (OCR).txt", data: Data(attachmentText.utf8)))
+                let attachmentText = "On-device OCR from photo \(index + 1):\n\(extractedText)"
+                imported.append(try TextFileAttachment(name: "Photo \(index + 1) (OCR).txt", data: Data(attachmentText.utf8)))
             }
             let combined = attachments + imported
             _ = try TextFileAttachment.context(from: combined)
             attachments = combined
         } catch {
-            errorMessage = "Could not process selected photos: \\(error.localizedDescription)"
+            errorMessage = "Could not process selected photos: \(error.localizedDescription)"
         }
     }
 
