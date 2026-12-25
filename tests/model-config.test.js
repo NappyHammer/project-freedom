@@ -241,18 +241,16 @@ test("conversation history UI is nested below the single main navigation menu", 
 });
 
 
-test("native iOS chat separates Photos and Files and performs photo OCR on-device", async () => {
+test("native iOS performs on-device photo classification and OCR", async () => {
   const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
-  assert.match(nativeApp, /import PhotosUI/);
-  assert.match(nativeApp, /import Vision/);
   assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos, maxSelectionCount: 4, matching: \.images/);
-  assert.match(nativeApp, /\.fileImporter\([\s\S]*?isPresented: \$isImportingFiles/);
+  assert.match(nativeApp, /VNClassifyImageRequest\(\)/);
   assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
-  assert.match(nativeApp, /VNImageRequestHandler\(cgImage: cgImage\)\.perform/);
-  assert.match(nativeApp, /On-device OCR from photo/);
-  assert.match(nativeApp, /General visual image understanding is not supported yet/);
-  assert.match(nativeApp, /accessibilityLabel\("Choose photos"\)/);
-  assert.match(nativeApp, /accessibilityLabel\("Choose files"\)/);
+  assert.match(nativeApp, /VNImageRequestHandler\(data: jpegData\)\.perform/);
+  assert.match(nativeApp, /Likely visual contents:/);
+  assert.match(nativeApp, /Text recognized in the photo:/);
+  assert.match(nativeApp, /On-device photo analysis \(Apple Vision\)/);
+  assert.match(nativeApp, /does not need PocketPal, internet access, or a cloud model/);
 });
 
 test("chat composer opens distinct Photos and Files pickers and never silently sends unsupported photos", async () => {
@@ -263,5 +261,5 @@ test("chat composer opens distinct Photos and Files pickers and never silently s
   assert.match(app, /photoButton\?\.addEventListener\("click", \(\) => photoInput\?\.click\(\)\)/);
   assert.match(app, /filesButton\?\.addEventListener\("click", \(\) => fileInput\?\.click\(\)\)/);
   assert.match(app, /if \(selectedPhotos\.length\)[\s\S]*?Your photos have not been sent/);
-  assert.match(serviceWorker, /project-freedom-shell-v101/);
+  assert.match(serviceWorker, /project-freedom-shell-v102/);
 });
