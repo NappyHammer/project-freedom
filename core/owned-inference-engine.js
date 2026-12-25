@@ -148,7 +148,7 @@ export function createOwnedInferenceEngine({
     if (typeof prompt !== "string" || !prompt.trim()) throw new TypeError("A non-empty prompt is required.");
     const maxTokens = options.maxTokens ?? Math.min(128, maxGenerationTokens);
     const temperature = options.temperature ?? 0.7;
-    const topK = options.topK ?? 40;
+    const topK = options.topK ?? Math.min(40, model.vocabSize);
     const topP = options.topP ?? 0.9;
     const repetitionPenalty = options.repetitionPenalty ?? 1.05;
     const seed = options.seed ?? 1;
