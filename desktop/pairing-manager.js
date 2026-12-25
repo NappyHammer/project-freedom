@@ -157,7 +157,7 @@ export function createPairingManager({
     if (typeof approved !== "boolean") throw new TypeError("An explicit approval decision is required.");
     request.status = approved ? "approved" : "rejected";
     if (!approved) return Object.freeze({ approved: false });
-    if (!Array.isArray(scopes) || scopes.length > ALLOWED_SCOPES.size ||
+    if (!Array.isArray(scopes) || scopes.length < 1 || scopes.length > ALLOWED_SCOPES.size ||
         scopes.some(scope => typeof scope !== "string" || !ALLOWED_SCOPES.has(scope)) ||
         new Set(scopes).size !== scopes.length) {
       request.status = "pending";
