@@ -2,8 +2,14 @@ name: Windows desktop installer
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "core/**"
+      - "package.json"
+      - ".github/workflows/desktop-windows-installer.yml"
   push:
-    branches: [feat/multi-conversation-history]
+    branches: [main, feat/multi-conversation-history]
     paths:
       - "desktop/**"
       - "core/**"
