@@ -1,6 +1,24 @@
 import XCTest
 @testable import FreedomCore
 
+
+private final class RecordingMatrixExecutor: FreedomMatrixMultiplying, @unchecked Sendable {
+    private(set) var calls = 0
+
+    func multiply(
+        lhs: [Float],
+        rhs: [Float],
+        rows: Int,
+        inner: Int,
+        columns: Int
+    ) throws -> [Float] {
+        calls += 1
+        return try FreedomTensorMath.matrixMultiply(
+            lhs: lhs, rhs: rhs, rows: rows, inner: inner, columns: columns
+        )
+    }
+}
+
 final class FreedomLlamaTransformerTests: XCTestCase {
     private func configuration(contextLength: Int = 8) throws -> FreedomLlamaConfiguration {
         try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
@@ -85,5 +103,16 @@ final class FreedomLlamaTransformerTests: XCTestCase {
         XCTAssertThrowsError(try FreedomLlamaTransformer(
             configuration: configuration(), weights: nonFinite
         ))
+    }
+
+    func testRoutesAllLinearProjectionsThroughInjectedMatrixExecutor() throws {
+        let executor = RecordingMatrixExecutor()
+        let model = try FreedomLlamaTransformer(
+            configuration: configuration(),
+            weights: weights(),
+            matrixExecutor: executor
+        )
+        _ = try model.forward(tokenID: 0, position: 0)
+        XCTAssertEqual(executor.calls, 8)
     }
 }
