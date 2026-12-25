@@ -7,7 +7,8 @@
     "test": "node --check app.js && node --check sw.js && node --check model-worker.js && node --test backend/src/*.test.js desktop/*.test.js tests/*.test.js",
     "worker:dev": "npx --yes wrangler@4 --config backend/wrangler.toml dev",
     "worker:deploy": "npx --yes wrangler@4 --config backend/wrangler.toml deploy",
-    "desktop:start": "node desktop/start.js"
+    "desktop:start": "node desktop/start.js",
+    "desktop:package:windows": "node desktop/windows/package-check.js"
   },
   "engines": {
     "node": ">=22"
