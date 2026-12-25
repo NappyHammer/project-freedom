@@ -143,6 +143,7 @@ final class FreedomCoreTests: XCTestCase {
         XCTAssertEqual(migrated[0].title, "My old conversation")
         XCTAssertEqual(migrated[0].messages, legacyMessages)
         XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
         try await store.clear()
         try? FileManager.default.removeItem(at: directory)
     }
