@@ -1,3 +1,14 @@
+/// Narrow matrix-multiplication boundary for first-party CPU or Metal execution.
+public protocol FreedomMatrixMultiplying: Sendable {
+    func multiply(
+        lhs: [Float],
+        rhs: [Float],
+        rows: Int,
+        inner: Int,
+        columns: Int
+    ) throws -> [Float]
+}
+
 import Foundation
 
 public enum FreedomTensorMathError: Error, Equatable {
