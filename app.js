@@ -14,6 +14,8 @@ const appNavToggle=$("#app-nav-toggle");
 function closeAppNav(){appNav?.classList.remove("open");appNavToggle?.setAttribute("aria-expanded","false");}
 appNavToggle?.addEventListener("click",()=>{const open=appNav?.classList.toggle("open")??false;appNavToggle.setAttribute("aria-expanded",String(open));});
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.view));closeAppNav();window.scrollTo({top:0,behavior:"auto"});}));
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeAppNav();});
+document.addEventListener("click",event=>{if(appNav?.classList.contains("open")&&!appNav.contains(event.target)&&!appNavToggle?.contains(event.target))closeAppNav();});
 $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[data-view=tools]")?.click();$("#memoh-api")?.focus()});
 const notesKey="notes",chatKey="chat";
 const memoryStore = new MemoryStore({ adapter: createWebStorageMemoryAdapter(localStorage) });
