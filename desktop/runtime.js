@@ -1,0 +1,264 @@
+/**
+ * Project Freedom user-owned desktop runtime.
+ *
+ * This is a deliberately small, dependency-free HTTP host for the shared core.
+ * It binds to loopback by default, requires bearer authentication for all
+ * inference/model routes, and never enables hosted inference implicitly.
+ */
+import { createServer } from "node:http";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
+
+const MAX_BODY_BYTES = 1_048_576;
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+
+function isLoopback(host) {
+  const normalized = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
+  return LOOPBACK_HOSTS.has(normalized) || (isIP(normalized) === 4 && normalized.startsWith("127."));
+}
+
+function json(response, status, value, origin) {
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer"
+  };
+  if (origin) {
+    headers["access-control-allow-origin"] = origin;
+    headers.vary = "Origin";
+    headers["access-control-allow-headers"] = "authorization, content-type";
+    headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+  }
+  response.writeHead(status, headers);
+  response.end(JSON.stringify(value));
+}
+
+function readJson(request) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    request.on("data", chunk => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        const error = new Error("Request body exceeds the 1 MiB limit.");
+        error.status = 413;
+        reject(error);
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      try {
+        const text = Buffer.concat(chunks).toString("utf8");
+        resolve(text ? JSON.parse(text) : {});
+      } catch {
+        const error = new Error("Request body must be valid JSON.");
+        error.status = 400;
+        reject(error);
+      }
+    });
+    request.on("error", reject);
+    request.on("aborted", () => reject(new Error("Request was aborted.")));
+  });
+}
+
+function authorized(request, token) {
+  const header = request.headers.authorization || "";
+  const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const left = Buffer.from(supplied);
+  const right = Buffer.from(token);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/**
+ * Create a local/user-hosted OpenAI-compatible inference adapter.
+ * The endpoint is restricted to loopback to prevent arbitrary network access
+ * and server-side request forgery. It is a user-hosted adapter, not a cloud
+ * provider integration.
+ */
+export function createOpenAICompatibleLocalAdapter({
+  id = "local.openai-compatible",
+  endpoint = "http://127.0.0.1:11434/v1",
+  model,
+  timeoutMs = 120_000
+} = {}) {
+  if (typeof endpoint !== "string" || typeof model !== "string" || !model.trim()) {
+    throw new TypeError("A local inference endpoint and model name are required.");
+  }
+  const base = new URL(endpoint);
+  if (!["http:", "https:"].includes(base.protocol) || !isLoopback(base.hostname) ||
+      base.username || base.password || base.search || base.hash) {
+    throw new TypeError("Local inference endpoint must be an HTTP(S) loopback URL without credentials, query, or fragment.");
+  }
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 300_000) {
+    throw new TypeError("Model timeout must be between 1 and 300 seconds.");
+  }
+  const root = base.toString().replace(/\/$/, "");
+  return {
+    id,
+    provider: "user-hosted OpenAI-compatible endpoint",
+    execution: "user-hosted",
+    tasks: ["text.generate"],
+    async checkAvailability() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 5000));
+      try {
+        const response = await fetch(root + "/models", { signal: controller.signal });
+        return response.ok ? { available: true } : { available: false, reason: "Local model server is not ready." };
+      } catch {
+        return { available: false, reason: "Local model server could not be reached." };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async generate(request, options = {}) {
+      const controller = new AbortController();
+      const abort = () => controller.abort(options.signal?.reason);
+      options.signal?.addEventListener("abort", abort, { once: true });
+      const timer = setTimeout(() => controller.abort(new Error("Local model request timed out.")), timeoutMs);
+      try {
+        const response = await fetch(root + "/chat/completions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: "user", content: request.prompt }],
+            stream: false
+          }),
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`Local model server returned HTTP ${response.status}.`);
+        const data = await response.json();
+        const text = data?.choices?.[0]?.message?.content;
+        if (typeof text !== "string") throw new TypeError("Local model server returned an invalid chat response.");
+        return { text, model: typeof data.model === "string" ? data.model : model };
+      } finally {
+        clearTimeout(timer);
+        options.signal?.removeEventListener("abort", abort);
+      }
+    }
+  };
+}
+
+export function createDesktopRuntime({
+  modelRuntime,
+  host = "127.0.0.1",
+  port = 0,
+  token,
+  allowRemote = false,
+  allowedOrigins = [],
+  maxConcurrentRequests = 4
+} = {}) {
+  if (!modelRuntime || typeof modelRuntime.generate !== "function" ||
+      typeof modelRuntime.list !== "function") {
+    throw new TypeError("Desktop runtime requires a configured model runtime registry.");
+  }
+  if (!isLoopback(host) && !(allowRemote === true && typeof token === "string" && token.length >= 32)) {
+    throw new TypeError("Non-loopback binding requires allowRemote and an explicit token of at least 32 characters.");
+  }
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new TypeError("Invalid desktop runtime port.");
+  if (!Array.isArray(allowedOrigins) || allowedOrigins.some(origin => typeof origin !== "string" || !/^https?:\/\//.test(origin))) {
+    throw new TypeError("Allowed origins must be explicit HTTP(S) origins.");
+  }
+  if (!Number.isInteger(maxConcurrentRequests) || maxConcurrentRequests < 1 || maxConcurrentRequests > 16) {
+    throw new TypeError("Concurrent request limit must be between 1 and 16.");
+  }
+
+  const authToken = token || randomBytes(32).toString("base64url");
+  if (typeof authToken !== "string" || authToken.length < 32) {
+    throw new TypeError("Runtime bearer token must contain at least 32 characters.");
+  }
+  const origins = new Set(allowedOrigins);
+  let active = 0;
+  let listening = false;
+
+  const server = createServer(async (request, response) => {
+    const origin = request.headers.origin;
+    if (origin && !origins.has(origin)) {
+      json(response, 403, { error: "Origin is not allowed." });
+      return;
+    }
+    const corsOrigin = origin && origins.has(origin) ? origin : undefined;
+    if (request.method === "OPTIONS") {
+      if (!corsOrigin) return json(response, 403, { error: "Origin is not allowed." });
+      response.writeHead(204, {
+        "access-control-allow-origin": corsOrigin,
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-max-age": "600",
+        vary: "Origin"
+      });
+      response.end();
+      return;
+    }
+
+    const url = new URL(request.url || "/", "http://127.0.0.1");
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json(response, 200, { ok: true, runtime: "project-freedom-desktop" }, corsOrigin);
+    }
+    if (!authorized(request, authToken)) {
+      return json(response, 401, { error: "Bearer authentication required." }, corsOrigin);
+    }
+    if (request.method === "GET" && url.pathname === "/v1/models") {
+      return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/chat") {
+      if (active >= maxConcurrentRequests) {
+        return json(response, 429, { error: "Desktop runtime is at its concurrent request limit." }, corsOrigin);
+      }
+      active++;
+      try {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).some(key => !["prompt", "task"].includes(key)) ||
+            typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 100_000 ||
+            (body.task !== undefined && body.task !== "text.generate")) {
+          return json(response, 400, { error: "Chat request requires a prompt up to 100,000 characters and supports text.generate only." }, corsOrigin);
+        }
+        const result = await modelRuntime.generate({
+          task: "text.generate",
+          prompt: body.prompt
+        }, {
+          allowHosted: false,
+          preferredExecution: ["local", "user-hosted"]
+        });
+        return json(response, 200, {
+          text: result.text,
+          model: result.model,
+          execution: result.execution,
+          adapterId: result.adapterId
+        }, corsOrigin);
+      } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 503;
+        return json(response, status, { error: status < 500 ? error.message : "Local model inference failed." }, corsOrigin);
+      } finally {
+        active--;
+      }
+    }
+    return json(response, 404, { error: "Route not found." }, corsOrigin);
+  });
+
+  return {
+    get token() { return authToken; },
+    get listening() { return listening; },
+    async start() {
+      if (listening) return server.address();
+      await new Promise((resolve, reject) => {
+        const onError = error => { server.off("listening", onListen); reject(error); };
+        const onListen = () => { server.off("error", onError); resolve(); };
+        server.once("error", onError);
+        server.once("listening", onListen);
+        server.listen(port, host);
+      });
+      listening = true;
+      return server.address();
+    },
+    async close() {
+      if (!listening) return;
+      await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      listening = false;
+    }
+  };
+}
