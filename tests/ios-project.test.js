@@ -43,6 +43,12 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /accessibilityHint\("Adds text or code files to your next message\."\)/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
   assert.match(app, /guard !text\.isEmpty \|\| !attachments\.isEmpty else \{ return \}/);
+  const sendMessage = app.slice(app.indexOf('private func sendMessage()'), app.indexOf('private func ensureFreshSession()'));
+  assert.match(sendMessage, /let pendingAttachments = attachments/);
+  assert.match(sendMessage, /var receivedReply = false/);
+  assert.match(sendMessage, /receivedReply = true/);
+  assert.match(sendMessage, /draft = text[\\s\\S]*?attachments = pendingAttachments/);
+  assert.match(sendMessage, /if receivedReply[\\s\\S]*?reply was received, but conversation history could not refresh/);
   assert.match(app, /\(!draft\.trimmingCharacters\(in: \.whitespacesAndNewlines\)\.isEmpty \|\| !attachments\.isEmpty\) && !isWorking/);
   assert.match(app, /AgentConversationSummary/);
   assert.match(app, /Conversation history/);
