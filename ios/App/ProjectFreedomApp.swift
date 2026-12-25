@@ -716,12 +716,14 @@ private struct ConversationView: View {
                 return
             }
         }
+        let pendingAttachments = attachments
         draft = ""
         attachments = []
         messages.append(ChatMessage(role: .user, text: prompt))
         beginWorking()
         Task {
             defer { endWorking() }
+            var receivedReply = false
             do {
                 if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
                     _ = try await localConversationStore.save(messages, for: conversationID)
@@ -740,6 +742,7 @@ private struct ConversationView: View {
                         apiKey: apiKey
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
+                    receivedReply = true
                     if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
                         _ = try await localConversationStore.save(messages, for: conversationID)
                         localConversations = try await localConversationStore.loadConversations()
@@ -751,10 +754,24 @@ private struct ConversationView: View {
                     guard let client = freedomClient else { throw FreedomAPIError.invalidResponse }
                     let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken, conversationID: activeCloudConversationID)
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
+                    receivedReply = true
                     cloudConversations = try await client.loadConversations(firebaseIDToken: freshSession.idToken)
                 }
             } catch {
-                errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+                if receivedReply {
+                    errorMessage = "Your reply was received, but conversation history could not refresh: " + error.localizedDescription
+                } else {
+                    if messages.last?.role == .user && messages.last?.text == prompt {
+                        messages.removeLast()
+                    }
+                    draft = text
+                    attachments = pendingAttachments
+                    if isLocalOnlyMode, let conversationID = selectedLocalConversationID {
+                        _ = try? await localConversationStore.save(messages, for: conversationID)
+                        localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
+                    }
+                    errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+                }
             }
         }
     }
