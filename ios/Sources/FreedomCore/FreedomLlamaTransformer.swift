@@ -33,7 +33,8 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
               value.headDimension == value.hiddenSize / value.attentionHeads,
               value.headDimension.isMultiple(of: 2),
               value.vocabularySize > 1,
-              value.ropeTheta.isFinite, value.ropeTheta > 0 else {
+              value.ropeTheta.isFinite, value.ropeTheta > 0,
+              value.ropeTheta <= Double(Float.greatestFiniteMagnitude) else {
             throw FreedomLlamaError.invalidConfiguration
         }
         self.layerCount = value.layerCount
