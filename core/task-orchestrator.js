@@ -90,7 +90,7 @@ export class TaskOrchestrator {
         (step.dependsOn || []).every(id => states.get(id).status === "succeeded")
       );
       const blocked = pending.filter(step =>
-        (step.dependsOn || []).some(id => ["failed", "skipped"].includes(states.get(id).status))
+        (step.dependsOn || []).some(id => ["failed", "skipped", "cancelled"].includes(states.get(id).status))
       );
 
       for (const step of blocked) {
@@ -137,7 +137,7 @@ export class TaskOrchestrator {
     }
 
     const steps = plan.map(step => states.get(step.id));
-    const failed = steps.some(step => step.status === "failed" || step.status === "skipped");
+    const failed = steps.some(step => ["failed", "skipped", "cancelled"].includes(step.status));
     return {
       status: failed ? (steps.some(step => step.status === "succeeded") ? "partial" : "failed") : "completed",
       steps
