@@ -35,11 +35,11 @@ self.addEventListener("fetch", event => {
       const cacheControl = response.headers?.get("Cache-Control") || "";
       const vary = response.headers?.get("Vary") || "";
       const cacheable = isShellAsset && response.ok && response.type !== "opaque" &&
-        !/\\b(?:private|no-store)\\b/i.test(cacheControl) && vary.trim() !== "*";
+        !/\b(?:private|no-store)\b/i.test(cacheControl) && vary.trim() !== "*";
       if (cacheable) {
         // Keep the fetch alive until the write completes, but quota errors
         // must never turn a successful online response into a failure.
-        event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
+        await cache.put(request, response.clone()).catch(() => {});
       }
       return response;
     } catch (error) {
