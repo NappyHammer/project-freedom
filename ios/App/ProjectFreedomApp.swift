@@ -61,6 +61,13 @@ private struct ConversationView: View {
                                 .tabItem { Label("Tasks", systemImage: "checklist") }
                             ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
+                            MemohChatView(
+                                authSession: authSession,
+                                firebaseClient: firebaseClient,
+                                apiClient: freedomClient,
+                                appOrigin: Bundle.main.object(forInfoDictionaryKey: "FREEDOM_APP_ORIGIN") as? String ?? ""
+                            )
+                            .tabItem { Label("Agent Chat", systemImage: "bubble.left.and.bubble.right.fill") }
                             MemohConnectionsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Connectors", systemImage: "puzzlepiece.extension") }
                         }
