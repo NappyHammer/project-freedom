@@ -1538,7 +1538,7 @@ improvementProposalButton?.addEventListener("click", async () => {
   improvementProposalButton.textContent = "Loading…";
   try {
     const response = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/improvements"));
-    if (response.current) renderImprovementProposals(Array.isArray(response.value.improvements) ? response.value.improvements : []);
+    if (response.current && cloudAuthSession.isCurrent(authEpoch)) renderImprovementProposals(Array.isArray(response.value.improvements) ? response.value.improvements : []);
   } catch (error) {
     if (cloudAuthSession.isCurrent(authEpoch) && improvementProposalList) {
       improvementProposalList.replaceChildren();
@@ -1629,7 +1629,7 @@ async function refreshCodePatchCandidates(authEpoch = cloudAuthSession.capture()
   codePatchLoadButton.textContent = "Loading…";
   try {
     const response = await cloudAuthSession.run(authEpoch, () => freedomWorkerRequest("/code-patches"));
-    if (response.current) renderCodePatchCandidates(Array.isArray(response.value.codePatches) ? response.value.codePatches : []);
+    if (response.current && cloudAuthSession.isCurrent(authEpoch)) renderCodePatchCandidates(Array.isArray(response.value.codePatches) ? response.value.codePatches : []);
   } catch (error) {
     if (cloudAuthSession.isCurrent(authEpoch) && codePatchCandidateList) {
       codePatchCandidateList.replaceChildren();
@@ -1693,7 +1693,7 @@ cloudAgentForm?.addEventListener("submit", async event => {
       method: "POST",
       body: { message, conversationId: activeConversationId }
     }));
-    if (!response.current) return;
+    if (!response.current || !cloudAuthSession.isCurrent(authEpoch)) return;
     const data = response.value;
     pending.textContent = data.reply || "The cloud agent returned an empty response.";
     if (data.workflow?.type === "code_candidate") {
