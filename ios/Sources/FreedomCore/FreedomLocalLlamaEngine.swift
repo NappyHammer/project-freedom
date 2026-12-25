@@ -110,7 +110,7 @@ public actor FreedomLocalLlamaEngine {
 
         let nextTokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
         #if canImport(Metal)
-        let matrixExecutor: (any FreedomMatrixMultiplying)? = try? FreedomMetalTensorExecutor()
+        let matrixExecutor: (any FreedomMatrixMultiplying)? = try? FreedomMetalTensorExecutor(q4kCacheNamespace: manifest.sha256)
         #else
         let matrixExecutor: (any FreedomMatrixMultiplying)? = nil
         #endif
