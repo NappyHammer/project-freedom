@@ -33,7 +33,7 @@ struct MemohChatView: View {
     @State private var receiver: Task<Void, Never>?
     @State private var activeRunID = ""
     @State private var isRunActive = false
-    @State private var requiresToolApproval = false
+    @State private var requiresToolApproval = true
     @State private var isWorking = false
     @State private var statusMessage: String?
 
@@ -182,7 +182,6 @@ struct MemohChatView: View {
             if !bots.contains(where: { $0.id == selectedBotID }) {
                 selectedBotID = bots.first?.id ?? ""
             }
-            if !selectedBotID.isEmpty { await selectBot(selectedBotID) }
             statusMessage = bots.isEmpty ? "No Memoh agents are available." : "Memoh agents loaded."
         } catch {
             statusMessage = "Could not load Memoh chat: " + error.localizedDescription
@@ -193,15 +192,17 @@ struct MemohChatView: View {
     private func selectBot(_ botID: String) async {
         guard let apiClient else { return }
         closeSocket()
+        sessions = []
+        selectedSessionID = ""
+        messages = []
         isWorking = true
         defer { isWorking = false }
         do {
             sessions = try await apiClient.loadMemohSessions(botID: botID, firebaseIDToken: try await freshToken())
-            selectedSessionID = sessions.first?.id ?? ""
-            if selectedSessionID.isEmpty {
-                await createSession()
+            if let first = sessions.first {
+                selectedSessionID = first.id
             } else {
-                await selectSession(selectedSessionID)
+                await createSession()
             }
         } catch {
             statusMessage = "Could not load conversations: " + error.localizedDescription
@@ -218,7 +219,6 @@ struct MemohChatView: View {
             sessions.insert(created, at: 0)
             selectedSessionID = created.id
             messages = []
-            await connectSocket()
         } catch {
             statusMessage = "Could not create a Memoh conversation: " + error.localizedDescription
         }
@@ -231,7 +231,8 @@ struct MemohChatView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            messages = try await apiClient.loadMemohMessages(botID: selectedBotID, sessionID: sessionID, firebaseIDToken: try await freshToken())
+            let history = try await apiClient.loadMemohMessages(botID: selectedBotID, sessionID: sessionID, firebaseIDToken: try await freshToken())
+            messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
             await connectSocket()
         } catch {
             statusMessage = "Could not load conversation history: " + error.localizedDescription
