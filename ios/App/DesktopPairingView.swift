@@ -89,6 +89,10 @@ struct DesktopPairingView: View {
         }
         .navigationTitle("Desktop pairing")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: endpointText) { _, _ in
+            fingerprint = nil
+            fingerprintConfirmed = false
+        }
         .task { await refreshDevices() }
     }
 
