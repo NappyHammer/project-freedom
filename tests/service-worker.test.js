@@ -1,0 +1,150 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+const CACHE_NAME = "project-freedom-shell-v94";
+
+function response(body, ok = true) {
+  return { body, ok, clone() { return response(body, ok); } };
+}
+
+function createHarness({ fetchImpl = async () => response("network"), putImpl, initialCacheNames = [] } = {}) {
+  const handlers = new Map();
+  const cacheStore = new Map();
+  const deleted = [];
+  let skippedWaiting = false;
+  let claimed = false;
+
+  for (const name of initialCacheNames) {
+    cacheStore.set(name, {
+      entries: new Map(),
+      async addAll() {},
+      async put(request, value) { this.entries.set(request.url, value); },
+      async match(request) { return this.entries.get(request.url) || null; }
+    });
+  }
+
+  const caches = {
+    async open(name) {
+      if (!cacheStore.has(name)) {
+        cacheStore.set(name, {
+          entries: new Map(),
+          async addAll(files) { this.precachedFiles = [...files]; },
+          async put(request, value) {
+            if (putImpl) await putImpl(request, value);
+            this.entries.set(request.url, value);
+          },
+          async match(request) { return this.entries.get(request.url) || null; }
+        });
+      }
+      return cacheStore.get(name);
+    },
+    async keys() { return [...cacheStore.keys()]; },
+    async delete(name) { deleted.push(name); return cacheStore.delete(name); },
+    async match(request) {
+      for (const cache of cacheStore.values()) {
+        const value = await cache.match(request);
+        if (value) return value;
+      }
+      return null;
+    }
+  };
+
+  const self = {
+    location: { origin: "https://freedom.test" },
+    clients: { async claim() { claimed = true; } },
+    addEventListener(name, handler) { handlers.set(name, handler); },
+    async skipWaiting() { skippedWaiting = true; }
+  };
+
+  vm.runInNewContext(source, { self, caches, fetch: fetchImpl, URL, Promise });
+  return {
+    handlers, cacheStore, deleted,
+    get skippedWaiting() { return skippedWaiting; },
+    get claimed() { return claimed; }
+  };
+}
+
+function triggerFetch(harness, request) {
+  let promise;
+  harness.handlers.get("fetch")({
+    request,
+    respondWith(value) { promise = value; }
+  });
+  return promise;
+}
+
+test("install precaches the current shell and activates only after all assets are cached", async () => {
+  const harness = createHarness();
+  let install;
+  harness.handlers.get("install")({ waitUntil(value) { install = value; } });
+  await install;
+  assert.equal(harness.skippedWaiting, true);
+  const cache = harness.cacheStore.get(CACHE_NAME);
+  assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
+  assert.ok(cache.precachedFiles.includes("./app.js?v=94"));
+});
+
+test("activation removes only obsolete Project Freedom shell caches", async () => {
+  const harness = createHarness({ initialCacheNames: [
+    "project-freedom-shell-v93", CACHE_NAME, "another-application-cache"
+  ] });
+  let activation;
+  harness.handlers.get("activate")({ waitUntil(value) { activation = value; } });
+  await activation;
+  assert.deepEqual(harness.deleted, ["project-freedom-shell-v93"]);
+  assert.equal(harness.claimed, true);
+});
+
+test("online fetch waits for the cache write before completing", async () => {
+  let releaseWrite;
+  const writeGate = new Promise(resolve => { releaseWrite = resolve; });
+  const harness = createHarness({ fetchImpl: async () => network, putImpl: () => writeGate });
+  const network = response("fresh");
+  const result = triggerFetch(harness, { method: "GET", url: "https://freedom.test/app.js" });
+  let settled = false;
+  result.then(() => { settled = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  releaseWrite();
+  assert.strictEqual(await result, network);
+  assert.equal(settled, true);
+});
+
+test("cache quota/write failures do not break a successful network response", async () => {
+  const network = response("fresh");
+  const harness = createHarness({
+    fetchImpl: async () => network,
+    putImpl: async () => { throw new Error("QuotaExceededError"); }
+  });
+  assert.strictEqual(
+    await triggerFetch(harness, { method: "GET", url: "https://freedom.test/styles.css" }),
+    network
+  );
+});
+
+test("offline fetch falls back to a cached response", async () => {
+  const installed = createHarness({ fetchImpl: async () => { throw new Error("offline"); } });
+  let install;
+  installed.handlers.get("install")({ waitUntil(value) { install = value; } });
+  await install;
+  const cached = response("cached shell");
+  installed.cacheStore.get(CACHE_NAME).entries.set("https://freedom.test/index.html", cached);
+  const result = await triggerFetch(installed, { method: "GET", url: "https://freedom.test/index.html" });
+  assert.strictEqual(result, cached);
+});
+
+test("non-GET and cross-origin requests are left to the browser", () => {
+  const harness = createHarness();
+  let intercepted = false;
+  const event = { request: { method: "POST", url: "https://freedom.test/api" }, respondWith() { intercepted = true; } };
+  harness.handlers.get("fetch")(event);
+  assert.equal(intercepted, false);
+  harness.handlers.get("fetch")({
+    request: { method: "GET", url: "https://api.example.test/data" },
+    respondWith() { intercepted = true; }
+  });
+  assert.equal(intercepted, false);
+});
