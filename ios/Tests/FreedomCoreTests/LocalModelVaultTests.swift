@@ -57,4 +57,45 @@ final class LocalModelVaultTests: XCTestCase {
             XCTAssertEqual(error as? LocalModelVaultError, .fileTooLarge)
         }
     }
+
+    func testRejectsFileWithGGUFExtensionButInvalidMagic() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        try Data(repeating: 0, count: 32).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let vault = try LocalModelVault(rootURL: root)
+
+        do {
+            _ = try await vault.importGGUF(from: source, licenseIdentifier: "Apache-2.0")
+            XCTFail("Expected invalid GGUF magic to be rejected.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .invalidStoredModel)
+        }
+    }
+
+#if canImport(CryptoKit)
+    func testStoredModelFingerprintDetectsFileTampering() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        try Data([0x47, 0x47, 0x55, 0x46, 1, 2, 3, 4]).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "Apache-2.0")
+        let storedURL = try await vault.modelFileURL(for: manifest)
+        try Data([0x47, 0x47, 0x55, 0x46, 9, 9, 9, 9]).write(to: storedURL)
+
+        do {
+            _ = try await vault.modelFileURL(for: manifest)
+            XCTFail("Expected modified model bytes to fail fingerprint verification.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .invalidStoredModel)
+        }
+    }
+#endif
 }
