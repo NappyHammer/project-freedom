@@ -94,6 +94,12 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(createCloud, /attachments = \[\]/);
   assert.match(app, /Local conversation history/);
   assert.match(app, /accessibilityLabel\("Local conversation history"\)\s+\.disabled\(isWorking\)/);
+  assert.match(app, /isLocalOnlyMode \|\| \(authSession != nil && usePocketPalForChat\)/);
+  assert.match(app, /onChange\(of: usePocketPalForChat\)[\s\S]*?await loadLocalChatHistoryIfNeeded\(\)[\s\S]*?await loadHistory\(\)/);
+  const localPocketPalHistory = app.slice(app.indexOf('private func loadLocalChatHistoryIfNeeded()'), app.indexOf('private func loadHistory()'));
+  assert.match(localPocketPalHistory, /localConversationStore\.loadConversations\(\)/);
+  assert.match(localPocketPalHistory, /localConversationStore\.createConversation\(\)/);
+  assert.match(app, /if usePocketPalForChat, let conversationID = selectedLocalConversationID/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
