@@ -42,6 +42,7 @@ public actor MemoryStore {
         let raw = try await adapter.getItem(qualifiedKey(key))
         guard let raw else { return fallback }
         guard let data = raw.data(using: .utf8) else { throw MemoryStoreError.invalidAdapterValue }
+        guard data.count <= maximumBytes else { throw MemoryStoreError.valueTooLarge }
         do { return try JSONDecoder().decode(type, from: data) }
         catch { throw MemoryStoreError.corruptRecord }
     }
