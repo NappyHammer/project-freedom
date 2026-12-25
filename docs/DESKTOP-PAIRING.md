@@ -17,6 +17,7 @@ Never put the desktop owner token in the iPhone app, a QR code, a pairing code, 
 An embedding desktop application can create the runtime with HTTPS enabled:
 
 ```js
+import { readFileSync } from "node:fs";
 import { createFreedomDesktopRuntime } from "./desktop/freedom-runtime.js";
 
 const runtime = createFreedomDesktopRuntime({
@@ -26,8 +27,8 @@ const runtime = createFreedomDesktopRuntime({
   allowRemote: true,
   token: process.env.FREEDOM_OWNER_TOKEN,
   tlsOptions: {
-    key: /* PEM private key bytes */,
-    cert: /* PEM certificate bytes */
+    key: readFileSync("/private/path/desktop-key.pem"),
+    cert: readFileSync("/private/path/desktop-cert.pem")
   }
 });
 
