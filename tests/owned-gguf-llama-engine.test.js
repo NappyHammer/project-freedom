@@ -7,6 +7,7 @@ const digest = "c".repeat(64);
 function buildTinyLlamaGGUF() {
   const bytes = [];
   const pushBytes = values => { for (const value of values) bytes.push(value); };
+  const u8 = value => { bytes.push(value & 0xff); };
   const u32 = value => {
     const buffer = new ArrayBuffer(4);
     new DataView(buffer).setUint32(0, value, true);
@@ -29,7 +30,7 @@ function buildTinyLlamaGGUF() {
   };
   const metadataString = (key, value) => { string(key); u32(8); string(value); };
   const metadataU32 = (key, value) => { string(key); u32(4); u32(value); };
-  const metadataBool = (key, value) => { string(key); u32(7); u32(value ? 1 : 0); };
+  const metadataBool = (key, value) => { string(key); u32(7); u8(value ? 1 : 0); };
   const metadataArray = (key, type, values, write) => {
     string(key); u32(9); u32(type); u64(values.length);
     for (const value of values) write(value);
@@ -158,7 +159,6 @@ test("rejects a model whose bytes do not match the manifest fingerprint", async 
 });
 
 test("rejects a decoded model that exceeds the configured memory budget", async () => {
-  const { engine } = setup();
   const constrained = createOwnedGGUFLlamaEngine({
     readModel: async () => buildTinyLlamaGGUF(),
     hashBytes: async () => digest,
@@ -171,7 +171,7 @@ test("rejects a decoded model that exceeds the configured memory budget", async 
     maxDecodedElements: 8
   });
   await assert.rejects(() => constrained.load(), /memory budget/);
-  assert.equal(engine.loaded, false);
+  assert.equal(constrained.loaded, false);
 });
 
 test("requires local byte and hash adapters and rejects unsupported manifest architecture", async () => {
