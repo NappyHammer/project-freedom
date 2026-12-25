@@ -174,7 +174,16 @@ public actor LocalModelVault {
     }
 
     public func removeModel(_ manifest: LocalModelManifest) throws {
-        let modelURL = try modelFileURL(for: manifest)
+        let expectedName = manifest.modelId + ".gguf"
+        guard manifest.fileName == expectedName,
+              manifest.modelId.range(of: "^[a-f0-9-]{36}$", options: .regularExpression) != nil else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+        let modelURL = rootURL.appendingPathComponent(expectedName).standardizedFileURL
+        guard modelURL.deletingLastPathComponent() == rootURL,
+              fileManager.fileExists(atPath: modelURL.path) else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
         let metadataURL = rootURL.appendingPathComponent(manifest.modelId).appendingPathExtension("json")
         try fileManager.removeItem(at: modelURL)
         if fileManager.fileExists(atPath: metadataURL.path) {
