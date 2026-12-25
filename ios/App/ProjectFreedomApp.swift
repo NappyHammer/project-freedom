@@ -287,15 +287,25 @@ private struct ConversationView: View {
         }
         .confirmationDialog(
             "Delete this conversation?",
-            item: $pendingCloudConversationDeletion,
+            isPresented: Binding(
+                get: { pendingCloudConversationDeletion != nil },
+                set: { if !$0 { pendingCloudConversationDeletion = nil } }
+            ),
             titleVisibility: .visible
-        ) { conversation in
+        ) {
             Button("Delete", role: .destructive) {
-                Task { await deleteCloudConversation(conversation) }
+                if let conversation = pendingCloudConversationDeletion {
+                    Task { await deleteCloudConversation(conversation) }
+                }
+                pendingCloudConversationDeletion = nil
             }
-            Button("Cancel", role: .cancel) {}
-        } message: { conversation in
-            Text("“" + conversation.displayTitle + "” will be permanently deleted.")
+            Button("Cancel", role: .cancel) {
+                pendingCloudConversationDeletion = nil
+            }
+        } message: {
+            if let conversation = pendingCloudConversationDeletion {
+                Text("“" + conversation.displayTitle + "” will be permanently deleted.")
+            }
         }
     }
 
