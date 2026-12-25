@@ -19,7 +19,7 @@ test("all GitHub Actions workflow dependencies are pinned to full commit SHAs", 
 
 test("production Worker deployment is manual-only and validates before publishing", async () => {
   const workflow = await readFile(new URL("../.github/workflows/deploy-agent.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^on:\\n  workflow_dispatch:\\s*$/m,
+  assert.match(workflow, /^on:\n  workflow_dispatch:\s*$/m,
     "production deployment must require an explicit workflow dispatch");
   assert.doesNotMatch(workflow, /^  (?:push|pull_request):/m,
     "merging or opening a PR must not automatically deploy the Worker");
