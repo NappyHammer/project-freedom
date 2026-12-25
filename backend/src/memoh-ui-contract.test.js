@@ -53,6 +53,7 @@ test("service worker pre-cache follows the app script cache-busting version", ()
   assert.ok(sw.includes('"./core/model-runtime.js"'));
   assert.ok(sw.includes('"./core/capability-registry.js"'));
   assert.ok(sw.includes('"./core/task-orchestrator.js"'));
+  assert.ok(sw.includes('"./core/memory-store.js"'));
 });
 
 test("Memoh connection and bot changes invalidate stale asynchronous responses", () => {
@@ -458,3 +459,15 @@ test("Memoh connected services use bot-scoped APIs and safe DOM rendering", () =
   assert.ok(!app.includes("memohConnectors.innerHTML"));
 });
 
+
+
+test("local notes and chat use the provider-neutral memory contract with legacy migration", () => {
+  assert.match(app, /import \{ MemoryStore, createWebStorageMemoryAdapter \} from "\.\/core\/memory-store\.js"/);
+  assert.match(app, /new MemoryStore\(\{ adapter: createWebStorageMemoryAdapter\(localStorage\) \}\)/);
+  assert.match(app, /memoryStore\.get\(notesKey, \[\]\)/);
+  assert.match(app, /memoryStore\.set\(chatKey, history\.slice\(-30\)\)/);
+  assert.match(app, /async function migrateLegacyLocalMemory\(\)/);
+  assert.match(app, /freedom-notes-v1/);
+  assert.match(app, /freedom-chat-v1/);
+  assert.match(app, /memoryStore\.delete\(notesKey\)/);
+});
