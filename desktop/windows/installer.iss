@@ -31,7 +31,7 @@ Name: "{autoprograms}\Project Freedom"; Filename: "{app}\FreedomLauncher.exe"; W
 Name: "{autodesktop}\Project Freedom"; Filename: "{app}\FreedomLauncher.exe"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"; Description: "Launch Project Freedom desktop host"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\FreedomLauncher.exe"; WorkingDir: "{app}"; Description: "Launch Project Freedom"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\logs"
