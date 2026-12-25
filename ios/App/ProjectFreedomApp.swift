@@ -55,9 +55,10 @@ private struct ConversationView: View {
     }
 
     private var firebaseClient: FirebaseAuthenticationClient? {
-        let configuredKey = firebaseAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String ?? "")
-            : firebaseAPIKey
+        let bundledKey = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String ?? ""
+        let configuredKey = bundledKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? firebaseAPIKey
+            : bundledKey
         guard let configuration = try? FirebaseAuthConfiguration(apiKey: configuredKey) else { return nil }
         return FirebaseAuthenticationClient(configuration: configuration)
     }
@@ -1417,14 +1418,14 @@ private struct SettingsView: View {
     var body: some View {
         Form {
             Section("Cloud connection") {
-                TextField("Firebase Web API key", text: $firebaseAPIKey)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                Text("Firebase is configured automatically for project " + (Bundle.main.object(forInfoDictionaryKey: "FIREBASE_PROJECT_ID") as? String ?? "Project Freedom") + ".")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 TextField("Freedom Worker HTTPS URL", text: $freedomAPIBaseURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Text("Enter the public Web API key from Firebase project settings and the HTTPS base URL of your deployed Freedom Worker. These are client configuration values, not passwords. Keep provider secrets and the Firebase email allowlist on the server.")
+                Text("Firebase project configuration is bundled with this app. Only enter a Worker URL if your build does not already provide one. Keep provider secrets and the Firebase email allowlist on the server.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if firebaseClient == nil {
