@@ -86,7 +86,7 @@ struct ImageGenerationView: View {
         statusMessage = nil
         defer { isGenerating = false }
         do {
-            let result = try await apiClient.generateImage(prompt: prompt, firebaseIDToken: freshToken())
+            let result = try await apiClient.generateImage(prompt: prompt, firebaseIDToken: try await freshToken())
             guard let encoded = result.dataUri.split(separator: ",", maxSplits: 1).last,
                   let data = Data(base64Encoded: String(encoded)),
                   let image = UIImage(data: data) else {
