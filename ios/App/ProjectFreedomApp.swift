@@ -55,6 +55,8 @@ private struct ConversationView: View {
                         if accessMode.canUseCloudFeatures {
                             TasksView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Tasks", systemImage: "checklist") }
+                            ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
+                                .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
                         }
                         SettingsView(onClearLocalHistory: clearLocalHistory)
                             .tabItem { Label("Settings", systemImage: "gearshape") }
