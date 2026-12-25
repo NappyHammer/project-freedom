@@ -2739,15 +2739,26 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const status = document.querySelector("#unified-status");
   const results = document.querySelector("#unified-results");
   const fileInput = document.querySelector("#unified-files");
+  const photoInput = document.querySelector("#unified-photos");
+  const photoButton = document.querySelector("#unified-photos-button");
+  const filesButton = document.querySelector("#unified-files-button");
   const fileStatus = document.querySelector("#unified-files-status");
   if (!form || !input || !thread || !results) return;
-  const defaultFileStatus = "Up to 4 text files, 200 KB each, and 6,000 combined text characters. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
+  const defaultFileStatus = "Photos opens your photo library. Files opens the iOS Files browser for Downloads, iCloud Drive, and other locations. Text files can be attached to chat.";
+  photoButton?.addEventListener("click", () => photoInput?.click());
+  filesButton?.addEventListener("click", () => fileInput?.click());
+  photoInput?.addEventListener("change", () => {
+    const selected = Array.from(photoInput.files || []);
+    if (fileStatus) fileStatus.textContent = selected.length
+      ? "Selected from Photos: " + selected.map(file => file.name || "Photo").join(", ") + ". Image understanding is not yet connected to the chat attachment pipeline."
+      : defaultFileStatus;
+  });
   fileInput?.addEventListener("change", () => {
     const selected = Array.from(fileInput.files || []);
     form.classList.toggle("has-files", selected.length > 0);
     if (fileStatus) fileStatus.textContent = selected.length
       ? "Attached: " + selected.map(file => file.name).join(", ")
-      : defaultFileStatus;
+      : (photoInput?.files?.length ? "Selected photos: " + Array.from(photoInput.files).map(file => file.name || "Photo").join(", ") + ". Image understanding is not yet connected to chat." : defaultFileStatus);
   });
 
   // The unified conversation hosts the cloud-agent transcript; connection controls remain in Explore.
