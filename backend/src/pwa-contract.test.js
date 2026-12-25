@@ -34,3 +34,47 @@ test("service worker precaches iOS icons and layout respects safe areas", () => 
   assert.match(css, /env\(safe-area-inset-top\)/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
 });
+
+test("main navigation targets real, unique application views", () => {
+  const html = readText("index.html");
+  const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, "HTML element IDs must be unique");
+
+  const navButtons = [...html.matchAll(/<button\\b[^>]*class=["'][^"']*\\bnav\\b[^"']*["'][^>]*>/g)];
+  const viewSections = [...html.matchAll(/<section\\b[^>]*class=["'][^"']*\\bview\\b[^"']*["'][^>]*>/g)];
+  const viewIds = new Set(viewSections.map(match => match[0].match(/\\bid=["']([^"']+)["']/)?.[1]).filter(Boolean));
+  assert.ok(navButtons.length > 0, "main navigation should expose at least one view");
+  for (const button of navButtons) {
+    const target = button[0].match(/\\bdata-view=["']([^"']+)["']/)?.[1];
+    assert.ok(target, "each navigation button needs a data-view target");
+    assert.ok(viewIds.has(target), `navigation target "${target}" must have a matching .view section`);
+  }
+});
+
+test("required app DOM selectors and service-worker assets resolve to shipped files", () => {
+  const html = readText("index.html");
+  const app = readText("app.js");
+  const sw = readText("sw.js");
+  const htmlIds = new Set([...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]));
+
+  for (const match of app.matchAll(/\\$\\(["']#([A-Za-z][A-Za-z0-9_-]*)["']\\)/g)) {
+    const next = app.slice(match.index + match[0].length);
+    if (/^\\s*\\?\\./.test(next)) continue;
+    assert.ok(htmlIds.has(match[1]), `required app selector #${match[1]} must exist in index.html`);
+  }
+
+  const cacheFiles = sw.match(/const FILES=\\[([\\s\\S]*?)\\];/)?.[1];
+  assert.ok(cacheFiles, "service worker must declare its shell precache list");
+  for (const match of cacheFiles.matchAll(/["']([^"']+)["']/g)) {
+    const asset = match[1];
+    if (!asset.startsWith("./")) continue;
+    const path = asset === "./" ? "index.html" : asset.slice(2).split("?")[0];
+    assert.doesNotThrow(() => readText(path), `pre-cached asset ${asset} must exist`);
+  }
+
+  const cacheVersion = sw.match(/const CACHE=["']project-freedom-shell-v(\\d+)["']/)?.[1];
+  const appVersion = html.match(/src=["']app\\.js\\?v=(\\d+)["']/)?.[1];
+  assert.ok(cacheVersion, "service-worker cache version must be explicit");
+  assert.ok(appVersion, "HTML app script must carry the cache-busting version");
+  assert.equal(appVersion, cacheVersion, "HTML and service-worker versions must stay synchronized");
+});
