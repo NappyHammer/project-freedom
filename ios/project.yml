@@ -5,7 +5,7 @@ options:
     iOS: "17.0"
 packages:
   FreedomCore:
-    path: .
+    path: "."
 schemes:
   ProjectFreedom:
     build:
@@ -19,11 +19,6 @@ targets:
     platform: iOS
     sources:
       - path: App
-    info:
-      properties:
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Project Freedom connects to your PocketPal local AI server when you choose a local network endpoint.
     dependencies:
       - package: FreedomCore
     settings:
@@ -35,6 +30,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Project Freedom
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Project Freedom connects to your PocketPal local AI server when you choose a local network endpoint.
         INFOPLIST_KEY_FIREBASE_API_KEY: $(FIREBASE_API_KEY)
         INFOPLIST_KEY_FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
         CODE_SIGN_ENTITLEMENTS: App/ProjectFreedom.entitlements
