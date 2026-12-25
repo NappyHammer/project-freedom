@@ -1,11 +1,12 @@
-const CACHE="project-freedom-shell-v94";
+const CACHE="project-freedom-shell-v95";
 const FILES=[
-  "./", "./index.html", "./styles.css", "./app.js?v=94", "./unified-intent.js",
+  "./", "./index.html", "./styles.css", "./app.js?v=95", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
   "./core/browser-capabilities.js", "./core/session-epoch.js", "./manifest.webmanifest",
   "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./model-worker.js"
 ];
+const SHELL_PATHS=new Set(FILES.map(file=>new URL(file,self.location.href).pathname));
 
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
@@ -23,22 +24,31 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  const isShellAsset = SHELL_PATHS.has(url.pathname);
+  if (request.method !== "GET" || url.origin !== self.location.origin ||
+      (!isShellAsset && request.mode !== "navigate")) return;
   event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
     try {
       const response = await fetch(request);
-      if (response.ok) {
-        // Cache writes are awaited, but storage/quota failures must not break a
-        // successful online response. Offline fallback remains best-effort.
-        try {
-          const cache = await caches.open(CACHE);
-          await cache.put(request, response.clone());
-        } catch {}
+      const cacheControl = response.headers?.get("Cache-Control") || "";
+      const vary = response.headers?.get("Vary") || "";
+      const cacheable = isShellAsset && response.ok && response.type !== "opaque" &&
+        !/\b(?:private|no-store)\b/i.test(cacheControl) && vary.trim() !== "*";
+      if (cacheable) {
+        // Keep the fetch alive until the write completes, but quota errors
+        // must never turn a successful online response into a failure.
+        await cache.put(request, response.clone()).catch(() => {});
       }
       return response;
     } catch (error) {
-      const cached = await caches.match(request);
+      const cached = await cache.match(request, { ignoreSearch: true });
       if (cached) return cached;
+      if (request.mode === "navigate") {
+        const shell = await cache.match("./index.html");
+        if (shell) return shell;
+      }
       throw error;
     }
   })());
