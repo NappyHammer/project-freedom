@@ -104,6 +104,17 @@ The UI should show the active mode and explain when a requested capability needs
 - Quality improvements are demonstrated on a versioned evaluation suite; regressions can be rolled back.
 - No paid service, external agent, or hosted model is enabled without an explicit user choice.
 
+## Implemented foundations
+
+The repository now contains initial platform-neutral building blocks:
+
+- `core/model-runtime.js` defines replaceable local, user-hosted, and hosted model adapters. Hosted inference is excluded unless the caller explicitly opts in.
+- `core/capability-registry.js` defines versioned capability contracts, task support, readiness checks, explicit permission requirements, cancellation, progress reporting, and output validation.
+- `core/task-orchestrator.js` executes bounded dependency plans, runs independent steps concurrently, skips dependents after failures, and reports partial completion.
+- The browser's legacy local-chat path now routes WebLLM and PocketPal through the model registry.
+
+These are tested foundations, not a completed end-to-end migration. The capability registry and task orchestrator are not yet the active execution path for the browser UI, native iOS app, or Cloudflare agent. The current cloud agent still has its own Worker-specific tool loop. The next integration work is to move existing supported tools behind capability adapters, then connect the same contracts to the iPhone and user-owned workstation clients without making Cloudflare or Apple a core dependency.
+
 ## Current-state warning
 
 The existing project has a cloud Workers AI text agent and cloud image generation, a limited browser local-text path, optional user-hosted ComfyUI, and browser-based video editing/scene animation. Those are not equivalent to a complete independent local multimodal assistant. This document describes the target architecture, not features already delivered.
