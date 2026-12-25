@@ -229,14 +229,20 @@ public enum GGUFInspector {
         let dataStart = try aligned(reader.offset, to: alignment)
         guard dataStart <= data.count else { throw GGUFInspectionError.invalidTensorIndex }
         var previousOffset = -1
-        for tensor in tensors {
+        for (index, tensor) in tensors.enumerated() {
             guard tensor.offset % alignment == 0,
                   tensor.offset > previousOffset,
                   tensor.offset <= data.count - dataStart else {
                 throw GGUFInspectionError.invalidTensorIndex
             }
             if let payloadLength = try knownTensorPayloadLength(tensor) {
-                guard payloadLength <= data.count - dataStart - tensor.offset else {
+                let availableBytes: Int
+                if index + 1 < tensors.count {
+                    availableBytes = tensors[index + 1].offset - tensor.offset
+                } else {
+                    availableBytes = data.count - dataStart - tensor.offset
+                }
+                guard availableBytes >= 0, payloadLength <= availableBytes else {
                     throw GGUFInspectionError.invalidTensorIndex
                 }
             }
