@@ -32,4 +32,9 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /\.scrollDismissesKeyboard\(\.interactively\)/);
   assert.match(app, /accessibilityHint\("Adds text or code files to your next message\."\)/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
+  assert.match(app, /AgentConversationSummary/);
+  assert.match(app, /Conversation history/);
+  assert.match(app, /createCloudConversation\(\)/);
+  assert.match(app, /selectCloudConversation\(item\.id\)/);
+  assert.match(app, /conversationID: activeCloudConversationID/);
 });
