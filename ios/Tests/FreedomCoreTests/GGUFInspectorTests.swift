@@ -171,7 +171,7 @@ final class GGUFInspectorTests: XCTestCase {
         let tokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
         XCTAssertEqual(try tokenizer.encode("hello"), [1, 3])
         XCTAssertEqual(try tokenizer.decode([1, 3]), "hello")
-        XCTAssertThrowsError(try tokenizer.encode("not-in-vocabulary"))
+        XCTAssertTrue(try tokenizer.encode("other").contains(0))
         XCTAssertThrowsError(try tokenizer.decode([999]))
     }
 }
