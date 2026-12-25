@@ -169,7 +169,8 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
             throw FreedomMetalError.tensorDataInvalid
         }
 
-        let key = "\(tensor.name)|\(tensor.offset)|\(rows)|\(columns)"
+        guard let q4kCacheNamespace, !q4kCacheNamespace.isEmpty else { return nil }
+        let key = "\(q4kCacheNamespace)|\(tensor.name)|\(tensor.offset)|\(tensorDataStart)|\(rows)|\(columns)"
         q4kBufferLock.lock()
         let cached = q4kBuffers[key]
         if cached == nil {
