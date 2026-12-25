@@ -74,11 +74,19 @@ struct LocalModelsView: View {
                                 }
                                 .font(.caption)
                                 .disabled(isWorking)
-                                Button(activeModelID == model.modelId ? "Loaded" : "Load") {
-                                    Task { await loadModel(model) }
+                                if activeModelID == model.modelId {
+                                    Button("Unload") {
+                                        Task { await unloadModel() }
+                                    }
+                                    .font(.caption)
+                                    .disabled(isWorking)
+                                } else {
+                                    Button("Load") {
+                                        Task { await loadModel(model) }
+                                    }
+                                    .font(.caption)
+                                    .disabled(isWorking)
                                 }
-                                .font(.caption)
-                                .disabled(isWorking || activeModelID == model.modelId)
                                 Spacer()
                                 Button("Delete model", role: .destructive) {
                                     pendingDelete = model
@@ -228,6 +236,18 @@ struct LocalModelsView: View {
             }
             errorMessage = "Could not load this model for local inference: \(error.localizedDescription)"
         }
+    }
+
+    @MainActor
+    private func unloadModel() async {
+        guard let localEngine, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        await localEngine.unload()
+        self.localEngine = nil
+        activeModelID = nil
+        localResponse = nil
+        statusMessage = "The local model was unloaded and its inference state released."
     }
 
     @MainActor
