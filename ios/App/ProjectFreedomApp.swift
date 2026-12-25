@@ -406,9 +406,10 @@ private struct ConversationView: View {
 
             VStack(spacing: 8) {
                 Text("What can I help with?")
-                    .font(.system(size: 29, weight: .semibold, design: .rounded))
+                    .font(.largeTitle.weight(.semibold))
                     .tracking(-0.7)
                     .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Ask a question, explore an idea, or get something done.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -500,7 +501,7 @@ private struct ConversationView: View {
             }
 
             Text("Freedom can make mistakes. Check important information.")
-                .font(.system(size: 10))
+                .font(.footnote)
                 .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: 760)
