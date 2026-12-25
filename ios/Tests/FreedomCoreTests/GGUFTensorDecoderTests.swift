@@ -161,8 +161,8 @@ final class GGUFTensorDecoderTests: XCTestCase {
         appendUInt16(Float16(0).bitPattern, to: &data) // dmin
         data.append(contentsOf: [1, 1, 1, 1, 0, 0, 0, 0])
         data.append(contentsOf: repeatElement(UInt8(0), count: 4))
-        data.append(contentsOf: repeatElement(UInt8(0x11), count: 32))
-        data.append(contentsOf: repeatElement(UInt8(0), count: 96))
+        data.append(contentsOf: repeatElement(UInt8(0x11), count: 64))
+        data.append(contentsOf: repeatElement(UInt8(0), count: 64))
 
         let tensor = GGUFTensorDescriptor(
             name: "q4_k", dimensions: [256], ggmlType: 12, offset: 0
