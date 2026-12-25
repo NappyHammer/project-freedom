@@ -83,6 +83,30 @@ final class FreedomCoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testLocalConversationStoreDoesNotOverwriteCorruptHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fileURL = directory.appendingPathComponent("conversations.json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let corruptData = Data("{not valid conversation JSON".utf8)
+        try corruptData.write(to: fileURL)
+
+        let store = LocalConversationStore(fileURL: fileURL)
+        do {
+            _ = try await store.createConversation()
+            XCTFail("Expected corrupt history to fail closed")
+        } catch {
+            // A corrupt history must not be silently replaced with a new empty store.
+        }
+        XCTAssertEqual(try Data(contentsOf: fileURL), corruptData)
+
+        try await store.clear()
+        let recovered = try await store.createConversation()
+        XCTAssertEqual(try await store.loadConversations(), [recovered])
+        try await store.clear()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
     func testLocalConversationStoreRejectsOversizedMessage() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
