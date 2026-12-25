@@ -147,6 +147,7 @@ export function createDesktopRuntime({
   modelRuntime,
   capabilityRegistry,
   taskOrchestrator,
+  pairingManager,
   grantedPermissions = [],
   host = "127.0.0.1",
   port = 0,
@@ -167,6 +168,9 @@ export function createDesktopRuntime({
   if (capabilityRegistry !== undefined && typeof capabilityRegistry.list !== "function") throw new TypeError("Capability registry must expose list().");
   if (taskOrchestrator !== undefined && typeof taskOrchestrator.run !== "function") throw new TypeError("Task orchestrator must expose run().");
   if (taskOrchestrator && !capabilityRegistry) throw new TypeError("Task orchestration requires a capability registry.");
+  if (pairingManager !== undefined && typeof pairingManager.authenticate !== "function") {
+    throw new TypeError("Pairing manager must expose authenticate().");
+  }
   if (!Array.isArray(grantedPermissions) || grantedPermissions.some(value => typeof value !== "string")) throw new TypeError("Granted permissions must be an explicit string array.");
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new TypeError("Invalid desktop runtime port.");
   if (!Array.isArray(allowedOrigins) || allowedOrigins.some(origin => typeof origin !== "string" || !/^https?:\/\//.test(origin))) {
@@ -181,6 +185,17 @@ export function createDesktopRuntime({
     throw new TypeError("Runtime bearer token must contain at least 32 characters.");
   }
   const origins = new Set(allowedOrigins);
+  function authenticateRequest(request, requiredScope) {
+    const header = request.headers.authorization || "";
+    const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
+    const left = Buffer.from(supplied);
+    const right = Buffer.from(authToken);
+    if (left.length === right.length && timingSafeEqual(left, right)) {
+      return Object.freeze({ type: "desktop-owner", scopes: ["*"] });
+    }
+    if (!pairingManager || !requiredScope) return null;
+    return pairingManager.authenticate(supplied, requiredScope);
+  }
   let active = 0;
   let listening = false;
 
@@ -208,8 +223,15 @@ export function createDesktopRuntime({
     if (request.method === "GET" && url.pathname === "/health") {
       return json(response, 200, { ok: true, runtime: "project-freedom-desktop" }, corsOrigin);
     }
-    if (!authorized(request, authToken)) {
-      return json(response, 401, { error: "Bearer authentication required." }, corsOrigin);
+    const scopeByRoute = {
+      "GET /v1/models": "models.list",
+      "GET /v1/capabilities": "capabilities.list",
+      "POST /v1/tasks": "capabilities.run",
+      "POST /v1/chat": "chat.use"
+    };
+    const requiredScope = scopeByRoute[request.method + " " + url.pathname];
+    if (!authenticateRequest(request, requiredScope)) {
+      return json(response, 401, { error: "Bearer authentication required for this route and permission scope." }, corsOrigin);
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
       return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
