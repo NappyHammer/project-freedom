@@ -232,6 +232,45 @@ final class FreedomLlamaTransformerTests: XCTestCase {
         XCTAssertEqual(executor.calls, 7)
     }
 
+    func testUsesCompressedQ3KWeightsForTransformerProjection() throws {
+        let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1, contextLength: 2, hiddenSize: 256,
+            intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
+            headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
+        ))
+        let values: [String: [Float]] = [
+            "token_embd.weight": [Float](repeating: 1, count: 512),
+            "output_norm.weight": [Float](repeating: 1, count: 256),
+            "output.weight": [Float](repeating: 0, count: 512),
+            "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.attn_k.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_v.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_output.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.ffn_gate.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_up.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_down.weight": [Float](repeating: 0, count: 65_536)
+        ]
+        let executor = RecordingMatrixExecutor()
+        let descriptor = GGUFTensorDescriptor(
+            name: "blk.0.attn_q.weight",
+            dimensions: [256, 256],
+            ggmlType: 11,
+            offset: 0
+        )
+        let modelData = Data(repeating: 0, count: 256 * 110)
+        let model = try FreedomLlamaTransformer(
+            configuration: config,
+            weights: values,
+            matrixExecutor: executor,
+            quantizedTensors: [descriptor.name: descriptor],
+            quantizedData: modelData,
+            tensorDataStart: 0
+        )
+        _ = try model.forward(tokenID: 0, position: 0)
+        XCTAssertEqual(executor.calls, 7)
+    }
+
     func testLoadsAndReadsQ4KTokenEmbeddingsWithoutExpandingVocabulary() throws {
         let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
             layerCount: 1, contextLength: 2, hiddenSize: 256,
@@ -266,5 +305,40 @@ final class FreedomLlamaTransformerTests: XCTestCase {
         XCTAssertEqual(result.logits.count, 2)
         XCTAssertEqual(result.logits, [0, 0])
     }
+    func testLoadsAndReadsQ3KTokenEmbeddingsWithoutExpandingVocabulary() throws {
+        let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1, contextLength: 2, hiddenSize: 256,
+            intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
+            headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
+        ))
+        var values: [String: [Float]] = [
+            "output_norm.weight": [Float](repeating: 1, count: 256),
+            "output.weight": [Float](repeating: 0, count: 512),
+            "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.attn_q.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_k.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_v.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_output.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.ffn_gate.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_up.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_down.weight": [Float](repeating: 0, count: 65_536)
+        ]
+        let descriptor = GGUFTensorDescriptor(
+            name: "token_embd.weight", dimensions: [256, 2],
+            ggmlType: 11, offset: 0
+        )
+        let model = try FreedomLlamaTransformer(
+            configuration: config,
+            weights: values,
+            quantizedTensors: [descriptor.name: descriptor],
+            quantizedData: Data(repeating: 0, count: 220),
+            tensorDataStart: 0
+        )
+        let result = try model.forward(tokenID: 1, position: 0)
+        XCTAssertEqual(result.logits.count, 2)
+        XCTAssertEqual(result.logits, [0, 0])
+    }
+
 
 }
