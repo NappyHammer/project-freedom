@@ -152,7 +152,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         }
 
         func loadMatrix(_ name: String, shape: [Int]) throws -> MatrixWeights {
-            if let values = weights[name] {
+            if weights[name] != nil {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
