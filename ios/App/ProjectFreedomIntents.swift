@@ -17,7 +17,7 @@ struct AddFreedomReminderIntent: AppIntent {
     var dueDate: Date
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Add reminder \(.$reminderTitle)")
+        Summary("Add reminder \(\.$reminderTitle) due \(\.$dueDate)")
     }
 
     func perform() async throws -> some IntentResult {
@@ -83,7 +83,7 @@ struct AddFreedomCalendarEventIntent: AppIntent {
     var startDate: Date
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Add calendar event \(.$eventTitle) at \(.$startDate)")
+        Summary("Add calendar event \(\.$eventTitle) at \(\.$startDate)")
     }
 
     func perform() async throws -> some IntentResult {
