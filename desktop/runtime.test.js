@@ -1,7 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createPairingManager } from "./pairing-manager.js";
+import { ensureDesktopCertificate } from "./certificate-manager.js";
 import { createDesktopRuntime, createOpenAICompatibleLocalAdapter } from "./runtime.js";
+
+
+function requestPinnedTestHttps(url, { method = "GET", headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const request = httpsRequest(url, { method, headers, rejectUnauthorized: false }, response => {
+      const chunks = [];
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => resolve({
+        status: response.statusCode,
+        headers: response.headers,
+        text: Buffer.concat(chunks).toString("utf8")
+      }));
+    });
+    request.on("error", reject);
+    if (body !== undefined) request.write(body);
+    request.end();
+  });
+}
 
 function fakeModels() {
   const calls = [];
@@ -215,4 +239,60 @@ test("pairing endpoints refuse plaintext transport and expose no identity on HTT
     });
     assert.equal(request.status, 403);
   });
+});
+
+test("HTTPS desktop dashboard creates sessions and manages paired-device revocation", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "freedom-dashboard-"));
+  const certificate = await ensureDesktopCertificate({ directory });
+  const pairingManager = createPairingManager();
+  const ownerToken = "owner-token-with-more-than-thirty-two-characters";
+  const runtime = createDesktopRuntime({
+    modelRuntime: fakeModels(),
+    pairingManager,
+    host: "127.0.0.1",
+    port: 0,
+    token: ownerToken,
+    tlsOptions: { key: certificate.key, cert: certificate.cert }
+  });
+  const address = await runtime.start();
+  const base = "https://127.0.0.1:" + address.port;
+  try {
+    assert.equal(runtime.tlsEnabled, true);
+    const dashboard = await requestPinnedTestHttps(base + "/");
+    assert.equal(dashboard.status, 200);
+    assert.match(dashboard.text, /Desktop control center/);
+    assert.match(dashboard.headers["content-security-policy"], /frame-ancestors 'none'/);
+    const config = await requestPinnedTestHttps(base + "/dashboard-config.js");
+    assert.match(config.text, new RegExp(certificate.fingerprint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.equal((await requestPinnedTestHttps(base + "/v1/pairing/devices")).status, 401);
+
+    const sessionResponse = await requestPinnedTestHttps(base + "/v1/pairing/session", {
+      method: "POST",
+      headers: { authorization: "Bearer " + ownerToken, "content-type": "application/json" },
+      body: "{}"
+    });
+    assert.equal(sessionResponse.status, 201);
+    assert.ok(JSON.parse(sessionResponse.text).code);
+
+    const session = pairingManager.createSession();
+    const pending = pairingManager.requestPairing({
+      sessionId: session.sessionId, code: session.code, deviceName: "Test iPhone", deliverySecret: "x".repeat(43)
+    });
+    const approved = pairingManager.approveRequest({ requestId: pending.requestId, approved: true, scopes: ["chat.use"] });
+    assert.equal(approved.token.length >= 32, true);
+    const headers = { authorization: "Bearer " + ownerToken };
+    const devices = await requestPinnedTestHttps(base + "/v1/pairing/devices", { headers });
+    assert.equal(devices.status, 200);
+    const device = JSON.parse(devices.text).devices[0];
+    assert.equal(device.name, "Test iPhone");
+    assert.equal(Object.hasOwn(device, "token"), false);
+    const revoked = await requestPinnedTestHttps(base + "/v1/pairing/devices/" + encodeURIComponent(device.id) + "/revoke", {
+      method: "POST", headers: { ...headers, "content-type": "application/json" }, body: "{}"
+    });
+    assert.equal(revoked.status, 200);
+    assert.equal(pairingManager.authenticate(approved.token, "chat.use"), null);
+  } finally {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
