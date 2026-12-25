@@ -45,6 +45,7 @@ public enum PocketPalError: Error, Equatable, LocalizedError {
     case invalidAPIKey
     case secureStorageUnavailable
     case invalidMessages
+    case imageEndpointMustBeLocal
     case noModelLoaded
     case invalidResponse
     case noAssistantMessage
@@ -62,6 +63,8 @@ public enum PocketPalError: Error, Equatable, LocalizedError {
             return "iOS Keychain is unavailable. The PocketPal key was not stored insecurely."
         case .invalidMessages:
             return "The local chat request is invalid or too large."
+        case .imageEndpointMustBeLocal:
+            return "For photo privacy, image analysis requires PocketPal on this same iPhone (localhost/127.0.0.1). Remote endpoints are not allowed for image attachments."
         case .noModelLoaded:
             return "PocketPal is reachable, but no model is loaded. Load a model in PocketPal and try again."
         case .invalidResponse:
