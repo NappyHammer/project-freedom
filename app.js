@@ -2843,17 +2843,6 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
       return;
     }
     input.value = "";
-        if (fileInput) fileInput.value = "";
-        if (photoInput) photoInput.value = "";
-        if (fileStatus) fileStatus.textContent = defaultFileStatus;
-      } catch (error) {
-        status.textContent = "Local photo analysis failed: " + (error.message || String(error)) + ". No cloud fallback was attempted.";
-      } finally {
-        if (send) send.disabled = false;
-      }
-      return;
-    }
-    input.value = "";
     if (fileInput) fileInput.value = "";
     if (photoInput) photoInput.value = "";
     if (fileStatus) fileStatus.textContent = defaultFileStatus;
