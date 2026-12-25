@@ -85,14 +85,17 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
     private let outputNorm: [Float]
     private let output: [Float]
     private let layers: [LayerWeights]
+    private let matrixExecutor: (any FreedomMatrixMultiplying)?
 
     public init(
         configuration: FreedomLlamaConfiguration,
         weights: [String: [Float]],
-        maximumWeightElements: Int = 64 * 1024 * 1024
+        maximumWeightElements: Int = 64 * 1024 * 1024,
+        matrixExecutor: (any FreedomMatrixMultiplying)? = nil
     ) throws {
         guard maximumWeightElements > 0 else { throw FreedomLlamaError.resourceLimit }
         self.configuration = configuration
+        self.matrixExecutor = matrixExecutor
         let c = configuration
         let qWidth = c.attentionHeads * c.headDimension
         let kvWidth = c.kvHeads * c.headDimension
@@ -177,7 +180,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             }
 
             let normalized = try FreedomTensorMath.rmsNorm(hidden, weights: layer.attentionNorm)
-            let query = try Self.linear(normalized, weights: layer.query, outputWidth: qWidth)
+            let query = try linear(normalized, weights: layer.query, outputWidth: qWidth)
             let key = try Self.linear(normalized, weights: layer.key, outputWidth: kvWidth)
             let value = try Self.linear(normalized, weights: layer.value, outputWidth: kvWidth)
             let rotatedQuery = try FreedomTensorMath.applyRoPE(
@@ -228,7 +231,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         )
     }
 
-    private static func linear(
+    private func linear(
         _ input: [Float],
         weights: [Float],
         outputWidth: Int
@@ -237,6 +240,19 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
               input.count <= Int.max / outputWidth,
               weights.count == input.count * outputWidth else {
             throw FreedomTensorMathError.invalidShape
+        }
+        if let matrixExecutor {
+            let result = try matrixExecutor.multiply(
+                lhs: weights,
+                rhs: input,
+                rows: outputWidth,
+                inner: input.count,
+                columns: 1
+            )
+            guard result.count == outputWidth, result.allSatisfy(\\.isFinite) else {
+                throw FreedomTensorMathError.nonFiniteInput
+            }
+            return result
         }
         var result = [Float](repeating: 0, count: outputWidth)
         for row in 0..<outputWidth {
