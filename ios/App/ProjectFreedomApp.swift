@@ -17,6 +17,7 @@ private struct ConversationView: View {
     @State private var messages: [ChatMessage] = []
     @State private var cloudConversations: [AgentConversationSummary] = []
     @State private var activeCloudConversationID = "default"
+    @State private var pendingCloudConversationDeletion: AgentConversationSummary?
     @State private var localConversations: [LocalConversation] = []
     @State private var selectedLocalConversationID: UUID?
     @State private var attachments: [TextFileAttachment] = []
@@ -284,6 +285,18 @@ private struct ConversationView: View {
                 }
             }
         }
+        .confirmationDialog(
+            "Delete this conversation?",
+            item: $pendingCloudConversationDeletion,
+            titleVisibility: .visible
+        ) { conversation in
+            Button("Delete", role: .destructive) {
+                Task { await deleteCloudConversation(conversation) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { conversation in
+            Text("“" + conversation.displayTitle + "” will be permanently deleted.")
+        }
     }
 
     private var conversationHistoryMenu: some View {
@@ -304,6 +317,11 @@ private struct ConversationView: View {
                         } else {
                             Text(item.displayTitle)
                         }
+                    }
+                    Button(role: .destructive) {
+                        pendingCloudConversationDeletion = item
+                    } label: {
+                        Label("Delete " + item.displayTitle, systemImage: "trash")
                     }
                 }
             }
@@ -558,6 +576,24 @@ private struct ConversationView: View {
             messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
         } catch {
             errorMessage = "Could not open that conversation: \\(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func deleteCloudConversation(_ conversation: AgentConversationSummary) async {
+        guard let authSession, let client = freedomClient else { return }
+        do {
+            try await client.deleteConversation(conversationID: conversation.id, firebaseIDToken: authSession.idToken)
+            cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
+            if activeCloudConversationID == conversation.id {
+                if let next = cloudConversations.first {
+                    await selectCloudConversation(next.id)
+                } else {
+                    await createCloudConversation()
+                }
+            }
+        } catch {
+            errorMessage = "Could not delete that conversation: " + error.localizedDescription
         }
     }
 
