@@ -1954,6 +1954,15 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     assert.equal(exported.data.agentConversations.length, 3);
     assert.equal(exported.data.agentConversations.find(item => item.id === "thread_2").messages[0].content, "A separate conversation");
     assert.deepEqual(exported.data.agentNotes, []);
+
+    const deletedConversation = await call("/agent/conversations/thread_2", { method: "DELETE" });
+    assert.equal(deletedConversation.response.status, 200);
+    const deletedHistory = await call("/agent/history?conversationId=thread_2");
+    assert.deepEqual(deletedHistory.data.messages, []);
+    const afterDeleteList = await call("/agent/conversations");
+    assert.ok(!afterDeleteList.data.conversations.some(item => item.id === "thread_2"));
+    const deleteMissing = await call("/agent/conversations/not_found", { method: "DELETE" });
+    assert.equal(deleteMissing.response.status, 404);
     const longMessage = "A".repeat(10_000);
     const longChat = await call("/agent/chat", { method: "POST", body: { message: longMessage } });
     assert.equal(longChat.response.status, 200);
@@ -1985,6 +1994,17 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     }), env);
     assert.equal(historyPreflight.status, 204);
     assert.match(historyPreflight.headers.get("access-control-allow-methods") || "", /GET, POST/);
+    const deletePreflight = await worker.fetch(new Request("https://freedom.test/agent/conversations/thread_2", {
+      method: "OPTIONS",
+      headers: {
+        origin: env.FREEDOM_APP_ORIGIN,
+        "access-control-request-method": "DELETE",
+        "access-control-request-headers": "authorization"
+      }
+    }), env);
+    assert.equal(deletePreflight.status, 204);
+    assert.match(deletePreflight.headers.get("access-control-allow-methods") || "", /DELETE/);
+
     const conversationsPreflight = await worker.fetch(new Request("https://freedom.test/agent/conversations", {
       method: "OPTIONS",
       headers: {
