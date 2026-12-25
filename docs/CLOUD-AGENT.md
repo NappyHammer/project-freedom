@@ -32,7 +32,7 @@ Check current official limits before relying on the service for heavy workloads:
 1. Keep the Cloudflare account on Workers Free.
 2. The Worker config includes the `[ai]` binding named `AI`; the manual deployment workflow bundles it.
 3. Configure Firebase on the no-cost Spark plan, enable verified Email/Password sign-in, and set the Firebase project ID plus the verified email allowlist. See [the Firebase setup guide](FIREBASE-SETUP.md). Cloudflare Access is an alternative identity provider.
-4. Keep the exact app origin and Cloudflare API credentials configured. The GitHub Actions deployment workflow deploys the Worker on pushes to `main`, validates the selected Firebase/Access configuration, and smoke-tests `/health` after deployment. Do not add paid services or change the Cloudflare billing plan.
+4. Keep the exact app origin and Cloudflare API credentials configured. The GitHub Actions Worker deployment workflow is manual-only: dispatch it after a release review; merges to `main` do not publish backend changes. It validates the selected Firebase/Access configuration and smoke-tests `/health` after deployment. Do not add paid services or change the Cloudflare billing plan.
 
 ## Data and safety
 
