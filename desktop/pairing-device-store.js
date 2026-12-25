@@ -4,6 +4,12 @@ import { randomBytes } from "node:crypto";
 
 const MAX_STORE_BYTES = 256 * 1024;
 
+// Windows does not expose POSIX group/other permission bits through Node.js.
+// Its per-user profile ACL is the documented protection boundary instead.
+export function hasOwnerOnlyMode(mode, platform = process.platform) {
+  return platform === "win32" || (mode & 0o077) === 0;
+}
+
 function validateRecords(records) {
   if (!Array.isArray(records) || records.length > 256) {
     throw new TypeError("Pairing device store must contain at most 256 device records.");
@@ -46,7 +52,7 @@ export function createNodePairingDeviceStore(filePath) {
       fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
       const info = lstatSync(target);
       if (!info.isFile() || info.isSymbolicLink()) throw new Error("Pairing store must be a regular file.");
-      if ((info.mode & 0o077) !== 0) throw new Error("Pairing store permissions are too broad; expected owner-only access.");
+      if (!hasOwnerOnlyMode(info.mode)) throw new Error("Pairing store permissions are too broad; expected owner-only access.");
       if (info.size > MAX_STORE_BYTES) throw new Error("Pairing device store exceeds its size limit.");
       raw = readFileSync(fd, "utf8");
     } catch (error) {
