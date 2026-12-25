@@ -51,6 +51,16 @@ export class MemoryStore {
   }
 
   async set(key, value) {
+    const storageKey = this.#key(key);
+    const existing = await this.adapter.getItem(storageKey);
+    if (existing !== null && existing !== undefined) {
+      try { JSON.parse(existing); }
+      catch {
+        const error = new Error("Stored memory is corrupt and must be explicitly deleted before replacement.");
+        error.code = "MEMORY_CORRUPT";
+        throw error;
+      }
+    }
     const serialized = JSON.stringify(value);
     if (serialized === undefined) throw new TypeError("Memory values must be JSON-serializable.");
     if (byteLength(serialized) > this.maxBytes) {
@@ -58,7 +68,7 @@ export class MemoryStore {
       error.code = "MEMORY_TOO_LARGE";
       throw error;
     }
-    await this.adapter.setItem(this.#key(key), serialized);
+    await this.adapter.setItem(storageKey, serialized);
     return value;
   }
 
