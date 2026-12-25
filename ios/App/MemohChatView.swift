@@ -5,6 +5,7 @@ private struct MemohApprovalOption: Identifiable {
     let id: String?
     let name: String
     let kind: String
+    var identity: String { id ?? (kind + ":" + name) }
 }
 
 private struct MemohPendingApproval: Identifiable {
@@ -107,7 +108,7 @@ struct MemohChatView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Approval requested: " + approval.toolName).font(.headline)
                                 Text(approval.arguments).font(.caption).textSelection(.enabled)
-                                ForEach(Array(approval.options.enumerated()), id: \.offset) { _, option in
+                                ForEach(approval.options, id: \.identity) { option in
                                     Button(option.name) {
                                         Task { await respondToApproval(approval, option: option) }
                                     }
