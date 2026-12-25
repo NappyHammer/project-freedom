@@ -19,7 +19,9 @@ npm run desktop:start
 
 The launcher creates `~/.project-freedom` (the current user's home directory on Windows), generates a private self-signed RSA certificate, and creates a random owner token. The private key and owner token are stored with owner-only file permissions. The owner token is printed only on first launch and is saved in `owner-token`; do not share it or commit it.
 
-The launcher binds HTTPS on port 8765. Set `FREEDOM_DESKTOP_PORT` to choose another port. It prints localhost and LAN URLs, the certificate SHA-256 fingerprint, and the owner-token file path. It does not alter firewall settings, configure router port forwarding, or bypass platform permissions.
+The launcher binds HTTPS on port 8765. Set `FREEDOM_DESKTOP_PORT` to choose another port.
+
+On POSIX systems, the launcher applies owner-only directory and key/token file modes. On Windows, Node.js cannot set full NTFS ACLs; protection relies on the current user's home-directory ACLs, so keep the Windows account profile private. If the certificate must be regenerated because it is expiring or no longer covers a current network address, its fingerprint changes and iPhones must be paired again. It prints localhost and LAN URLs, the certificate SHA-256 fingerprint, and the owner-token file path. It does not alter firewall settings, configure router port forwarding, or bypass platform permissions.
 
 The certificate SAN includes localhost and the machine's current network addresses. It is renewed automatically when nearing expiry or when a new local address is not covered. The certificate manager uses the OpenSSL executable with fixed arguments (no shell) and stores the private key in the private TLS directory.
 
