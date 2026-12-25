@@ -62,6 +62,8 @@ struct MemohChatView: View {
                                 }
                             }
                             HStack {
+                                Button("Load selected agent") { Task { await selectBot(selectedBotID) } }
+                                    .disabled(isWorking || selectedBotID.isEmpty)
                                 Button("Open conversation") { Task { await selectSession(selectedSessionID) } }
                                     .disabled(isWorking || selectedSessionID.isEmpty)
                                 Button("New conversation") { Task { await createSession() } }
