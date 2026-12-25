@@ -28,8 +28,8 @@ public struct LocalConversation: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-/// Persists PocketPal conversations on this device, independently of cloud sign-in.
-/// Local conversations never sync to the Freedom Worker.
+/// PocketPal conversations remain local and independent of cloud sign-in.
+/// Persistence now goes through the shared provider-neutral MemoryStore contract.
 public actor LocalConversationStore {
     public static let maximumConversations = 50
     public static let maximumMessages = 200
@@ -38,11 +38,15 @@ public actor LocalConversationStore {
 
     private let fileURL: URL
     private let legacyFileURL: URL
+    private let memoryStore: MemoryStore
+    private let storageKey = "local-conversations"
 
     public init(fileURL: URL? = nil, legacyFileURL: URL? = nil) {
+        let resolvedFileURL: URL
+        let resolvedLegacyURL: URL
         if let fileURL {
-            self.fileURL = fileURL
-            self.legacyFileURL = legacyFileURL ??
+            resolvedFileURL = fileURL
+            resolvedLegacyURL = legacyFileURL ??
                 fileURL.deletingLastPathComponent().appendingPathComponent("local-conversation.json")
         } else {
             let root = FileManager.default.urls(
@@ -50,23 +54,29 @@ public actor LocalConversationStore {
                 in: .userDomainMask
             ).first ?? FileManager.default.temporaryDirectory
             let directory = root.appendingPathComponent("ProjectFreedom", isDirectory: true)
-            self.fileURL = directory.appendingPathComponent("local-conversations.json")
-            self.legacyFileURL = legacyFileURL ?? directory.appendingPathComponent("local-conversation.json")
+            resolvedFileURL = directory.appendingPathComponent("local-conversations.json")
+            resolvedLegacyURL = legacyFileURL ?? directory.appendingPathComponent("local-conversation.json")
         }
+        self.fileURL = resolvedFileURL
+        self.legacyFileURL = resolvedLegacyURL
+        self.memoryStore = try! MemoryStore(
+            adapter: SingleFileMemoryStorageAdapter(fileURL: resolvedFileURL),
+            namespace: "project-freedom",
+            maximumBytes: Self.maximumFileBytes
+        )
     }
 
-    public func loadConversations() throws -> [LocalConversation] {
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            let data = try Data(contentsOf: fileURL)
-            guard data.count <= Self.maximumFileBytes else {
-                throw LocalConversationStoreError.historyTooLarge
+    public func loadConversations() async throws -> [LocalConversation] {
+        do {
+            if let conversations = try await memoryStore.get([LocalConversation].self, forKey: storageKey) {
+                guard conversations.count <= Self.maximumConversations,
+                      conversations.allSatisfy({ Self.valid($0.messages) }) else {
+                    throw LocalConversationStoreError.invalidMessage
+                }
+                return conversations.sorted { $0.updatedAt > $1.updatedAt }
             }
-            let conversations = try JSONDecoder().decode([LocalConversation].self, from: data)
-            guard conversations.count <= Self.maximumConversations,
-                  conversations.allSatisfy({ Self.valid($0.messages) }) else {
-                throw LocalConversationStoreError.invalidMessage
-            }
-            return conversations.sorted { $0.updatedAt > $1.updatedAt }
+        } catch MemoryStoreError.corruptRecord {
+            throw LocalConversationStoreError.invalidMessage
         }
 
         guard FileManager.default.fileExists(atPath: legacyFileURL.path) else { return [] }
@@ -81,30 +91,29 @@ public actor LocalConversationStore {
         let firstUserMessage = messages.first(where: { $0.role == .user })?.text ?? ""
         let title = firstUserMessage.isEmpty ? "Previous conversation" : String(firstUserMessage.prefix(60))
         let conversation = LocalConversation(title: title, messages: Array(messages.suffix(Self.maximumMessages)))
-        try persist([conversation])
-        // The migrated copy is now safely persisted with current file protection.
-        // Remove the legacy file so old chat data is not left behind in a second location.
+        try await persist([conversation])
+        // Only remove the legacy file after the shared store has safely persisted it.
         try? FileManager.default.removeItem(at: legacyFileURL)
         return [conversation]
     }
 
-    public func createConversation() throws -> LocalConversation {
-        var conversations = try loadConversations()
+    public func createConversation() async throws -> LocalConversation {
+        var conversations = try await loadConversations()
         guard conversations.count < Self.maximumConversations else {
             throw LocalConversationStoreError.conversationLimitReached
         }
         let conversation = LocalConversation()
         conversations.insert(conversation, at: 0)
-        try persist(conversations)
+        try await persist(conversations)
         return conversation
     }
 
     @discardableResult
-    public func save(_ messages: [ChatMessage], for conversationID: UUID) throws -> LocalConversation {
+    public func save(_ messages: [ChatMessage], for conversationID: UUID) async throws -> LocalConversation {
         let bounded = Array(messages.suffix(Self.maximumMessages))
         guard Self.valid(bounded) else { throw LocalConversationStoreError.invalidMessage }
 
-        var conversations = try loadConversations()
+        var conversations = try await loadConversations()
         let now = Date.now
         let firstUserMessage = bounded.first(where: { $0.role == .user })?.text ?? ""
         let generatedTitle = String(firstUserMessage.prefix(60))
@@ -116,7 +125,7 @@ public actor LocalConversationStore {
             conversation.messages = bounded
             conversation.updatedAt = now
             conversations.insert(conversation, at: 0)
-            try persist(conversations)
+            try await persist(conversations)
             return conversation
         }
 
@@ -131,43 +140,37 @@ public actor LocalConversationStore {
             messages: bounded
         )
         conversations.insert(conversation, at: 0)
-        try persist(conversations)
+        try await persist(conversations)
         return conversation
     }
 
     // Backward-compatible single-thread accessors for older app call sites.
-    public func load() throws -> [ChatMessage] {
-        try loadConversations().first?.messages ?? []
+    public func load() async throws -> [ChatMessage] {
+        try await loadConversations().first?.messages ?? []
     }
 
-    public func save(_ messages: [ChatMessage]) throws {
-        let conversations = try loadConversations()
+    public func save(_ messages: [ChatMessage]) async throws {
+        let conversations = try await loadConversations()
         let id = conversations.first?.id ?? UUID()
-        _ = try save(messages, for: id)
+        _ = try await save(messages, for: id)
     }
 
-    public func clear() throws {
-        for url in [fileURL, legacyFileURL] where FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
+    public func clear() async throws {
+        try await memoryStore.delete(storageKey)
+        if FileManager.default.fileExists(atPath: legacyFileURL.path) {
+            try FileManager.default.removeItem(at: legacyFileURL)
         }
     }
 
-    private func persist(_ conversations: [LocalConversation]) throws {
-        let data = try JSONEncoder().encode(conversations)
-        guard data.count <= Self.maximumFileBytes else {
+    private func persist(_ conversations: [LocalConversation]) async throws {
+        do {
+            try await memoryStore.set(conversations, forKey: storageKey)
+        } catch MemoryStoreError.valueTooLarge {
             throw LocalConversationStoreError.historyTooLarge
+        } catch MemoryStoreError.corruptRecord {
+            // A damaged history must be explicitly cleared; never replace it implicitly.
+            throw LocalConversationStoreError.invalidMessage
         }
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try data.write(to: fileURL, options: .atomic)
-        #if os(iOS)
-        try FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: fileURL.path
-        )
-        #endif
     }
 
     private static func valid(_ messages: [ChatMessage]) -> Bool {
