@@ -1,5 +1,18 @@
 import Foundation
 
+/// Optional device execution boundary for compressed Q4_K matrix-vector projections.
+/// Returning nil asks the caller to use Freedom's deterministic CPU reference path.
+public protocol FreedomQ4KMatrixVectorExecuting: Sendable {
+    func multiplyQ4K(
+        _ tensor: GGUFTensorDescriptor,
+        from data: Data,
+        tensorDataStart: Int,
+        input: [Float],
+        rows: Int,
+        columns: Int
+    ) throws -> [Float]?
+}
+
 /// Direct Q4_K matrix-vector projection. Quantized blocks remain compressed;
 /// only the output vector is allocated. Rows must be block-aligned.
 public enum FreedomQ4KMatrixVector {
