@@ -44,3 +44,13 @@ test("desktop pairing UI invalidates stale checks and enforces the trust gate at
   assert.match(source, /trustSession\.canPair\(endpoint,hex\(\$\("expected-fingerprint"\)\.value\)\)/);
   assert.match(source, /Trust inputs changed during verification/);
 });
+
+test("native iOS pairing binds fingerprint confirmation to the inspected endpoint", async () => {
+  const source = await readFile(new URL("../ios/App/DesktopPairingView.swift", import.meta.url), "utf8");
+  assert.match(source, /@State private var inspectedEndpoint: URL\?/);
+  assert.match(source, /@State private var identityCheckID = UUID\(\)/);
+  assert.match(source, /guard identityCheckID == checkID, endpointURL == checkedEndpoint else \{ return \}/);
+  assert.match(source, /inspectedEndpoint == endpointURL else \{ return \}/);
+  assert.match(source, /\.onChange\(of: endpointText\)[\s\S]*?identityCheckID = UUID\(\)/);
+  assert.match(source, /TextField\("https:\/\/desktop-address:port", text: \$endpointText\)[\s\S]*?\.disabled\(isWorking\)/);
+});
