@@ -253,7 +253,9 @@ public enum GGUFInspector {
                   case let .integers(rawTypes)? = metadata["tokenizer.ggml.token_type"],
                   tokens.count == scores.count,
                   tokens.count == rawTypes.count,
-                  scores.allSatisfy({ $0.isFinite }),
+                  scores.allSatisfy({
+                      $0.isFinite && abs($0) <= Double(Float.greatestFiniteMagnitude)
+                  }),
                   rawTypes.allSatisfy({ (0...6).contains($0) }) else {
                 throw GGUFInspectionError.invalidMetadata
             }
