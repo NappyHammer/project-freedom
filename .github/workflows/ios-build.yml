@@ -36,7 +36,7 @@ jobs:
 
   ios-simulator-build:
     name: Unsigned iOS simulator build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
