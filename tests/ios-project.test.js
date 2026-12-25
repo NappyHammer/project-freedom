@@ -130,3 +130,14 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(clearLocal, /beginWorking\(\)[\s\S]*?Task \{\s+defer \{ endWorking\(\) \}/);
   assert.match(clearLocal, /if isLocalOnlyMode \|\| usePocketPalForChat/);
 });
+
+test('active iOS sessions clear terminally invalid refresh credentials before returning to sign-in', async () => {
+  const app = await read('ios/App/ProjectFreedomApp.swift');
+  const refresh = app.slice(app.indexOf('private func ensureFreshSession()'), app.indexOf('private func signOut()'));
+  assert.match(refresh, /invalidatesStoredSession == true/);
+  assert.match(refresh, /try client\.signOut\(\)/);
+  assert.match(refresh, /authSession = nil/);
+  assert.match(refresh, /cloudConversations = \[\]/);
+  assert.match(refresh, /messages = \[\]/);
+  assert.match(refresh, /catch \{[\s\S]*?throw error/);
+});
