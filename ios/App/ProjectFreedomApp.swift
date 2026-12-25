@@ -1411,6 +1411,9 @@ private struct SettingsView: View {
             }
 
             Section("PocketPal local model") {
+                Text("Photo analysis sends compressed image data directly to PocketPal on this iPhone. It requires a vision-capable model; text-only models may reject image requests. Photos are never sent to the Freedom cloud service.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 TextField("PocketPal server URL", text: $baseURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
