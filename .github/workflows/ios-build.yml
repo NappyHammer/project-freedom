@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest validation for a pull request; stale queued builds waste runner capacity.
+concurrency:
+  group: native-ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 
 jobs:
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
