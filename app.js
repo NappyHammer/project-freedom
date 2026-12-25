@@ -1,7 +1,6 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
-import { CapabilityRegistry } from "./core/capability-registry.js";
-import { TaskOrchestrator } from "./core/task-orchestrator.js";
+import { createBrowserCoreCapabilities } from "./core/browser-capabilities.js";
 import { MemoryStore, createWebStorageMemoryAdapter } from "./core/memory-store.js";
 import { readTextAttachments } from "./file-attachments.js";
 import { normalizePocketPalBaseUrl, fetchPocketPalModels, createPocketPalChatCompletion } from "./pocketpal-provider.js";
@@ -15,25 +14,23 @@ $("#open-memoh-setup")?.addEventListener("click",()=>{document.querySelector("[d
 const notesKey="notes",chatKey="chat";
 const memoryStore = new MemoryStore({ adapter: createWebStorageMemoryAdapter(localStorage) });
 let engine=null,modelWorker=null,history=[],localPlanningActive=false;
-async function read(k){return memoryStore.get(k,[])}
-function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save){history.push({role:role==="user"?"user":"assistant",content:text});memoryStore.set(chatKey,history.slice(-30)).catch(error=>{const status=$("#model-status");if(status)status.textContent="Could not save local conversation: "+(error.message||error)})}return el}
+const {registry:capabilityRegistry,orchestrator:taskOrchestrator}=createBrowserCoreCapabilities({memoryStore,notesKey,chatKey,getHistory:()=>history,setHistory:value=>{history=value;}});
+async function runCorePlan(plan){const result=await taskOrchestrator.run({plan});if(result.status!=="completed"){const failed=result.steps.find(step=>step.status!=="succeeded");throw new Error(failed?.error||"The local operation did not complete.");}return result;}
+function addBubble(role,text,save=true){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("#messages").append(el);$("#messages").scrollTop=$("#messages").scrollHeight;if(save){history.push({role:role==="user"?"user":"assistant",content:text});runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}]).catch(error=>{const status=$("#model-status");if(status)status.textContent="Could not save local conversation: "+(error.message||error)})}return el}
 async function restoreChat() {
-  let saved;
-  try { saved = await read(chatKey); }
-  catch (error) { saved = []; const status=$("#model-status"); if(status) status.textContent="Saved conversation could not be read: "+(error.message||error); }
-  history = Array.isArray(saved)
-    ? saved.filter(message => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string").slice(-30)
-    : [];
-  const messages = $("#messages");
-  if (!messages) return;
-  messages.replaceChildren();
-  if (history.length) {
-    for (const message of history) addBubble(message.role, message.content, false);
-  } else {
-    addBubble("assistant", "Hello. I'm Project Freedom. Load the local AI model to start chatting. Your notes can be used as memory.", false);
-  }
+  try { const result=await runCorePlan([{id:"history",capabilityId:"conversation.history.read",task:"conversation.read",input:{limit:30,maxMessageCharacters:12000}}]);history=result.steps[0].output.messages; }
+  catch(error){history=[];const status=$("#model-status");if(status)status.textContent="Saved conversation could not be read: "+(error.message||error);}
+  const messages=$("#messages");if(!messages)return;messages.replaceChildren();
+  if(history.length){for(const message of history)addBubble(message.role,message.content,false);}
+  else addBubble("assistant","Hello. I'm Project Freedom. Load the local AI model to start chatting. Your notes can be used as memory.",false);
 }
-async function renderNotes(){let a=[];try{a=await read(notesKey)}catch(error){const status=$("#model-status");if(status)status.textContent="Saved notes could not be read: "+(error.message||error)}$("#notes").innerHTML=a.map((n,i)=>'<div class="tile"><span>'+String(n).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+i+'">Delete</button></div>').join("");$("#notes").querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{try{const n=await read(notesKey);n.splice(+b.dataset.delete,1);await memoryStore.set(notesKey,n);await renderNotes()}catch(error){const status=$("#model-status");if(status)status.textContent="Could not delete note: "+(error.message||error)}})}
+async function renderNotes(){
+  let notes=[];
+  try{const result=await runCorePlan([{id:"notes",capabilityId:"memory.notes.read",task:"memory.read",input:{maxCharacters:4000}}]);notes=result.steps[0].output.notes;}
+  catch(error){const status=$("#model-status");if(status)status.textContent="Saved notes could not be read: "+(error.message||error);}
+  $("#notes").innerHTML=notes.map((note,index)=>'<div class="tile"><span>'+String(note).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><button data-delete="'+index+'">Delete</button></div>').join("");
+  $("#notes").querySelectorAll("[data-delete]").forEach(button=>button.onclick=async()=>{try{await runCorePlan([{id:"delete-note",capabilityId:"memory.notes.delete",task:"memory.delete",input:{index:Number(button.dataset.delete)}}]);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not delete note: "+(error.message||error);}});
+}
 let localGenerationActive=false,localStopRequested=false,localTaskActive=false;
 function ready(){ $("#message-input").disabled=false;$("#send-button").disabled=false;$("#unload-model").disabled=false;$("#load-model").disabled=true;$("#connection-status").textContent="LOCAL AI READY";$("#load-model").textContent="AI loaded"; }
 const localModels={
@@ -66,7 +63,7 @@ $("#unload-model").addEventListener("click",async()=>{
   $("#model-progress").style.width="0%";
   status.textContent=unloadError?"Model worker was stopped after an unload error: "+(unloadError.message||unloadError):"Model unloaded. GPU memory has been released; load it again when you need it.";
 });
-$("#note-form").addEventListener("submit",async e=>{e.preventDefault();const v=$("#note-input").value.trim();if(!v)return;try{const a=await read(notesKey);a.unshift(v);await memoryStore.set(notesKey,a);$("#note-input").value="";await renderNotes()}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error)}});
+$("#note-form").addEventListener("submit",async e=>{e.preventDefault();const value=$("#note-input").value.trim();if(!value)return;try{await runCorePlan([{id:"add-note",capabilityId:"memory.notes.add",task:"memory.add",input:{note:value}}]);$("#note-input").value="";await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not save note: "+(error.message||error);}});
 const POCKETPAL_SETTINGS_KEY="freedom-pocketpal-settings-v1";
 const POCKETPAL_KEY_SESSION="freedom-pocketpal-api-key";
 function readPocketPalSettings(){try{const value=JSON.parse(localStorage.getItem(POCKETPAL_SETTINGS_KEY)||"{}");return {baseUrl:typeof value.baseUrl==="string"?value.baseUrl:"",enabled:value.enabled===true}}catch{return {baseUrl:"",enabled:false}}}
@@ -122,48 +119,6 @@ modelRuntime.register({
     options.onToken?.(result.content);
     return { text: result.content, model: result.model };
   }
-});
-
-const capabilityRegistry = new CapabilityRegistry();
-capabilityRegistry.register({
-  id: "memory.notes.read",
-  version: "1.0.0",
-  execution: "local",
-  tasks: ["memory.read"],
-  permissions: [],
-  checkAvailability: () => typeof memoryStore !== "undefined",
-  async execute(input = {}) {
-    const maxCharacters = Number.isInteger(input.maxCharacters)
-      ? Math.max(0, Math.min(input.maxCharacters, 4000)) : 1600;
-    const notes = (await memoryStore.get(notesKey, [])).filter(note => typeof note === "string");
-    return { noteContext: notes.map(note => "- " + note).join("\n").slice(0, maxCharacters) };
-  },
-  validateOutput: output => !!output && typeof output.noteContext === "string"
-});
-capabilityRegistry.register({
-  id: "conversation.history.read",
-  version: "1.0.0",
-  execution: "local",
-  tasks: ["conversation.read"],
-  permissions: [],
-  checkAvailability: () => Array.isArray(history),
-  async execute(input = {}) {
-    const limit = Number.isInteger(input.limit) ? Math.max(0, Math.min(input.limit, 12)) : 8;
-    const maxMessageCharacters = Number.isInteger(input.maxMessageCharacters)
-      ? Math.max(100, Math.min(input.maxMessageCharacters, 2000)) : 1000;
-    return {
-      messages: history.slice(-limit).map(message => ({
-        role: message.role,
-        content: String(message.content).slice(0, maxMessageCharacters)
-      }))
-    };
-  },
-  validateOutput: output => !!output && Array.isArray(output.messages)
-});
-const taskOrchestrator = new TaskOrchestrator({
-  capabilities: capabilityRegistry,
-  maxSteps: 4,
-  maxConcurrency: 2
 });
 
 function syncLocalChatAvailability(){const available=!!engine||pocketPalActive();if($("#message-input"))$("#message-input").disabled=!available;if($("#send-button"))$("#send-button").disabled=!available;if(!engine&&pocketPalActive())$("#connection-status").textContent="POCKETPAL READY";else if(!engine)$("#connection-status").textContent="AI NOT LOADED";}
@@ -229,7 +184,7 @@ $("#chat-form").addEventListener("submit",async e=>{
     }
     if(answer) {
       history.push({role:"assistant",content:answer});
-      await memoryStore.set(chatKey,history.slice(-30));
+      await runCorePlan([{id:"save-history",capabilityId:"conversation.history.save",task:"conversation.save",input:{messages:history.slice(-30)}}]);
     }
   } catch(err) {
     pending.textContent=(usePocketPal?"PocketPal error: ":"Local model error: ")+(err.message||err);
@@ -243,7 +198,7 @@ $("#chat-form").addEventListener("submit",async e=>{
   }
 });
 $("#stop-local-generation").addEventListener("click",async()=>{if(!engine||!localGenerationActive)return;localStopRequested=true;$("#stop-local-generation").disabled=true;$("#model-status").textContent="Stopping local generation…";try{await engine.interruptGenerate()}catch(error){$("#model-status").textContent="Could not stop generation: "+(error.message||error)}});
-$("#clear-data").onclick=async()=>{if(confirm("Delete all Project Freedom notes and chat history stored in this browser?")){await memoryStore.delete(notesKey);await memoryStore.delete(chatKey);history=[];$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes()}};
+$("#clear-data").onclick=async()=>{if(!confirm("Delete all Project Freedom notes and chat history stored in this browser?"))return;try{await runCorePlan([{id:"clear-notes",capabilityId:"memory.notes.clear",task:"memory.clear"},{id:"clear-history",capabilityId:"conversation.history.clear",task:"conversation.clear"}]);$("#messages").innerHTML="";addBubble("assistant","Local notes and chat history cleared.",false);await renderNotes();}catch(error){const status=$("#model-status");if(status)status.textContent="Could not clear local data: "+(error.message||error);}};
 async function migrateLegacyLocalMemory(){
   const legacy=[["freedom-notes-v1",notesKey],["freedom-chat-v1",chatKey]];
   for(const [oldKey,newKey] of legacy){
