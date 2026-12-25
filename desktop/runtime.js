@@ -309,6 +309,20 @@ export function createDesktopRuntime({
       if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
       return json(response, 200, { requests: pairingManager.listPendingRequests() }, corsOrigin);
     }
+    if (request.method === "GET" && url.pathname === "/v1/pairing/devices") {
+      if (!pairingManager || typeof pairingManager.listDevices !== "function") return json(response, 404, { error: "Device management is not configured." }, corsOrigin);
+      return json(response, 200, { devices: pairingManager.listDevices() }, corsOrigin);
+    }
+    if (request.method === "POST" && url.pathname.startsWith("/v1/pairing/devices/") && url.pathname.endsWith("/revoke")) {
+      if (!pairingManager || typeof pairingManager.revoke !== "function") return json(response, 404, { error: "Device revocation is not configured." }, corsOrigin);
+      let deviceId;
+      try { deviceId = decodeURIComponent(url.pathname.slice("/v1/pairing/devices/".length, -"/revoke".length)); }
+      catch { return json(response, 400, { error: "Invalid device ID." }, corsOrigin); }
+      try {
+        const revoked = pairingManager.revoke(deviceId);
+        return json(response, revoked ? 200 : 404, { revoked }, corsOrigin);
+      } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Device revocation failed." }, corsOrigin); }
+    }
     if (request.method === "POST" && url.pathname.startsWith("/v1/pairing/requests/") && url.pathname.endsWith("/decision")) {
       if (!pairingManager) return json(response, 404, { error: "Pairing is not configured." }, corsOrigin);
       const requestId = url.pathname.slice("/v1/pairing/requests/".length, -"/decision".length);
