@@ -75,10 +75,31 @@ export async function fetchPocketPalModels(baseUrl, apiKey = "", fetchImpl = fet
   return { models: data.data };
 }
 
+function isValidPocketPalContent(content) {
+  if (typeof content === "string") return content.length > 0 && content.length <= 12_000;
+  if (!Array.isArray(content) || !content.length || content.length > 9) return false;
+  let imageCount = 0;
+  let totalSize = 0;
+  for (const part of content) {
+    if (!part || typeof part !== "object") return false;
+    if (part.type === "text" && typeof part.text === "string" && part.text.length <= 12_000) {
+      totalSize += part.text.length;
+      continue;
+    }
+    const url = part.type === "image_url" ? part.image_url?.url : "";
+    if (typeof url !== "string" || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url) || url.length > 2_100_000) {
+      return false;
+    }
+    imageCount += 1;
+    totalSize += url.length;
+  }
+  return imageCount > 0 && imageCount <= 4 && totalSize <= 9_000_000;
+}
+
 export async function createPocketPalChatCompletion(baseUrl, apiKey, messages, options = {}, fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
-  if (!Array.isArray(messages) || !messages.length || messages.some(message =>
-    !message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string")) {
-    throw new Error("PocketPal chat messages are invalid.");
+  if (!Array.isArray(messages) || !messages.length || messages.length > 40 || messages.some(message =>
+    !message || !["system", "user", "assistant"].includes(message.role) || !isValidPocketPalContent(message.content))) {
+    throw new Error("PocketPal chat messages are invalid or exceed the local text/image attachment limits.");
   }
   const base = normalizePocketPalBaseUrl(baseUrl);
   const models = await fetchPocketPalModels(base, apiKey, fetchImpl, timeoutMs, options.signal);
