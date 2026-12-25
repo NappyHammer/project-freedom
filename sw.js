@@ -1,7 +1,7 @@
-const CACHE="project-freedom-shell-v97";
+const CACHE="project-freedom-shell-v98";
 const FILES=[
-  "./", "./index.html", "./styles.css", "./app.js?v=97", "./unified-intent.js",
-  "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js",
+  "./", "./index.html", "./styles.css", "./app.js?v=98", "./unified-intent.js",
+  "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js", "./core/model-lifecycle.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
   "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/legacy-memory.js", "./core/serial-queue.js", "./manifest.webmanifest",
   "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./model-worker.js"
