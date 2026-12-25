@@ -6,6 +6,12 @@ import FoundationNetworking
 
 
 
+public struct MemohChatSession: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String?
+    public var displayTitle: String { title?.isEmpty == false ? title! : "Conversation" }
+}
+
 public struct MemohSessionStatus: Decodable, Equatable, Sendable {
     public let connected: Bool
     public let connectedAt: String?
@@ -224,6 +230,95 @@ public struct FreedomAPIClient: Sendable {
         let request = try makeDeleteAccountDataRequest(firebaseIDToken: firebaseIDToken)
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
+    }
+
+    public func loadMemohSessions(botID: String, firebaseIDToken: String) async throws -> [MemohChatSession] {
+        let bot = try validatedResourceID(botID)
+        var request = try makeMemohRequest(path: "memoh/bots/\(bot)/sessions", firebaseIDToken: firebaseIDToken)
+        var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "types", value: "chat"), URLQueryItem(name: "limit", value: "30")]
+        request.url = components.url
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(MemohItemsResponse<MemohChatSession>.self, from: data).items
+    }
+
+    public func createMemohSession(botID: String, title: String, firebaseIDToken: String) async throws -> MemohChatSession {
+        let bot = try validatedResourceID(botID)
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.utf16.count <= 200 else { throw RequestError.invalidInput }
+        var request = try makeMemohRequest(path: "memoh/bots/\(bot)/sessions", firebaseIDToken: firebaseIDToken)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(MemohCreateSessionBody(title: trimmed, channelType: "local", type: "chat"))
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(MemohChatSession.self, from: data)
+    }
+
+    public func loadMemohMessages(botID: String, sessionID: String, firebaseIDToken: String) async throws -> [AgentHistoryMessage] {
+        let bot = try validatedResourceID(botID)
+        let session = try validatedResourceID(sessionID)
+        var request = try makeMemohRequest(path: "memoh/bots/\(bot)/messages", firebaseIDToken: firebaseIDToken)
+        var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "session_id", value: session), URLQueryItem(name: "limit", value: "30")]
+        request.url = components.url
+        let (data, response) = try await self.session.data(for: request)
+        try Self.validate(response: response, data: data)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = root["items"] as? [[String: Any]] else { throw FreedomAPIError.invalidResponse }
+        var messages: [AgentHistoryMessage] = []
+        for item in items {
+            guard let role = item["role"] as? String else { continue }
+            if role == "user", let text = item["text"] as? String {
+                messages.append(AgentHistoryMessage(role: .user, content: String(text.prefix(12_000))))
+            } else if role == "assistant", let parts = item["messages"] as? [[String: Any]] {
+                let text = parts.filter { ($0["type"] as? String) == "text" }
+                    .compactMap { $0["content"] as? String }.joined(separator: "\n")
+                if !text.isEmpty { messages.append(AgentHistoryMessage(role: .assistant, content: String(text.prefix(12_000)))) }
+            }
+        }
+        return Array(messages.suffix(40))
+    }
+
+    public func issueMemohWebSocketTicket(botID: String, firebaseIDToken: String) async throws -> String {
+        let bot = try validatedResourceID(botID)
+        let token = try validatedToken(firebaseIDToken)
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("memoh/ws-ticket"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(MemohTicketBody(botId: bot))
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        let result = try JSONDecoder().decode(MemohTicketResponse.self, from: data)
+        guard !result.ticket.isEmpty, result.ticket.count <= 4096,
+              result.ticket.unicodeScalars.allSatisfy({
+                  (48...57).contains($0.value) || (65...90).contains($0.value) ||
+                  (97...122).contains($0.value) || $0.value == 45 || $0.value == 95
+              }) else { throw FreedomAPIError.invalidResponse }
+        return result.ticket
+    }
+
+    public func makeMemohWebSocketRequest(botID: String, ticket: String, appOrigin: String) throws -> URLRequest {
+        let bot = try validatedResourceID(botID)
+        guard !ticket.isEmpty, ticket.count <= 4096,
+              ticket.unicodeScalars.allSatisfy({
+                  (48...57).contains($0.value) || (65...90).contains($0.value) ||
+                  (97...122).contains($0.value) || $0.value == 45 || $0.value == 95
+              }),
+              let origin = URL(string: appOrigin), origin.scheme == "https", origin.host != nil,
+              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+              origin.path.isEmpty || origin.path == "/" else { throw RequestError.invalidInput }
+        var components = URLComponents(url: configuration.baseURL.appendingPathComponent("memoh/bots/\(bot)/web/ws"), resolvingAgainstBaseURL: false)
+        components?.scheme = configuration.baseURL.scheme == "https" ? "wss" : "ws"
+        guard let url = components?.url else { throw RequestError.invalidInput }
+        var request = URLRequest(url: url)
+        request.setValue(origin.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")), forHTTPHeaderField: "Origin")
+        request.setValue("freedom-chat-v1, freedom-auth.\(ticket)", forHTTPHeaderField: "Sec-WebSocket-Protocol")
+        return request
     }
 
     public func makeMemohSessionRequest(method: String = "GET", username: String? = nil, password: String? = nil, firebaseIDToken: String) throws -> URLRequest {
@@ -453,6 +548,14 @@ public struct FreedomAPIClient: Sendable {
         }
     }
 
+    private struct MemohCreateSessionBody: Encodable {
+        let title: String
+        let channelType: String
+        let type: String
+        enum CodingKeys: String, CodingKey { case title, channelType = "channel_type", type }
+    }
+    private struct MemohTicketBody: Encodable { let botId: String }
+    private struct MemohTicketResponse: Decodable { let ticket: String }
     private struct MemohLoginBody: Encodable { let username: String; let password: String }
     private struct MemohConnectorUpdate: Encodable { let enabled: Bool }
     private struct MemohItemsResponse<Item: Decodable>: Decodable { let items: [Item] }
