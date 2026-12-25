@@ -154,4 +154,13 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(tensor.dimensions, [4, 4])
         XCTAssertEqual(values, Array(repeating: 0, count: 16))
     }
+
+    func testNativeSentencePieceTokenizerEncodesAndDecodesGGUFVocabulary() throws {
+        let inspection = try GGUFInspector.inspect(data: fixture())
+        let tokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
+        XCTAssertEqual(try tokenizer.encode("hello"), [3])
+        XCTAssertEqual(try tokenizer.decode([3]), "hello")
+        XCTAssertThrowsError(try tokenizer.encode("not-in-vocabulary"))
+        XCTAssertThrowsError(try tokenizer.decode([999]))
+    }
 }
