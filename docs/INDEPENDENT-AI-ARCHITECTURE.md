@@ -133,6 +133,13 @@ Security defaults for this first slice:
 
 This is a tested runtime library, not a complete desktop product. There is no installer, tray UI, auto-start service, TLS termination, QR/device pairing, iPhone client transport, capability HTTP API, or memory-store wiring in this slice. LAN access requires HTTPS in this runtime but should not be treated as production-ready until authenticated device pairing and a managed certificate lifecycle are implemented. The Node file-memory adapter remains a separate local persistence primitive.
 
+
+## Desktop memory and capability integration
+
+The next integration layer is implemented as `desktop/freedom-runtime.js`. It composes the Node workstation file adapter with the shared `MemoryStore`, `CapabilityRegistry`, and `TaskOrchestrator`. The initial registered capabilities are narrowly scoped note read/write operations. The authenticated HTTP API exposes capability readiness and accepts bounded task plans (maximum eight steps); the orchestrator enforces task dependencies and capability permission checks. Permission grants are supplied only by the embedding desktop owner at runtime construction and are never accepted from HTTP request bodies. The default grant set is empty.
+
+This slice deliberately does not register shell execution, arbitrary filesystem access, process management, or unrestricted automation. Notes are JSON values under the configured private memory directory. The shared Node adapter uses restrictive filesystem permissions but does not encrypt data at rest. Cross-device synchronization and authenticated iPhone pairing are not yet implemented.
+
 ## Current-state warning
 
 The existing project has a cloud Workers AI text agent and cloud image generation, a limited browser local-text path, optional user-hosted ComfyUI, and browser-based video editing/scene animation. Those are not equivalent to a complete independent local multimodal assistant. This document describes the target architecture, not features already delivered.
