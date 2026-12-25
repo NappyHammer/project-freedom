@@ -9,8 +9,9 @@ import { executeApprovedReadOnlyAction } from "./read-only-action-adapters.js";
 /**
  * Project Freedom background-agent foundation.
  * Durable per-user task/action state, approval checks, audit events, and scheduled
- * heartbeat. No external action runs until a separately configured executor is
- * implemented and its side-effect adapters are independently validated.
+ * heartbeat. Approved read-only web search/page-reading actions use a narrow
+ * executor; consequential third-party side effects remain disabled until separately
+ * configured adapters and their approval/lease contracts are independently validated.
  */
 // Bind approval to the exact immutable task payload. The executor re-checks
 // this digest immediately before issuing a lease; a changed task fails closed.
@@ -1529,7 +1530,10 @@ export default {
       return respond(json({
         ok: true,
         service: "project-freedom-agent",
+        // Backward-compatible indicator: no consequential side-effect executor is enabled.
         executorConfigured: false,
+        readOnlyActionExecutorConfigured: true,
+        externalSideEffectExecutorConfigured: false,
         deploymentMode: firebaseConfigured ? "firebase-per-user" : accessConfigured ? "cloudflare-access-per-user" : firebasePartiallyConfigured ? "firebase-auth-incomplete" :
           env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE === "true" ? "single-user-prototype" : "disabled",
         taskApiUserIsolationConfigured: perUserAuthConfigured,
