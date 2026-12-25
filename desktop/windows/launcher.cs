@@ -8,7 +8,7 @@ using System.Windows.Forms;
 internal sealed class FreedomTrayContext : ApplicationContext
 {
     private readonly NotifyIcon tray;
-    private readonly Process host;
+    private Process host;
     private readonly string installDirectory;
     private readonly string dashboardUrl = "https://localhost:8765";
     private readonly string logFile;
@@ -24,7 +24,7 @@ internal sealed class FreedomTrayContext : ApplicationContext
         string logsDirectory = Path.Combine(dataDirectory, "logs");
         Directory.CreateDirectory(logsDirectory);
         logFile = Path.Combine(logsDirectory, "desktop.log");
-        uiContext = SynchronizationContext.Current;
+        uiContext = new WindowsFormsSynchronizationContext();
 
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open Project Freedom", null, delegate { OpenDashboard(); });
