@@ -9,6 +9,7 @@ import { createNodePairingDeviceStore } from "./pairing-device-store.js";
 import path from "node:path";
 import { inspectProject } from "./project-inspector.js";
 import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
+import { createDevelopmentLearningStore } from "./development-learning-store.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -43,6 +44,7 @@ export function createFreedomDesktopRuntime({
     throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
   }
 
+  const learning = createDevelopmentLearningStore(memoryDirectory);
   const pairing = createPairingManager({
     deviceStore: createNodePairingDeviceStore(path.join(memoryDirectory, "paired-devices.json"))
   });
@@ -231,6 +233,7 @@ export function createFreedomDesktopRuntime({
       }
     },
     memory,
+    learning,
     pairing,
     capabilities,
     orchestrator,
