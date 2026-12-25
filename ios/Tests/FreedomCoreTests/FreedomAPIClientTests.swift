@@ -118,6 +118,25 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertThrowsError(try client.makeActionOperationRequest(actionID: "action/123", operation: .cancel, firebaseIDToken: "token"))
         XCTAssertThrowsError(try client.makeActionsRequest(firebaseIDToken: "token with spaces"))
     }
+    func testAccountExportAndDeletionRequestsAreAuthenticated() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let export = try client.makeAccountExportRequest(firebaseIDToken: "firebase-token")
+        XCTAssertEqual(export.url?.absoluteString, "https://freedom.example/account/export")
+        XCTAssertEqual(export.httpMethod, "GET")
+        XCTAssertEqual(export.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+
+        let deletion = try client.makeDeleteAccountDataRequest(firebaseIDToken: "firebase-token")
+        XCTAssertEqual(deletion.url?.absoluteString, "https://freedom.example/account/data")
+        XCTAssertEqual(deletion.httpMethod, "DELETE")
+        XCTAssertEqual(deletion.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+        XCTAssertNil(deletion.httpBody)
+    }
+
+    func testAccountDataRequestsRejectInvalidTokens() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeAccountExportRequest(firebaseIDToken: ""))
+        XCTAssertThrowsError(try client.makeDeleteAccountDataRequest(firebaseIDToken: "token with spaces"))
+    }
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
         let json = """
         {
