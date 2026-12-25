@@ -601,7 +601,9 @@ private struct ConversationView: View {
 
     @MainActor
     private func restoreSession() async {
-        guard authSession == nil, let client = firebaseClient else { return }
+        guard authSession == nil, let client = firebaseClient, !isWorking else { return }
+        beginWorking()
+        defer { endWorking() }
         do {
             authSession = try await client.refreshIDToken()
             await loadHistory()
@@ -800,7 +802,9 @@ private struct ConversationView: View {
             errorMessage = "Wait for the current message to finish before clearing local chat history."
             return
         }
+        beginWorking()
         Task {
+            defer { endWorking() }
             do {
                 try await localConversationStore.clear()
                 localConversations = []
