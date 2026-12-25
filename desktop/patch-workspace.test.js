@@ -32,6 +32,7 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   t.after(() => workspace.close());
   await assert.rejects(() => workspace.writeFile("../escape.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("core/self-improvement-policy.js", "no"), /Unsafe or protected/);
+  await assert.rejects(() => workspace.writeFile("core/security.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile(".github/workflows/ci.yml", "no"), /Unsafe or protected/);
 });
