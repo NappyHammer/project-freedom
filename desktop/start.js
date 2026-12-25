@@ -56,12 +56,15 @@ const port = Number(process.env.FREEDOM_DESKTOP_PORT || 8765);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("FREEDOM_DESKTOP_PORT must be between 1 and 65535.");
 const certificate = await ensureDesktopCertificate({ directory: path.join(dataDirectory, "tls") });
 const owner = await loadOwnerToken();
+const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
+  .split(",").map(value => value.trim()).filter(Boolean);
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
   host: "0.0.0.0",
   port,
   allowRemote: true,
   token: owner.value,
+  allowedOrigins: configuredOrigins,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
