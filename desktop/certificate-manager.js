@@ -1,10 +1,10 @@
 import { mkdir, lstat, readFile, chmod, rename, unlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
 import { hostname, networkInterfaces } from "node:os";
 import path from "node:path";
-import { createSecureContext, X509Certificate } from "node:tls";
+import { createSecureContext } from "node:tls";
 
 function safeHosts(extra = []) {
   const candidates = new Set(["localhost", "127.0.0.1", "::1", hostname(), ...extra]);
