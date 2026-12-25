@@ -20,6 +20,17 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 - If Apple private relay is selected, allowlist the exact relay address in the Worker configuration.
 - Generate the Xcode project from `ios/project.yml`, sign it with the correct Apple Developer team, and install on a physical iPhone. Do not treat Linux Swift tests or an unsigned simulator build as a physical-device pass.
 
+### Cloud account export and deletion
+
+1. Sign in with Apple and open Settings.
+2. Choose Prepare cloud data export. Confirm the export contains the documented server-side records and no credentials or encrypted secret material.
+3. Use Share or save export to save a JSON copy to Files.
+4. Confirm local-only chat history is not included in the cloud export.
+5. Tap Delete cloud account data and inspect the confirmation text. Confirm it distinguishes Firebase sign-in, local iPhone chat, and third-party provider data from the Worker data being deleted.
+6. Cancel once and verify no data changes. Repeat and confirm deletion succeeds; refresh Tasks and Approvals and confirm the cloud records are empty.
+7. Confirm the Firebase sign-in remains active and local-only chat history remains available.
+8. Verify the server-side export endpoint still rejects missing/invalid identity tokens and deletion affects only the authenticated user's Durable Object.
+
 ### Native action approvals
 
 1. Sign in with Apple using the configured Firebase test account and open the Approvals tab.
