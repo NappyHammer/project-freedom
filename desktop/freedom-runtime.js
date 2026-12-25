@@ -55,7 +55,7 @@ export function createFreedomDesktopRuntime({
     },
     validateOutput(output) {
       return !!output && typeof output.key === "string" &&
-        (output.value === null || output.value === undefined || typeof output.value === "object");
+        Object.hasOwn(output, "value");
     }
   });
 
