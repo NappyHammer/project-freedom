@@ -204,5 +204,7 @@ test("conversation history UI exposes real server-backed conversation switching"
   assert.match(app, /freedomWorkerRequest\("\/agent\/history\?conversationId="/);
   assert.match(app, /body: \{ message, conversationId: activeConversationId \}/);
   assert.match(app, /function createCloudConversation\(\)/);
-  assert.match(serviceWorker, /project-freedom-shell-v83/);
+  assert.match(app, /async function deleteCloudConversation\(conversationId\)/);
+  assert.match(app, /\/agent\/conversations\//);
+  assert.match(serviceWorker, /project-freedom-shell-v84/);
 });
