@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { inspectGGUFModel } from "../core/gguf-model-loader.js";
 
 const hash = "a".repeat(64);
-function tokenizerFixture() {
+function tokenizerFixture({ includeModelConfig = false, attentionHeads = 2 } = {}) {
   const bytes = new Uint8Array(1024);
   const view = new DataView(bytes.buffer);
   let offset = 0;
@@ -18,7 +18,7 @@ function tokenizerFixture() {
     string(key); u32(9); u32(elementType); u64(values.length);
     for (const value of values) write(value);
   };
-  u32(0x46554747); u32(3); u64(1); u64(12);
+  u32(0x46554747); u32(3); u64(1); u64(includeModelConfig ? 19 : 12);
   metadataString("general.architecture", "llama");
   string("general.alignment"); u32(4); u32(32);
   metadataString("general.name", "tokenizer-test");
@@ -31,6 +31,16 @@ function tokenizerFixture() {
   string("tokenizer.ggml.eos_token_id"); u32(4); u32(2);
   string("tokenizer.ggml.add_bos_token"); u32(7); view.setUint8(offset, 1); offset += 1;
   string("tokenizer.ggml.add_eos_token"); u32(7); view.setUint8(offset, 0); offset += 1;
+  if (includeModelConfig) {
+    const metadataU32 = (key, value) => { string(key); u32(4); u32(value); };
+    metadataU32("llama.block_count", 1);
+    metadataU32("llama.context_length", 128);
+    metadataU32("llama.embedding_length", 4);
+    metadataU32("llama.feed_forward_length", 8);
+    metadataU32("llama.attention.head_count", attentionHeads);
+    metadataU32("llama.attention.head_count_kv", 1);
+    string("llama.rope.freq_base"); u32(6); view.setFloat32(offset, 10000, true); offset += 4;
+  }
   string("test.weight"); u32(1); u64(4); u32(0); u64(0);
   return bytes;
 }
@@ -110,4 +120,33 @@ test("extracts bounded SentencePiece vocabulary and special-token metadata", () 
   assert.deepEqual(result.tokenizer.specialTokenIds, { unknown: 0, bos: 1, eos: 2 });
   assert.equal(result.tokenizer.addBosToken, true);
   assert.equal(result.tokenizer.addEosToken, false);
+});
+
+
+test("extracts validated Llama model hyperparameters from GGUF metadata", () => {
+  const result = inspectGGUFModel({
+    bytes: tokenizerFixture({ includeModelConfig: true }),
+    actualSha256: hash,
+    expectedSha256: hash
+  });
+  assert.deepEqual(result.modelConfig, {
+    architecture: "llama",
+    layerCount: 1,
+    contextLength: 128,
+    hiddenSize: 4,
+    intermediateSize: 8,
+    attentionHeads: 2,
+    kvHeads: 1,
+    headDim: 2,
+    vocabSize: 4,
+    ropeTheta: 10000
+  });
+});
+
+test("rejects inconsistent Llama head dimensions", () => {
+  assert.throws(() => inspectGGUFModel({
+    bytes: tokenizerFixture({ includeModelConfig: true, attentionHeads: 3 }),
+    actualSha256: hash,
+    expectedSha256: hash
+  }), /Llama architecture dimensions/);
 });
