@@ -41,7 +41,7 @@ public enum JSONValue: Decodable, Equatable, Sendable {
     }
 }
 
-public enum FreedomActionOperation: String, Sendable {
+public enum FreedomActionOperation: String, Equatable, Sendable {
     case approve
     case cancel
 }
