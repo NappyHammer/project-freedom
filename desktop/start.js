@@ -72,7 +72,7 @@ const address = await runtime.start();
 console.log("\nProject Freedom desktop host is running.");
 const dashboardUrl = "https://localhost:" + address.port;
 console.log("Dashboard: " + dashboardUrl);
-if (process.platform === "win32") {
+if (process.platform === "win32" && process.env.FREEDOM_NO_OPEN_BROWSER !== "1") {
   const browser = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", dashboardUrl], { detached: true, stdio: "ignore", windowsHide: true });
   browser.unref();
 }
