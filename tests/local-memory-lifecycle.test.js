@@ -18,8 +18,7 @@ test("explicit local data clearing waits for migration and removes legacy record
   const handler = app.slice(start, end);
   assert.match(handler, /await localMemoryInitialization\.catch\(\(\)=>\{\}\)/);
   const clearOperation = handler.indexOf('await runCorePlan([{id:"clear-notes"');
-  const removeNotes = handler.indexOf('localStorage.removeItem("freedom-notes-v1")');
-  const removeChat = handler.indexOf('localStorage.removeItem("freedom-chat-v1")');
-  assert.ok(clearOperation >= 0 && removeNotes > clearOperation && removeChat > removeNotes,
+  const removeLegacy = handler.indexOf("clearLegacyMemory(localStorage)");
+  assert.ok(clearOperation >= 0 && removeLegacy > clearOperation,
     "legacy records are removed only after the namespaced clear succeeds");
 });
