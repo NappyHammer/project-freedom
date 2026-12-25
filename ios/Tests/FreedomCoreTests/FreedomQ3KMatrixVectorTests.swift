@@ -8,13 +8,13 @@ final class FreedomQ3KMatrixVectorTests: XCTestCase {
         var data = Data(repeating: 0, count: blocks * 110)
         for block in 0..<blocks {
             let base = block * 110
-            // All 16 six-bit scales are 33, giving a signed scale of +1.
-            for index in 0..<16 {
-                let bit = index * 6
-                for offset in 0..<6 where ((33 >> offset) & 1) != 0 {
-                    let absolute = bit + offset
-                    data[base + 96 + absolute / 8] |= UInt8(1 << (absolute % 8))
-                }
+            // GGML stores eight low nibbles, eight high nibbles, then
+            // four bytes containing the upper two bits of each scale.
+            for index in 0..<8 {
+                data[base + 96 + index] = 0x11
+            }
+            for index in 0..<4 {
+                data[base + 104 + index] = 0xaa
             }
             data.replaceSubrange((base + 32)..<(base + 96), with: repeatElement(UInt8(0x55), count: 64))
             if highBits {
