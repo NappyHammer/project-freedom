@@ -58,7 +58,7 @@ private struct ConversationView: View {
                             ActionApprovalsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient)
                                 .tabItem { Label("Approvals", systemImage: "checkmark.shield") }
                         }
-                        SettingsView(onClearLocalHistory: clearLocalHistory)
+                        SettingsView(authSession: authSession, firebaseClient: firebaseClient, apiClient: freedomClient, onClearLocalHistory: clearLocalHistory)
                             .tabItem { Label("Settings", systemImage: "gearshape") }
                     }
                 }
@@ -636,6 +636,17 @@ private struct TasksView: View {
 private struct SettingsView: View {
     let onClearLocalHistory: () -> Void
 
+    @State private var currentSession: FirebaseAuthSession?
+    private let firebaseClient: FirebaseAuthenticationClient?
+    private let apiClient: FreedomAPIClient?
+
+    init(authSession: FirebaseAuthSession?, firebaseClient: FirebaseAuthenticationClient?, apiClient: FreedomAPIClient?, onClearLocalHistory: @escaping () -> Void) {
+        _currentSession = State(initialValue: authSession)
+        self.firebaseClient = firebaseClient
+        self.apiClient = apiClient
+        self.onClearLocalHistory = onClearLocalHistory
+    }
+
     @AppStorage("pocketPalBaseURL") private var baseURL = ""
     @AppStorage("usePocketPalForChat") private var usePocketPalForChat = false
     @State private var apiKey = ""
@@ -643,6 +654,8 @@ private struct SettingsView: View {
     @State private var isWorking = false
     @State private var statusMessage: String?
     @State private var isConfirmingHistoryDeletion = false
+    @State private var isConfirmingCloudDeletion = false
+    @State private var accountExportText: String?
 
     private let keyStore = KeychainPocketPalAPIKeyStore()
 
@@ -678,6 +691,33 @@ private struct SettingsView: View {
                 }
             }
 
+            Section("Cloud account data") {
+                if currentSession != nil {
+                    Text("Export includes your server-side tasks, actions, audit events, cloud chat history, notes, improvement proposals, code-candidate metadata, and Memoh connection status. Credentials are excluded.")
+                        .font(.footnote)
+                    Button("Prepare cloud data export") {
+                        Task { await exportCloudData() }
+                    }
+                    .disabled(isWorking)
+                    if let accountExportText {
+                        ShareLink(item: accountExportText) {
+                            Label("Share or save export", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Button("Delete cloud account data", role: .destructive) {
+                        isConfirmingCloudDeletion = true
+                    }
+                    .disabled(isWorking)
+                    Text("Deleting cloud data clears this account's Freedom Worker records and encrypted Memoh session. It does not delete your Firebase sign-in, local iPhone chat history, or data retained by external providers.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Sign in with Apple to export or delete cloud account data. Local-only data controls remain available below.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section("Local conversation data") {
                 Text("Local-only conversations are stored on this iPhone and are not uploaded to the Freedom Worker.")
                 Button("Clear local chat history", role: .destructive) {
@@ -694,6 +734,18 @@ private struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .task { refreshKeyStatus() }
+        .confirmationDialog(
+            "Delete cloud account data?",
+            isPresented: $isConfirmingCloudDeletion,
+            titleVisibility: .visible
+        ) {
+            Button("Delete cloud data", role: .destructive) {
+                Task { await deleteCloudData() }
+            }
+            Button("Keep cloud data", role: .cancel) {}
+        } message: {
+            Text("This permanently clears the Freedom Worker data for this signed-in account, including tasks, actions, audit events, cloud chat history, notes, and the encrypted Memoh session. It does not delete your Firebase identity, this iPhone's local chat, or data held by external providers.")
+        }
         .confirmationDialog(
             "Clear local chat history?",
             isPresented: $isConfirmingHistoryDeletion,
@@ -721,6 +773,57 @@ private struct SettingsView: View {
                     return
                 }
             }
+        }
+    }
+
+    @MainActor
+    private func freshCloudToken() async throws -> String {
+        guard let currentSession else { throw FirebaseAuthenticationError.noStoredSession }
+        if currentSession.expiresAt.timeIntervalSinceNow > 300 { return currentSession.idToken }
+        guard let firebaseClient else { throw FirebaseAuthenticationError.invalidConfiguration }
+        let refreshed = try await firebaseClient.refreshIDToken()
+        currentSession = refreshed
+        return refreshed.idToken
+    }
+
+    @MainActor
+    private func exportCloudData() async {
+        guard let apiClient else {
+            statusMessage = "Freedom API configuration is missing."
+            return
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let token = try await freshCloudToken()
+            let data = try await apiClient.exportAccountData(firebaseIDToken: token)
+            let object = try JSONSerialization.jsonObject(with: data)
+            let formatted = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+            guard let value = String(data: formatted, encoding: .utf8) else {
+                throw FreedomAPIError.invalidResponse
+            }
+            accountExportText = value
+            statusMessage = "Cloud account export is ready. Use Share or save export to store a copy."
+        } catch {
+            statusMessage = "Cloud data export failed: " + error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func deleteCloudData() async {
+        guard let apiClient else {
+            statusMessage = "Freedom API configuration is missing."
+            return
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let token = try await freshCloudToken()
+            try await apiClient.deleteAccountData(firebaseIDToken: token)
+            accountExportText = nil
+            statusMessage = "Cloud account data was deleted. Your sign-in and local iPhone data remain."
+        } catch {
+            statusMessage = "Cloud data deletion failed: " + error.localizedDescription
         }
     }
 
