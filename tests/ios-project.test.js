@@ -39,6 +39,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /createCloudConversation\(\)/);
   assert.match(app, /selectCloudConversation\(item\.id\)/);
   assert.match(app, /conversationID: activeCloudConversationID/);
+  assert.match(app, /guard let freshSession = try await ensureFreshSession\(\) else \{\s+throw FirebaseAuthenticationError\.noStoredSession/);
   assert.match(app, /pendingCloudConversationDeletion/);
   assert.match(app, /deleteCloudConversation\(conversation\)/);
   assert.match(app, /permanently deleted/);
