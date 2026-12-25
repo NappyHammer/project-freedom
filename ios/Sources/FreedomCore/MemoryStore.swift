@@ -138,7 +138,10 @@ public actor FileMemoryStorageAdapter: MemoryStorageAdapter {
         return names.filter { $0.hasSuffix(".memory") }
             .compactMap { name -> String? in
                 let encoded = String(name.dropLast(".memory".count))
-                guard let data = Data(base64Encoded: encoded),
+                let base64 = encoded.replacingOccurrences(of: "_", with: "/")
+                    .replacingOccurrences(of: "-", with: "+")
+                let padded = base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4)
+                guard let data = Data(base64Encoded: padded),
                       let key = String(data: data, encoding: .utf8),
                       key.hasPrefix(prefix) else { return nil }
                 return key
