@@ -170,7 +170,7 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertTrue(session.connected)
         XCTAssertEqual(session.baseUrl, "https://memoh.example/api")
 
-        let bots = try decoder.decode(MemohItemsResponseForTests.self, from: Data(#"{"items":[{"id":"bot-1","name":"Test bot"}]}"#.utf8))
+        let bots = try decoder.decode(MemohItemsResponseForTests<MemohBot>.self, from: Data(#"{"items":[{"id":"bot-1","name":"Test bot"}]}"#.utf8))
         XCTAssertEqual(bots.items.first?.id, "bot-1")
 
         let connectors = try decoder.decode(MemohItemsResponseForTestsConnector.self, from: Data(#"{"items":[{"connection_id":"conn-1","enabled":true}]}"#.utf8))
