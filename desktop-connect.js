@@ -25,7 +25,7 @@ $("verify-certificate").addEventListener("click",async()=>{
   const contentKey=keys.find(node=>node.textContent==="PayloadContent");
   const payload=contentKey?.nextElementSibling;
   if(payload?.tagName!=="data")throw new Error("The trust profile does not contain a certificate payload.");
-  const embedded=payload.textContent.replace(/\\s/g,"");
+  const embedded=payload.textContent.replace(/\s/g,"");
   const bytes=Array.from(new Uint8Array(certBytes),b=>String.fromCharCode(b)).join("");
   const actualBase64=btoa(bytes);
   if(embedded!==actualBase64||!xml.documentElement.textContent.includes("com.apple.security.root"))throw new Error("The profile does not embed the exact verified desktop root certificate. Do not install it.");
