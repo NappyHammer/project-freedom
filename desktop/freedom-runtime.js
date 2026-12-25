@@ -104,6 +104,7 @@ export function createFreedomDesktopRuntime({
     modelRuntime: models,
     capabilityRegistry: capabilities,
     taskOrchestrator: orchestrator,
+    pairingManager: pairing,
     grantedPermissions: [...new Set(grantedPermissions)],
     ...httpOptions
   });
