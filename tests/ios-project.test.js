@@ -34,7 +34,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
   assert.match(app, /AgentConversationSummary/);
   assert.match(app, /Conversation history/);
-  assert.match(app, /accessibilityLabel\("Conversation history"\)\\s+\.disabled\(isWorking\)/);
+  assert.match(app, /accessibilityLabel\("Conversation history"\)\s+\.disabled\(isWorking\)/);
   assert.match(app, /createCloudConversation\(\)/);
   assert.match(app, /selectCloudConversation\(item\.id\)/);
   assert.match(app, /conversationID: activeCloudConversationID/);
