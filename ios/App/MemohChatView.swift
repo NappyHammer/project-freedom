@@ -33,6 +33,8 @@ private struct MemohInputQuestion: Identifiable {
 
 private struct MemohPendingUserInput: Identifiable {
     let id: String
+    let runID: String
+    let sessionID: String
     let questions: [MemohInputQuestion]
 }
 
@@ -472,7 +474,8 @@ struct MemohChatView: View {
                 pendingUserInputs.removeAll { $0.id == inputID }
                 continue
             }
-            guard !pendingUserInputs.contains(where: { $0.id == inputID }) else { continue }
+            guard !activeRunID.isEmpty,
+                  !pendingUserInputs.contains(where: { $0.id == inputID }) else { continue }
             let rawQuestions = (input["questions"] as? [[String: Any]] ?? []).prefix(12)
             let questions = rawQuestions.compactMap { raw -> MemohInputQuestion? in
                 guard let id = raw["id"] as? String,
@@ -494,17 +497,18 @@ struct MemohChatView: View {
                 )
             }
             guard !questions.isEmpty else { continue }
-            pendingUserInputs.append(MemohPendingUserInput(id: inputID, questions: questions))
+            pendingUserInputs.append(MemohPendingUserInput(id: inputID, runID: activeRunID, sessionID: selectedSessionID, questions: questions))
         }
     }
 
     @MainActor
     private func respondToUserInput(_ request: MemohPendingUserInput, canceled: Bool) async {
-        guard let socket, socket.state == .running, !activeRunID.isEmpty else { return }
+        guard let socket, socket.state == .running, !request.runID.isEmpty,
+              request.sessionID == selectedSessionID else { return }
         var payload: [String: Any] = [
             "type": "user_input_response",
-            "run_id": activeRunID,
-            "session_id": selectedSessionID,
+            "run_id": request.runID,
+            "session_id": request.sessionID,
             "decision_id": request.id,
             "control_id": UUID().uuidString
         ]
