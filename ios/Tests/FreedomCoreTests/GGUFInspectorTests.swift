@@ -126,4 +126,17 @@ final class GGUFInspectorTests: XCTestCase {
         truncated.removeLast(20)
         XCTAssertThrowsError(try GGUFInspector.inspect(data: truncated))
     }
+
+    func testInspectedTensorCanBeDecodedWithoutChangingNativeShapeOrder() throws {
+        let data = fixture()
+        let inspection = try GGUFInspector.inspect(data: data)
+        let tensor = try XCTUnwrap(inspection.tensors.first)
+        let values = try GGUFTensorDecoder.decode(
+            tensor,
+            from: data,
+            tensorDataStart: inspection.tensorDataStart
+        )
+        XCTAssertEqual(tensor.dimensions, [4, 4])
+        XCTAssertEqual(values, Array(repeating: 0, count: 16))
+    }
 }
