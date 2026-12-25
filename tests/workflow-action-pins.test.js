@@ -16,3 +16,14 @@ test("all GitHub Actions workflow dependencies are pinned to full commit SHAs", 
   }
   assert.deepEqual(unpinned, [], "workflow actions must use immutable full-SHA references");
 });
+
+test("production Worker deployment is manual-only and validates before publishing", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/deploy-agent.yml", import.meta.url), "utf8");
+  assert.match(workflow, /^on:\n  workflow_dispatch:\s*$/m,
+    "production deployment must require an explicit workflow dispatch");
+  assert.doesNotMatch(workflow, /^  (?:push|pull_request):/m,
+    "merging or opening a PR must not automatically deploy the Worker");
+  assert.ok(workflow.indexOf("Run regression tests before deployment") < workflow.indexOf("Deploy Worker with per-user Firebase or Access authentication"));
+  assert.ok(workflow.indexOf("Validate deployment configuration") < workflow.indexOf("Deploy Worker with per-user Firebase or Access authentication"));
+  assert.match(workflow, /Smoke-test deployed Worker health endpoint/);
+});
