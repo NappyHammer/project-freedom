@@ -223,7 +223,7 @@ struct LocalModelsView: View {
             modelDetails[model.modelId] = "Ready · \(info.tensorCount) tensors · \(info.decodedWeightElements) decoded weights · local inference"
             statusMessage = "Loaded \(model.fileName) for experimental on-device generation."
         } catch {
-            if localEngine?.isLoaded == false {
+            if let localEngine, !(await localEngine.isLoaded) {
                 activeModelID = nil
             }
             errorMessage = "Could not load this model for local inference: \(error.localizedDescription)"
