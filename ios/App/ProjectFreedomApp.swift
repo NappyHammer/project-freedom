@@ -644,7 +644,7 @@ private struct ConversationView: View {
 
     @MainActor
     private func loadLocalChatHistoryIfNeeded() async {
-        guard usePocketPalForChat, selectedLocalConversationID == nil, !isWorking else { return }
+        guard usePocketPalForChat, selectedLocalConversationID == nil else { return }
         beginWorking()
         defer { endWorking() }
         do {
