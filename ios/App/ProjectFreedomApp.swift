@@ -628,7 +628,7 @@ private struct ConversationView: View {
                 textRecognition.recognitionLevel = .accurate
                 textRecognition.usesLanguageCorrection = true
                 try VNImageRequestHandler(data: jpegData).perform([classification, textRecognition])
-                let labels = (classification.results ?? []).prefix(8).map {
+                let labels = (classification.results ?? []).prefix(6).map {
                     "\($0.identifier) (\(Int($0.confidence * 100))% confidence)"
                 }
                 let visibleText = (textRecognition.results ?? [])
@@ -640,7 +640,7 @@ private struct ConversationView: View {
                 let report = [
                     "On-device photo analysis by Apple Vision. Classification labels are predictions, not guarantees.",
                     labels.isEmpty ? "" : "Likely visual contents: " + labels.joined(separator: ", "),
-                    visibleText.isEmpty ? "" : "Text recognized in the photo:\n" + String(visibleText.prefix(1_200))
+                    visibleText.isEmpty ? "" : "Text recognized in the photo:\n" + String(visibleText.prefix(900))
                 ].filter { !$0.isEmpty }.joined(separator: "\n\n")
                 imported.append(try TextFileAttachment(
                     name: "Photo \(index + 1) (Vision analysis).txt",
