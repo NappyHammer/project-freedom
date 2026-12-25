@@ -4,13 +4,13 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-const CACHE_NAME = "project-freedom-shell-v98";
+const CACHE_NAME = "project-freedom-shell-v99";
 
 function response(body, ok = true) {
   return { body, ok, clone() { return response(body, ok); } };
 }
 
-function createHarness({ fetchImpl = async () => response("network"), putImpl, initialCacheNames = [] } = {}) {
+function createHarness({ fetchImpl = async () => response("network"), putImpl, initialCacheNames = [], scope = "https://freedom.test/" } = {}) {
   const handlers = new Map();
   const cacheStore = new Map();
   const deleted = [];
@@ -54,6 +54,7 @@ function createHarness({ fetchImpl = async () => response("network"), putImpl, i
 
   const self = {
     location: { origin: "https://freedom.test", href: "https://freedom.test/" },
+    registration: { scope },
     clients: { async claim() { claimed = true; } },
     addEventListener(name, handler) { handlers.set(name, handler); },
     async skipWaiting() { skippedWaiting = true; }
@@ -84,7 +85,7 @@ test("install precaches the current shell and activates only after all assets ar
   assert.equal(harness.skippedWaiting, true);
   const cache = harness.cacheStore.get(CACHE_NAME);
   assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
-  assert.ok(cache.precachedFiles.includes("./app.js?v=98"));
+  assert.ok(cache.precachedFiles.includes("./app.js?v=99"));
   assert.ok(cache.precachedFiles.includes("./core/model-lifecycle.js"));
 });
 
@@ -148,4 +149,26 @@ test("non-GET and cross-origin requests are left to the browser", () => {
     respondWith() { intercepted = true; }
   });
   assert.equal(intercepted, false);
+});
+
+test("same-origin navigations outside the registered app scope are not intercepted", async () => {
+  const harness = createHarness({ scope: "https://freedom.test/project-freedom/" });
+  let intercepted = false;
+  harness.handlers.get("fetch")({
+    request: {
+      method: "GET",
+      mode: "navigate",
+      url: "https://freedom.test/another-app/"
+    },
+    respondWith() { intercepted = true; }
+  });
+  assert.equal(intercepted, false);
+
+  const inScope = triggerFetch(harness, {
+    method: "GET",
+    mode: "navigate",
+    url: "https://freedom.test/project-freedom/chat"
+  });
+  assert.ok(inScope, "app deep links should retain the offline shell fallback");
+  await inScope;
 });
