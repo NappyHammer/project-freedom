@@ -137,6 +137,47 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertThrowsError(try client.makeAccountExportRequest(firebaseIDToken: ""))
         XCTAssertThrowsError(try client.makeDeleteAccountDataRequest(firebaseIDToken: "token with spaces"))
     }
+    func testMemohSessionRequestsUseAuthenticatedWorkerContract() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let status = try client.makeMemohSessionRequest(firebaseIDToken: "firebase-token")
+        XCTAssertEqual(status.url?.absoluteString, "https://freedom.example/memoh/session")
+        XCTAssertEqual(status.httpMethod, "GET")
+        XCTAssertEqual(status.value(forHTTPHeaderField: "Authorization"), "Bearer firebase-token")
+
+        let login = try client.makeMemohSessionRequest(method: "POST", username: "alice", password: "secret", firebaseIDToken: "firebase-token")
+        XCTAssertEqual(login.httpMethod, "POST")
+        let payload = try XCTUnwrap(login.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: String])
+        XCTAssertEqual(object, ["username": "alice", "password": "secret"])
+
+        let disconnect = try client.makeMemohSessionRequest(method: "DELETE", firebaseIDToken: "firebase-token")
+        XCTAssertEqual(disconnect.httpMethod, "DELETE")
+        XCTAssertNil(disconnect.httpBody)
+    }
+
+    func testMemohSessionRequestRejectsInvalidCredentialsAndMethods() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        XCTAssertThrowsError(try client.makeMemohSessionRequest(method: "PUT", firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeMemohSessionRequest(method: "POST", username: " ", password: "secret", firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeMemohSessionRequest(method: "POST", username: "alice", password: "", firebaseIDToken: "token"))
+        XCTAssertThrowsError(try client.makeMemohSessionRequest(firebaseIDToken: "token with spaces"))
+    }
+
+    func testMemohModelsDecodeWorkerConnectorContract() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let session = try decoder.decode(MemohSessionStatus.self, from: Data(#"{"connected":true,"connectedAt":"2026-12-24T12:00:00.000Z","baseUrl":"https://memoh.example/api"}"#.utf8))
+        XCTAssertTrue(session.connected)
+        XCTAssertEqual(session.baseUrl, "https://memoh.example/api")
+
+        let bots = try decoder.decode(MemohItemsResponseForTests.self, from: Data(#"{"items":[{"id":"bot-1","name":"Test bot"}]}"#.utf8))
+        XCTAssertEqual(bots.items.first?.id, "bot-1")
+
+        let connectors = try decoder.decode(MemohItemsResponseForTestsConnector.self, from: Data(#"{"items":[{"connection_id":"conn-1","enabled":true}]}"#.utf8))
+        XCTAssertEqual(connectors.items.first?.connectionId, "conn-1")
+        XCTAssertTrue(connectors.items.first?.enabled ?? false)
+    }
+
     func testFreedomTaskDecodesPublicWorkerTaskFields() throws {
         let json = """
         {
@@ -170,3 +211,6 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertEqual(task.details, "")
     }
 }
+
+private struct MemohItemsResponseForTests<Item: Decodable>: Decodable { let items: [Item] }
+private typealias MemohItemsResponseForTestsConnector = MemohItemsResponseForTests<MemohConnector>
