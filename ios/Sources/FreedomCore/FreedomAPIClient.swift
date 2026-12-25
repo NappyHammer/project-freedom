@@ -107,6 +107,18 @@ public struct AgentHistoryMessage: Codable, Equatable, Sendable {
     }
 }
 
+public struct AgentConversationSummary: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let createdAt: String?
+    public let updatedAt: String?
+    public let messageCount: Int
+    public var displayTitle: String {
+        let value = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? "New chat" : String(value.prefix(64))
+    }
+}
+
 public struct AgentChatResponse: Decodable, Equatable, Sendable {
     public let reply: String
     public let model: String?
@@ -148,21 +160,22 @@ public struct FreedomAPIClient: Sendable {
         self.session = session
     }
 
-    public func makeChatRequest(message: String, firebaseIDToken: String) throws -> URLRequest {
+    public func makeChatRequest(message: String, firebaseIDToken: String, conversationID: String? = nil) throws -> URLRequest {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.utf16.count <= 12_000 else { throw RequestError.invalidInput }
         let token = try validatedToken(firebaseIDToken)
+        let conversation = try validatedConversationID(conversationID)
         let url = configuration.baseURL.appendingPathComponent("agent/chat")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(ChatRequest(message: trimmed))
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(ChatRequest(message: trimmed, conversationId: conversation))
         return request
     }
 
-    public func sendMessage(_ message: String, firebaseIDToken: String) async throws -> AgentChatResponse {
-        let request = try makeChatRequest(message: message, firebaseIDToken: firebaseIDToken)
+    public func sendMessage(_ message: String, firebaseIDToken: String, conversationID: String? = nil) async throws -> AgentChatResponse {
+        let request = try makeChatRequest(message: message, firebaseIDToken: firebaseIDToken, conversationID: conversationID)
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         return try JSONDecoder().decode(AgentChatResponse.self, from: data)
@@ -193,12 +206,41 @@ public struct FreedomAPIClient: Sendable {
         return result
     }
 
-    public func loadHistory(firebaseIDToken: String) async throws -> [AgentHistoryMessage] {
+    public func loadConversations(firebaseIDToken: String) async throws -> [AgentConversationSummary] {
         let token = try validatedToken(firebaseIDToken)
-        let url = configuration.baseURL.appendingPathComponent("agent/history")
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/conversations"))
+        request.httpMethod = "GET"
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+        return try JSONDecoder().decode(ConversationsResponse.self, from: data).conversations
+    }
+
+    public func saveHistory(_ messages: [AgentHistoryMessage], conversationID: String, firebaseIDToken: String) async throws {
+        let token = try validatedToken(firebaseIDToken)
+        let conversation = try validatedConversationID(conversationID)
+        guard let conversation, messages.count <= 40,
+              messages.allSatisfy({ $0.content.utf16.count <= 12_000 }) else {
+            throw RequestError.invalidInput
+        }
+        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("agent/history"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(HistorySaveRequest(conversationId: conversation, messages: messages))
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response: response, data: data)
+    }
+
+    public func loadHistory(firebaseIDToken: String, conversationID: String? = nil) async throws -> [AgentHistoryMessage] {
+        let token = try validatedToken(firebaseIDToken)
+        let conversation = try validatedConversationID(conversationID)
+        var components = URLComponents(url: configuration.baseURL.appendingPathComponent("agent/history"), resolvingAgainstBaseURL: false)
+        if let conversation { components?.queryItems = [URLQueryItem(name: "conversationId", value: conversation)] }
+        guard let url = components?.url else { throw RequestError.invalidInput }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         try Self.validate(response: response, data: data)
         return try JSONDecoder().decode(HistoryResponse.self, from: data).messages
@@ -552,6 +594,16 @@ public struct FreedomAPIClient: Sendable {
         return try JSONDecoder().decode(TaskResponse.self, from: data).task
     }
 
+    private func validatedConversationID(_ value: String?) throws -> String? {
+        guard let value else { return nil }
+        guard !value.isEmpty, value.count <= 64,
+              value.unicodeScalars.allSatisfy({
+                  (48...57).contains($0.value) || (65...90).contains($0.value) ||
+                  (97...122).contains($0.value) || $0.value == 45 || $0.value == 95
+              }) else { throw RequestError.invalidInput }
+        return value
+    }
+
     private func validatedToken(_ token: String) throws -> String {
         guard !token.isEmpty, token.unicodeScalars.allSatisfy({ $0.value >= 33 && $0.value <= 126 }) else {
             throw RequestError.invalidInput
@@ -581,7 +633,9 @@ public struct FreedomAPIClient: Sendable {
     private struct MemohConnectorUpdate: Encodable { let enabled: Bool }
     private struct MemohItemsResponse<Item: Decodable>: Decodable { let items: [Item] }
     private struct ImageRequest: Encodable { let prompt: String }
-    private struct ChatRequest: Encodable { let message: String }
+    private struct ChatRequest: Encodable { let message: String; let conversationId: String? }
+    private struct ConversationsResponse: Decodable { let conversations: [AgentConversationSummary] }
+    private struct HistorySaveRequest: Encodable { let conversationId: String; let messages: [AgentHistoryMessage] }
     private struct CreateTaskBody: Encodable { let title: String; let details: String }
     private struct HistoryResponse: Decodable { let messages: [AgentHistoryMessage] }
     private struct TasksResponse: Decodable { let tasks: [FreedomTask] }
