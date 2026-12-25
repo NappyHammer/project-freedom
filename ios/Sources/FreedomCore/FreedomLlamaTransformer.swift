@@ -131,9 +131,24 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             return values
         }
 
+        func loadMatrix(_ name: String, shape: [Int]) throws -> MatrixWeights {
+            if let values = weights[name] {
+                return .float32(try load(name, shape: shape))
+            }
+            guard let descriptor = quantizedTensors[name],
+                  descriptor.ggmlType == 12,
+                  descriptor.dimensions.reversed().elementsEqual(shape),
+                  quantizedData != nil,
+                  shape.count == 2,
+                  shape[1].isMultiple(of: 256) else {
+                throw FreedomLlamaError.missingWeight(name)
+            }
+            return .q4k(descriptor)
+        }
+
         self.embeddings = try load("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
         self.outputNorm = try load("output_norm.weight", shape: [c.hiddenSize])
-        self.output = try load("output.weight", shape: [c.vocabularySize, c.hiddenSize])
+        self.output = try loadMatrix("output.weight", shape: [c.vocabularySize, c.hiddenSize])
 
         var prepared: [LayerWeights] = []
         prepared.reserveCapacity(c.layerCount)
@@ -141,14 +156,14 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             let prefix = "blk.\(index)."
             prepared.append(LayerWeights(
                 attentionNorm: try load(prefix + "attn_norm.weight", shape: [c.hiddenSize]),
-                query: try load(prefix + "attn_q.weight", shape: [qWidth, c.hiddenSize]),
-                key: try load(prefix + "attn_k.weight", shape: [kvWidth, c.hiddenSize]),
-                value: try load(prefix + "attn_v.weight", shape: [kvWidth, c.hiddenSize]),
-                attentionOutput: try load(prefix + "attn_output.weight", shape: [c.hiddenSize, qWidth]),
+                query: try loadMatrix(prefix + "attn_q.weight", shape: [qWidth, c.hiddenSize]),
+                key: try loadMatrix(prefix + "attn_k.weight", shape: [kvWidth, c.hiddenSize]),
+                value: try loadMatrix(prefix + "attn_v.weight", shape: [kvWidth, c.hiddenSize]),
+                attentionOutput: try loadMatrix(prefix + "attn_output.weight", shape: [c.hiddenSize, qWidth]),
                 ffnNorm: try load(prefix + "ffn_norm.weight", shape: [c.hiddenSize]),
-                gate: try load(prefix + "ffn_gate.weight", shape: [c.intermediateSize, c.hiddenSize]),
-                up: try load(prefix + "ffn_up.weight", shape: [c.intermediateSize, c.hiddenSize]),
-                down: try load(prefix + "ffn_down.weight", shape: [c.hiddenSize, c.intermediateSize])
+                gate: try loadMatrix(prefix + "ffn_gate.weight", shape: [c.intermediateSize, c.hiddenSize]),
+                up: try loadMatrix(prefix + "ffn_up.weight", shape: [c.intermediateSize, c.hiddenSize]),
+                down: try loadMatrix(prefix + "ffn_down.weight", shape: [c.hiddenSize, c.intermediateSize])
             ))
         }
         self.layers = prepared
