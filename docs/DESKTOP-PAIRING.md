@@ -4,8 +4,8 @@ The repository includes a Node.js desktop host, browser-based owner dashboard, H
 
 ## Requirements
 
-- Node.js 22 or later.
-- OpenSSL available on the desktop for first-run certificate generation.
+- For manual development launch: Node.js 22 or later and OpenSSL on PATH.
+- For the packaged Windows installer: no separate Node.js or OpenSSL installation is required; both runtimes are bundled.
 - iPhone and desktop on a mutually reachable network.
 - An operating-system firewall rule allowing the desktop host if prompted.
 
@@ -59,6 +59,11 @@ Supported scopes include `chat.use`, `models.list`, `capabilities.list`, `capabi
 - After confirmation, the iPhone pins the leaf-certificate SHA-256 and evaluates the certificate for the requested endpoint before sending pairing secrets.
 - Pairing routes require HTTPS. No HTTP fallback is allowed.
 - Pairing sessions and pending requests are in memory and expire; restarting the desktop host invalidates in-progress pairings. Approved device records persist in the private data directory.
-- The host is a Node.js service and browser dashboard, not yet a native packaged desktop installer or background service. The user must start it, and firewall permission may be needed.
+- The Windows x64 installer is built by the `Windows desktop installer` GitHub Actions workflow and is published as a short-lived workflow artifact (not a public release). It installs a private per-user copy of Node.js and OpenSSL, creates Start Menu and desktop shortcuts, and launches the host plus local dashboard. The console remains open while the host is running; close it to stop the host. It is not yet a native background service, and firewall permission may be needed.
 - A self-signed certificate is used by default. The iPhone's explicit fingerprint comparison is the trust bootstrap; do not bypass it.
 - Physical iPhone-to-PC acceptance testing still requires a real workstation and iPhone on a reachable network. Simulator build success is not physical-device validation.
+
+
+## Windows installer build
+
+The repository workflow `.github/workflows/desktop-windows-installer.yml` runs the regression suite, stages the Node.js 22 runtime and OpenSSL alongside the desktop/core modules, and compiles a per-user installer with Inno Setup. It can run automatically for relevant branch changes or be started manually from GitHub Actions. Download the `ProjectFreedom-Windows-x64-Installer` artifact from the completed workflow run; artifacts expire after 14 days. This build is not a signed public release. The installer does not install a model, change firewall/router settings, or configure automatic background startup.
