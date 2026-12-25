@@ -1153,6 +1153,7 @@ async function initializeFreedomFirebase() {
     freedomFirebaseReady = true;
     authSdk.onAuthStateChanged(auth, user => {
       const authEpoch = cloudAuthSession.advance();
+      clearCloudAgentHistory();
       const signedIn = Boolean(user);
       if (firebaseSignOutButton) firebaseSignOutButton.disabled = !signedIn;
       if (user) {
@@ -1162,7 +1163,6 @@ async function initializeFreedomFirebase() {
       } else {
         setCloudAgentStatus("Sign in to your verified Firebase account before using the cloud agent.");
         showFirebaseAuthStatus("Firebase configured. Sign in or create an account.");
-        clearCloudAgentHistory();
       }
       if (user?.emailVerified) loadCloudAgentHistory(authEpoch).catch(error => {
         if (cloudAuthSession.isCurrent(authEpoch)) setCloudAgentStatus(error.message || String(error));
