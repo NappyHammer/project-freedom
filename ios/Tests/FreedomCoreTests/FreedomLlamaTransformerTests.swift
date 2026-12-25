@@ -66,6 +66,8 @@ final class FreedomLlamaTransformerTests: XCTestCase {
 
         let second = try model.forward(tokenID: 2, position: 1, cache: first.cache)
         XCTAssertEqual(second.logits.count, 4)
+        XCTAssertTrue(first.cache === second.cache)
+        XCTAssertEqual(first.cache.position, 2)
         XCTAssertEqual(second.cache.position, 2)
         XCTAssertEqual(second.cache.layers[0].keys.count, 4)
         XCTAssertEqual(second.cache.layers[0].values.count, 4)
