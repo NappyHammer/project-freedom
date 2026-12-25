@@ -20,6 +20,16 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 - If Apple private relay is selected, allowlist the exact relay address in the Worker configuration.
 - Generate the Xcode project from `ios/project.yml`, sign it with the correct Apple Developer team, and install on a physical iPhone. Do not treat Linux Swift tests or an unsigned simulator build as a physical-device pass.
 
+### Read-only text file import
+
+1. Open Chat and tap the paperclip button.
+2. Select one or more TXT, Markdown, CSV, JSON, YAML, XML, or supported source/config text files from Files.
+3. Confirm the selected filenames appear above the message composer and can be cleared before sending.
+4. Send a question about the selected files. Confirm the attachment text is included in the user message for the selected chat provider.
+5. Try a binary image/PDF, unsupported extension, file larger than 200 KB, more than four files, and combined text over 6,000 characters. Confirm each is rejected before sending.
+6. Confirm imported files are read only: Project Freedom does not edit, delete, or upload them to a file-storage provider. When using cloud chat, the selected text is included in the chat request and stored as part of chat history; use local PocketPal if the content should remain on-device.
+7. Clear the attachment list before sending and confirm no file content is included.
+
 ### Sign-in, chat, and task queue
 
 1. Launch Project Freedom and sign in using **Sign in with Apple**.
