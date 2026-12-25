@@ -25,24 +25,30 @@ function headers(apiKey) {
 
 async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS) {
   let response, data;
+  const { signal: externalSignal, ...fetchOptions } = options;
   const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const abortFromCaller = () => controller?.abort();
+  if (externalSignal?.aborted) abortFromCaller();
+  else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
   const timeout = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     response = await fetchImpl(url, {
-      ...options,
-      ...(controller ? { signal: controller.signal } : {}),
+      ...fetchOptions,
+      ...(controller ? { signal: controller.signal } : externalSignal ? { signal: externalSignal } : {}),
       cache: "no-store",
       credentials: "omit",
       redirect: "error"
     });
     try { data = await response.json(); }
     catch {
+      if (externalSignal?.aborted) throw Object.assign(new Error("PocketPal request was cancelled."), { name: "AbortError" });
       if (controller?.signal.aborted) {
         throw new Error("PocketPal took too long to respond. Check that its model is loaded and retry with a shorter prompt.");
       }
       throw new Error("PocketPal returned an invalid response.");
     }
   } catch (error) {
+    if (error?.name === "AbortError" && externalSignal?.aborted) throw error;
     if (error?.message?.startsWith("PocketPal took too long") || error?.message === "PocketPal returned an invalid response.") throw error;
     if (controller?.signal.aborted) {
       throw new Error("PocketPal took too long to respond. Check that its model is loaded and retry with a shorter prompt.");
@@ -50,6 +56,7 @@ async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_
     throw new Error("Could not reach PocketPal. Check that its Local API server is running, the URL is correct, and Allow web apps is enabled.");
   } finally {
     if (timeout !== null) clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", abortFromCaller);
   }
   if (!response.ok) {
     if (response.status === 401) throw new Error("PocketPal rejected the API key. Check the key in both apps.");
@@ -59,9 +66,9 @@ async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_
   return data;
 }
 
-export async function fetchPocketPalModels(baseUrl, apiKey = "", fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
+export async function fetchPocketPalModels(baseUrl, apiKey = "", fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS, signal) {
   const base = normalizePocketPalBaseUrl(baseUrl);
-  const data = await requestJson(base + "/v1/models", { method: "GET", headers: headers(apiKey) }, fetchImpl, timeoutMs);
+  const data = await requestJson(base + "/v1/models", { method: "GET", headers: headers(apiKey), signal }, fetchImpl, timeoutMs);
   if (!Array.isArray(data?.data) || !data.data.length || typeof data.data[0]?.id !== "string") {
     throw new Error("PocketPal is reachable, but no model is currently loaded. Load a model in PocketPal first.");
   }
@@ -74,10 +81,11 @@ export async function createPocketPalChatCompletion(baseUrl, apiKey, messages, o
     throw new Error("PocketPal chat messages are invalid.");
   }
   const base = normalizePocketPalBaseUrl(baseUrl);
-  const models = await fetchPocketPalModels(base, apiKey, fetchImpl, timeoutMs);
+  const models = await fetchPocketPalModels(base, apiKey, fetchImpl, timeoutMs, options.signal);
   const data = await requestJson(base + "/v1/chat/completions", {
     method: "POST",
     headers: { ...headers(apiKey), "Content-Type": "application/json" },
+    signal: options.signal,
     body: JSON.stringify({
       model: models.models[0].id,
       messages,
