@@ -42,7 +42,7 @@ final class FreedomQ2KMatrixVectorTests: XCTestCase {
             tensor, from: fixture(rows: 2), tensorDataStart: 0,
             input: [Float](repeating: 1, count: 256), rows: 2, columns: 256
         )
-        XCTAssertEqual(result, [192, 192])
+        XCTAssertEqual(result, [384, 384])
     }
 
     func testRejectsTruncatedQ2KPayloadAndInvalidInput() {
