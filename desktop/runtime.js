@@ -271,9 +271,16 @@ export function createDesktopRuntime({
     };
     const requiredScope = scopeByRoute[request.method + " " + url.pathname];
     if (pairingRoute && !tlsEnabled) return json(response, 403, { error: "Pairing requires HTTPS transport." }, corsOrigin);
-    if (!isPairingRequest && !isPairingClaim && !isIdentityRead && !authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null))) {
+    const publicPairingExchange = isPairingRequest || isPairingClaim || isIdentityRead;
+    const requestPrincipal = publicPairingExchange
+      ? null
+      : authenticateRequest(request, requiredScope || (pairingRoute ? "pairing.admin" : null));
+    if (!publicPairingExchange && !requestPrincipal) {
       return json(response, 401, { error: "Bearer authentication required for this route and permission scope." }, corsOrigin);
     }
+    const requestGrantedPermissions = requestPrincipal?.type === "desktop-owner"
+      ? grantedPermissions
+      : [...new Set([...grantedPermissions, ...(requestPrincipal?.scopes || [])])];
 
     if (request.method === "GET" && url.pathname === "/v1/security/identity") {
       if (!tlsEnabled) return json(response, 404, { error: "TLS identity is available only on HTTPS." }, corsOrigin);
@@ -339,7 +346,7 @@ export function createDesktopRuntime({
     if (request.method === "GET" && url.pathname === "/v1/capabilities") {
       if (!capabilityRegistry) return json(response, 404, { error: "Capability registry is not configured." }, corsOrigin);
       const capabilities = await Promise.all(capabilityRegistry.list().map(async capability => {
-        const readiness = await capabilityRegistry.check({ id: capability.id, context: { grantedPermissions } });
+        const readiness = await capabilityRegistry.check({ id: capability.id, context: { grantedPermissions: requestGrantedPermissions } });
         return { ...capability, available: readiness.available, reason: readiness.reason || null, missingPermissions: readiness.missingPermissions || [] };
       }));
       return json(response, 200, { capabilities }, corsOrigin);
@@ -357,7 +364,7 @@ export function createDesktopRuntime({
         }
         const result = await taskOrchestrator.run({
           plan: body.plan,
-          context: { grantedPermissions }
+          context: { grantedPermissions: requestGrantedPermissions }
         });
         return json(response, 200, result, corsOrigin);
       } catch (error) {
