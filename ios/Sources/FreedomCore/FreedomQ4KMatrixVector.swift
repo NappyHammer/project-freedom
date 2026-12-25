@@ -18,12 +18,11 @@ public enum FreedomQ4KMatrixVector {
               tensorDataStart >= 0, tensor.offset >= 0,
               tensorDataStart <= data.count,
               tensor.offset <= data.count - tensorDataStart,
-              input.count == columns,
-              input.allSatisfy(\.isFinite) else {
+              input.count == columns else {
             throw GGUFTensorDecodingError.invalidShape
         }
 
-        guard input.allSatisfy(\\.isFinite) else {
+        guard input.allSatisfy(\.isFinite) else {
             throw GGUFTensorDecodingError.nonFiniteValue
         }
 
