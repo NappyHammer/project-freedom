@@ -53,7 +53,6 @@ export function createOwnedSentencePieceTokenizer({ model } = {}) {
   const scores = metadata.scores;
   const tokenTypes = metadata.tokenTypes;
   const special = metadata.specialTokenIds ?? {};
-  let minimumScore = 0;
 
   for (let id = 0; id < tokens.length; id += 1) {
     const type = tokenTypes[id];
@@ -64,12 +63,11 @@ export function createOwnedSentencePieceTokenizer({ model } = {}) {
     }
     if (type === NORMAL || type === USER_DEFINED) {
       if (tokens[id].length > 0) insert(root, tokens[id], id);
-      if (scores[id] < minimumScore) minimumScore = scores[id];
     }
   }
 
   const unknownId = special.unknown;
-  const fallbackScore = Math.min(-1000, minimumScore * 4 - 100);
+  const fallbackScore = -1000;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8");
 
