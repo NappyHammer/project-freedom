@@ -27,8 +27,8 @@ CloseApplications=yes
 Source: "..\..\dist\ProjectFreedom\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\\Project Freedom"; Filename: "{app}\\FreedomLauncher.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\\Project Freedom"; Filename: "{app}\\FreedomLauncher.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\Project Freedom"; Filename: "{app}\FreedomLauncher.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Project Freedom"; Filename: "{app}\FreedomLauncher.exe"; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"; Description: "Launch Project Freedom desktop host"; Flags: postinstall nowait skipifsilent
