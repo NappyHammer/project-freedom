@@ -1143,6 +1143,16 @@ const conversationList = document.querySelector("#conversation-list");
 const conversationSidebar = document.querySelector("#conversation-sidebar");
 let activeConversationId = "default";
 let cloudConversationSelectionVersion = 0;
+let cloudAgentIsWorking = false;
+
+function setCloudAgentWorking(isWorking) {
+  cloudAgentIsWorking = isWorking;
+  const newConversationButton = document.querySelector("#new-conversation");
+  const conversationToggle = document.querySelector("#conversation-toggle");
+  if (newConversationButton) newConversationButton.disabled = isWorking;
+  if (conversationToggle) conversationToggle.disabled = isWorking;
+  conversationList?.querySelectorAll("button").forEach(button => { button.disabled = isWorking; });
+}
 
 function setCloudAgentStatus(message) {
   if (cloudAgentStatus) cloudAgentStatus.textContent = message;
@@ -1203,6 +1213,7 @@ function renderCloudConversations(items) {
     button.type = "button";
     button.className = "conversation-item" + (conversation.id === activeConversationId ? " active" : "");
     button.textContent = title;
+    button.disabled = cloudAgentIsWorking;
     button.setAttribute("aria-current", conversation.id === activeConversationId ? "page" : "false");
     button.addEventListener("click", () => {
       selectCloudConversation(conversation.id).catch(error =>
@@ -1212,6 +1223,7 @@ function renderCloudConversations(items) {
     remove.type = "button";
     remove.className = "conversation-delete";
     remove.textContent = "×";
+    remove.disabled = cloudAgentIsWorking;
     remove.setAttribute("aria-label", "Delete conversation: " + title);
     remove.addEventListener("click", () => {
       deleteCloudConversation(conversation.id).catch(error =>
@@ -1222,6 +1234,7 @@ function renderCloudConversations(items) {
   }
 }
 async function deleteCloudConversation(conversationId) {
+  if (cloudAgentIsWorking) return;
   const conversation = (await refreshCloudConversations()).find(item => item.id === conversationId);
   if (!conversation) return;
   if (!window.confirm("Delete “" + (conversation.title || "New chat") + "”? This cannot be undone.")) return;
@@ -1239,6 +1252,7 @@ async function refreshCloudConversations() {
   return items;
 }
 async function selectCloudConversation(conversationId) {
+  if (cloudAgentIsWorking) return;
   if (typeof conversationId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(conversationId)) return;
   const selectionVersion = ++cloudConversationSelectionVersion;
   activeConversationId = conversationId;
@@ -1251,6 +1265,7 @@ async function selectCloudConversation(conversationId) {
   conversationSidebar?.classList.remove("open");
 }
 async function createCloudConversation() {
+  if (cloudAgentIsWorking) return;
   const selectionVersion = ++cloudConversationSelectionVersion;
   const conversationId = crypto.randomUUID().replace(/-/g, "");
   await freedomWorkerRequest("/agent/history", {
@@ -1275,9 +1290,11 @@ async function loadCloudAgentHistory() {
   setCloudAgentStatus("Connected · Cloudflare Workers AI · free daily allowance.");
 }
 document.querySelector("#new-conversation")?.addEventListener("click", () => {
+  if (cloudAgentIsWorking) return;
   createCloudConversation().catch(error => setCloudAgentStatus(error.message || String(error)));
 });
 document.querySelector("#conversation-toggle")?.addEventListener("click", () => {
+  if (cloudAgentIsWorking) return;
   const open = conversationSidebar?.classList.toggle("open") || false;
   document.querySelector("#conversation-toggle")?.setAttribute("aria-expanded", String(open));
 });
@@ -1465,8 +1482,10 @@ window.setInterval(() => {
 }, 60_000);
 cloudAgentForm?.addEventListener("submit", async event => {
   event.preventDefault();
+  if (cloudAgentIsWorking) return;
   const message = cloudAgentInput?.value.trim() || "";
   if (!message) return;
+  setCloudAgentWorking(true);
   if (cloudAgentSend) cloudAgentSend.disabled = true;
   if (cloudAgentInput) cloudAgentInput.value = "";
   addCloudAgentBubble("user", message);
@@ -1500,6 +1519,7 @@ cloudAgentForm?.addEventListener("submit", async event => {
     pending.textContent = "I couldn't complete that request: " + (error.message || String(error));
     setCloudAgentStatus("Check sign-in and the Worker connection, then try again.");
   } finally {
+    setCloudAgentWorking(false);
     if (cloudAgentSend) cloudAgentSend.disabled = false;
     if (cloudAgentMessages) cloudAgentMessages.scrollTop = cloudAgentMessages.scrollHeight;
   }
