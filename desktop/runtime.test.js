@@ -101,9 +101,9 @@ test("non-loopback binding requires explicit remote mode and a strong caller tok
   assert.throws(() => createDesktopRuntime({
     modelRuntime, host: "0.0.0.0", allowRemote: true, token: "too-short", tlsOptions: { key: "key", cert: "cert" }
   }), /32 characters/);
-  assert.doesNotThrow(() => createDesktopRuntime({
-    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "x".repeat(40), tlsOptions: { key: "key", cert: "cert" }
-  }));
+  assert.throws(() => createDesktopRuntime({
+    modelRuntime, host: "0.0.0.0", allowRemote: true, token: "x".repeat(40)
+  }), /HTTPS key\/cert/);
 });
 
 test("local OpenAI-compatible adapter rejects non-loopback endpoints", () => {
