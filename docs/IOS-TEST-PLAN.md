@@ -235,3 +235,15 @@ This test requires the local WebLLM model to load successfully and the task API 
 8. Confirm the action list is isolated to the signed-in Access user and appears in the server-data export.
 
 The local planner only drafts proposals. It is not an autonomous executor and does not make external network requests.
+
+## Native iPhone Calendar & Reminders
+
+1. Launch the native app in local-only mode and open the Calendar tab. Confirm it is available without Firebase sign-in, Memoh, or a cloud Worker.
+2. Tap **Grant Calendar & Reminders Access**. Confirm iOS presents the system permission prompts and the app explains why access is requested.
+3. Grant access and confirm upcoming Calendar events and incomplete Reminders appear.
+4. Add a harmless test event. Confirm it is created in the default iPhone calendar for the displayed one-hour duration.
+5. Switch to Reminders, add a harmless test reminder, and confirm it appears in the Apple Reminders app.
+6. Mark the test reminder complete and confirm the completion state is reflected in Reminders.
+7. Deny access in iOS Settings and relaunch. Confirm the app shows the permission explanation, offers an **Open iPhone Settings** action instead of repeatedly requesting a permission iOS will not prompt for again, and does not crash or display stale private data.
+8. Confirm the app does not upload event titles, dates, reminder titles, or reminder completion state to the Freedom Worker. No Calendar/Reminders operation should occur from an assistant-generated instruction without a direct user interaction in the native UI.
+9. Repeat on a physical iPhone and record iOS version, permission choices, event creation result, reminder creation result, and any error text.
