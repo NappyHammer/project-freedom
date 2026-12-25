@@ -5,7 +5,7 @@ options:
     iOS: "17.0"
 packages:
   FreedomCore:
-    path: ios
+    path: "."
 schemes:
   ProjectFreedom:
     build:
