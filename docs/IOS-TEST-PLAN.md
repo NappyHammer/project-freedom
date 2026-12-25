@@ -20,6 +20,17 @@ The native app is developed separately from the Safari/PWA checklist below. It c
 - If Apple private relay is selected, allowlist the exact relay address in the Worker configuration.
 - Generate the Xcode project from `ios/project.yml`, sign it with the correct Apple Developer team, and install on a physical iPhone. Do not treat Linux Swift tests or an unsigned simulator build as a physical-device pass.
 
+### Native action approvals
+
+1. Sign in with Apple using the configured Firebase test account and open the Approvals tab.
+2. Confirm the queue loads only the current account's actions and displays the tool, exact target, risk, expiry, and result/error.
+3. Create or seed a test `web.search` proposal through the authenticated API. Confirm it can be reviewed and approved, then reaches completed/failed status and shows its result.
+4. Create a test `web.open` proposal with a public HTTPS target. Confirm the exact target is displayed before approval.
+5. Seed unsupported `file.read`, `email.read`, and consequential proposals. Confirm the app does not offer an approve button for unsupported adapters and allows cancellation while awaiting approval.
+6. Confirm a consequential proposal cannot be approved from this UI; outbound messages, writes, deletes, purchases, payments, and account changes remain separately gated.
+7. Sign in as a second test user and confirm that user's queue cannot see the first account's actions.
+8. Confirm expired, already approved, cancelled, and replayed actions cannot be approved again.
+
 ### Read-only text file import
 
 1. Open Chat and tap the paperclip button.
