@@ -82,6 +82,9 @@ public actor LocalConversationStore {
         let title = firstUserMessage.isEmpty ? "Previous conversation" : String(firstUserMessage.prefix(60))
         let conversation = LocalConversation(title: title, messages: Array(messages.suffix(Self.maximumMessages)))
         try persist([conversation])
+        // The migrated copy is now safely persisted with current file protection.
+        // Remove the legacy file so old chat data is not left behind in a second location.
+        try? FileManager.default.removeItem(at: legacyFileURL)
         return [conversation]
     }
 
