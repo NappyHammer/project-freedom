@@ -2810,7 +2810,12 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     event.preventDefault();
     const request = input.value.trim();
     const selectedFiles = Array.from(fileInput?.files || []);
-    if (!request && !selectedFiles.length) return;
+    const selectedPhotos = Array.from(photoInput?.files || []);
+    if (!request && !selectedFiles.length && !selectedPhotos.length) return;
+    if (selectedPhotos.length) {
+      status.textContent = "Photos are selected, but image understanding is not yet connected to the chat service. Your photos have not been sent. Choose Files for text documents instead.";
+      return;
+    }
     if (send) send.disabled = true;
     status.textContent = selectedFiles.length ? "Reading your text files on this device…" : "Choosing the best available tool…";
     let message = request;
@@ -2827,6 +2832,7 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     }
     input.value = "";
     if (fileInput) fileInput.value = "";
+    if (photoInput) photoInput.value = "";
     if (fileStatus) fileStatus.textContent = defaultFileStatus;
     const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);
     if (intent === "image") {
