@@ -223,6 +223,20 @@ test("conversation history UI is nested below the single main navigation menu", 
 });
 
 
+test("native iOS chat separates Photos and Files and performs photo OCR on-device", async () => {
+  const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
+  assert.match(nativeApp, /import PhotosUI/);
+  assert.match(nativeApp, /import Vision/);
+  assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos, maxSelectionCount: 5, matching: \.images/);
+  assert.match(nativeApp, /\.fileImporter\([\s\S]*?isPresented: \$isImportingFiles/);
+  assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
+  assert.match(nativeApp, /VNImageRequestHandler\(cgImage: cgImage\)\.perform/);
+  assert.match(nativeApp, /On-device OCR from photo/);
+  assert.match(nativeApp, /General visual image understanding is not supported yet/);
+  assert.match(nativeApp, /accessibilityLabel\("Choose photos"\)/);
+  assert.match(nativeApp, /accessibilityLabel\("Choose files"\)/);
+});
+
 test("chat composer opens distinct Photos and Files pickers and never silently sends unsupported photos", async () => {
   assert.match(html, /id="unified-photos-button"[^>]*>Photos/);
   assert.match(html, /id="unified-files-button"[^>]*>Files/);
