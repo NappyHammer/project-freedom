@@ -85,11 +85,12 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $stage = Join-Path $PWD "dist/ProjectFreedom"
-          $compiler = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"
+          $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           if (!(Test-Path $compiler)) { throw "The .NET Framework C# compiler was not found on the Windows runner." }
-          & $compiler /nologo /target:winexe /out:"$stage\\FreedomLauncher.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop/windows/launcher.cs
+          $launcherOut = Join-Path $stage "FreedomLauncher.exe"
+          & $compiler /nologo /target:winexe "/out:$launcherOut" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop/windows/launcher.cs
           if ($LASTEXITCODE -ne 0) { throw "Windows tray launcher compilation failed." }
-          if (!(Test-Path (Join-Path $stage "FreedomLauncher.exe"))) { throw "Windows tray launcher executable was not produced." }
+          if (!(Test-Path $launcherOut)) { throw "Windows tray launcher executable was not produced." }
       - name: Compile installer
         shell: pwsh
         run: |
