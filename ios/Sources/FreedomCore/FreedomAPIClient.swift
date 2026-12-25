@@ -294,17 +294,6 @@ public struct FreedomAPIClient: Sendable {
         return request
     }
 
-    public func makeMemohWebSocketTicketRequest(botID: String, firebaseIDToken: String) throws -> URLRequest {
-        let bot = try validatedResourceID(botID)
-        let token = try validatedToken(firebaseIDToken)
-        var request = URLRequest(url: configuration.baseURL.appendingPathComponent("memoh/ws-ticket"))
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(MemohTicketBody(botId: bot))
-        return request
-    }
-
     public func issueMemohWebSocketTicket(botID: String, firebaseIDToken: String) async throws -> String {
         let request = try makeMemohWebSocketTicketRequest(botID: botID, firebaseIDToken: firebaseIDToken)
         let (data, response) = try await session.data(for: request)
