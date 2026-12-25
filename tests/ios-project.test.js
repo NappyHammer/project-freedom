@@ -30,4 +30,6 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /What can I help with\?/);
   assert.match(app, /Text\(formattedAssistantText\(message\.text\)\)/);
   assert.match(app, /\.scrollDismissesKeyboard\(\.interactively\)/);
+  assert.match(app, /accessibilityHint\("Adds text or code files to your next message\."\)/);
+  assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
 });
