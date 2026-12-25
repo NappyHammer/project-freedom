@@ -122,6 +122,7 @@ private struct ConversationView: View {
                                     messages = []
                                     draft = ""
                                     attachments = []
+                                    hasPhotoAnalysis = false
                                 }
                             }
                         } label: {
@@ -801,6 +802,7 @@ private struct ConversationView: View {
             messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
         } catch {
             errorMessage = "Could not open that conversation: \(error.localizedDescription)"
         }
@@ -983,6 +985,7 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
             throw error
         }
     }
@@ -1004,6 +1007,7 @@ private struct ConversationView: View {
         messages = []
         draft = ""
         attachments = []
+        hasPhotoAnalysis = false
         cloudConversations = []
         activeCloudConversationID = "default"
         localConversations = []
