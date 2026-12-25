@@ -102,4 +102,56 @@ final class GGUFTensorDecoderTests: XCTestCase {
             XCTAssertEqual($0 as? GGUFTensorDecodingError, .tensorTooLarge)
         }
     }
+
+    func testDecodesQ4_1WithScaleAndMinimum() throws {
+        var data = Data()
+        appendUInt16(Float16(1).bitPattern, to: &data)
+        appendUInt16(Float16(2).bitPattern, to: &data)
+        data.append(contentsOf: repeatElement(UInt8(0x10), count: 16))
+        let tensor = GGUFTensorDescriptor(
+            name: "q4_1", dimensions: [32], ggmlType: 3, offset: 0
+        )
+        let result = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
+        XCTAssertEqual(Array(result.prefix(16)), Array(repeating: 2, count: 16))
+        XCTAssertEqual(Array(result.suffix(16)), Array(repeating: 3, count: 16))
+    }
+
+    func testDecodesQ5_0AndQ5_1HighBits() throws {
+        var q5_0 = Data()
+        appendUInt16(Float16(1).bitPattern, to: &q5_0)
+        q5_0.append(contentsOf: [1, 0, 1, 0]) // set bit 0 and bit 16
+        q5_0.append(contentsOf: repeatElement(UInt8(0), count: 16))
+        let signed = GGUFTensorDescriptor(
+            name: "q5_0", dimensions: [32], ggmlType: 6, offset: 0
+        )
+        let signedValues = try GGUFTensorDecoder.decode(signed, from: q5_0, tensorDataStart: 0)
+        XCTAssertEqual(signedValues[0], 0)
+        XCTAssertEqual(signedValues[16], 0)
+        XCTAssertEqual(signedValues[1], -16)
+
+        var q5_1 = Data()
+        appendUInt16(Float16(1).bitPattern, to: &q5_1)
+        appendUInt16(Float16(2).bitPattern, to: &q5_1)
+        q5_1.append(contentsOf: [0, 0, 0, 0])
+        q5_1.append(contentsOf: repeatElement(UInt8(0x10), count: 16))
+        let affine = GGUFTensorDescriptor(
+            name: "q5_1", dimensions: [32], ggmlType: 7, offset: 0
+        )
+        let affineValues = try GGUFTensorDecoder.decode(affine, from: q5_1, tensorDataStart: 0)
+        XCTAssertEqual(affineValues[0], 2)
+        XCTAssertEqual(affineValues[16], 3)
+    }
+
+    func testDecodesQ8_0SignedBytes() throws {
+        var data = Data()
+        appendUInt16(Float16(0.5).bitPattern, to: &data)
+        data.append(contentsOf: [0xff, 0x02])
+        data.append(contentsOf: repeatElement(UInt8(0), count: 30))
+        let tensor = GGUFTensorDescriptor(
+            name: "q8_0", dimensions: [32], ggmlType: 8, offset: 0
+        )
+        let result = try GGUFTensorDecoder.decode(tensor, from: data, tensorDataStart: 0)
+        XCTAssertEqual(result[0], -0.5)
+        XCTAssertEqual(result[1], 1)
+    }
 }
