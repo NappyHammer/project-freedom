@@ -161,6 +161,52 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
             XCTAssertEqual(actual[index], expected[index], accuracy: 0.05)
         }
     }
+
+    func testMetalQ5KMatchesCPUReferenceWhenDeviceAvailable() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("No Metal device is available on this runner.")
+        }
+        let tensor = GGUFTensorDescriptor(
+            name: "metal_q5k",
+            dimensions: [512, 2],
+            ggmlType: 13,
+            offset: 32
+        )
+        var data = Data(repeating: 0, count: 32 + 4 * 176)
+        for block in 0..<4 {
+            let base = 32 + block * 176
+            data[base] = 0x00
+            data[base + 1] = 0x3c // d = 1
+            data[base + 2] = 0x00
+            data[base + 3] = 0x38 // dmin = 0.5
+            for index in 0..<12 { data[base + 4 + index] = 1 }
+            for index in 0..<32 {
+                data[base + 16 + index] = UInt8((index * 7 + block * 3) & 0xff)
+            }
+            for index in 0..<128 {
+                let low = UInt8(index % 16)
+                let high = UInt8((index + block + 5) % 16)
+                data[base + 48 + index] = low | (high << 4)
+            }
+        }
+        let input = (0..<512).map { Float(($0 % 9) + 1) / 10 }
+        let expected = try FreedomQ5KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 2, columns: 512
+        )
+        let executor = try FreedomMetalTensorExecutor(
+            device: device, q4kCacheNamespace: "metal-q5k-test-fixture"
+        )
+        let actual = try XCTUnwrap(try executor.multiplyQ5K(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 2, columns: 512
+        ))
+        XCTAssertEqual(actual.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(actual[index], expected[index], accuracy: 0.05)
+        }
+    }
+
     #endif
 
 }
