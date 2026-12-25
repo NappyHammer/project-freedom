@@ -44,3 +44,9 @@ test("rejects a forged signature", async () => {
   parts[2] = Buffer.alloc(256).toString("base64url");
   assert.equal(await verifyFirebaseIdToken(parts.join("."), { projectId, fetcher, now }), null);
 });
+
+test("rejects internally inconsistent Firebase token time claims", async () => {
+  const issuedAt = Math.floor(now / 1000) - 10;
+  assert.equal(await verifyFirebaseIdToken(token({ exp: issuedAt - 1 }), { projectId, fetcher, now }), null);
+  assert.equal(await verifyFirebaseIdToken(token({ auth_time: issuedAt + 1 }), { projectId, fetcher, now }), null);
+});
