@@ -88,7 +88,9 @@ jobs:
           $compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           if (!(Test-Path $compiler)) { throw "The .NET Framework C# compiler was not found on the Windows runner." }
           $launcherOut = Join-Path $stage "FreedomLauncher.exe"
-          & $compiler /nologo /target:winexe "/out:$launcherOut" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop/windows/launcher.cs
+          $launcherSource = Join-Path $PWD "desktop\\windows\\launcher.cs"
+          if (!(Test-Path $launcherSource)) { throw "Windows tray launcher source was not found." }
+          & $compiler /nologo /target:winexe "/out:$launcherOut" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $launcherSource
           if ($LASTEXITCODE -ne 0) { throw "Windows tray launcher compilation failed." }
           if (!(Test-Path $launcherOut)) { throw "Windows tray launcher executable was not produced." }
       - name: Compile installer
