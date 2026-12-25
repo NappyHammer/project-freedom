@@ -171,7 +171,7 @@ public enum GGUFInspector {
         for _ in 0..<Int(metadataCountRaw) {
             let key = try reader.readString()
             let type = try reader.readUInt32()
-            guard metadata[key] == nil else { throw GGUFInspectionError.invalidMetadata }
+            guard metadata.index(forKey: key) == nil else { throw GGUFInspectionError.invalidMetadata }
             metadata[key] = try reader.readValue(type)
         }
 
