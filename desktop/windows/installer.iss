@@ -18,7 +18,6 @@ OutputBaseFilename=ProjectFreedom-Setup-Windows-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\ProjectFreedom.ico
 ArchitecturesInstallIn64BitMode=x64
 ArchitecturesAllowed=x64
 SetupLogging=yes
@@ -28,8 +27,8 @@ CloseApplications=yes
 Source: "..\..\dist\ProjectFreedom\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Project Freedom"; Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"; IconFilename: "{app}\ProjectFreedom.ico"
-Name: "{autodesktop}\Project Freedom"; Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"; IconFilename: "{app}\ProjectFreedom.ico"
+Name: "{autoprograms}\Project Freedom"; Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"
+Name: "{autodesktop}\Project Freedom"; Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\node.exe"; Parameters: """{app}\desktop\start.js"""; WorkingDir: "{app}"; Description: "Launch Project Freedom desktop host"; Flags: postinstall nowait skipifsilent
