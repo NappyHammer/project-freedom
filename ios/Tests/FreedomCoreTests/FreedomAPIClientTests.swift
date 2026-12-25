@@ -19,6 +19,16 @@ final class FreedomAPIClientTests: XCTestCase {
         XCTAssertFalse(request.url?.absoluteString.contains("firebase-id-token") ?? true)
     }
 
+    func testChatRequestSupportsValidatedConversationIDs() throws {
+        let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: XCTUnwrap(URL(string: "https://freedom.example"))))
+        let request = try client.makeChatRequest(message: "Hello", firebaseIDToken: "token", conversationID: "thread_123")
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+        XCTAssertEqual(object, ["message": "Hello", "conversationId": "thread_123"])
+        XCTAssertThrowsError(try client.makeChatRequest(message: "Hello", firebaseIDToken: "token", conversationID: "../other-user"))
+        XCTAssertThrowsError(try client.makeChatRequest(message: "Hello", firebaseIDToken: "token", conversationID: String(repeating: "x", count: 65)))
+    }
+
     func testChatRequestRejectsEmptyMessageAndMissingToken() throws {
         let baseURL = try XCTUnwrap(URL(string: "https://freedom.example"))
         let client = FreedomAPIClient(configuration: try FreedomAPIConfiguration(baseURL: baseURL))
