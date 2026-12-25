@@ -3,6 +3,73 @@ import Foundation
 /// Direct Q4_K matrix-vector projection. Quantized blocks remain compressed;
 /// only the output vector is allocated. Rows must be block-aligned.
 public enum FreedomQ4KMatrixVector {
+    public static func decodeRow(
+        _ tensor: GGUFTensorDescriptor,
+        from data: Data,
+        tensorDataStart: Int,
+        row: Int,
+        rows: Int,
+        columns: Int
+    ) throws -> [Float] {
+        guard rows > 0, columns > 0, columns.isMultiple(of: 256),
+              row >= 0, row < rows,
+              tensor.dimensions.reversed().elementsEqual([rows, columns]),
+              tensor.ggmlType == 12,
+              tensorDataStart >= 0, tensor.offset >= 0,
+              tensorDataStart <= data.count,
+              tensor.offset <= data.count - tensorDataStart else {
+            throw GGUFTensorDecodingError.invalidShape
+        }
+        let blocksPerRow = columns / 256
+        let totalBlocks = rows.multipliedReportingOverflow(by: blocksPerRow)
+        guard !totalBlocks.overflow, totalBlocks.partialValue <= Int.max / 144 else {
+            throw GGUFTensorDecodingError.invalidShape
+        }
+        let payloadBytes = totalBlocks.partialValue * 144
+        let payloadStart = tensorDataStart + tensor.offset
+        guard payloadStart <= data.count, payloadBytes <= data.count - payloadStart else {
+            throw GGUFTensorDecodingError.truncatedPayload
+        }
+
+        var output = [Float](repeating: 0, count: columns)
+        for blockInRow in 0..<blocksPerRow {
+            let base = payloadStart + (row * blocksPerRow + blockInRow) * 144
+            let dBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
+            let minBits = UInt16(data[base + 2]) | (UInt16(data[base + 3]) << 8)
+            let d = Float(Float16(bitPattern: dBits))
+            let dmin = Float(Float16(bitPattern: minBits))
+            guard d.isFinite, dmin.isFinite else {
+                throw GGUFTensorDecodingError.nonFiniteValue
+            }
+            let packed = (0..<12).map { Int(data[base + 4 + $0]) }
+            let quantStart = base + 16
+            func scaleAndMinimum(_ index: Int) -> (Int, Int) {
+                if index < 4 {
+                    return (packed[index] & 0x3f, packed[index + 4] & 0x3f)
+                }
+                return (
+                    (packed[index + 4] & 0x0f) | ((packed[index - 4] >> 6) << 4),
+                    (packed[index + 4] >> 4) | ((packed[index] >> 6) << 4)
+                )
+            }
+            for group in 0..<4 {
+                let (scale0, minimum0) = scaleAndMinimum(group * 2)
+                let (scale1, minimum1) = scaleAndMinimum(group * 2 + 1)
+                for index in 0..<32 {
+                    let q = Int(data[quantStart + group * 32 + index])
+                    let first = d * Float(scale0) * Float(q & 0x0f) - dmin * Float(minimum0)
+                    let second = d * Float(scale1) * Float(q >> 4) - dmin * Float(minimum1)
+                    guard first.isFinite, second.isFinite else {
+                        throw GGUFTensorDecodingError.nonFiniteValue
+                    }
+                    output[blockInRow * 256 + group * 64 + index] = first
+                    output[blockInRow * 256 + group * 64 + index + 32] = second
+                }
+            }
+        }
+        return output
+    }
+
     public static func multiply(
         _ tensor: GGUFTensorDescriptor,
         from data: Data,
