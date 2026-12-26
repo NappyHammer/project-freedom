@@ -20,6 +20,7 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Double
+    public let rmsNormEpsilon: Double
     public let slidingWindow: Int?
 
     public init(
@@ -32,6 +33,7 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
         headDimension: Int,
         vocabularySize: Int,
         ropeTheta: Double,
+        rmsNormEpsilon: Double = 1e-5,
         slidingWindow: Int? = nil
     ) {
         self.layerCount = layerCount
@@ -43,6 +45,7 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
         self.headDimension = headDimension
         self.vocabularySize = vocabularySize
         self.ropeTheta = ropeTheta
+        self.rmsNormEpsilon = rmsNormEpsilon
         self.slidingWindow = slidingWindow
     }
 }
@@ -401,12 +404,17 @@ public enum GGUFInspector {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 let ropeTheta = try numericValue(metadata["\(prefix).rope.freq_base"]) ?? 10_000
+                let rmsNormEpsilon = try numericValue(
+                    metadata["\(prefix).attention.layer_norm_rms_epsilon"]
+                ) ?? 1e-5
                 let slidingWindowKey = "\(prefix).attention.sliding_window"
                 let slidingWindow = try positiveInteger(metadata[slidingWindowKey])
                 if metadata[slidingWindowKey] != nil && slidingWindow == nil {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
-                guard ropeTheta.isFinite, ropeTheta > 0 else {
+                guard ropeTheta.isFinite, ropeTheta > 0,
+                      rmsNormEpsilon.isFinite, rmsNormEpsilon > 0,
+                      rmsNormEpsilon <= Double(Float.greatestFiniteMagnitude) else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 llama = GGUFLlamaConfiguration(
@@ -419,6 +427,7 @@ public enum GGUFInspector {
                     headDimension: hiddenSize / attentionHeads,
                     vocabularySize: vocabularySize,
                     ropeTheta: ropeTheta,
+                    rmsNormEpsilon: rmsNormEpsilon,
                     slidingWindow: slidingWindow
                 )
             } else {
