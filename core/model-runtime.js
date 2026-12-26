@@ -42,8 +42,10 @@ function validateAdapter(adapter) {
  */
 export class ModelRuntimeRegistry {
   #adapters = new Map();
+  #sealed = false;
 
   register(adapter) {
+    if (this.#sealed) throw new Error("Model runtime registry is sealed.");
     validateAdapter(adapter);
     if (this.#adapters.has(adapter.id)) {
       throw new Error(`Model adapter already registered: ${adapter.id}`);
@@ -52,6 +54,11 @@ export class ModelRuntimeRegistry {
       ...adapter,
       tasks: Object.freeze([...adapter.tasks])
     }));
+    return this;
+  }
+
+  seal() {
+    this.#sealed = true;
     return this;
   }
 
