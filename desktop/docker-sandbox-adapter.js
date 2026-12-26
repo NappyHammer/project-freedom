@@ -1,0 +1,243 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const MAX_TIMEOUT_MS = 300_000;
+const MAX_OUTPUT_BYTES = 64 * 1024;
+const IMAGE_ID = /^sha256:[a-f0-9]{64}$/i;
+const IMAGE_DIGEST = /^[A-Za-z0-9][A-Za-z0-9._/:+-]*@sha256:[a-f0-9]{64}$/i;
+
+function validImage(value) {
+  return typeof value === "string" && (IMAGE_ID.test(value) || IMAGE_DIGEST.test(value));
+}
+
+function validRelativePath(value) {
+  if (typeof value !== "string" || !value || value.startsWith("/") ||
+      value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
+  return value.split("/").every(part =>
+    part && part !== "." && part !== ".." && !part.includes(":") &&
+    !/[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+  );
+}
+
+function validateRequest(request) {
+  if (!request || typeof request !== "object" ||
+      typeof request.cwd !== "string" || !path.isAbsolute(request.cwd) ||
+      request.filesystemScope !== request.cwd ||
+      !Array.isArray(request.writablePaths) ||
+      request.writablePaths.length !== 1 || request.writablePaths[0] !== request.cwd ||
+      request.networkAccess !== false ||
+      !request.environment || typeof request.environment !== "object" ||
+      Object.keys(request.environment).length !== 0 ||
+      !Number.isInteger(request.timeoutMs) || request.timeoutMs < 1_000 ||
+      request.timeoutMs > MAX_TIMEOUT_MS ||
+      !Number.isInteger(request.maxOutputBytes) || request.maxOutputBytes < 1 ||
+      request.maxOutputBytes > MAX_OUTPUT_BYTES ||
+      !Array.isArray(request.args) || request.args.length < 2 ||
+      typeof request.executable !== "string" ||
+      path.basename(request.executable).toLowerCase() !== "node") {
+    throw new TypeError("Docker sandbox accepts only a bounded, workspace-scoped Node verification request.");
+  }
+
+  const [mode, ...files] = request.args;
+  if ((mode !== "--test" && mode !== "--check") || files.length < 1 ||
+      (mode === "--check" && files.length !== 1) ||
+      files.some(file => !validRelativePath(file) ||
+        path.extname(file).toLowerCase() !== ".js" ||
+        (mode === "--test" && !/(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.js$/i.test(file)))) {
+    throw new TypeError("Docker sandbox received an unsupported Node command or unsafe workspace path.");
+  }
+  if (request.signal && typeof request.signal.addEventListener !== "function") {
+    throw new TypeError("Invalid cancellation signal.");
+  }
+  return { mode, files };
+}
+
+function boundedCapture() {
+  const chunks = [];
+  let bytes = 0;
+  let truncated = false;
+  return {
+    push(chunk) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const remaining = MAX_OUTPUT_BYTES - bytes;
+      if (remaining <= 0) {
+        truncated = true;
+        return;
+      }
+      const part = buffer.subarray(0, remaining);
+      chunks.push(part);
+      bytes += part.length;
+      if (part.length < buffer.length) truncated = true;
+    },
+    text() {
+      return Buffer.concat(chunks).toString("utf8") +
+        (truncated ? "\n[container output truncated]" : "");
+    }
+  };
+}
+
+function runProcess(spawnProcess, executable, args, options) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawnProcess(executable, args, {
+        shell: false,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+
+    const stdout = boundedCapture();
+    const stderr = boundedCapture();
+    let settled = false;
+    let timedOut = false;
+    let cancelled = false;
+    let killTimer;
+
+    const cleanup = () => {
+      clearTimeout(timeoutTimer);
+      clearTimeout(killTimer);
+      options.signal?.removeEventListener("abort", abort);
+    };
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        ...result,
+        stdout: stdout.text(),
+        stderr: stderr.text()
+      });
+    };
+    const terminate = () => {
+      try { child.kill("SIGTERM"); } catch {}
+      killTimer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch {}
+      }, 1_500);
+      killTimer.unref?.();
+    };
+    const abort = () => {
+      if (settled) return;
+      cancelled = true;
+      terminate();
+    };
+    const timeoutTimer = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      terminate();
+    }, options.timeoutMs);
+    timeoutTimer.unref?.();
+
+    child.stdout?.on("data", chunk => stdout.push(chunk));
+    child.stderr?.on("data", chunk => stderr.push(chunk));
+    child.once("error", error => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    });
+    child.once("close", (code, signal) => {
+      finish({
+        exitCode: Number.isInteger(code) ? code : (timedOut ? 124 : cancelled ? 130 : 125),
+        timedOut,
+        cancelled,
+        signal: signal || null
+      });
+    });
+
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/**
+ * Docker-backed verification adapter. It never pulls images and never falls
+ * back to host execution. The caller must supply a locally available image
+ * identified by immutable sha256 digest or image ID.
+ */
+export function createDockerSandboxAdapter({
+  image,
+  dockerExecutable = "docker",
+  spawnProcess = spawn,
+  memoryLimit = "1g",
+  cpuLimit = "1",
+  pidsLimit = 128
+} = {}) {
+  if (!validImage(image)) {
+    throw new TypeError("A Docker image ID or repository@sha256 digest is required.");
+  }
+  if (typeof dockerExecutable !== "string" || !dockerExecutable.trim() ||
+      typeof spawnProcess !== "function") {
+    throw new TypeError("A Docker executable and process adapter are required.");
+  }
+  if (memoryLimit !== "1g" || cpuLimit !== "1" || pidsLimit !== 128) {
+    throw new TypeError("Sandbox resource limits are fixed by the verification policy.");
+  }
+
+  return Object.freeze({
+    isolation: "container",
+    image,
+    async run(request) {
+      const { mode, files } = validateRequest(request);
+      if (request.signal?.aborted) {
+        return { exitCode: 130, timedOut: false, cancelled: true, stdout: "", stderr: "" };
+      }
+
+      const originalStat = await fs.lstat(request.cwd);
+      if (originalStat.isSymbolicLink() || !originalStat.isDirectory()) {
+        throw new TypeError("Sandbox workspace must be a real directory, not a symbolic link.");
+      }
+      const workspaceRoot = await fs.realpath(request.cwd);
+      if (workspaceRoot !== path.resolve(request.cwd) ||
+          workspaceRoot.includes(",") || /[\\r\\n]/.test(workspaceRoot)) {
+        throw new TypeError("Sandbox workspace path cannot be safely mounted by Docker.");
+      }
+
+      const user = typeof process.getuid === "function" && typeof process.getgid === "function"
+        ? [ "--user", `${process.getuid()}:${process.getgid()}` ]
+        : [];
+
+      const args = [
+        "run", "--rm", "--pull=never",
+        "--network=none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges:true",
+        "--pids-limit=128",
+        "--memory=1g",
+        "--memory-swap=1g",
+        "--cpus=1",
+        "--ulimit=nofile=256:256",
+        "--stop-timeout=1",
+        "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
+        ...user,
+        "--mount", `type=bind,source=${workspaceRoot},target=/workspace`,
+        "--workdir=/workspace",
+        "--env=HOME=/tmp",
+        "--env=TMPDIR=/tmp",
+        "--env=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        image,
+        "node",
+        mode,
+        ...files
+      ];
+
+      const result = await runProcess(spawnProcess, dockerExecutable, args, {
+        timeoutMs: request.timeoutMs,
+        signal: request.signal
+      });
+      return {
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+        cancelled: result.cancelled,
+        stdout: result.stdout,
+        stderr: result.stderr
+      };
+    }
+  });
+}
