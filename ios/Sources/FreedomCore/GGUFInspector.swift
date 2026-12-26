@@ -93,7 +93,7 @@ private enum GGUFValue {
     case integers([Int64])
 }
 
-private struct GGUFReader {
+fileprivate struct GGUFReader {
     let data: Data
     var offset = 0
 
