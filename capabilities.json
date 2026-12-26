@@ -46,7 +46,7 @@
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
-        "Initial model weights and model libraries must be downloaded. After the runtime and model assets are cached, offline startup depends on browser storage availability and GPU support."
+        "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets. After those files are cached, offline startup depends on browser storage availability and GPU support."
       ]
     },
     {
