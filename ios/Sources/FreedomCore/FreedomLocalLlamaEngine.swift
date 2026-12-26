@@ -312,8 +312,7 @@ public actor FreedomLocalLlamaEngine {
     }
 
     private var loadedEOS: Int? {
-        // Special-token metadata is retained by the tokenizer's inspection;
-        // the engine receives EOS through this accessor once wired below.
+        // The tokenizer retains the model's EOS token ID from GGUF metadata.
         tokenizer?.eosTokenID
     }
 
