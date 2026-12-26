@@ -25,7 +25,7 @@ test("image and video scenes share one explicit backend selector", () => {
   assert.match(app, /No image backend is enabled/);
   assert.match(app, /const result = await generateProjectImage\(prompt\)/);
   assert.match(app, /generateProjectImage\(scenePrompt\.slice\(0, 1500\)\)/);
-  assert.doesNotMatch(app.slice(app.indexOf("videoGenerationForm?.addEventListener"), app.indexOf("const videoEditing")), /\/agent\/image/);
+  assert.doesNotMatch(app.slice(app.indexOf("videoGenerationForm?.addEventListener"), app.indexOf("const videoCompileForm")), /\/agent\/image/);
 });
 
 test("the Worker and image runtime independently require hosted opt-in", () => {
