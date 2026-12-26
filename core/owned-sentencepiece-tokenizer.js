@@ -101,16 +101,18 @@ export function createOwnedSentencePieceTokenizer({ model } = {}) {
           update(end + 1, state.score + scores[node.tokenId], position, [node.tokenId]);
         }
       }
-      if (matches === 0) {
-        const bytes = encoder.encode(characters[position]);
-        if (bytes.every(byte => byteIds.has(byte))) {
-          const ids = Array.from(bytes, byte => byteIds.get(byte));
-          update(position + 1, state.score + fallbackScore * ids.length, position, ids);
-        } else if (Number.isInteger(unknownId)) {
-          update(position + 1, state.score + fallbackScore, position, [unknownId]);
-        } else {
-          throw new Error("Input contains a character not represented by this tokenizer vocabulary.");
-        }
+      // SentencePiece unigram segmentation must consider fallback as a
+      // competing path even when ordinary vocabulary pieces also match.
+      // Otherwise a very low-scoring piece can incorrectly hide a better
+      // unknown/byte-fallback segmentation.
+      const bytes = encoder.encode(characters[position]);
+      if (bytes.every(byte => byteIds.has(byte))) {
+        const ids = Array.from(bytes, byte => byteIds.get(byte));
+        update(position + 1, state.score + fallbackScore * ids.length, position, ids);
+      } else if (Number.isInteger(unknownId)) {
+        update(position + 1, state.score + fallbackScore, position, [unknownId]);
+      } else if (matches === 0) {
+        throw new Error("Input contains a character not represented by this tokenizer vocabulary.");
       }
     }
 
