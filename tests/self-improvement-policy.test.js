@@ -62,7 +62,7 @@ test("rejects changes to protected security, workflow, dependency, and credentia
     "package.json",
     "config/secrets.json",
     "core/development-cycle.js", "core/model-runtime.js",
-    "desktop/windows-sandbox.js", "desktop/sandboxed-test-runner.js",
+    "desktop/windows-sandbox.js", "desktop/docker-sandbox-adapter.js", "desktop/docker-sandbox-adapter.test.js", "desktop/sandboxed-test-runner.js",
     "desktop/model-development-stages.js", "desktop/model-development-stages.test.js",
     "desktop/runtime.js", "desktop/pairing-manager.js", "desktop/pairing-device-store.js",
     "desktop/freedom-runtime.js", "desktop/development-learning-store.js",
