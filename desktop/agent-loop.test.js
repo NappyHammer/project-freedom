@@ -93,7 +93,7 @@ test("reports failed capability steps from verified execution state", async () =
   });
   assert.equal(modelCalls, 1);
   assert.equal(result.status, "failed");
-  assert.match(result.summary, /^Task failed\\. fail: failed \\(local capability failed\\)$/);
+  assert.match(result.summary, /^Task failed\. fail: failed \(local capability failed\)$/);
   assert.doesNotMatch(result.summary, /completed|succeeded/i);
 });
 
