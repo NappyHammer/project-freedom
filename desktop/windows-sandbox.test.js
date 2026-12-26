@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { buildWindowsSandboxConfiguration, createWindowsSandboxAdapter } from "./windows-sandbox.js";
 
 test("Windows sandbox configuration disables networking and host integrations", () => {
@@ -60,4 +64,60 @@ test("Windows sandbox rejects arbitrary or writable workspace requests", async (
     timeoutMs: 30_000,
     maxOutputBytes: 64 * 1024
   }), /read-only workspace verification request/);
+});
+
+test("runs the fixed verification profile through the Windows Sandbox adapter contract", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-wsb-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = path.join(root, "workspace");
+  const runtime = path.join(root, "runtime");
+  await Promise.all([fs.mkdir(workspace), fs.mkdir(runtime)]);
+  await fs.mkdir(path.join(workspace, "tests"));
+  await fs.writeFile(path.join(workspace, "tests", "example.test.js"), "test('example', () => {});");
+  const nodeExecutable = path.join(runtime, "node.exe");
+  const sandboxExecutable = path.join(root, "WindowsSandbox.exe");
+  await fs.writeFile(nodeExecutable, "test runtime placeholder");
+  await fs.writeFile(sandboxExecutable, "sandbox executable placeholder");
+  let configuration = "";
+
+  const adapter = createWindowsSandboxAdapter({
+    platform: "win32",
+    sandboxExecutable,
+    nodeExecutable,
+    exists: asyncPath => {
+      try { return require("node:fs").existsSync(asyncPath); } catch { return false; }
+    },
+    spawnProcess: (_executable, args) => {
+      const child = new EventEmitter();
+      child.kill = () => {};
+      queueMicrotask(async () => {
+        configuration = await fs.readFile(args[0], "utf8");
+        const mappings = [...configuration.matchAll(/<HostFolder>(.*?)<\\/HostFolder>/g)];
+        const outputRoot = mappings[3][1].replace(/&amp;/g, "&").replace(/&quot;/g, "\"")
+          .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+        await fs.writeFile(path.join(outputRoot, "result.json"), JSON.stringify({
+          exitCode: 0, timedOut: false, stdout: "sandbox pass", stderr: ""
+        }));
+        child.emit("close", 0, null);
+      });
+      return child;
+    }
+  });
+
+  const result = await adapter.run({
+    executable: nodeExecutable,
+    args: ["--test", "tests/example.test.js"],
+    cwd: workspace,
+    filesystemScope: workspace,
+    readOnlyPaths: [workspace],
+    writablePaths: [],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 10_000,
+    maxOutputBytes: 64 * 1024
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.timedOut, false);
+  assert.equal(result.stdout, "sandbox pass");
+  assert.match(configuration, /<Networking>Disable<\\/Networking>/);
 });
