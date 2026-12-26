@@ -20,7 +20,10 @@ private final class RecordingMatrixExecutor: FreedomMatrixMultiplying, @unchecke
 }
 
 final class FreedomLlamaTransformerTests: XCTestCase {
-    private func configuration(contextLength: Int = 8) throws -> FreedomLlamaConfiguration {
+    private func configuration(
+        contextLength: Int = 8,
+        rmsNormEpsilon: Double = 1e-5
+    ) throws -> FreedomLlamaConfiguration {
         try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
             layerCount: 1,
             contextLength: contextLength,
@@ -30,7 +33,8 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             kvHeads: 1,
             headDimension: 2,
             vocabularySize: 4,
-            ropeTheta: 10_000
+            ropeTheta: 10_000,
+            rmsNormEpsilon: rmsNormEpsilon
         ))
     }
 
@@ -49,6 +53,33 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             "blk.0.ffn_up.weight": [Float](repeating: 0, count: 32),
             "blk.0.ffn_down.weight": [Float](repeating: 0, count: 32)
         ]
+    }
+
+    func testModelRMSNormEpsilonChangesFinalNormalization() throws {
+        var modelWeights = weights()
+        modelWeights["token_embd.weight"] = [
+            1, 2, 3, 4,
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+            0, 0, 0, 0
+        ]
+        modelWeights["output.weight"] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        ]
+        let standard = try FreedomLlamaTransformer(
+            configuration: configuration(rmsNormEpsilon: 1e-5),
+            weights: modelWeights
+        )
+        let largerEpsilon = try FreedomLlamaTransformer(
+            configuration: configuration(rmsNormEpsilon: 1),
+            weights: modelWeights
+        )
+        let standardLogits = try standard.forward(tokenID: 0, position: 0).logits
+        let largerEpsilonLogits = try largerEpsilon.forward(tokenID: 0, position: 0).logits
+        XCTAssertNotEqual(standardLogits, largerEpsilonLogits)
     }
 
     func testRunsSingleTokenAndAdvancesGroupedQueryKVCache() throws {
