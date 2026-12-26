@@ -14,8 +14,9 @@ test("scheduled native iOS build cleanup only cancels superseded non-running PR 
   assert.match(workflow, /actions:\s+write/);
   assert.match(workflow, /pull-requests:\s+read/);
   assert.match(workflow, /state: "all"/);
-  assert.match(workflow, /pullRequest\.state === "closed"/);
-  assert.match(workflow, /isClosedPullRequest/);
+  assert.match(workflow, /openPRByBranch/);
+  assert.match(workflow, /isClosedOnly/);
+  assert.match(workflow, /state !== "closed"/);
   assert.match(workflow, /workflows: \["Native iOS build", "Test Project Freedom", "Windows desktop installer"\]/);
   assert.match(workflow, /head\.repo\?\.full_name !==/);
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
