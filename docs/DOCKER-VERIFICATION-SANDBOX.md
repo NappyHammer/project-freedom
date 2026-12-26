@@ -1,6 +1,6 @@
 # Docker-backed verification sandbox
 
-Project Freedom's desktop development workspace can run its fixed JavaScript verification profiles inside a Docker container. The adapter does not execute generated code directly on the host and has no unsandboxed fallback.
+Project Freedom's desktop development workspace can run its fixed JavaScript and Swift verification profiles inside a Docker container. The adapter does not execute generated code directly on the host and has no unsandboxed fallback.
 
 ## Explicit opt-in
 
@@ -44,7 +44,7 @@ Each verification uses a fresh disposable container with:
 - fixed 1 GiB memory, one CPU, 128-process, and file-descriptor limits;
 - a small no-exec temporary filesystem;
 - bounded execution time and captured output, with an explicit forced container-removal attempt after timeout or cancellation;
-- a fixed `node --test` or `node --check` command, with safe relative JavaScript paths only.
+- fixed `node --test` and `node --check` commands with safe relative JavaScript paths, or the fixed `swift test --package-path ios` profile using a separate pinned Swift image.
 
 The host project is not mounted into the container; the runner sees only the disposable copy. Tests cannot mutate the proposed patch during verification. SwiftPM build artifacts are written to a bounded executable tmpfs at `/build`; all other temporary files use the bounded no-exec `/tmp` tmpfs. The Docker socket, host home directory, credentials, and other host paths are not mounted.
 
