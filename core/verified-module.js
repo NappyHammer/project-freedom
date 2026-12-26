@@ -19,7 +19,8 @@ export async function verifyRuntimeBytes(bytes, manifest, cryptoProvider = globa
       manifest.version !== WEBLLM_RELEASE.version ||
       manifest.upstreamCommit !== WEBLLM_RELEASE.upstreamCommit ||
       manifest.file !== "webllm-runtime.js" ||
-      !/^[a-f0-9]{64}$/.test(manifest.sha256 || "")) {
+      !/^[a-f0-9]{64}$/.test(manifest.sha256 || "") ||
+      !Number.isSafeInteger(manifest.bytes) || manifest.bytes !== bytes.byteLength) {
     throw new Error("WebLLM runtime manifest does not match the pinned upstream release.");
   }
 
@@ -66,6 +67,9 @@ export async function loadVerifiedWebLLM({
 
   // Import the exact bytes that passed verification. The service worker
   // separately caches the same-origin source URL for subsequent offline loads.
+  if (typeof URL?.createObjectURL !== "function" || typeof Blob !== "function") {
+    throw new Error("This browser cannot safely import the verified local WebLLM runtime.");
+  }
   const moduleURL = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }));
   try {
     return await importer(moduleURL);
