@@ -11,6 +11,7 @@ import { inspectProject } from "./project-inspector.js";
 import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 import { createDevelopmentLearningStore } from "./development-learning-store.js";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
+import { runDevelopmentCycle } from "../core/development-cycle.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -31,6 +32,7 @@ export function createFreedomDesktopRuntime({
   projectDirectory,
   grantedPermissions = [],
   sandbox,
+  developmentStages,
   ...httpOptions
 } = {}) {
   if (typeof memoryDirectory !== "string" || !memoryDirectory.trim()) {
@@ -42,9 +44,10 @@ export function createFreedomDesktopRuntime({
         "memory.notes.write",
         "development.inspect",
         "development.patch",
-        "development.verify"
+        "development.verify",
+        "development.cycle"
       ].includes(permission))) {
-    throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
+    throw new TypeError("Only recognized capability permissions can be granted to this runtime.");
   }
 
   const learning = createDevelopmentLearningStore(memoryDirectory);
@@ -237,6 +240,46 @@ export function createFreedomDesktopRuntime({
       validateOutput(output) {
         return !!output && typeof output.ok === "boolean" &&
           ["unavailable", "cancelled", "passed", "failed", "timed_out"].includes(output.status);
+      }
+    });
+  }
+
+  if (projectDirectory !== undefined) {
+    capabilities.register({
+      id: "development.improvement.cycle",
+      version: "1.0.0",
+      execution: "local",
+      tasks: ["development.cycle.run"],
+      permissions: ["development.cycle"],
+      description: "Run a bounded inspect-diagnose-propose-verify-measure cycle. It can produce reviewable proposals only; it cannot apply patches, merge, or deploy.",
+      async checkAvailability() {
+        const stageNames = ["inspect", "diagnose", "propose", "verify", "measure"];
+        const stagesReady = developmentStages &&
+          stageNames.every(name => typeof developmentStages[name] === "function");
+        const sandboxReady = sandbox &&
+          ["container", "os-sandbox"].includes(sandbox.isolation) &&
+          typeof sandbox.run === "function";
+        return stagesReady && sandboxReady
+          ? { available: true }
+          : { available: false, reason: "All five trusted stage adapters and an OS-level sandbox adapter are required." };
+      },
+      async execute(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input) ||
+            Object.keys(input).some(key => key !== "task") ||
+            typeof input.task !== "string" || input.task.trim().length < 8) {
+          throw new TypeError("A concrete development-cycle task is required.");
+        }
+        const stages = {
+          ...developmentStages,
+          verify: context => developmentStages.verify({ ...context, sandbox })
+        };
+        return runDevelopmentCycle({ task: input.task, stages });
+      },
+      validateOutput(output) {
+        return !!output && (
+          output.status === "blocked" ||
+          (output.status === "reviewable" && output.applyAuthorized === false)
+        );
       }
     });
   }

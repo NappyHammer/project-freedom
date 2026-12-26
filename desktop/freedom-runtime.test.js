@@ -422,3 +422,93 @@ test("workspace verification invokes only the fixed command through the injected
     assert.deepEqual(captured.writablePaths, [captured.cwd]);
   });
 });
+
+
+test("development cycle is permission-gated, sandbox-required, and proposal-only", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-cycle-project-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await writeFile(path.join(project, "engine.js"), "export const value = 1;\n");
+
+  const stages = {
+    async inspect() {
+      return { ok: true, evidence: "A reproducible local benchmark shows the tokenizer path is slower than baseline." };
+    },
+    async diagnose() {
+      return { ok: true, objective: "Improve tokenizer path performance", rationale: "Reduce repeated normalization work." };
+    },
+    async propose() {
+      return {
+        ok: true,
+        proposal: {
+          objective: "Improve tokenizer path performance",
+          changedFiles: [{ path: "ios/Sources/FreedomCore/Tokenizer.swift", additions: 8, deletions: 3 }]
+        }
+      };
+    },
+    async verify(context) {
+      assert.equal(context.sandbox.isolation, "os-sandbox");
+      return { ok: true, tests: [{ name: "tokenizer regression suite", status: "passed" }] };
+    },
+    async measure() {
+      return { ok: true, metrics: { baseline: 0.7, candidate: 0.8 } };
+    }
+  };
+  const sandbox = { isolation: "os-sandbox", async run() {
+    return { exitCode: 0, timedOut: false, stdout: "", stderr: "" };
+  } };
+
+  await withRuntime({
+    projectDirectory: project,
+    developmentStages: stages,
+    sandbox
+  }, async ({ runtime, base }) => {
+    const list = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const capability = (await list.json()).capabilities.find(item =>
+      item.id === "development.improvement.cycle"
+    );
+    assert.ok(capability);
+    assert.equal(capability.available, false);
+    assert.deepEqual(capability.missingPermissions, ["development.cycle"]);
+  });
+
+  await withRuntime({
+    projectDirectory: project,
+    developmentStages: stages,
+    sandbox,
+    grantedPermissions: ["development.cycle"]
+  }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({ plan: [{
+        id: "cycle",
+        capabilityId: "development.improvement.cycle",
+        task: "development.cycle.run",
+        input: { task: "Improve tokenizer path performance" }
+      }] })
+    });
+    const result = await response.json();
+    assert.equal(result.status, "completed");
+    assert.equal(result.steps[0].output.status, "reviewable");
+    assert.equal(result.steps[0].output.applyAuthorized, false);
+    assert.equal(result.steps[0].output.proposal.changedFiles.length, 1);
+  });
+});
+
+test("development cycle stays unavailable when its sandbox or trusted stages are missing", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-cycle-project-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await withRuntime({
+    projectDirectory: project,
+    grantedPermissions: ["development.cycle"],
+    developmentStages: {}
+  }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const capability = (await response.json()).capabilities.find(item =>
+      item.id === "development.improvement.cycle"
+    );
+    assert.ok(capability);
+    assert.equal(capability.available, false);
+    assert.match(capability.reason, /five trusted stage adapters and an OS-level sandbox/i);
+  });
+});
