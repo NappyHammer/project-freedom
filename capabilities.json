@@ -388,6 +388,38 @@
         "Maximum four files, 200 KB each, and 6,000 combined text characters; the cloud-agent message limit is 12,000 characters.",
         "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys."
       ]
+    },
+    {
+      "id": "ios-local-gguf-inference",
+      "name": "Native on-device GGUF Llama inference",
+      "status": "limited",
+      "runtime": "Project Freedom-owned Swift GGUF v3 Llama inspector, bounded tensor decoder, SentencePiece tokenizer, plain-text local chat session, hardware-aware memory budgets, CPU tensor math, optional Apple Metal quantized matrix-vector kernels, and native iOS Local Models/chat UI",
+      "providers": [
+        "Project Freedom native Swift GGUF/Llama engine",
+        "Apple Metal (optional accelerator)"
+      ],
+      "evidence": [
+        "ios/App/LocalModelSession.swift",
+        "ios/App/LocalModelsView.swift",
+        "ios/Sources/FreedomCore/GGUFInspector.swift",
+        "ios/Sources/FreedomCore/GGUFTensorDecoder.swift",
+        "ios/Sources/FreedomCore/GGUFSentencePieceTokenizer.swift",
+        "ios/Sources/FreedomCore/FreedomLlamaTransformer.swift",
+        "ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift",
+        "ios/Sources/FreedomCore/FreedomMetalTensorExecutor.swift",
+        "ios/Sources/FreedomCore/LocalModelVault.swift",
+        "ios/Tests/FreedomCoreTests/FreedomLocalLlamaEngineTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomLlamaTransformerTests.swift",
+        "docs/NATIVE-GGUF-DECODING.md"
+      ],
+      "limits": [
+        "The native engine currently targets GGUF v3 Llama models with supported tensor layouts and quantization types; other model families and unsupported tensor formats are rejected.",
+        "Model files are imported by the user; no model weights are bundled. Initial model import requires local storage and sufficient free space.",
+        "Peak memory, sustained generation speed, battery use, and thermal behavior vary by device and have not yet passed physical-iPhone acceptance testing.",
+        "Apple Metal acceleration is optional and device-dependent; the CPU path remains the fallback.",
+        "The local chat prompt currently uses a bounded plain-text User/Assistant transcript; model-specific GGUF chat-template rendering is not yet implemented.",
+        "The native iOS model vault and Metal path are separate from the desktop's bounded CPU GGUF reference runtime."
+      ]
     }
   ]
 }

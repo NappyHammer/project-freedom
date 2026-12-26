@@ -47,6 +47,8 @@ The native source and core regression tests are in the repository, and hosted Gi
 
 See [the native iOS roadmap](docs/NATIVE-IOS-ROADMAP.md), [native API contract](docs/NATIVE-API-CONTRACT.md), and [iPhone test plan](docs/IOS-TEST-PLAN.md).
 
+The native iOS app also includes a Project Freedom-owned GGUF v3 Llama inference path: model inspection, bounded tensor decoding, SentencePiece tokenization, CPU generation, and optional Metal acceleration. Import a compatible GGUF model in **Local Models** to use it. This is an early, device-dependent implementation; physical-iPhone memory, thermal, sustained-generation, and real-model numerical acceptance remain outstanding. The iOS engine currently uses a bounded plain-text transcript rather than model-specific chat templates; the desktop runtime is a separate bounded CPU reference path. See [Native GGUF decoding](docs/NATIVE-GGUF-DECODING.md).
+
 ## Free iPhone-only setup
 
 Use the [no-hosting, no-subscription iPhone setup](docs/PHONE-ONLY-FREE-SETUP.md) to run local chat without Memoh, a paid AI provider, or a cloud server. Memoh and PocketPal are optional integrations, not prerequisites. The guide also explains the current iPhone background-execution and native-app release limits.
