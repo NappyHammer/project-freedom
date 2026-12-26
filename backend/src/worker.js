@@ -322,8 +322,7 @@ export class FreedomState {
     if (url.pathname === "/automation/code-patches/enqueue" && request.method === "POST") {
       let body;
       try { body = await request.json(); } catch { return json({ error: "Invalid queue candidate." }, 400); }
-      const pathAllowed = path => ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
-        path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
+      const pathAllowed = path => path === "README.md" || path.startsWith("docs/");
       const headers = typeof body?.patch === "string" ? [...body.patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)] : [];
       const paths = headers.map(match => match[2]);
       const sections = typeof body?.patch === "string" ? body.patch.split(/^diff --git /m).slice(1) : [];
@@ -438,8 +437,7 @@ export class FreedomState {
       let body;
       try { body = await request.json(); }
       catch { return json({ error: "Code candidate must be valid JSON." }, 400); }
-      const allowedCodePath = path => ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
-        path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
+      const allowedCodePath = path => path === "README.md" || path.startsWith("docs/");
       const pathsOk = Array.isArray(body?.paths) && body.paths.length > 0 && body.paths.length <= 12 &&
         body.paths.every(path => typeof path === "string" && path.length <= 180 &&
           /^[A-Za-z0-9._/-]+$/.test(path) && !path.split("/").some(part => !part || part === "." || part === "..") && allowedCodePath(path));
