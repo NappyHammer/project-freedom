@@ -75,31 +75,27 @@ function validateRequest(request) {
   return { executable: "node", commandArgs: request.args };
 }
 
-function boundedCapture(limit = MAX_OUTPUT_BYTES) {
+function boundedCapture(shared, streamName) {
   const chunks = [];
-  const marker = "\n[container output truncated]".slice(0, Math.min(
-    limit, Buffer.byteLength("\n[container output truncated]")
-  ));
-  const markerBytes = Buffer.byteLength(marker);
-  const contentLimit = Math.max(0, limit - markerBytes);
-  let bytes = 0;
-  let truncated = false;
   return {
     push(chunk) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      const remaining = contentLimit - bytes;
-      if (remaining <= 0) {
-        truncated = true;
+      if (shared.remaining <= 0) {
+        if (!shared.truncated) shared.truncatedStream = streamName;
+        shared.truncated = true;
         return;
       }
-      const part = buffer.subarray(0, remaining);
+      const part = buffer.subarray(0, shared.remaining);
       chunks.push(part);
-      bytes += part.length;
-      if (part.length < buffer.length) truncated = true;
+      shared.remaining -= part.length;
+      if (part.length < buffer.length) {
+        if (!shared.truncated) shared.truncatedStream = streamName;
+        shared.truncated = true;
+      }
     },
     text() {
       return Buffer.concat(chunks).toString("utf8") +
-        (truncated ? marker : "");
+        (shared.truncatedStream === streamName ? shared.marker : "");
     }
   };
 }
@@ -118,8 +114,18 @@ function runProcess(spawnProcess, executable, args, options) {
       return;
     }
 
-    const stdout = boundedCapture(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
-    const stderr = boundedCapture(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
+    const outputLimit = options.maxOutputBytes ?? MAX_OUTPUT_BYTES;
+    const marker = "\n[container output truncated]".slice(0, Math.min(
+      outputLimit, Buffer.byteLength("\n[container output truncated]")
+    ));
+    const sharedOutput = {
+      marker,
+      remaining: Math.max(0, outputLimit - Buffer.byteLength(marker)),
+      truncated: false,
+      truncatedStream: null
+    };
+    const stdout = boundedCapture(sharedOutput, "stdout");
+    const stderr = boundedCapture(sharedOutput, "stderr");
     let settled = false;
     let timedOut = false;
     let cancelled = false;
