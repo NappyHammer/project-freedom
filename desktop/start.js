@@ -5,6 +5,7 @@ import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+import { createDockerSandboxAdapter } from "./docker-sandbox-adapter.js";
 import { createNodeOwnedGGUFModelAdapter } from "./owned-gguf-model-adapter.js";
 import { readOwnedGGUFModelConfiguration } from "./owned-gguf-model-config.js";
 import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
@@ -61,6 +62,23 @@ const certificate = await ensureDesktopCertificate({ directory: path.join(dataDi
 const owner = await loadOwnerToken();
 const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
   .split(",").map(value => value.trim()).filter(Boolean);
+const projectDirectory = process.env.FREEDOM_PROJECT_DIRECTORY?.trim();
+const sandboxImage = process.env.FREEDOM_SANDBOX_IMAGE_ID?.trim();
+const swiftSandboxImage = process.env.FREEDOM_SWIFT_SANDBOX_IMAGE_ID?.trim();
+if ((sandboxImage || swiftSandboxImage) && !projectDirectory) {
+  throw new Error("Sandbox image configuration requires an explicitly selected FREEDOM_PROJECT_DIRECTORY.");
+}
+if (swiftSandboxImage && !sandboxImage) {
+  throw new Error("FREEDOM_SWIFT_SANDBOX_IMAGE_ID also requires FREEDOM_SANDBOX_IMAGE_ID.");
+}
+const sandbox = sandboxImage
+  ? createDockerSandboxAdapter({
+      image: sandboxImage,
+      ...(swiftSandboxImage ? { swiftImage: swiftSandboxImage } : {})
+    })
+  : process.platform === "win32"
+    ? createWindowsSandboxAdapter()
+    : undefined;
 const ggufConfiguration = readOwnedGGUFModelConfiguration(process.env);
 const ownedModelAdapter = ggufConfiguration
   ? await createNodeOwnedGGUFModelAdapter(ggufConfiguration)
@@ -74,8 +92,8 @@ const runtime = createFreedomDesktopRuntime({
   allowedOrigins: configuredOrigins,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
   ...(ownedModelAdapter ? { ownedModelAdapter } : {}),
-  sandbox: createWindowsSandboxAdapter(),
-  projectDirectory: process.env.FREEDOM_PROJECT_DIRECTORY || undefined,
+  ...(sandbox ? { sandbox } : {}),
+  ...(projectDirectory ? { projectDirectory } : {}),
   independenceMode: process.env.FREEDOM_INDEPENDENCE_MODE === "1",
   grantedPermissions: (process.env.FREEDOM_GRANTED_PERMISSIONS || "")
     .split(",").map(permission => permission.trim()).filter(Boolean),
