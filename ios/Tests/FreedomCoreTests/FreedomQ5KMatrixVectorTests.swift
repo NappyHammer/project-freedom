@@ -55,6 +55,47 @@ final class FreedomQ5KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(result, [4352, 4352])
     }
 
+    func testMatchesGGMLReferenceForMixedScalesMinsAndFifthBits() throws {
+        var payload = Data(repeating: 0, count: 176)
+        payload[0] = 0x00
+        payload[1] = 0x40 // d = 2
+        payload[2] = 0x00
+        payload[3] = 0x38 // dmin = 0.5
+        for index in 0..<4 {
+            payload[4 + index] = UInt8(index + 2)
+            payload[8 + index] = UInt8(index + 1)
+        }
+        for index in 0..<32 {
+            payload[16 + index] = 0x03 // fifth bits for subgroups 0 and 1
+            payload[48 + index] = 0x32 // q0 = 2, q1 = 3
+            payload[80 + index] = 0x54 // q2 = 4, q3 = 5
+        }
+
+        let tensor = GGUFTensorDescriptor(
+            name: "q5k-reference",
+            dimensions: [256, 1],
+            ggmlType: 13,
+            offset: 0
+        )
+        let row = try FreedomQ5KMatrixVector.decodeRow(
+            tensor, from: payload, tensorDataStart: 0,
+            row: 0, rows: 1, columns: 256
+        )
+        // Fixed values from GGML dequantize_row_q5_K, including qh's
+        // fifth-bit contribution for the first two 32-value subgroups.
+        XCTAssertEqual(Array(row[0..<32]), [Float](repeating: 71.5, count: 32))
+        XCTAssertEqual(Array(row[32..<64]), [Float](repeating: 113, count: 32))
+        XCTAssertEqual(Array(row[64..<96]), [Float](repeating: 30.5, count: 32))
+        XCTAssertEqual(Array(row[96..<128]), [Float](repeating: 48, count: 32))
+        XCTAssertEqual(Array(row[128..<256]), [Float](repeating: 0, count: 128))
+
+        let result = try FreedomQ5KMatrixVector.multiply(
+            tensor, from: payload, tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        )
+        XCTAssertEqual(result, [8416])
+    }
+
     func testRejectsTruncatedQ5KPayloadAndInvalidInput() {
         let tensor = GGUFTensorDescriptor(name: "q5_k", dimensions: [256, 1], ggmlType: 13, offset: 0)
         XCTAssertThrowsError(try FreedomQ5KMatrixVector.multiply(
