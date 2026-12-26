@@ -4,7 +4,7 @@ test("main thread and model worker use the same integrity-verified WebLLM runtim
   assert.match(modelWorker, /loadVerifiedWebLLM/);
   assert.ok(verifiedModule.includes("version: " + String.fromCharCode(34) + "0.2.89" + String.fromCharCode(34)));
   assert.match(verifiedModule, /upstreamCommit: "[a-f0-9]{40}"/);
-  assert.match(serviceWorker, /vendor\\/webllm-runtime\\.js/);
+  assert.ok(serviceWorker.includes("./vendor/webllm-runtime.js"));
 });
 
 test("a non-shader-f16 model is available as the iPhone compatibility fallback", () => {
