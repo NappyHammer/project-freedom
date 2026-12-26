@@ -7,7 +7,7 @@ on:
       - ".github/workflows/ios-build.yml"
       - ".circleci/config.yml"
   push:
-    branches: [main]
+    branches: [main, integration/firebase-local-photos-rebased]
     paths:
       - "ios/**"
       - ".github/workflows/ios-build.yml"
