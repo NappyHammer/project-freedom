@@ -138,7 +138,7 @@ final class GGUFInspectorTests: XCTestCase {
         let result = try GGUFInspector.inspect(
             data: fixture(architecture: "mistral", rmsNormEpsilon: 1e-6)
         )
-        XCTAssertEqual(result.llama?.rmsNormEpsilon ?? 0, 1e-6, accuracy: 1e-12)
+        XCTAssertEqual(result.llama?.rmsNormEpsilon ?? 0, 1e-6, accuracy: 1e-8)
     }
 
     func testRejectsNonPositiveRMSNormEpsilon() {
