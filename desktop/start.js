@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { lstat, open, readFile } from "node:fs/promises";
+import { chmod, lstat, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
