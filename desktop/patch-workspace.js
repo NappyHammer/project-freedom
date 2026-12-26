@@ -14,7 +14,7 @@ const PROTECTED = [
   /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|agent-loop|verified-module)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|certificate-manager)(?:\.test)?\.js$/,
   /^desktop\/(?:development-learning-store|freedom-runtime|model-development-stages|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
-  /^desktop\/windows\//,,
+  /^desktop\/windows\//,
   /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
@@ -39,6 +39,11 @@ function validPath(value) {
 }
 function protectedPath(value) {
   return PROTECTED.some(pattern => pattern.test(value)) || SECRET.test(value);
+}
+function readProtectedPath(value) {
+  // SwiftPM's manifest is required for the fixed offline verification profile.
+  // It is copied/read for verification but remains immutable to every patch.
+  return protectedPath(value) && value !== "ios/Package.swift";
 }
 function digest(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -111,7 +116,7 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
         if (baseline.size >= limits.maxFiles || totalBytes >= limits.maxTotalBytes || visitedEntries >= limits.maxEntries) break;
         visitedEntries += 1;
         const relative = current.relative ? current.relative + "/" + entry.name : entry.name;
-        if (!validPath(relative) || protectedPath(relative) || SECRET.test(relative) || entry.isSymbolicLink()) continue;
+        if (!validPath(relative) || readProtectedPath(relative) || SECRET.test(relative) || entry.isSymbolicLink()) continue;
         const sourcePath = path.join(current.source, entry.name);
         if (entry.isDirectory()) {
           if (!SKIP.has(entry.name) && current.depth < limits.maxDepth) {
@@ -150,7 +155,7 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
   }
   async function readFile(relative) {
     assertOpen();
-    if (!validPath(relative) || protectedPath(relative)) throw new TypeError("Unsafe or protected workspace path.");
+    if (!validPath(relative) || readProtectedPath(relative)) throw new TypeError("Unsafe or protected workspace path.");
     const target = path.join(root, relative);
     const stat = await fs.lstat(target);
     if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("Workspace file is not a regular file.");
