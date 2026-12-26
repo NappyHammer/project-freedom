@@ -276,7 +276,7 @@ export function createDockerSandboxAdapter({
         "--workdir=/workspace",
         "--env=HOME=/tmp",
         "--env=TMPDIR=/tmp",
-        "--env=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "--env=PATH=/usr/local/swift/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         image,
         executable,
         ...commandArgs

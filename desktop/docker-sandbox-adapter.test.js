@@ -52,6 +52,32 @@ test("requires an immutable local image ID or digest", () => {
   }));
 });
 
+test("accepts only the fixed Swift package test command", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  const fake = successfulSpawn();
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const result = await sandbox.run({
+    executable: "swift",
+    args: ["test", "--package-path", "ios"],
+    cwd: workspace.root,
+    filesystemScope: workspace.root,
+    writablePaths: [workspace.root],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 120_000,
+    maxOutputBytes: 64 * 1024
+  });
+  assert.equal(result.exitCode, 0);
+  const call = fake.calls[0];
+  assert.ok(call.args.includes("--network=none"));
+  assert.ok(call.args.includes("swift"));
+  assert.ok(call.args.includes("test"));
+  assert.ok(call.args.includes("--package-path"));
+  assert.ok(call.args.includes("ios"));
+  assert.ok(call.args.includes("--env=PATH=/usr/local/swift/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
+});
+
 test("checks only the pinned local image and never pulls it", async () => {
   const availableFake = successfulSpawn({ stdout: "image exists" });
   const available = createDockerSandboxAdapter({ image, spawnProcess: availableFake.spawnProcess });
@@ -132,6 +158,9 @@ test("rejects network, extra writable paths, arbitrary commands and unsafe paths
   await assert.rejects(() => sandbox.run({ ...base, args: ["--eval", "process.exit(0)"] }), /unsupported Node command/);
   await assert.rejects(() => sandbox.run({ ...base, args: ["--test", "../outside.test.js"] }), /unsupported Node command/);
   await assert.rejects(() => sandbox.run({ ...base, args: ["--test", "src/engine.js"] }), /unsupported Node command/);
+  await assert.rejects(() => sandbox.run({
+    ...base, executable: "swift", args: ["run", "--package-path", "ios"]
+  }), /fixed Swift package test command/);
   assert.equal(fake.calls.length, 0);
 });
 

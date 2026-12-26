@@ -36,6 +36,46 @@ test("uses a fixed Node test command and disables network access", async () => {
   assert.equal(captured.executable.endsWith("node") || captured.executable.endsWith("node.exe"), true);
 });
 
+test("runs only the fixed Swift package test profile from the isolated workspace", async () => {
+  const swiftWorkspace = {
+    ...workspace,
+    async readFile(relative) {
+      assert.equal(relative, "ios/Package.swift");
+      return "// Swift package manifest";
+    }
+  };
+  let captured;
+  const result = await runWorkspaceVerification({
+    workspace: swiftWorkspace,
+    sandbox: {
+      isolation: "container",
+      async checkAvailability({ profile }) {
+        assert.equal(profile, "swift-test");
+        return { available: true };
+      },
+      async run(request) {
+        captured = request;
+        return { exitCode: 0, timedOut: false, stdout: "Swift tests passed", stderr: "" };
+      }
+    },
+    profile: "swift-test"
+  });
+  assert.equal(result.status, "passed");
+  assert.equal(captured.executable, "swift");
+  assert.deepEqual(captured.args, ["test", "--package-path", "ios"]);
+  assert.equal(captured.networkAccess, false);
+  assert.deepEqual(captured.environment, {});
+  assert.deepEqual(captured.writablePaths, [workspace.root]);
+});
+
+test("Swift verification refuses a missing package manifest", async () => {
+  await assert.rejects(() => runWorkspaceVerification({
+    workspace: { ...workspace, async readFile() { throw new Error("missing"); } },
+    sandbox: { isolation: "container", async run() { throw new Error("must not run"); } },
+    profile: "swift-test"
+  }), /ios\/Package.swift/);
+});
+
 test("rejects arbitrary commands, traversal paths, and unsafe test paths", async () => {
   const sandbox = { isolation: "container", async run() {
     throw new Error("must not be called");
