@@ -23,11 +23,11 @@ test('iOS workflow generates the project where xcodebuild looks for it', async (
 
 test('stale iOS build cleanup protects fresh runs and rechecks the current PR head', async () => {
   const workflow = await read('.github/workflows/cancel-stale-ios-builds.yml');
-  assert.match(workflow, /minimumStaleAgeMs = 5 \\* 60 \\* 1000/);
-  assert.match(workflow, /Date\\.now\\(\\) - Date\\.parse\\(run\\.created_at\\) >= minimumStaleAgeMs/);
-  assert.match(workflow, /github\\.rest\\.pulls\\.get/);
-  assert.match(workflow, /refreshedPullRequest\\.data\\.head\\.sha !== currentHeadSha/);
-  assert.match(workflow, /Date\\.now\\(\\) - Date\\.parse\\(latest\\.data\\.created_at\\) < minimumStaleAgeMs/);
+  assert.match(workflow, /minimumStaleAgeMs = 5 \* 60 \* 1000/);
+  assert.match(workflow, /Date\.now\(\) - Date\.parse\(run\.created_at\) >= minimumStaleAgeMs/);
+  assert.match(workflow, /github\.rest\.pulls\.get/);
+  assert.match(workflow, /refreshedPullRequest\.data\.head\.sha !== currentHeadSha/);
+  assert.match(workflow, /Date\.now\(\) - Date\.parse\(latest\.data\.created_at\) < minimumStaleAgeMs/);
 });
 
 test('iPhone distribution uses guarded Apple cloud signing', async () => {
