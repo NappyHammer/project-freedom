@@ -25,6 +25,9 @@ targets:
         CFBundleDisplayName: Project Freedom
         LSApplicationCategoryType: public.app-category.productivity
         UILaunchScreen: {}
+        FIREBASE_API_KEY: $(FIREBASE_API_KEY)
+        FIREBASE_PROJECT_ID: project-freedom-6fc98
+        FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
         FREEDOM_APP_ORIGIN: https://nappyhammer.github.io
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
