@@ -7,6 +7,7 @@ The repository includes a Node.js desktop host, browser-based owner dashboard, H
 - For manual development launch: Node.js 22 or later and OpenSSL on PATH.
 - For the packaged Windows installer: no separate Node.js or OpenSSL installation is required; both runtimes are bundled.
 - iPhone and desktop on a mutually reachable network.
+- A compatible local OpenAI-compatible inference endpoint configured for the desktop runtime. The current adapter may use a separate local model process; Project Freedom-managed bundled inference is still under development.
 - An operating-system firewall rule allowing the desktop host if prompted.
 
 ## Start the desktop host
