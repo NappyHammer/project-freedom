@@ -44,7 +44,7 @@ function successfulSpawn({ stdout = "tests passed", stderr = "", exitCode = 0 } 
 }
 
 test("requires an immutable local image ID or digest", () => {
-  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine" }), /immutable sha256/);
+  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine" }), /immutable.*image ID/i);
   assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine@latest" }), /immutable sha256/);
   assert.doesNotThrow(() => createDockerSandboxAdapter({ image }));
   assert.doesNotThrow(() => createDockerSandboxAdapter({
@@ -79,6 +79,8 @@ test("accepts only the fixed Swift package test command", async t => {
   assert.ok(call.args.includes("--package-path"));
   assert.ok(call.args.includes("ios"));
   assert.ok(call.args.includes("--env=PATH=/usr/local/swift/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
+  assert.ok(call.args.includes("--tmpfs=/build:rw,nosuid,nodev,size=512m"));
+  assert.ok(call.args.some(value => value.endsWith(",target=/workspace,readonly")));
 });
 
 test("requires a separate pinned image for Swift verification", async () => {
@@ -155,7 +157,7 @@ test("runs the fixed verification command in a locked-down, networkless containe
     "tests/engine.test.js"
   ]) assert.ok(call.args.includes(flag), "missing Docker isolation flag: " + flag);
   assert.ok(call.args.includes("--mount"));
-  assert.ok(call.args.includes("--tmpfs=/build:rw,nosuid,nodev,size=512m"));
+
   const canonicalRoot = await fs.realpath(workspace.root);
   assert.ok(call.args.includes("type=bind,source=" + canonicalRoot + ",target=/workspace,readonly"));
   assert.equal(call.args.includes("--privileged"), false);
