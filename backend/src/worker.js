@@ -38,6 +38,18 @@ function nextTaskAlarmAt(tasks, now = Date.now()) {
   return deadlines.length ? Math.min(...deadlines) : null;
 }
 
+async function scheduleBackgroundAlarm(storage, now = Date.now()) {
+  const tasks = (await storage.get("tasks")) || [];
+  const actions = (await storage.get("actions")) || [];
+  const taskAlarm = nextTaskAlarmAt(tasks, now);
+  const actionAlarm = actions.some(action => action.status === "approved_waiting_for_executor")
+    ? now + 1000
+    : null;
+  const deadlines = [taskAlarm, actionAlarm].filter(value => Number.isFinite(value));
+  if (deadlines.length) await storage.setAlarm(Math.min(...deadlines));
+  else await storage.deleteAlarm();
+}
+
 async function sha256Text(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -1006,15 +1018,11 @@ export class FreedomState {
         }
         return { status: 200, task };
       });
-      if (result.error) return json({ error: result.error }, result.status);
-      if (["approve", "retry"].includes(action)) {
-        await this.state.storage.setAlarm(Date.now() + 1000);
-      } else if (["claim", "renew"].includes(action) && result.task?.leaseExpiresAt) {
-        await this.state.storage.setAlarm(Date.parse(result.task.leaseExpiresAt));
-      } else if (action === "fail") {
-        const nextTaskAlarm = nextTaskAlarmAt((await this.state.storage.get("tasks")) || []);
-        if (nextTaskAlarm !== null) await this.state.storage.setAlarm(nextTaskAlarm);
+      if (result.error) {
+        await scheduleBackgroundAlarm(this.state.storage);
+        return json({ error: result.error }, result.status);
       }
+      await scheduleBackgroundAlarm(this.state.storage);
       return json({ task: publicTask(result.task), ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
     }
     return json({ error: "Not found." }, 404);
@@ -1118,14 +1126,7 @@ export class FreedomState {
       }
     }));
 
-    const remaining = (await this.state.storage.get("tasks")) || [];
-    const actionsAfterExecution = (await this.state.storage.get("actions")) || [];
-    const taskAlarm = nextTaskAlarmAt(remaining);
-    const actionAlarm = actionsAfterExecution.some(action => action.status === "approved_waiting_for_executor")
-      ? Date.now() + 1000
-      : null;
-    const nextAlarm = [taskAlarm, actionAlarm].filter(value => Number.isFinite(value));
-    if (nextAlarm.length) await this.state.storage.setAlarm(Math.min(...nextAlarm));
+    await scheduleBackgroundAlarm(this.state.storage);
   }
 }
 
