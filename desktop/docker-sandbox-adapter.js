@@ -207,7 +207,9 @@ export function createDockerSandboxAdapter({
         throw new TypeError("Sandbox workspace must be a real directory, not a symbolic link.");
       }
       const workspaceRoot = await fs.realpath(request.cwd);
-      if (workspaceRoot !== path.resolve(request.cwd) ||
+      const canonicalStat = await fs.stat(workspaceRoot);
+      if (!path.isAbsolute(workspaceRoot) ||
+          canonicalStat.dev !== originalStat.dev || canonicalStat.ino !== originalStat.ino ||
           workspaceRoot.includes(",") || /[\\r\\n]/.test(workspaceRoot)) {
         throw new TypeError("Sandbox workspace path cannot be safely mounted by Docker.");
       }
