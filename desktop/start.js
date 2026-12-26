@@ -6,6 +6,7 @@ import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
 import { createNodeOwnedGGUFModelAdapter } from "./owned-gguf-model-adapter.js";
+import { readOwnedGGUFModelConfiguration } from "./owned-gguf-model-config.js";
 import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
@@ -60,6 +61,10 @@ const certificate = await ensureDesktopCertificate({ directory: path.join(dataDi
 const owner = await loadOwnerToken();
 const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
   .split(",").map(value => value.trim()).filter(Boolean);
+const ggufConfiguration = readOwnedGGUFModelConfiguration(process.env);
+const ownedModelAdapter = ggufConfiguration
+  ? await createNodeOwnedGGUFModelAdapter(ggufConfiguration)
+  : undefined;
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
   host: "0.0.0.0",
