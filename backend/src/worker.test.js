@@ -1144,6 +1144,13 @@ test("task audit events are written atomically without storing task details", as
   assert.deepEqual(audit.data.events.map(event => event.event), ["completed", "claimed", "approved", "created"]);
   assert.equal(JSON.stringify(audit.data.events).includes("Sensitive task details"), false);
   assert.equal(JSON.stringify(audit.data.events).includes("Private task title"), false);
+  const completedEvent = audit.data.events[0];
+  const expectedDigest = [...new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode("Completed.")
+  ))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  assert.equal(completedEvent.resultSha256, expectedDigest);
+  assert.equal(completedEvent.resultLength, "Completed.".length);
+  assert.equal(completedEvent.attempt, 1);
   assert.ok(audit.data.events.every(event => event.entityType === "task" && event.entityId === created.data.task.id));
 });
 
@@ -1252,7 +1259,8 @@ test("execution fails closed if a task changes after the user approved it", asyn
   assert.equal(claim.response.status, 409);
   assert.match(claim.data.error, /approve it again/);
   const listed = await call(env, "/tasks");
-  assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
+  assert.equal(listed.data.tasks[0].status, "awaiting_approval");
+  assert.match(listed.data.tasks[0].lastError, /approve it again/);
 });
 
 test("approval digests remain server-side across task API responses", async () => {
@@ -2135,7 +2143,10 @@ test("failed background tasks record an error and do not retry in a loop", async
   assert.equal(modelCalls, 1);
   assert.equal(data.tasks[0].status, "approved_waiting_for_executor");
   assert.match(data.tasks[0].lastError, /quota/);
-  assert.equal(await state.state.storage.getAlarm(), null);
+  assert.equal(data.tasks[0].attempts, 1);
+  assert.equal(data.tasks[0].automaticRetries, 1);
+  assert.ok(Date.parse(data.tasks[0].retryAt) > Date.now());
+  assert.equal(await state.state.storage.getAlarm(), Date.parse(data.tasks[0].retryAt));
 });
 
 
@@ -2473,6 +2484,188 @@ test("cloud conversation storage refuses overflow instead of silently pruning ol
   const conversations = await listed.json();
   assert.equal(conversations.conversations.length, 50);
   assert.ok(conversations.conversations.some(item => item.id === "thread_0"));
+});
+
+
+test("Durable Object alarms recover expired leases and stop after bounded automatic retries", async () => {
+  const storage = new MemoryStorage();
+  const state = new FreedomState({ storage }, {});
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Recover and retry safely" })
+  }));
+  const created = await createdResponse.json();
+  await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+
+  // No AI binding is configured in this fixture, so each run fails deterministically.
+  await state.alarm();
+  let task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "approved_waiting_for_executor");
+  assert.equal(task.attempts, 1);
+  assert.equal(task.automaticRetries, 1);
+  assert.ok(Date.parse(task.retryAt) > Date.now());
+  assert.ok(await storage.getAlarm());
+
+  task.retryAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", [task]);
+  await state.alarm();
+  task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "approved_waiting_for_executor");
+  assert.equal(task.attempts, 2);
+  assert.equal(task.automaticRetries, 2);
+
+  task.retryAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", [task]);
+  await state.alarm();
+  task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "failed");
+  assert.equal(task.attempts, 3);
+  assert.equal(task.automaticRetries, 2);
+  assert.ok(task.failedAt);
+  assert.equal(task.retryAt, undefined);
+  assert.equal(await storage.getAlarm(), null);
+
+  const audit = await (await state.fetch(new Request("https://state/audit"))).json();
+  const failures = audit.events.filter(event => event.entityId === created.task.id && event.event === "failed");
+  assert.equal(failures.length, 3);
+  assert.equal(failures.filter(event => event.terminal === true).length, 1);
+});
+
+test("stale and legacy approvals return to awaiting approval without a repeating alarm", async () => {
+  for (const mutation of ["legacy", "changed-payload", "expired-lease"]) {
+    const storage = new MemoryStorage();
+    const state = new FreedomState({ storage }, {});
+    const createdResponse = await state.fetch(new Request("https://state/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Approval recovery " + mutation, details: "Original details." })
+    }));
+    const created = await createdResponse.json();
+    await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+
+    const tasks = await storage.get("tasks");
+    if (mutation === "legacy") {
+      delete tasks[0].approvedPayloadDigest;
+    } else {
+      tasks[0].details = "Changed after approval.";
+      if (mutation === "expired-lease") {
+        tasks[0].status = "running";
+        tasks[0].leaseToken = "expired-lease-token";
+        tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+      }
+    }
+    await storage.put("tasks", tasks);
+
+    const claim = await state.fetch(new Request(
+      "https://state/tasks/" + created.task.id + "/claim", { method: "POST" }
+    ));
+    assert.equal(claim.status, 409, mutation);
+    const stored = (await storage.get("tasks"))[0];
+    assert.equal(stored.status, "awaiting_approval", mutation);
+    assert.equal(stored.approvedAt, null, mutation);
+    assert.equal(stored.approvedPayloadDigest, undefined, mutation);
+    assert.equal(stored.leaseToken, undefined, mutation);
+    assert.equal(stored.leaseExpiresAt, undefined, mutation);
+    assert.match(stored.lastError, /Review and approve it again/, mutation);
+    assert.equal(await storage.getAlarm(), null, mutation);
+
+    const audit = await (await state.fetch(new Request("https://state/audit"))).json();
+    assert.ok(audit.events.some(event =>
+      event.entityId === created.task.id &&
+      event.event === "approval_invalidated" &&
+      event.status === "awaiting_approval" &&
+      event.terminal === true
+    ), mutation);
+
+    const reapproved = await state.fetch(new Request(
+      "https://state/tasks/" + created.task.id + "/approve", { method: "POST" }
+    ));
+    assert.equal(reapproved.status, 200, mutation);
+    const afterApproval = (await storage.get("tasks"))[0];
+    assert.equal(afterApproval.status, "approved_waiting_for_executor", mutation);
+    assert.equal(afterApproval.automaticRetries, 0, mutation);
+    assert.equal(afterApproval.lastError, undefined, mutation);
+  }
+});
+
+test("manual retry restarts the bounded retry budget after a terminal failure", async () => {
+  const storage = new MemoryStorage();
+  const state = new FreedomState({ storage }, {});
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Manual retry after failure" })
+  }));
+  const created = await createdResponse.json();
+  await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+  for (let index = 0; index < 3; index++) {
+    const claimResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/claim", { method: "POST" }));
+    const claim = await claimResponse.json();
+    const failResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/fail", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ leaseToken: claim.leaseToken, error: "Deterministic failure." })
+    }));
+    assert.equal(failResponse.status, 200);
+    if (index < 2) {
+      const tasks = await storage.get("tasks");
+      tasks[0].retryAt = new Date(Date.now() - 1000).toISOString();
+      await storage.put("tasks", tasks);
+    }
+  }
+  let task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "failed");
+  assert.equal(task.attempts, 3);
+  const retryResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/retry", { method: "POST" }));
+  assert.equal(retryResponse.status, 200);
+  task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "approved_waiting_for_executor");
+  assert.equal(task.automaticRetries, 0);
+  assert.equal(task.attempts, 3);
+  assert.equal(task.lastError, undefined);
+  assert.equal(task.retryAt, undefined);
+});
+
+test("cancelling a running task invalidates its lease and prevents stale completion", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Cancel active execution" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const cancelled = await call(env, `/tasks/${created.data.task.id}/cancel`, { method: "POST" });
+  assert.equal(cancelled.response.status, 200);
+  assert.equal(cancelled.data.task.status, "cancelled");
+  const stale = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Must not be stored." }
+  });
+  assert.equal(stale.response.status, 409);
+});
+
+
+test("the alarm reclaims an expired task lease and invalidates the stale worker token", async () => {
+  const storage = new MemoryStorage();
+  const state = new FreedomState({ storage }, {});
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Recover an abandoned lease" })
+  }));
+  const created = await createdResponse.json();
+  await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+  const firstClaimResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/claim", { method: "POST" }));
+  const firstClaim = await firstClaimResponse.json();
+
+  const tasks = await storage.get("tasks");
+  tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", tasks);
+  await state.alarm();
+
+  const recovered = (await storage.get("tasks"))[0];
+  assert.equal(recovered.status, "approved_waiting_for_executor");
+  assert.equal(recovered.attempts, 2);
+  assert.equal(recovered.automaticRetries, 2);
+  assert.ok(recovered.retryAt);
+  const staleCompletion = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/complete", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ leaseToken: firstClaim.leaseToken, output: "Stale output." })
+  }));
+  assert.equal(staleCompletion.status, 409);
 });
 
 
