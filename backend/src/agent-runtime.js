@@ -22,10 +22,13 @@ export function resolveImageModelId(env = {}) {
  * Generate a single image using the configured Cloudflare Workers AI model.
  * The caller enforces per-user rate limits and authentication.
  */
-export async function generateAgentImage({ env, prompt }) {
+export async function generateAgentImage({ env, prompt, allowHostedProvider = false }) {
   const description = String(prompt || "").trim();
   if (description.length < 3 || description.length > 1500) {
     throw new Error("Image prompts must be 3–1,500 characters.");
+  }
+  if (allowHostedProvider !== true) {
+    throw new Error("Hosted image generation requires explicit user opt-in.");
   }
   if (!env?.AI || typeof env.AI.run !== "function") {
     throw new Error("Cloud image generation is not enabled on this Worker.");
