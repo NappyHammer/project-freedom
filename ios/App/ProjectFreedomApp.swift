@@ -6,6 +6,8 @@ import Security
 import UniformTypeIdentifiers
 import PhotosUI
 import Vision
+import ImageIO
+import QuickLook
 import FreedomCore
 
 @main
@@ -1065,6 +1067,16 @@ private struct ToolsHubView: View {
         List {
             Section {
                 NavigationLink {
+                    PhotosLibraryView()
+                } label: {
+                    Label("Photos", systemImage: "photo.on.rectangle")
+                }
+                NavigationLink {
+                    FilesLibraryView()
+                } label: {
+                    Label("Files", systemImage: "folder")
+                }
+                NavigationLink {
                     LocalCalendarView()
                 } label: {
                     Label("Calendar & Reminders", systemImage: "calendar")
@@ -1696,5 +1708,285 @@ private struct JSONExportDocument: FileDocument {
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+
+private struct PhotosLibraryView: View {
+    private struct Thumbnail: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
+
+    @State private var selectedItems: [PhotosPickerItem] = []
+    @State private var thumbnails: [Thumbnail] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    private let maximumSelection = 12
+    private let maximumSourceBytes = 50 * 1024 * 1024
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Choose photos from your Apple photo library. Only the items you select are shared with Freedom.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                PhotosPicker(
+                    selection: $selectedItems,
+                    maxSelectionCount: maximumSelection,
+                    matching: .images,
+                    photoLibrary: .shared()
+                ) {
+                    Label("Select Photos", systemImage: "photo.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                if isLoading {
+                    ProgressView("Preparing photo previews…")
+                        .frame(maxWidth: .infinity)
+                } else if thumbnails.isEmpty {
+                    ContentUnavailableView(
+                        "No photos selected",
+                        systemImage: "photo.on.rectangle",
+                        description: Text("Select up to 12 photos to see them here.")
+                    )
+                } else {
+                    Text("\(thumbnails.count) selected")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(thumbnails) { thumbnail in
+                            Image(uiImage: thumbnail.image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(height: 112)
+                                .frame(maxWidth: .infinity)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Photos")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: selectedItems) { _, items in
+            Task { await loadThumbnails(items) }
+        }
+        .alert("Photos", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    @MainActor
+    private func loadThumbnails(_ items: [PhotosPickerItem]) async {
+        isLoading = true
+        defer { isLoading = false }
+        var loaded: [Thumbnail] = []
+        for item in items.prefix(maximumSelection) {
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      data.count <= maximumSourceBytes,
+                      let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+                    continue
+                }
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 640
+                ]
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                    continue
+                }
+                loaded.append(Thumbnail(image: UIImage(cgImage: image)))
+            } catch {
+                errorMessage = "One or more selected photos could not be previewed."
+            }
+        }
+        thumbnails = loaded
+    }
+}
+
+private struct FilesLibraryView: View {
+    private struct ImportedFile: Identifiable {
+        let id: String
+        let name: String
+        let url: URL
+        let size: Int64
+
+        var formattedSize: String {
+            ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+        }
+    }
+
+    @State private var files: [ImportedFile] = []
+    @State private var isImporting = false
+    @State private var previewURL: URL?
+    @State private var errorMessage: String?
+
+    private let maximumFiles = 20
+    private let maximumFileBytes: Int64 = 25 * 1024 * 1024
+    private let maximumTotalBytes: Int64 = 100 * 1024 * 1024
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    isImporting = true
+                } label: {
+                    Label("Import from Files", systemImage: "folder.badge.plus")
+                }
+                .disabled(files.count >= maximumFiles)
+                if files.isEmpty {
+                    ContentUnavailableView(
+                        "No imported files",
+                        systemImage: "folder",
+                        description: Text("Import documents or other files from the Files app or iCloud Drive.")
+                    )
+                    .listRowSeparator(.hidden)
+                } else {
+                    ForEach(files) { file in
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(file.name)
+                                    .lineLimit(1)
+                                Text(file.formattedSize)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                previewURL = file.url
+                            } label: {
+                                Image(systemName: "eye")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Preview \(file.name)")
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                delete(file)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("Imported files are copied into Freedom's private app storage. The library is limited to 20 files and 100 MB total. Delete a copy here to remove it from Freedom.")
+            }
+        }
+        .navigationTitle("Files")
+        .navigationBarTitleDisplayMode(.inline)
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true,
+            onCompletion: handleImport
+        )
+        .quickLookPreview($previewURL)
+        .task { loadFiles() }
+        .alert("Files", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private var libraryDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FreedomFiles", isDirectory: true)
+    }
+
+    @MainActor
+    private func loadFiles() {
+        do {
+            try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
+            let urls = try FileManager.default.contentsOfDirectory(
+                at: libraryDirectory,
+                includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            )
+            files = urls.compactMap { url in
+                guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                      values.isRegularFile == true,
+                      let size = values.fileSize else { return nil }
+                return ImportedFile(id: url.lastPathComponent, name: url.lastPathComponent, url: url, size: Int64(size))
+            }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        } catch {
+            errorMessage = "Freedom could not open its private file library."
+        }
+    }
+
+    @MainActor
+    private func handleImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            importFiles(urls)
+        case .failure:
+            errorMessage = "The file selection was cancelled or could not be opened."
+        }
+    }
+
+    @MainActor
+    private func importFiles(_ urls: [URL]) {
+        guard files.count + urls.count <= maximumFiles else {
+            errorMessage = "Freedom's file library can hold up to 20 files."
+            return
+        }
+        var totalBytes = files.reduce(Int64(0)) { $0 + $1.size }
+        var importedCount = 0
+        for source in urls {
+            let accessed = source.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { source.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true,
+                      let fileSize = values.fileSize else { continue }
+                let size = Int64(fileSize)
+                guard size > 0, size <= maximumFileBytes,
+                      totalBytes <= maximumTotalBytes - size else { continue }
+                try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
+                let destination = libraryDirectory
+                    .appendingPathComponent(UUID().uuidString)
+                    .appendingPathExtension(source.pathExtension)
+                try FileManager.default.copyItem(at: source, to: destination)
+                totalBytes += size
+                importedCount += 1
+            } catch {
+                continue
+            }
+        }
+        loadFiles()
+        if importedCount == 0 && !urls.isEmpty {
+            errorMessage = "No files were imported. Files must be regular files, no larger than 25 MB each, and fit within the 100 MB library limit."
+        }
+    }
+
+    @MainActor
+    private func delete(_ file: ImportedFile) {
+        do {
+            try FileManager.default.removeItem(at: file.url)
+            files.removeAll { $0.id == file.id }
+        } catch {
+            errorMessage = "Freedom could not remove that imported file."
+        }
     }
 }
