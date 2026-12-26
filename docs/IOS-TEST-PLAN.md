@@ -11,7 +11,7 @@ This is a manual test checklist for the current draft branch. It is not evidence
 
 ## Native SwiftUI app (draft; physical-device validation pending)
 
-The native app is developed separately from the Safari/PWA checklist below. It opens directly into a conversation-first chat screen. Use the top-right app menu to open Explore or Settings; use the top-left conversation-history menu to create or switch chats. Explore contains Calendar & Reminders, Image generation, Background tasks, Approvals, Connected agent, and Connectors. It includes Apple sign-in, cloud chat/history, and an optional PocketPal local provider. The unsigned simulator build and a signed physical-device install are separate gates.
+The native app is developed separately from the Safari/PWA checklist below. It opens directly into a conversation-first chat screen. Use the top-right app menu to open Explore or Settings; use the top-left conversation-history menu to create or switch chats. Explore contains Calendar & Reminders, Image generation, Background tasks, Approvals, Connected agent, and Connectors. It includes Apple sign-in and cloud chat/history as optional connected features, a QR-paired local desktop chat path that requires no hosted AI account, and an optional PocketPal adapter. The unsigned simulator build and a signed physical-device install are separate gates.
 
 ### Before installing
 
@@ -22,7 +22,7 @@ The native app is developed separately from the Safari/PWA checklist below. It o
 
 ### Native chat and conversation-history isolation
 
-1. Enter local-only mode and configure PocketPal. Create two conversations with clearly different first messages; confirm each receives its own title in the history menu.
+1. Configure a local model on the user's Project Freedom desktop and create a pairing session. Enter local-only mode in the iPhone app, open **Connect desktop**, scan the desktop QR code, and approve the iPhone on Windows. Create two conversations with clearly different first messages; confirm each receives its own title in the history menu.
 2. Send messages in the first conversation, switch to the second, send different messages, then switch back. Confirm each thread shows only its own messages.
 3. Force-quit Project Freedom and relaunch. Re-enter local-only mode and confirm both conversations and their messages are restored.
 4. Start typing a draft and attach a text file, then switch conversations. Confirm the draft and pending attachment do not leak into the newly selected thread.
@@ -30,7 +30,7 @@ The native app is developed separately from the Safari/PWA checklist below. It o
 6. Sign in and create two cloud conversations. Switch between them and verify their histories remain separate after relaunch.
 7. Sign out and enter local-only mode. Confirm cloud messages are not displayed in local mode. Sign back in and confirm local-only messages are not uploaded into cloud history.
 8. Delete one cloud conversation and confirm only that thread disappears. Confirm the other cloud thread and all local-only threads remain intact.
-9. Repeat the local history checks with network access disabled. Local conversations must remain usable with the configured on-device provider, and no local-only conversation data should be sent to the Freedom Worker.
+9. Repeat the local history checks with internet/WAN access disabled while keeping the iPhone and desktop on the same local Wi-Fi network. Local conversations must remain usable through the paired desktop model, and no local-only conversation data should be sent to the Freedom Worker or any hosted AI/agent endpoint.
 10. Record results separately for simulator and physical iPhone. App-process recreation is not a substitute for a physical-device persistence and permission check.
 
 ### Cloud account export and deletion
