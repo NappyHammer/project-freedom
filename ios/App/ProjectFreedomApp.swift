@@ -612,19 +612,27 @@ private struct ConversationView: View {
             }
             var imported: [TextFileAttachment] = []
             for (index, item) in items.enumerated() {
-                guard let sourceData = try await item.loadTransferable(type: Data.self),
-                      let sourceImage = UIImage(data: sourceData) else {
+                guard let sourceData = try await item.loadTransferable(type: Data.self) else {
                     throw TextFileAttachmentError.invalidText("Selected photo")
                 }
-                let maxDimension: CGFloat = 1024
-                let ratio = min(1, maxDimension / max(sourceImage.size.width, sourceImage.size.height))
-                let targetSize = CGSize(width: max(1, sourceImage.size.width * ratio), height: max(1, sourceImage.size.height * ratio))
-                let rendererFormat = UIGraphicsImageRendererFormat()
-                rendererFormat.scale = 1
-                let renderer = UIGraphicsImageRenderer(size: targetSize, format: rendererFormat)
-                let optimizedImage = renderer.image { _ in
-                    sourceImage.draw(in: CGRect(origin: .zero, size: targetSize))
+                guard sourceData.count <= 50 * 1024 * 1024,
+                      let imageSource = CGImageSourceCreateWithData(sourceData as CFData, nil) else {
+                    throw TextFileAttachmentError.fileTooLarge("Selected photo")
                 }
+                // Downsample before decoding the full-resolution image. This
+                // keeps Vision's working set bounded for large camera photos.
+                let thumbnailOptions: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 1024,
+                    kCGImageSourceShouldCacheImmediately: true
+                ]
+                guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+                    imageSource, 0, thumbnailOptions as CFDictionary
+                ) else {
+                    throw TextFileAttachmentError.invalidText("Selected photo")
+                }
+                let optimizedImage = UIImage(cgImage: thumbnail)
                 guard let jpegData = optimizedImage.jpegData(compressionQuality: 0.72),
                       jpegData.count <= 1_500_000 else {
                     throw TextFileAttachmentError.fileTooLarge("Selected photo")
