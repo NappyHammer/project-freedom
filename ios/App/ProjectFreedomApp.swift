@@ -849,7 +849,7 @@ private struct ConversationView: View {
                     }
                     draft = text
                     attachments = pendingAttachments
-                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                    if (usePocketPalForChat || isLocalOnlyMode), let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
                     }
