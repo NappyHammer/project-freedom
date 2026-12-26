@@ -266,7 +266,7 @@ struct LocalMediaView: View {
         do {
             let result = try await Task.detached(priority: .utility) {
                 let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-                let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
+                let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
                 guard fileSize > 0, fileSize <= Int64(LocalMediaAnalyzer.maximumPDFBytes) else {
                     throw LocalMediaError.fileTooLarge
                 }
