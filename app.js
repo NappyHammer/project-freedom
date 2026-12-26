@@ -1224,7 +1224,7 @@ document.querySelector("#firebase-signout")?.addEventListener("click", async () 
     showFirebaseAuthStatus("Signed out.");
   } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
 });
-restoreFirebaseConfig();
+
 function freedomWorkerBase() {
   const raw = freedomApiUrl?.value.trim();
   if (!raw) throw new Error("Enter the Worker API URL.");
