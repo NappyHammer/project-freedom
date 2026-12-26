@@ -63,7 +63,7 @@ jobs:
       contents: read
     steps:
       - name: Check out main without persisting credentials
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
           persist-credentials: false
@@ -113,7 +113,7 @@ jobs:
       pull_request_url: ${{ steps.pull_request.outputs.pull-request-url }}
     steps:
       - name: Check out main without persisting credentials
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
           persist-credentials: false
