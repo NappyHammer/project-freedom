@@ -157,6 +157,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case q4_1(GGUFTensorDescriptor)
         case q5_0(GGUFTensorDescriptor)
         case q5_1(GGUFTensorDescriptor)
+        case iq4nl(GGUFTensorDescriptor)
         case q8(GGUFTensorDescriptor)
         case q2k(GGUFTensorDescriptor)
         case q3k(GGUFTensorDescriptor)
@@ -246,6 +247,9 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             }
             if descriptor.ggmlType == 7, shape[1].isMultiple(of: 32) {
                 return .q5_1(descriptor)
+            }
+            if descriptor.ggmlType == 20, shape[1].isMultiple(of: 32) {
+                return .iq4nl(descriptor)
             }
             if descriptor.ggmlType == 20, shape[1].isMultiple(of: 32) {
                 return .iq4nl(descriptor)
