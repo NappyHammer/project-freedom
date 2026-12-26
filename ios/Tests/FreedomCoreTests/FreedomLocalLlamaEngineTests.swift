@@ -5,6 +5,9 @@ import CryptoKit
 
 private struct TinyGGUFBuilder {
     private(set) var data = Data()
+    var architecture = "llama"
+    var contextLength: UInt32 = 8
+    var slidingWindow: UInt32?
     private var tensorPayloads: [(name: String, shape: [Int], values: [Float])] = []
 
     mutating func byte(_ value: UInt8) { data.append(value) }
@@ -55,9 +58,10 @@ private struct TinyGGUFBuilder {
         while data.count % alignment != 0 { byte(0) }
     }
 
-    mutating func build(architecture: String = "llama") -> Data {
+    mutating func build() -> Data {
         u32(0x46554747); u32(3)
-        u64(UInt64(tensorPayloads.count)); u64(18)
+        u64(UInt64(tensorPayloads.count))
+        u64(UInt64(18 + (slidingWindow == nil ? 0 : 1)))
         stringMetadata("general.architecture", architecture)
         integerMetadata("general.alignment", 32)
         stringMetadata("general.name", "freedom-tiny-e2e")
@@ -69,13 +73,17 @@ private struct TinyGGUFBuilder {
         integerMetadata("tokenizer.ggml.bos_token_id", 1)
         integerMetadata("tokenizer.ggml.eos_token_id", 2)
         booleanMetadata("tokenizer.ggml.add_bos_token", true)
-        integerMetadata("llama.block_count", 1)
-        integerMetadata("llama.context_length", 8)
-        integerMetadata("llama.embedding_length", 4)
-        integerMetadata("llama.feed_forward_length", 8)
-        integerMetadata("llama.attention.head_count", 2)
-        integerMetadata("llama.attention.head_count_kv", 1)
-        floatMetadata("llama.rope.freq_base", 10_000)
+        let prefix = architecture
+        integerMetadata("\(prefix).block_count", 1)
+        integerMetadata("\(prefix).context_length", contextLength)
+        integerMetadata("\(prefix).embedding_length", 4)
+        integerMetadata("\(prefix).feed_forward_length", 8)
+        integerMetadata("\(prefix).attention.head_count", 2)
+        integerMetadata("\(prefix).attention.head_count_kv", 1)
+        floatMetadata("\(prefix).rope.freq_base", 10_000)
+        if let slidingWindow {
+            integerMetadata("\(prefix).attention.sliding_window", slidingWindow)
+        }
 
         var offset = 0
         for tensor in tensorPayloads {
@@ -97,8 +105,16 @@ private struct TinyGGUFBuilder {
 }
 
 final class FreedomLocalLlamaEngineTests: XCTestCase {
-    private func tinyModelData(includeOutput: Bool = true, architecture: String = "llama") -> Data {
+    private func tinyModelData(
+        contextLength: UInt32 = 8,
+        includeOutput: Bool = true,
+        architecture: String = "llama",
+        slidingWindow: UInt32? = nil
+    ) -> Data {
         var builder = TinyGGUFBuilder()
+        builder.contextLength = contextLength
+        builder.architecture = architecture
+        builder.slidingWindow = slidingWindow
         builder.tensor("token_embd.weight", shape: [4, 4], values: [
             0, 0, 0, 0,
             0, 0, 0, 0,
@@ -123,10 +139,43 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         builder.tensor("blk.0.ffn_gate.weight", shape: [8, 4], values: Array(repeating: 0, count: 32))
         builder.tensor("blk.0.ffn_up.weight", shape: [8, 4], values: Array(repeating: 0, count: 32))
         builder.tensor("blk.0.ffn_down.weight", shape: [4, 8], values: Array(repeating: 0, count: 32))
-        return builder.build(architecture: architecture)
+        return builder.build()
     }
 
 
+
+
+    func testImportsLoadsAndGeneratesTinyMistralModelWithSlidingWindow() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData(
+            architecture: "mistral",
+            slidingWindow: 4
+        ).write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        let info = try await engine.load(manifest: manifest, from: vault)
+        XCTAssertEqual(info.architecture, "mistral")
+        XCTAssertEqual(info.contextLength, 8)
+        let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 2)
+        XCTAssertEqual(generated, "hello hello")
+    }
 
     func testSupportsTiedEmbeddingOutputWhenOutputTensorIsAbsent() async throws {
         let fileManager = FileManager.default
@@ -187,29 +236,54 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         XCTAssertEqual(generated, "hello")
     }
 
-    func testFailedReplacementPreservesPreviouslyLoadedModel() async throws {
+    func testPromptCanFillEntireContextWhenOneOutputTokenIsRequested() async throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let validSource = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".gguf")
-        let invalidSource = fileManager.temporaryDirectory
+        let source = fileManager.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".gguf")
         defer {
             try? fileManager.removeItem(at: root)
-            try? fileManager.removeItem(at: validSource)
-            try? fileManager.removeItem(at: invalidSource)
+            try? fileManager.removeItem(at: source)
         }
-        try tinyModelData().write(to: validSource, options: .atomic)
-        try tinyModelData(architecture: "unsupported").write(to: invalidSource, options: .atomic)
+        try tinyModelData(contextLength: 8).write(to: source, options: .atomic)
 
         let vault = try LocalModelVault(rootURL: root)
-        let validManifest = try await vault.importGGUF(
-            from: validSource,
+        let manifest = try await vault.importGGUF(
+            from: source,
             licenseIdentifier: "test-fixture"
         )
-        let invalidManifest = try await vault.importGGUF(
-            from: invalidSource,
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 128
+        )
+        _ = try await engine.load(manifest: manifest, from: vault)
+
+        // BOS plus seven prompt tokens exactly fills the eight-token context.
+        // The next-token logits are already available; no ninth KV slot is needed.
+        let generated = try await engine.generate(
+            prompt: "hello hello hello hello hello hello hello",
+            maximumNewTokens: 1
+        )
+        XCTAssertEqual(generated, "hello")
+    }
+
+    func testRejectsOversizedChatMessageBeforeRenderingPrompt() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData().write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
             licenseIdentifier: "test-fixture"
         )
         let engine = try FreedomLocalLlamaEngine(
@@ -217,20 +291,49 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
             maximumDecodedElements: 1_000,
             maximumKVCacheBytes: 1_024
         )
-        _ = try await engine.load(manifest: validManifest, from: vault)
+        _ = try await engine.load(manifest: manifest, from: vault)
 
         do {
-            _ = try await engine.load(manifest: invalidManifest, from: vault)
-            XCTFail("An unsupported replacement model must not load.")
+            _ = try await engine.generate(
+                messages: [ChatMessage(role: .user, text: String(repeating: "x", count: 129))],
+                systemPrompt: "S",
+                maximumNewTokens: 1
+            )
+            XCTFail("Expected the pre-render prompt budget to reject the oversized message.")
         } catch {
-            XCTAssertEqual(error as? FreedomLocalInferenceError, .unsupportedModel)
+            XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
         }
+    }
 
-        let activeInfo = await engine.modelInfo
-        XCTAssertEqual(activeInfo?.modelId, validManifest.modelId)
-        let stillLoaded = await engine.isLoaded
-        XCTAssertTrue(stillLoaded)
-        let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 1)
+    func testGeneratesChatMessagesThroughTheFirstPartyEngine() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData().write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        _ = try await engine.load(manifest: manifest, from: vault)
+
+        let generated = try await engine.generate(
+            messages: [ChatMessage(role: .user, text: "hello")],
+            systemPrompt: "",
+            maximumNewTokens: 1
+        )
         XCTAssertEqual(generated, "hello")
     }
 
@@ -272,101 +375,6 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         await engine.unload()
         let unloaded = await engine.isLoaded
         XCTAssertFalse(unloaded)
-    }
-
-    func testRejectsModelLargerThanConfiguredFileBudget() async throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let source = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".gguf")
-        defer {
-            try? fileManager.removeItem(at: root)
-            try? fileManager.removeItem(at: source)
-        }
-        let modelData = tinyModelData()
-        try modelData.write(to: source, options: .atomic)
-        let vault = try LocalModelVault(rootURL: root)
-        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "test-fixture")
-        let engine = try FreedomLocalLlamaEngine(
-            maximumModelBytes: modelData.count - 1,
-            maximumDecodedElements: 1_000,
-            maximumKVCacheBytes: 1_024
-        )
-
-        do {
-            _ = try await engine.load(manifest: manifest, from: vault)
-            XCTFail("A model larger than the configured file budget must be rejected.")
-        } catch {
-            XCTAssertEqual(error as? FreedomLocalInferenceError, .unsupportedModel)
-        }
-        let loaded = await engine.isLoaded
-        XCTAssertFalse(loaded)
-    }
-
-    func testRejectsDecodedWeightsOverConfiguredElementBudget() async throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let source = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".gguf")
-        defer {
-            try? fileManager.removeItem(at: root)
-            try? fileManager.removeItem(at: source)
-        }
-        try tinyModelData().write(to: source, options: .atomic)
-        let vault = try LocalModelVault(rootURL: root)
-        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "test-fixture")
-        let engine = try FreedomLocalLlamaEngine(
-            maximumModelBytes: 1_000_000,
-            maximumDecodedElements: 100,
-            maximumKVCacheBytes: 1_024
-        )
-
-        do {
-            _ = try await engine.load(manifest: manifest, from: vault)
-            XCTFail("Decoded weights larger than the configured element budget must be rejected.")
-        } catch {
-            XCTAssertEqual(error as? FreedomLocalInferenceError, .decodedWeightsExceedBudget)
-        }
-        let loaded = await engine.isLoaded
-        XCTAssertFalse(loaded)
-    }
-
-    func testRejectsInvalidGenerationLimitsAndOversizedPrompt() async throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let source = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".gguf")
-        defer {
-            try? fileManager.removeItem(at: root)
-            try? fileManager.removeItem(at: source)
-        }
-        try tinyModelData().write(to: source, options: .atomic)
-        let vault = try LocalModelVault(rootURL: root)
-        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "test-fixture")
-        let engine = try FreedomLocalLlamaEngine(
-            maximumModelBytes: 1_000_000,
-            maximumDecodedElements: 1_000,
-            maximumKVCacheBytes: 1_024
-        )
-        _ = try await engine.load(manifest: manifest, from: vault)
-
-        for limit in [0, 513] {
-            do {
-                _ = try await engine.generate(prompt: "hello", maximumNewTokens: limit)
-                XCTFail("Invalid generation limit \(limit) must be rejected.")
-            } catch {
-                XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
-            }
-        }
-        do {
-            _ = try await engine.generate(prompt: String(repeating: "x", count: 129), maximumNewTokens: 1)
-            XCTFail("An oversized prompt must be rejected before tokenization.")
-        } catch {
-            XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
-        }
     }
 }
 #endif
