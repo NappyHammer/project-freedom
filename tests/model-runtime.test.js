@@ -74,3 +74,38 @@ test("reports unavailable adapters and their readiness diagnostics", async () =>
   assert.equal(result.diagnostics[0].reason, "Model not loaded.");
   assert.match(result.reason, /Hosted inference was not enabled/);
 });
+
+
+test("independence mode rejects third-party local and user-hosted runtimes", async () => {
+  const registry = new ModelRuntimeRegistry()
+    .register(adapter("local.webgpu", "local"))
+    .register(adapter("home.llamacpp", "user-hosted"));
+  const result = await registry.resolve({ task: "chat", independenceMode: true });
+  assert.equal(result.available, false);
+  assert.match(result.reason, /Project Freedom-owned local model runtime/);
+  assert.equal(result.diagnostics.length, 2);
+  assert.ok(result.diagnostics.every(item => /Independence mode/.test(item.reason)));
+});
+
+test("independence mode permits only explicitly Project Freedom-owned local runtimes", async () => {
+  const registry = new ModelRuntimeRegistry()
+    .register({ ...adapter("local.freedom", "local"), owner: "project-freedom" })
+    .register({ ...adapter("local.external", "local"), owner: "third-party" })
+    .register({ ...adapter("cloud.freedom", "hosted"), owner: "project-freedom" });
+  const result = await registry.generate(
+    { task: "chat", prompt: "hello" },
+    { independenceMode: true, allowHosted: true }
+  );
+  assert.equal(result.adapterId, "local.freedom");
+  assert.equal(result.execution, "local");
+});
+
+test("adapter ownership metadata is validated and defaults to third-party", () => {
+  const registry = new ModelRuntimeRegistry()
+    .register(adapter("local.external", "local"));
+  assert.equal(registry.list()[0].owner, "third-party");
+  assert.throws(
+    () => registry.register({ ...adapter("bad.owner", "local"), owner: "vendor-controlled" }),
+    /Unsupported adapter owner/
+  );
+});
