@@ -4,7 +4,7 @@ The new `createOwnedGGUFLlamaEngine` connects these Project Freedom-owned compon
 
 1. GGUF v3 metadata and tensor-index inspection.
 2. SHA-256 comparison against the supplied model manifest.
-3. F32, F16, and Q4_0 tensor decoding.
+3. F32, F16, Q4_0, Q4_K, and Q5_K tensor decoding.
 4. GGUF-to-model tensor dimension mapping for the supported Llama tensor names.
 5. Freedom-owned SentencePiece tokenization.
 6. The first-party Llama transformer and KV cache.
@@ -16,7 +16,7 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 
 ## Deliberate limits
 
-- Only GGUF v3, the Llama architecture, the GGUF SentencePiece `llama` tokenizer metadata, and tensor types F32, F16, and Q4_0 are supported.
+- Only GGUF v3, the Llama architecture, the GGUF SentencePiece `llama` tokenizer metadata, and tensor types F32, F16, Q4_0, Q4_K, and Q5_K are supported.
 - Unsupported tensor encodings, missing required weights, mismatched dimensions, invalid digests, and incomplete metadata fail closed.
 - The correctness-first CPU path defaults to a 512 MiB model-file limit and 32 million decoded Float32 weight elements (about 128 MiB before transformer-owned copies). These limits are intentionally conservative and configurable.
 - This initial adapter requires all listed Llama weights, including `output.weight`; tied-embedding variants that omit it are not yet supported.
