@@ -10,6 +10,8 @@ const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
 const TASK_CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
 const PROTECTED_PATHS = [
+  /^scripts\/validate-self-improvement-patch\.js$/,
+  /^tests\/self-improvement-patch\.test\.js$/,
   /^\.github\//,
   /^backend\//,
   /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
@@ -17,7 +19,7 @@ const PROTECTED_PATHS = [
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
   /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|agent-loop|verified-module)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|certificate-manager)(?:\.test)?\.js$/,
-  /^desktop\/(?:development-learning-store|freedom-runtime|model-development-stages|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
+  /^desktop\/(?:development-learning-store|docker-sandbox-adapter|freedom-runtime|model-development-stages|owned-gguf-model-adapter|owned-gguf-model-config|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
   /^desktop\/windows\//,
   /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
@@ -25,10 +27,13 @@ const PROTECTED_PATHS = [
 ];
 
 function safeRelativePath(value) {
-  if (typeof value !== "string" || !value.trim()) return false;
-  if (value.startsWith("/") || value.includes("\\") || value.includes("\0")) return false;
-  const parts = value.split("/");
-  return parts.every(part => part && part !== "." && part !== "..");
+  if (typeof value !== "string" || !value.trim() || value.startsWith("/") ||
+      value.includes("\\") || value.includes("\0") || /[\u0000-\u001f]/.test(value)) return false;
+  return value.split("/").every(part =>
+    part && part !== "." && part !== ".." && !part.startsWith("-") &&
+    !part.includes(":") && !/[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
+  );
 }
 
 function utf8Length(value) {

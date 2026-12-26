@@ -5,10 +5,16 @@ import { validateSelfImprovementPatch } from "../scripts/validate-self-improveme
 const diff = (path, body = "+const value = 1;") =>
   `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1 @@\n${body}\n`;
 
-test("allows isolated application, documentation, and test changes", () => {
-  const result = validateSelfImprovementPatch(diff("app.js") + diff("docs/SELF-IMPROVEMENT.md") + diff("backend/src/example.test.js"));
+test("allows safe UI, documentation, and test changes", () => {
+  const result = validateSelfImprovementPatch(diff("index.html") + diff("styles.css") + diff("docs/SELF-IMPROVEMENT.md") + diff("backend/src/example.test.js"));
   assert.equal(result.ok, true);
-  assert.deepEqual(result.paths, ["app.js", "docs/SELF-IMPROVEMENT.md", "backend/src/example.test.js"]);
+  assert.deepEqual(result.paths, ["index.html", "styles.css", "docs/SELF-IMPROVEMENT.md", "backend/src/example.test.js"]);
+});
+
+test("rejects protected application and model-runtime entry points", () => {
+  for (const path of ["app.js", "model-worker.js", "scripts/validate-self-improvement-patch.js", "tests/self-improvement-patch.test.js"]) {
+    assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
+  }
 });
 
 test("rejects changes to authentication, worker, and deployment configuration", () => {
@@ -22,6 +28,19 @@ test("rejects path traversal, absolute paths, binary changes, and deletions", ()
   assert.equal(validateSelfImprovementPatch(diff("/etc/passwd")).ok, false);
   assert.equal(validateSelfImprovementPatch(diff("app.js").replace("+const value = 1;", "GIT binary patch")).ok, false);
   assert.equal(validateSelfImprovementPatch(diff("app.js").replace("+const value = 1;", "deleted file mode 100644")).ok, false);
+});
+
+test("rejects alternate streams, reserved device names, and unsafe path segments", () => {
+  for (const path of [
+    "docs/guide.md:alternate-stream",
+    "docs/CON.md",
+    "docs/trailing./guide.md",
+    "docs/trailing /guide.md",
+    "docs/-option.md",
+    "docs/control\u0001.md"
+  ]) {
+    assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
+  }
 });
 
 test("rejects empty and oversized patches", () => {

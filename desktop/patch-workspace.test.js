@@ -50,12 +50,23 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   const workspace = await createIsolatedPatchWorkspace(project);
   t.after(() => workspace.close());
   await assert.rejects(() => workspace.writeFile("../escape.js", "no"), /Unsafe or protected/);
+  for (const unsafePath of [
+    "core/engine.js:alternate-stream",
+    "core/CON.js",
+    "core/trailing./engine.js",
+    "core/trailing /engine.js",
+    "core/-option.js",
+    "core/control\u0001.js"
+  ]) {
+    await assert.rejects(() => workspace.writeFile(unsafePath, "no"), /Unsafe or protected/);
+    await assert.rejects(() => workspace.readFile(unsafePath), /Unsafe or protected/);
+  }
   await assert.rejects(() => workspace.writeFile("core/self-improvement-policy.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("core/security.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile(".github/workflows/ci.yml", "no"), /Unsafe or protected/);
   for (const protectedPath of [
-    "desktop/windows-sandbox.js", "desktop/sandboxed-test-runner.js",
+    "desktop/windows-sandbox.js", "desktop/docker-sandbox-adapter.js", "desktop/docker-sandbox-adapter.test.js", "desktop/owned-gguf-model-adapter.js", "desktop/owned-gguf-model-adapter.test.js", "desktop/owned-gguf-model-config.js", "desktop/owned-gguf-model-config.test.js", "desktop/sandboxed-test-runner.js",
     "desktop/model-development-stages.js", "desktop/model-development-stages.test.js",
     "desktop/runtime.js", "desktop/pairing-manager.js", "desktop/pairing-device-store.js",
     "desktop/patch-workspace.js", "desktop/freedom-runtime.js",
@@ -129,6 +140,8 @@ test("rejects workspace parents inside the selected project", async t => {
 test("does not copy or expose authentication, Worker, deployment, or capability controls", async t => {
   const project = await fixture(t);
   const protectedFiles = [
+    "scripts/validate-self-improvement-patch.js",
+    "tests/self-improvement-patch.test.js",
     "backend/src/worker.js",
     "backend/src/firebase-auth.js",
     "backend/wrangler.toml",

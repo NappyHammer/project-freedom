@@ -2295,8 +2295,29 @@ function renderFreedomTasks(tasks) {
       });
       card.append(approve);
     }
+    const canManuallyRetry = task.status === "failed" ||
+      (task.status === "approved_waiting_for_executor" && Boolean(task.lastError));
+    if (canManuallyRetry) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary";
+      retry.textContent = "Retry task";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        try {
+          await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/retry", { method: "POST" });
+          await loadFreedomTasks();
+        } catch (error) {
+          freedomTaskStatus.textContent = error.message || String(error);
+          retry.disabled = false;
+        }
+      });
+      card.append(retry);
+    }
     const leaseExpired = task.status === "running" && Number.isFinite(Date.parse(task.leaseExpiresAt || "")) && Date.parse(task.leaseExpiresAt) <= Date.now();
-    if (task.status === "approved_waiting_for_executor" || leaseExpired) {
+    const retryNotReady = task.status === "approved_waiting_for_executor" &&
+      Boolean(task.retryAt) && Date.parse(task.retryAt) > Date.now();
+    if ((task.status === "approved_waiting_for_executor" && !retryNotReady) || leaseExpired) {
       const run = document.createElement("button");
       run.type = "button";
       run.textContent = engine ? "Run locally on this iPhone" : "Load local AI to run";
