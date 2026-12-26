@@ -75,7 +75,23 @@ test("Mistral sliding-window attention excludes keys older than the configured w
   const fullSecond = full.forward({ tokenId: 3, position: 1, cache: fullFirst.cache });
   const slidingSecond = sliding.forward({ tokenId: 3, position: 1, cache: slidingFirst.cache });
   assert.notDeepEqual([...slidingSecond.logits.data], [...fullSecond.logits.data]);
-  assert.equal(slidingSecond.cache.layers[0].keys.length, 4);
+  assert.equal(slidingSecond.cache.layers[0].keys.length, 2);
+});
+
+test("Mistral sliding-window KV cache remains bounded across long generation", () => {
+  const { config, weights } = tinyModel();
+  const model = createLlamaTransformer({
+    config: { ...config, contextLength: 8, slidingWindow: 2 },
+    weights
+  });
+  let cache = null;
+  for (let position = 0; position < 7; position += 1) {
+    const result = model.forward({ tokenId: position % 6, position, cache });
+    cache = result.cache;
+    assert.equal(cache.position, position + 1);
+    assert.equal(cache.layers[0].keys.length, Math.min(position + 1, 2) * 2);
+    assert.equal(cache.layers[0].values.length, Math.min(position + 1, 2) * 2);
+  }
 });
 
 test("rejects a sliding window larger than the configured context", () => {
