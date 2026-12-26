@@ -1,0 +1,8 @@
+{
+  "package": "@mlc-ai/web-llm",
+  "version": "0.2.89",
+  "upstreamCommit": "df83db6cb05bd78daf0cb1afd8c5da550c4a7c6e",
+  "file": "webllm-runtime.js",
+  "sha256": "af270d7e38c242e27107748a29151d14ea336d0068805d7ebe2d6d01d25c9134",
+  "bytes": 6822275
+}
