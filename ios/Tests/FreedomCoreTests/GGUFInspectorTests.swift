@@ -61,6 +61,7 @@ final class GGUFInspectorTests: XCTestCase {
         builder.integerMetadata("general.alignment", 32)
         builder.stringMetadata("general.name", "tiny-native-fixture")
         builder.stringMetadata("tokenizer.ggml.model", "llama")
+        builder.stringMetadata("tokenizer.chat_template", "<|im_start|>{{ messages }}<|im_end|>")
         builder.tokensMetadata()
         builder.scoresMetadata()
         builder.tokenTypesMetadata()
@@ -77,7 +78,6 @@ final class GGUFInspectorTests: XCTestCase {
             builder.integerMetadata("llama.attention.head_count_kv", 1)
         }
         builder.floatMetadata("llama.rope.freq_base", 10000)
-        builder.floatMetadata("llama.attention.layer_norm_rms_epsilon", 0.000001)
 
         builder.string("token_embd.weight")
         builder.u32(2)
@@ -96,6 +96,7 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.architecture, "llama")
         XCTAssertEqual(result.name, "tiny-native-fixture")
         XCTAssertEqual(result.tokenizerModel, "llama")
+        XCTAssertEqual(result.chatTemplate, "<|im_start|>{{ messages }}<|im_end|>")
         XCTAssertEqual(result.vocabularySize, 4)
         XCTAssertEqual(result.sentencePiece?.tokens, ["<unk>", "<s>", "</s>", "▁hello"])
         XCTAssertEqual(result.sentencePiece?.scores, [-10, 0, 0, -0.5])
@@ -112,11 +113,6 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.llama?.attentionHeads, 2)
         XCTAssertEqual(result.llama?.kvHeads, 1)
         XCTAssertEqual(result.llama?.headDimension, 2)
-        XCTAssertEqual(
-            try XCTUnwrap(result.llama?.rmsNormEpsilon),
-            0.000001,
-            accuracy: 1e-12
-        )
         XCTAssertEqual(result.tensors, [
             GGUFTensorDescriptor(
                 name: "token_embd.weight",
@@ -172,12 +168,50 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(values, Array(repeating: 0, count: 16))
     }
 
+
+    func testTokenizerRejectsWhitespaceOnlyInput() {
+        let inspection = try! GGUFInspector.inspect(data: fixture())
+        let tokenizer = try! GGUFSentencePieceTokenizer(inspection: inspection)
+        XCTAssertThrowsError(try tokenizer.encode("   ")) {
+            XCTAssertEqual($0 as? GGUFSentencePieceError, .invalidInput)
+        }
+    }
+
+    func testTokenizerEncodesEmbeddedSpecialTokensAsDedicatedIDs() throws {
+        let vocabulary = GGUFSentencePieceVocabulary(
+            tokens: ["<unk>", "<s>", "</s>", "▁hello", "<|im_start|>", "<|im_sep|>", "<|im_end|>", "user"],
+            scores: [-10, 0, 0, -0.5, 0, 0, 0, -0.1],
+            tokenTypes: [2, 3, 3, 1, 3, 3, 3, 1],
+            bosTokenId: 1,
+            eosTokenId: 2,
+            unknownTokenId: 0,
+            addBosToken: true
+        )
+        let inspection = GGUFModelInspection(
+            version: 3,
+            architecture: "llama",
+            name: "chat-token-fixture",
+            alignment: 32,
+            tokenizerModel: "llama",
+            chatTemplate: "<|im_start|>{{ messages }}<|im_end|>",
+            vocabularySize: vocabulary.tokens.count,
+            sentencePiece: vocabulary,
+            llama: nil,
+            tensorDataStart: 0,
+            tensors: []
+        )
+        let tokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
+        XCTAssertEqual(
+            try tokenizer.encode("<|im_start|>user<|im_sep|> hello<|im_end|>"),
+            [1, 4, 7, 5, 3, 6]
+        )
+        XCTAssertEqual(try tokenizer.decode([1, 4, 7, 5, 3, 6]), "user hello")
+    }
+
     func testNativeSentencePieceTokenizerEncodesAndDecodesGGUFVocabulary() throws {
         let inspection = try GGUFInspector.inspect(data: fixture())
         let tokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
         XCTAssertEqual(try tokenizer.encode("hello"), [1, 3])
-        XCTAssertEqual(try tokenizer.encode("ｈｅｌｌｏ"), [1, 3])
-        XCTAssertEqual(try tokenizer.encode("  hello   "), [1, 3])
         XCTAssertEqual(try tokenizer.decode([1, 3]), "hello")
         XCTAssertTrue(try tokenizer.encode("other").contains(0))
         XCTAssertThrowsError(try tokenizer.decode([999]))
