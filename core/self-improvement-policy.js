@@ -12,10 +12,12 @@ const TASK_CATEGORIES = new Set(["coding", "testing", "performance", "reliabilit
 const PROTECTED_PATHS = [
   /^\.github\/workflows\//,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
-  /^core\/(?:agent-loop|browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator)(?:\.js)?(?:\/|$)/,
+  /^core\/(?:agent-loop|browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|verified-module)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|development-learning-store|freedom-runtime|model-development-stages|owned-gguf-model-config|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
   /^desktop\/windows\/(?:package-check\.js|launcher\.cs|installer\.iss)$/,
-  /^tests\/(?:agent-loop|capability-registry|development-cycle|memory-store|model-runtime|self-improvement-policy|task-orchestrator)\.test\.js$/,
+  /^scripts\/(?:build-webllm-runtime|vendor-webllm-runtime|verify-webllm-runtime)\.mjs$/,
+  /^vendor\/(?:webllm-runtime\.js|webllm-runtime\.json|WEBLLM-LICENSE\.txt|THIRD-PARTY-NOTICES\.md)$/,
+  /^tests\/(?:agent-loop|capability-registry|development-cycle|memory-store|model-runtime|self-improvement-policy|service-worker|task-orchestrator|webllm-runtime)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
