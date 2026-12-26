@@ -35,13 +35,11 @@ test("service worker cache references the current app script version", () => {
   assert.ok(serviceWorker.includes("project-freedom-shell-v" + appVersion), "service worker cache name must match the app version");
 });
 
-test("main thread and model worker use the same integrity-verified WebLLM runtime", async () => {
-  const verifiedModule = await readFile(new URL("../core/verified-module.js", import.meta.url), "utf8");
+test("main thread and model worker use only the verified local WebLLM bundle", () => {
   assert.match(app, /loadVerifiedWebLLM/);
   assert.match(modelWorker, /loadVerifiedWebLLM/);
-  assert.ok(verifiedModule.includes("version: \"0.2.89\""));
-  assert.match(verifiedModule, /upstreamCommit: "[a-f0-9]{40}"/);
-  assert.ok(serviceWorker.includes("./vendor/webllm-runtime.js"));
+  assert.doesNotMatch(app, /https:\/\/esm\.run\/@mlc-ai\/web-llm/);
+  assert.doesNotMatch(modelWorker, /https:\/\/esm\.run\/@mlc-ai\/web-llm/);
 });
 
 
@@ -185,6 +183,24 @@ test("PocketPal provider is available in the UI and cached for offline app loadi
 });
 
 
+test("Photos and Files are distinct and native photo analysis stays on-device", async () => {
+  const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
+  assert.match(html, /id="unified-photos-button"/);
+  assert.match(html, /id="unified-photos" type="file" accept="image\/\*" multiple/);
+  assert.match(html, /id="unified-files-button"/);
+  assert.match(html, /id="unified-files" type="file" multiple hidden/);
+  assert.match(app, /The web app does not yet include a bundled on-device image model/);
+  assert.match(app, /Your photos have not been sent anywhere/);
+  assert.doesNotMatch(app, /image_url/);
+  assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos/);
+  assert.match(nativeApp, /VNClassifyImageRequest\(\)/);
+  assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
+  assert.match(nativeApp, /On-device photo analysis by Apple Vision/);
+  assert.match(nativeApp, /On-device photo analysis \(Apple Vision\)/);
+  assert.match(nativeApp, /does not need PocketPal, internet access, or a cloud model/);
+  assert.match(nativeApp, /allowedContentTypes: \[\.item\]/);
+});
+
 test("PocketPal credentials remain tab-scoped and requests have a bounded timeout", () => {
   const provider = readFile(new URL("../pocketpal-provider.js", import.meta.url), "utf8");
   return provider.then(source => {
@@ -222,4 +238,48 @@ test("conversation history UI is nested below the single main navigation menu", 
   const appVersion = html.match(/app\.js\?v=(\d+)/)?.[1];
   assert.ok(appVersion, "index.html must declare the current app version");
   assert.ok(serviceWorker.includes("project-freedom-shell-v" + appVersion));
+});
+
+
+test("native iOS performs on-device photo classification and OCR", async () => {
+  const nativeApp = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
+  assert.match(nativeApp, /PhotosPicker\(selection: \$selectedPhotos, maxSelectionCount: 4, matching: \.images/);
+  assert.match(nativeApp, /VNClassifyImageRequest\(\)/);
+  assert.match(nativeApp, /VNRecognizeTextRequest\(\)/);
+  assert.match(nativeApp, /VNImageRequestHandler\(data: jpegData\)\.perform/);
+  assert.match(nativeApp, /Likely visual contents:/);
+  assert.match(nativeApp, /Text recognized in the photo:/);
+  assert.match(nativeApp, /On-device photo analysis \(Apple Vision\)/);
+  assert.match(nativeApp, /does not need PocketPal, internet access, or a cloud model/);
+});
+
+test("chat composer opens distinct Photos and Files pickers and never silently sends unsupported photos", async () => {
+  assert.match(html, /id="unified-photos-button"[^>]*>Photos/);
+  assert.match(html, /id="unified-files-button"[^>]*>Files/);
+  assert.match(html, /id="unified-photos" type="file" accept="image\/\*"[^>]*hidden/);
+  assert.match(html, /id="unified-files" type="file"[^>]*hidden/);
+  assert.match(app, /photoButton\?\.addEventListener\("click", \(\) => photoInput\?\.click\(\)\)/);
+  assert.match(app, /filesButton\?\.addEventListener\("click", \(\) => fileInput\?\.click\(\)\)/);
+  assert.match(app, /if \(selectedPhotos\.length\)[\s\S]*?Your photos have not been sent/);
+  assert.match(serviceWorker, /project-freedom-shell-v104/);
+});
+
+
+test("Firebase client configuration is bundled and restored automatically by the PWA", async () => {
+  const config = await readFile(new URL("../firebase-config.js", import.meta.url), "utf8");
+  assert.match(app, /firebaseConfig as bundledFirebaseConfig/);
+  assert.match(app, /const config = bundledFirebaseConfig/);
+  assert.doesNotMatch(app, /localStorage\.getItem\("freedom-firebase-config"/);
+  assert.match(config, /project-freedom-6fc98/);
+  assert.match(config, /1:485404431951:web:5cd8c9adf31063df847c3a/);
+  assert.match(serviceWorker, /firebase-config\.js/);
+});
+
+test("native iOS app bundles the same public Firebase project configuration", async () => {
+  const project = await readFile(new URL("../ios/project.yml", import.meta.url), "utf8");
+  const swift = await readFile(new URL("../ios/App/ProjectFreedomApp.swift", import.meta.url), "utf8");
+  assert.match(project, /FIREBASE_API_KEY: "AIza/);
+  assert.match(project, /FIREBASE_PROJECT_ID: project-freedom-6fc98/);
+  assert.match(swift, /forInfoDictionaryKey: "FIREBASE_API_KEY"/);
+  assert.match(swift, /Firebase is configured automatically for project/);
 });

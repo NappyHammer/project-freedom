@@ -16,13 +16,107 @@ on:
 permissions:
   contents: read
 
-# Versioned group avoids an orphaned run from the previous group blocking fresh validation.
-# New runs in this group still supersede older runs for the same pull request.
+# Commit-scoped groups allow the latest revision to start immediately despite stale queued runs.
+# The cleanup job rechecks PR heads and only cancels queued builds, never active Apple-platform builds.
 concurrency:
-  group: native-ios-v2-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: native-ios-v17-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
+  # Clear old queued macOS builds before asking for a scarce simulator runner.
+  # Only closed-PR runs and superseded heads are cancelled; running/current builds are never interrupted.
+  cancel-stale-ios-builds:
+    name: Cancel superseded queued iOS builds
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            let pullRequests = [];
+            for (let page = 1; ; page += 1) {
+              const { data } = await github.rest.pulls.list({
+                owner, repo, state: "all", per_page: 100, page
+              });
+              pullRequests.push(...data);
+              if (data.length < 100) break;
+            }
+
+            const sameRepoPRs = pullRequests.filter(pr =>
+              pr.head.repo?.full_name === `${owner}/${repo}`
+            );
+            const openPRByBranch = new Map(
+              sameRepoPRs
+                .filter(pr => pr.state === "open")
+                .map(pr => [pr.head.ref, pr])
+            );
+            const processedBranches = new Set();
+            // The current PR head is revalidated immediately before cancellation; no age grace period is needed.
+            const minimumStaleAgeMs = 0;
+            const queuedStatuses = ["queued", "pending", "waiting", "requested"];
+
+            for (const pullRequest of sameRepoPRs) {
+              const branch = pullRequest.head.ref;
+              if (processedBranches.has(branch)) continue;
+              processedBranches.add(branch);
+
+              const openPR = openPRByBranch.get(branch);
+              const isClosedOnly = !openPR;
+              const representative = openPR || pullRequest;
+              const currentHeadSha = representative.head.sha;
+              const { data } = await github.rest.actions.listWorkflowRunsForRepo({
+                owner, repo, branch, per_page: 100
+              });
+              const candidates = data.workflow_runs.filter(run =>
+                run.name === "Native iOS build" &&
+                run.head_branch === branch &&
+                run.id !== context.runId &&
+                (isClosedOnly || run.head_sha !== currentHeadSha) &&
+                Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
+                queuedStatuses.includes(run.status)
+              );
+
+              for (const run of candidates) {
+                const [latest, refreshedPullRequest] = await Promise.all([
+                  github.rest.actions.getWorkflowRun({ owner, repo, run_id: run.id }),
+                  github.rest.pulls.get({ owner, repo, pull_number: representative.number })
+                ]);
+                if (isClosedOnly) {
+                  if (refreshedPullRequest.data.state !== "closed") continue;
+                  const { data: openPullRequests } = await github.rest.pulls.list({
+                    owner, repo, state: "open", per_page: 100
+                  });
+                  if (openPullRequests.some(pr =>
+                    pr.head.repo?.full_name === `${owner}/${repo}` && pr.head.ref === branch
+                  )) continue;
+                } else if (
+                  refreshedPullRequest.data.state !== "open" ||
+                  refreshedPullRequest.data.head.sha !== currentHeadSha ||
+                  latest.data.head_sha === currentHeadSha
+                ) {
+                  continue;
+                }
+                if (
+                  latest.data.id === context.runId ||
+                  Date.now() - Date.parse(latest.data.created_at) < minimumStaleAgeMs ||
+                  !queuedStatuses.includes(latest.data.status)
+                ) continue;
+                try {
+                  await github.rest.actions.forceCancelWorkflowRun({ owner, repo, run_id: run.id });
+                  core.info(`Force-cancelled stale native iOS build ${run.id} on ${branch}.`);
+                } catch (error) {
+                  if (![404, 409].includes(error.status)) throw error;
+                  core.info(`Skipped native iOS build ${run.id}; its state changed before cancellation.`);
+                }
+              }
+            }
+
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
   # This keeps the Swift core verified even when macOS runners are unavailable.
   swift-core-tests-linux:
@@ -31,19 +125,21 @@ jobs:
     container: swift:6.1.2
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests
         run: swift test --package-path ios
 
   ios-simulator-build:
     name: Unsigned iOS simulator build
-    runs-on: macos-26-intel
+    needs: cancel-stale-ios-builds
+    if: ${{ always() && !cancelled() }}
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install XcodeGen
         timeout-minutes: 5
         run: |

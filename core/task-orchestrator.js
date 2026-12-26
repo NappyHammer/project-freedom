@@ -6,6 +6,42 @@
  * provider, database, or UI dependencies.
  */
 
+function resolveInputReferences(value, dependencyOutputs, allowedDependencies, depth = 0) {
+  if (depth > 16) throw new TypeError("Plan input nesting exceeds the supported depth.");
+  if (Array.isArray(value)) {
+    return value.map(item => resolveInputReferences(item, dependencyOutputs, allowedDependencies, depth + 1));
+  }
+  if (!value || typeof value !== "object") return value;
+  if (Object.hasOwn(value, "$from")) {
+    if (Object.keys(value).length !== 2 || typeof value.$from !== "string" ||
+        typeof value.path !== "string" || !allowedDependencies.has(value.$from)) {
+      throw new TypeError("Plan output references must target a declared direct dependency.");
+    }
+    const segments = value.path.split(".");
+    if (!segments.length || segments.some(segment =>
+      !/^[A-Za-z0-9_-]{1,64}$/.test(segment) ||
+      ["__proto__", "prototype", "constructor"].includes(segment))) {
+      throw new TypeError("Plan output reference contains an unsafe property path.");
+    }
+    let resolved = dependencyOutputs[value.$from];
+    for (const segment of segments) {
+      if (!resolved || typeof resolved !== "object" || !Object.hasOwn(resolved, segment)) {
+        throw new TypeError("Plan output reference does not exist: " + value.$from + "." + value.path);
+      }
+      resolved = resolved[segment];
+    }
+    return resolved;
+  }
+  const result = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (["__proto__", "prototype", "constructor"].includes(key)) {
+      throw new TypeError("Plan input contains an unsafe object key.");
+    }
+    result[key] = resolveInputReferences(child, dependencyOutputs, allowedDependencies, depth + 1);
+  }
+  return result;
+}
+
 function validatePlan(plan, maxSteps) {
   if (!Array.isArray(plan) || !plan.length || plan.length > maxSteps) {
     throw new TypeError(`A plan must contain 1–${maxSteps} steps.`);
@@ -112,10 +148,15 @@ export class TaskOrchestrator {
           for (const dependency of step.dependsOn || []) {
             dependencyOutputs[dependency] = outputs.get(dependency);
           }
+          const resolvedInput = resolveInputReferences(
+            step.input,
+            dependencyOutputs,
+            new Set(step.dependsOn || [])
+          );
           const result = await this.capabilities.run({
             id: step.capabilityId,
             task: step.task,
-            input: step.input,
+            input: resolvedInput,
             context: { ...context, dependencyOutputs },
             signal,
             onProgress: progress => {

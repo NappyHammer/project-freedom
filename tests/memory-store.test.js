@@ -83,3 +83,29 @@ test("propagates storage quota failures without replacing the last good record",
   assert.equal(storage.getItem("project-freedom:notes"), previous);
   assert.equal(storage.getItem("project-freedom:chat"), null);
 });
+
+
+test("retrieves bounded lexical memory matches and skips corrupt or oversized records", async () => {
+  const storage = createStorage();
+  const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(storage), maxBytes: 128 * 1024 });
+  await store.set("project.architecture", {
+    summary: "Project Freedom uses local inference and an independent model runtime.",
+    notes: ["The model must run without hosted services."]
+  });
+  await store.set("food.preference", "Likes spicy noodles and rice.");
+  storage.setItem("project-freedom:corrupt", "{bad");
+  await store.set("large.record", "x".repeat(70 * 1024));
+
+  const results = await store.search("local inference model runtime", { limit: 3 });
+  assert.equal(results[0].key, "project.architecture");
+  assert.ok(results[0].score >= 3);
+  assert.equal(results.some(result => result.key === "corrupt" || result.key === "large.record"), false);
+  assert.deepEqual(await store.search("unmatched phrase"), []);
+});
+
+test("validates memory search query and resource bounds", async () => {
+  const store = new MemoryStore({ adapter: createWebStorageMemoryAdapter(createStorage()) });
+  await assert.rejects(store.search(""), /non-empty query/);
+  await assert.rejects(store.search("ok", { limit: 100 }), /limits/);
+  await assert.rejects(store.search("ok", { maxValueBytes: 2 * 1024 * 1024 }), /limits/);
+});

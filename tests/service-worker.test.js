@@ -96,6 +96,7 @@ test("install precaches the current shell and activates only after all assets ar
     await readFile(new URL("../" + relative, import.meta.url));
   }
   assert.ok(cache.precachedFiles.includes("./core/model-lifecycle.js"));
+  assert.ok(cache.precachedFiles.includes("./firebase-config.js"));
 });
 
 test("activation removes only obsolete Project Freedom shell caches", async () => {

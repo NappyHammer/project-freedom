@@ -19,7 +19,27 @@ test("scheduled cleanup cancels superseded and closed PR builds without interrup
   assert.match(workflow, /processedBranches/);
   assert.match(workflow, /pr\.head\.repo\?\.full_name/);
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
+  assert.match(workflow, /latest\.data\.head_sha === currentHeadSha/);
   assert.match(workflow, /state !== "closed"/);
   assert.match(workflow, /\["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /forceCancelWorkflowRun/);
+});
+
+test("native iOS workflow clears stale queued runs before allocating a simulator runner", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/ios-build.yml", import.meta.url), "utf8");
+  assert.match(workflow, /cancel-stale-ios-builds:/);
+  assert.match(workflow, /actions:\s+write/);
+  assert.match(workflow, /pull-requests:\s+read/);
+  assert.match(workflow, /state: "all"/);
+  assert.match(workflow, /openPRByBranch/);
+  assert.match(workflow, /isClosedOnly/);
+  assert.match(workflow, /processedBranches/);
+  assert.match(workflow, /run\.id !== context\.runId/);
+  assert.match(workflow, /isClosedOnly \|\| run\.head_sha !== currentHeadSha/);
+  assert.match(workflow, /latest\.data\.head_sha === currentHeadSha/);
+  assert.match(workflow, /minimumStaleAgeMs = 0/);
+  assert.match(workflow, /openPullRequests\.some/);
+  assert.match(workflow, /forceCancelWorkflowRun/);
+  assert.match(workflow, /ios-simulator-build:[\s\S]*?needs: cancel-stale-ios-builds/);
+  assert.match(workflow, /always\(\) && !cancelled\(\)/);
 });

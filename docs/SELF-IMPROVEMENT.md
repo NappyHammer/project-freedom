@@ -63,3 +63,46 @@ The live OIDC smoke check has succeeded against the deployed Worker, confirming 
 ## Current status
 
 The dependency update configuration, structured capability-upgrade planner, scheduled background patrol, and first inference-efficiency improvements are initial foundations. The cloud agent now retains a smaller recent-history window, caps tool-result context, and requests shorter completions to reduce avoidable processing time and free-tier inference use. This is a trade-off: very long conversations may retain less context, and shorter response budgets can limit unusually long answers. Once this workflow is merged into `main`, GitHub Actions can run the checks every five minutes while the app is closed, subject to GitHub's scheduling limits, and report failures in GitHub Issues. The patrol now verifies the project, refreshes a research backlog of recently active AI/LLM/agent repositories, and generates a capability-gap report directly from `capabilities.json`. This discovery is not yet a model-powered evaluation and does **not** write source code, autonomously author or merge application-code changes, or deploy improvements. The capability audit now uses the canonical registry rather than maintaining a separate list of hard-coded source-pattern guesses. The next stages are deeper capability evaluation, a constrained patch generator, isolated runner, automated review, and approval-gated release/rollback. Do not describe the feature as complete until the full loop is implemented and tested.
+
+
+## Protected self-improvement controls
+
+The patch workspace and deterministic proposal policy refuse autonomous edits to authentication, Firebase configuration, Worker routing and deployment, capability enforcement, iOS entitlements and approval controls, service-worker/model-worker integrity, permission and independence-mode checks, the development-cycle policy, learning-store integrity, project inspection, patch-workspace isolation, sandbox execution, desktop startup/certificate wiring, installer/launcher controls, and their regression tests. These controls require a separate, human-led maintenance path; the autonomous improvement loop cannot weaken its own safety boundary.
+
+
+## Local autonomous development bootstrap
+
+The desktop can assemble a review-only model-backed development cycle when all of these are explicitly configured:
+
+- `FREEDOM_PROJECT_DIRECTORY` points to the project folder Freedom is allowed to inspect.
+- `FREEDOM_MODEL` names a model served by the loopback OpenAI-compatible endpoint (default `http://127.0.0.1:11434/v1`).
+- A supported OS-level sandbox is available: Windows Sandbox, or Docker with an immutable local Node image. Swift tasks additionally require the separately pinned offline Swift sandbox image.
+
+The model endpoint is an optional user-hosted local collaborator, not a hosted AI dependency. No model endpoint means no model-backed cycle. Setting `FREEDOM_INDEPENDENCE_MODE=1` enforces the strict Freedom-owned runtime policy; the current user-hosted adapter will then be unavailable until a Freedom-owned local model runtime is connected.
+
+The development cycle supports JavaScript and Swift source. It selects the fixed Swift package profile for Swift/iOS and GGUF/Metal tasks only when the pinned offline Swift image is available; other tasks use fixed Node test/check profiles. It verifies the baseline before asking the model for a narrow patch, keeps existing tests immutable, permits new regression tests, verifies the candidate in the OS sandbox, and returns a review-only proposal with a patch fingerprint. Native authentication, entitlements, model-vault, memory-budget, engine-loading, and other protected controls remain outside the patch boundary. The current measurement is a non-regression check, not a performance-improvement claim. It never applies the patch automatically.
+
+
+The current model-driven development stage reports a `verification` measurement: baseline checks passed and candidate checks passed. It does not invent a numeric performance or quality score. Numeric `benchmark` measurements are accepted only when both values are finite normalized scores and the candidate is no worse than baseline. Verification-only learning records store null benchmark scores.
+
+
+### Measurement semantics
+
+A model-driven cycle currently reports only whether the baseline and candidate verification gates passed. This is a binary non-regression gate, not a fabricated quality or speed score. The policy accepts that explicit verification result or a separately measured normalized benchmark where the candidate is no worse than baseline. Learning records leave benchmark score fields null for verification-only cycles.
+
+
+The autonomous patch boundary also protects the model-driven development stages, the local desktop runtime and authentication path, pairing and trusted-device stores, and their regression tests. These components define how models are selected, what project data is exposed, how a workstation is authenticated, and how verification is isolated; they cannot be modified by the self-improvement loop.
+
+
+## Model-assisted agent loop
+
+The desktop exposes `agent.task.run` only when the caller has the `agent.tasks.run` permission and a permitted local model runtime is available. The planner can select only registered capabilities that are both available and granted to that caller. It executes at most eight steps sequentially, passes predecessor outputs only through explicit dependency references, and never runs arbitrary shell commands or network requests. Existing capability permission checks remain in force for every step.
+
+Memory search is lexical and bounded. It is used only when the caller also has `memory.notes.read`; the agent does not silently persist a new memory summary. The task runner returns the structured step results alongside a generated summary, so the actual statuses remain auditable.
+
+For the desktop owner, permissions remain disabled by default. To explicitly grant them in the launch environment, set `FREEDOM_GRANTED_PERMISSIONS` to a comma-separated list such as `agent.tasks.run,memory.notes.read`. A paired device must separately receive the `capabilities.run` scope and the individual capability permissions it is allowed to use. No permission is automatically granted by enabling the agent.
+
+
+## Reviewable patch contents
+
+A successful cycle now returns bounded before/after contents for every changed file, alongside its SHA-256 fingerprint and line-count metadata. Existing source is redacted before being returned, and a proposed after-image containing credential-like material is rejected rather than hidden behind redaction. The review payload is capped at 128 KiB per file and 512 KiB total. Learning records retain only structured outcome metadata and hashes, never source contents or diffs.

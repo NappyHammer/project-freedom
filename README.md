@@ -2,7 +2,7 @@
 
 A local-first, provider-independent personal AI platform with iPhone and desktop clients.
 
-The long-term architecture keeps the model runtime, orchestration, memory, and capability contracts independent of any one operating system. iPhone is an important client, not the owner of the core. A user-owned PC or workstation is the intended higher-capability execution host; hosted AI providers remain optional. The current repository still contains an iPhone-first prototype and browser-based local inference, so this describes the direction rather than claiming the desktop runtime is already implemented. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md).
+The architecture keeps model runtime, orchestration, memory, and capability contracts independent of any one operating system. iPhone is an important client, not the owner of the core; a user-owned PC or workstation is the intended higher-capability execution host, and hosted AI providers remain optional. The repository now includes an experimental desktop runtime, a first-party GGUF/Llama inference path, and a bounded local agent/development cycle alongside browser and native iOS clients. These desktop capabilities are implemented but remain subject to model-format, hardware, sandbox, and end-to-end acceptance limits; they are not a claim of unrestricted or production-ready autonomy. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md), the binding [Project Freedom Independence Decision](docs/INDEPENDENCE-DECISION.md), and [Verified Self-Improvement](docs/SELF-IMPROVEMENT-ARCHITECTURE.md).
 
 ## Current build
 - On-device chat using WebLLM 0.2.89, with SmolLM2 360M q4f16 (376 MB, requires shader-f16), a q4f32 compatibility fallback (580 MB, no shader-f16 requirement), and a stronger Qwen2.5 0.5B option (945 MB).
@@ -23,7 +23,7 @@ The provider-neutral core now includes:
 - `core/node-file-memory-adapter.js`: private-permission Node.js file adapter for a user-owned workstation.
 - `ios/Sources/FreedomCore/MemoryStore.swift`: native Swift memory contract and protected app-local file adapter.
 
-The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. The browser local-chat path stores notes and local conversation history through the memory contract, migrating the previous browser keys in place. Native iOS conversation history now uses the same Swift memory contract through a compatibility adapter that preserves its existing on-device file location and legacy migration behavior. A Node.js workstation file adapter is also available for a future desktop runtime. These adapters are local-only: they do not provide cross-device sync or encryption at rest. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
+The browser's local-chat path uses the model registry for WebLLM and PocketPal, and uses the capability registry/orchestrator to prepare bounded local notes and conversation context. The browser local-chat path stores notes and local conversation history through the memory contract, migrating the previous browser keys in place. Native iOS conversation history now uses the same Swift memory contract through a compatibility adapter that preserves its existing on-device file location and legacy migration behavior. A Node.js workstation file adapter is wired into the experimental desktop composition and its bounded capability/task orchestration. These adapters are local-only: they do not provide cross-device sync or encryption at rest. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md) for the implementation boundary and next integration steps.
 
 
 ## User-owned desktop runtime (experimental)
@@ -32,7 +32,7 @@ The desktop host in `desktop/runtime.js` reuses the provider-neutral model runti
 
 The launcher in `desktop/start.js` creates a private per-user data directory, manages a self-signed HTTPS certificate, and starts the owner dashboard on port 8765. The owner dashboard supports one-time pairing sessions, explicit approval, per-device permission scopes, and revocation. The iPhone client pins the desktop certificate after an explicit fingerprint comparison and stores device credentials in Keychain. The Windows x64 installer workflow bundles Node.js and OpenSSL, adds Start Menu and desktop shortcuts, and opens the local dashboard. It is an experimental, unsigned installer artifact—not a public release or Windows service. Its system-tray controller runs the host without a terminal, opens the dashboard, exposes an activity log, and stops the host when requested. Firewall permission may be needed. Physical iPhone-to-PC acceptance testing remains outstanding.
 
-For manual development launch, use `npm run desktop:start` with Node.js 22 or newer and OpenSSL installed. For the packaged Windows build, see [Desktop host and iPhone pairing](docs/DESKTOP-PAIRING.md) and the `Windows desktop installer` GitHub Actions workflow. To connect a user-owned local model server, follow [Local model setup](docs/LOCAL-MODELS.md).
+For manual development launch, use `npm run desktop:start` with Node.js 22 or newer and OpenSSL installed. For the packaged Windows build, see [Desktop host and iPhone pairing](docs/DESKTOP-PAIRING.md) and the `Windows desktop installer` GitHub Actions workflow. To connect a user-owned local model server, follow [Local model setup](docs/LOCAL-MODELS.md). To run the first-party offline GGUF/Llama model and local agent, see [Owned GGUF Llama engine](docs/OWNED-GGUF-LLAMA-ENGINE.md) for the explicit model-path, license-record, independence-mode, and permission setup.
 
 
 ### Desktop memory and capability integration
@@ -41,11 +41,13 @@ The experimental desktop composition in `desktop/freedom-runtime.js` wires the N
 
 ## Native iOS app status
 
-The SwiftUI iPhone app opens directly into a conversation-first chat screen. Its compact app menu leads to Explore and Settings, while a separate history menu switches or creates conversations. Explore groups on-device Calendar & Reminders, image generation, background tasks, approvals, connected-agent chat, and connectors. The app includes Sign in with Apple through Firebase, authenticated cloud chat/history, local PocketPal chat with Keychain-backed credentials, explicit task approval and retry controls, cloud account export/deletion, Memoh account and connector management, streaming Memoh agent chat with one-time tool approvals and structured user-input forms, and EventKit Calendar & Reminders. Siri and Shortcuts can create a reminder or a one-hour calendar event through App Intents; each write requires iOS permission and an explicit confirmation.
+The SwiftUI iPhone app opens directly into a conversation-first chat screen. Its compact app menu leads to Explore and Settings, while a separate history menu switches or creates conversations. Explore groups on-device Calendar & Reminders, a local-only Photos & PDFs screen (Vision classification/OCR and bounded PDFKit text extraction), image generation, background tasks, approvals, connected-agent chat, and connectors. The app includes Sign in with Apple through Firebase, authenticated cloud chat/history, local PocketPal chat with Keychain-backed credentials, explicit task approval and retry controls, cloud account export/deletion, Memoh account and connector management, streaming Memoh agent chat with one-time tool approvals and structured user-input forms, and EventKit Calendar & Reminders. Siri and Shortcuts can create a reminder or a one-hour calendar event through App Intents; each write requires iOS permission and an explicit confirmation.
 
 The native source and core regression tests are in the repository, and hosted GitHub Actions have successfully compiled the unsigned iOS Simulator target. This is not a signed device install or TestFlight-ready build. Physical-iPhone acceptance, Siri/Shortcuts discovery and confirmation testing, Firebase/Apple provider configuration, production Worker secrets, live Memoh staging validation, and Apple signing/distribution access remain outstanding. Do not treat a successful simulator build as proof of device behavior or live provider connectivity.
 
 See [the native iOS roadmap](docs/NATIVE-IOS-ROADMAP.md), [native API contract](docs/NATIVE-API-CONTRACT.md), and [iPhone test plan](docs/IOS-TEST-PLAN.md).
+
+The native iOS app also includes a Project Freedom-owned GGUF v3 inference path for Llama and compatible Mistral layouts, with a safe renderer for common Llama 3, ChatML, Gemma, and Mistral chat templates, RAM-aware resource guardrails, CPU inference, and optional Metal quantized matrix-vector kernels. Import a compatible GGUF model in **Local Models** to use it. This remains experimental: tokenizer/model-family coverage, Apple GPU parity, and physical-iPhone memory, thermal, and sustained-generation acceptance still require validation. See [Native GGUF decoding](docs/NATIVE-GGUF-DECODING.md) and [iOS memory budgets](docs/IOS-LOCAL-MODEL-MEMORY-BUDGETS.md).
 
 ## Free iPhone-only setup
 
@@ -59,8 +61,6 @@ See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone check
 ## Automated tests
 
 Run `npm test` with Node.js 22 or newer to execute the background-agent API and browser UI contract regression tests. GitHub Actions also syntax-checks the browser app, service worker, and dedicated model worker on pushes and pull requests.
-
-Service-worker cache scope, offline fallback behavior, and the shell precache contract are documented in [`docs/SERVICE-WORKER.md`](docs/SERVICE-WORKER.md).
 
 ## Background agent foundation
 
