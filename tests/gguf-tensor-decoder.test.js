@@ -66,14 +66,18 @@ test("decodes Q5_K fifth-bit planes across all four quantization groups", () => 
   const payload = new Uint8Array(176);
   new DataView(payload.buffer).setUint16(0, 0x3c00, true);
   payload.set([1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1], 4);
-  payload.fill(0xff, 16, 48);
+  payload.fill(0x01, 16, 48);
   payload.fill(0x21, 48);
   const { bytes, index } = fixture(13, [256], payload);
   const values = decodeGGUFTensor({ bytes, index, tensorName: "weight" }).data;
   assert.deepEqual([...values.slice(0, 32)], new Array(32).fill(17));
-  assert.deepEqual([...values.slice(32, 64)], new Array(32).fill(18));
-  assert.deepEqual([...values.slice(64, 96)], new Array(32).fill(17));
-  assert.deepEqual([...values.slice(96, 128)], new Array(32).fill(18));
+  assert.deepEqual([...values.slice(32, 64)], new Array(32).fill(2));
+  assert.deepEqual([...values.slice(64, 96)], new Array(32).fill(1));
+  assert.deepEqual([...values.slice(96, 128)], new Array(32).fill(2));
+  assert.deepEqual([...values.slice(128, 160)], new Array(32).fill(1));
+  assert.deepEqual([...values.slice(160, 192)], new Array(32).fill(2));
+  assert.deepEqual([...values.slice(192, 224)], new Array(32).fill(1));
+  assert.deepEqual([...values.slice(224, 256)], new Array(32).fill(2));
   assert.equal(values.length, 256);
 });
 
