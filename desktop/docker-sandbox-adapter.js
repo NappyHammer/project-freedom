@@ -41,6 +41,12 @@ function validateRequest(request) {
     throw new TypeError("Docker sandbox accepts only a bounded, workspace-scoped verification request.");
   }
 
+  if (request.signal !== undefined &&
+      (!request.signal || typeof request.signal.addEventListener !== "function" ||
+       typeof request.signal.aborted !== "boolean")) {
+    throw new TypeError("Invalid cancellation signal.");
+  }
+
   const executable = path.basename(request.executable).toLowerCase();
   if (executable === "swift") {
     if (request.args.length !== 6 ||
@@ -51,9 +57,6 @@ function validateRequest(request) {
         request.args[4] !== "--scratch-path" ||
         request.args[5] !== "/build") {
       throw new TypeError("Docker sandbox accepts only the fixed Swift package test command.");
-    }
-    if (request.signal && typeof request.signal.addEventListener !== "function") {
-      throw new TypeError("Invalid cancellation signal.");
     }
     return { executable: "swift", commandArgs: request.args };
   }

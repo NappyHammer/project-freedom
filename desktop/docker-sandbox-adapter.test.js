@@ -183,6 +183,7 @@ test("rejects network, extra writable paths, arbitrary commands and unsafe paths
     maxOutputBytes: 64 * 1024
   };
   await assert.rejects(() => sandbox.run({ ...base, networkAccess: true }), /bounded, workspace-scoped/);
+  await assert.rejects(() => sandbox.run({ ...base, signal: {} }), /Invalid cancellation signal/);
   await assert.rejects(() => sandbox.run({ ...base, writablePaths: [workspace.root] }), /bounded, workspace-scoped/);
   await assert.rejects(() => sandbox.run({ ...base, writablePaths: [workspace.root, os.tmpdir()] }), /bounded, workspace-scoped/);
   await assert.rejects(() => sandbox.run({ ...base, readOnlyPaths: [] }), /bounded, workspace-scoped/);
