@@ -46,7 +46,7 @@ export function validateSelfImprovementPatch(patch) {
     }
     const path = newPath === "/dev/null" ? oldPath : newPath;
     const pathParts = path.split("/");
-    const safePath = Boolean(path) && !path.startsWith("/") && !path.includes("\\\\") &&
+    const safePath = Boolean(path) && !path.startsWith("/") && !path.includes("\\") &&
       !/[\u0000-\u001f]/.test(path) &&
       pathParts.every(part => part && part !== "." && part !== ".." &&
         !part.startsWith("-") && !part.includes(":") && !/[. ]$/.test(part) &&
