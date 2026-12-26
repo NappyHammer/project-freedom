@@ -84,6 +84,66 @@ export class MemoryStore {
       .sort();
   }
 
+  async search(query, {
+    limit = 5,
+    maxKeys = 100,
+    maxChars = 1200,
+    maxValueBytes = 64 * 1024
+  } = {}) {
+    if (typeof query !== "string" || !query.trim() || query.length > 512) {
+      throw new TypeError("Memory search requires a non-empty query of at most 512 characters.");
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > 20 ||
+        !Number.isInteger(maxKeys) || maxKeys < 1 || maxKeys > 1000 ||
+        !Number.isInteger(maxChars) || maxChars < 100 || maxChars > 10000 ||
+        !Number.isInteger(maxValueBytes) || maxValueBytes < 1 || maxValueBytes > this.maxBytes) {
+      throw new TypeError("Memory search limits are outside the supported range.");
+    }
+    const terms = [...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])].slice(0, 24);
+    if (!terms.length) return [];
+
+    const flatten = value => {
+      const parts = [];
+      let remaining = maxChars;
+      const append = item => {
+        if (remaining <= 0) return;
+        const chunk = String(item).slice(0, remaining);
+        parts.push(chunk);
+        remaining -= chunk.length + 1;
+      };
+      const visit = (item, depth = 0) => {
+        if (remaining <= 0 || depth > 4 || item === null || item === undefined) return;
+        if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+          append(item);
+        } else if (Array.isArray(item)) {
+          for (const child of item.slice(0, 20)) visit(child, depth + 1);
+        } else if (typeof item === "object") {
+          for (const [key, child] of Object.entries(item).slice(0, 30)) {
+            if (["__proto__", "prototype", "constructor"].includes(key)) continue;
+            append(key);
+            visit(child, depth + 1);
+          }
+        }
+      };
+      visit(value);
+      return parts.join(" ").slice(0, maxChars);
+    };
+
+    const results = [];
+    const keys = (await this.list()).slice(0, maxKeys);
+    for (const key of keys) {
+      const raw = await this.adapter.getItem(this.#key(key));
+      if (typeof raw !== "string" || byteLength(raw) > maxValueBytes) continue;
+      let value;
+      try { value = JSON.parse(raw); } catch { continue; }
+      const snippet = flatten(value);
+      const searchable = (key + " " + snippet).toLocaleLowerCase();
+      const score = terms.reduce((total, term) => total + (searchable.includes(term) ? 1 : 0), 0);
+      if (score > 0) results.push({ key, score, snippet });
+    }
+    return results.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key)).slice(0, limit);
+  }
+
   async clear() {
     const keys = await this.list();
     await Promise.all(keys.map(key => this.delete(key)));

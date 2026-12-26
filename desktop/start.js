@@ -5,7 +5,10 @@ import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+import { createDockerSandboxAdapter } from "./docker-sandbox-adapter.js";
 import { createNodeOwnedGGUFModelAdapter } from "./owned-gguf-model-adapter.js";
+import { readOwnedGGUFModelConfiguration } from "./owned-gguf-model-config.js";
+import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
@@ -59,23 +62,27 @@ const certificate = await ensureDesktopCertificate({ directory: path.join(dataDi
 const owner = await loadOwnerToken();
 const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
   .split(",").map(value => value.trim()).filter(Boolean);
-const ownedModelAdapter = process.env.FREEDOM_GGUF_MODEL_PATH
-  ? await createNodeOwnedGGUFModelAdapter({
-      modelPath: process.env.FREEDOM_GGUF_MODEL_PATH,
-      licenseId: process.env.FREEDOM_GGUF_LICENSE_ID,
-      ...(process.env.FREEDOM_GGUF_MAX_MODEL_BYTES
-        ? { maxModelBytes: Number(process.env.FREEDOM_GGUF_MAX_MODEL_BYTES) } : {}),
-      ...(process.env.FREEDOM_GGUF_MAX_DECODED_ELEMENTS
-        ? { maxDecodedElements: Number(process.env.FREEDOM_GGUF_MAX_DECODED_ELEMENTS) } : {}),
-      ...(process.env.FREEDOM_GGUF_MAX_CONTEXT_TOKENS
-        ? { maxContextTokens: Number(process.env.FREEDOM_GGUF_MAX_CONTEXT_TOKENS) } : {}),
-      ...(process.env.FREEDOM_GGUF_MAX_GENERATION_TOKENS
-        ? { maxGenerationTokens: Number(process.env.FREEDOM_GGUF_MAX_GENERATION_TOKENS) } : {}),
-      ...(process.env.FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS
-        ? { defaultOutputTokens: Number(process.env.FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS) } : {})
+const projectDirectory = process.env.FREEDOM_PROJECT_DIRECTORY?.trim();
+const sandboxImage = process.env.FREEDOM_SANDBOX_IMAGE_ID?.trim();
+const swiftSandboxImage = process.env.FREEDOM_SWIFT_SANDBOX_IMAGE_ID?.trim();
+if ((sandboxImage || swiftSandboxImage) && !projectDirectory) {
+  throw new Error("Sandbox image configuration requires an explicitly selected FREEDOM_PROJECT_DIRECTORY.");
+}
+if (swiftSandboxImage && !sandboxImage) {
+  throw new Error("FREEDOM_SWIFT_SANDBOX_IMAGE_ID also requires FREEDOM_SANDBOX_IMAGE_ID.");
+}
+const sandbox = sandboxImage
+  ? createDockerSandboxAdapter({
+      image: sandboxImage,
+      ...(swiftSandboxImage ? { swiftImage: swiftSandboxImage } : {})
     })
+  : process.platform === "win32"
+    ? createWindowsSandboxAdapter()
+    : undefined;
+const ggufConfiguration = readOwnedGGUFModelConfiguration(process.env);
+const ownedModelAdapter = ggufConfiguration
+  ? await createNodeOwnedGGUFModelAdapter(ggufConfiguration)
   : undefined;
-
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
   host: "0.0.0.0",
@@ -85,6 +92,11 @@ const runtime = createFreedomDesktopRuntime({
   allowedOrigins: configuredOrigins,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
   ...(ownedModelAdapter ? { ownedModelAdapter } : {}),
+  ...(sandbox ? { sandbox } : {}),
+  ...(projectDirectory ? { projectDirectory } : {}),
+  independenceMode: process.env.FREEDOM_INDEPENDENCE_MODE === "1",
+  grantedPermissions: (process.env.FREEDOM_GRANTED_PERMISSIONS || "")
+    .split(",").map(permission => permission.trim()).filter(Boolean),
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
     model: process.env.FREEDOM_MODEL

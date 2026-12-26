@@ -22,9 +22,11 @@ test("registers versioned capabilities and exposes metadata without executable f
     id: "documents.read",
     version: "1.0.0",
     execution: "local",
+    owner: "third-party",
     tasks: ["document.read"],
     permissions: [],
-    description: ""
+    description: "",
+    inputHint: ""
   }]);
 });
 
@@ -138,4 +140,52 @@ test("isolates readiness exceptions instead of claiming the capability is availa
   const result = await registry.check({ id: "documents.read" });
   assert.equal(result.available, false);
   assert.equal(result.reason, "GPU context lost");
+});
+
+
+test("lists bounded input hints for model-assisted capability planning", () => {
+  const registry = new CapabilityRegistry();
+  registry.register({
+    id: "memory.note.read",
+    version: "1.0.0",
+    execution: "local",
+    tasks: ["memory.read"],
+    permissions: ["memory.read"],
+    description: "Read one private note.",
+    inputHint: "{ key: string }",
+    async checkAvailability() { return { available: true }; },
+    async execute(input) { return input; }
+  });
+  assert.equal(registry.list()[0].inputHint, "{ key: string }");
+  assert.throws(() => registry.register({
+    id: "memory.note.write",
+    version: "1.0.0",
+    execution: "local",
+    tasks: ["memory.write"],
+    permissions: [],
+    inputHint: "x".repeat(1201),
+    async checkAvailability() { return { available: true }; },
+    async execute() { return {}; }
+  }), /input hint/);
+});
+
+
+test("strict independence mode rejects third-party and non-local capabilities", async () => {
+  const registry = new CapabilityRegistry({ independenceMode: true });
+  registry.register({
+    id: "plugin.local", version: "1.0.0", execution: "local", owner: "third-party",
+    tasks: ["run"], permissions: [],
+    async checkAvailability() { return { available: true }; },
+    async execute() { return {}; }
+  });
+  registry.register({
+    id: "freedom.local", version: "1.0.0", execution: "local", owner: "project-freedom",
+    tasks: ["run"], permissions: [],
+    async checkAvailability() { return { available: true }; },
+    async execute() { return {}; }
+  });
+  assert.equal((await registry.check({ id: "plugin.local", task: "run" })).available, false);
+  assert.match((await registry.check({ id: "plugin.local", task: "run" })).reason, /Strict independence/);
+  assert.equal((await registry.check({ id: "freedom.local", task: "run" })).available, true);
+  assert.equal(registry.list().find(item => item.id === "freedom.local").owner, "project-freedom");
 });
