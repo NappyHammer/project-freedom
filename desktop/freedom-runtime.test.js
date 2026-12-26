@@ -672,3 +672,37 @@ test("client disconnect cancels a running self-improvement stage", async t => {
     assert.equal(observedAbort, true);
   });
 });
+
+test("first-party development capabilities remain available in strict independence mode", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-independent-cycle-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const developmentStages = {
+    async checkAvailability() { return { available: true }; },
+    async inspect() { return { ok: true }; },
+    async diagnose() { return { ok: true }; },
+    async propose() { return { ok: true }; },
+    async verify() { return { ok: true }; },
+    async measure() { return { ok: true }; },
+    async cleanup() {}
+  };
+  const sandbox = {
+    isolation: "os-sandbox",
+    async checkAvailability() { return { available: true }; },
+    async run() { return { exitCode: 0, timedOut: false, stdout: "", stderr: "" }; }
+  };
+  await withRuntime({
+    projectDirectory: project,
+    developmentStages,
+    sandbox,
+    independenceMode: true,
+    grantedPermissions: ["development.cycle"]
+  }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const data = await response.json();
+    const capability = data.capabilities.find(item => item.id === "development.improvement.cycle");
+    assert.ok(capability);
+    assert.equal(capability.owner, "project-freedom");
+    assert.equal(capability.execution, "local");
+    assert.equal(capability.available, true);
+  });
+});
