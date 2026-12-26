@@ -34,11 +34,11 @@ const EXISTING_TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|
 
 function validPath(value) {
   if (typeof value !== "string" || !value || value.startsWith("/") ||
-      value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
+      value.includes("\\") || value.includes("\0") || /[\u0000-\u001f]/.test(value)) return false;
   return value.split("/").every(part =>
     part && part !== "." && part !== ".." && !part.startsWith("-") &&
     !part.includes(":") && !/[. ]$/.test(part) &&
-    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
   );
 }
 function protectedPath(value) {
