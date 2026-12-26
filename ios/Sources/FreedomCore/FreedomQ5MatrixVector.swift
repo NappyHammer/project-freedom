@@ -48,12 +48,18 @@ public enum FreedomQ5MatrixVector {
         return value
     }
 
-    private static func quantizedValue(
+    private struct BlockParameters {
+        let scale: Float
+        let minimum: Float
+        let highBits: UInt32
+        let quantBytesOffset: Int
+    }
+
+    private static func blockParameters(
         _ data: Data,
         block: Int,
-        index: Int,
         type: UInt32
-    ) throws -> Float {
+    ) throws -> BlockParameters {
         let scale = try half(data, at: block)
         let minimum: Float
         let highBitsOffset: Int
@@ -64,18 +70,31 @@ public enum FreedomQ5MatrixVector {
             minimum = try half(data, at: block + 2)
             highBitsOffset = block + 4
         }
-        let quantBytesOffset = highBitsOffset + 4
-        let pairIndex = index % 16
-        let packed = data[quantBytesOffset + pairIndex]
-        let lowNibble = index < 16 ? Int(packed & 0x0f) : Int(packed >> 4)
-        let bitPosition = pairIndex + (index < 16 ? 0 : 16)
-        let highBit = (UInt32(data[highBitsOffset]) |
+        let highBits = UInt32(data[highBitsOffset]) |
                        (UInt32(data[highBitsOffset + 1]) << 8) |
                        (UInt32(data[highBitsOffset + 2]) << 16) |
-                       (UInt32(data[highBitsOffset + 3]) << 24))
-        let fifthBit = Int((highBit >> UInt32(bitPosition)) & 1) << 4
+                       (UInt32(data[highBitsOffset + 3]) << 24)
+        return BlockParameters(
+            scale: scale,
+            minimum: minimum,
+            highBits: highBits,
+            quantBytesOffset: highBitsOffset + 4
+        )
+    }
+
+    private static func quantizedValue(
+        _ data: Data,
+        parameters: BlockParameters,
+        index: Int,
+        type: UInt32
+    ) throws -> Float {
+        let pairIndex = index % 16
+        let packed = data[parameters.quantBytesOffset + pairIndex]
+        let lowNibble = index < 16 ? Int(packed & 0x0f) : Int(packed >> 4)
+        let bitPosition = pairIndex + (index < 16 ? 0 : 16)
+        let fifthBit = Int((parameters.highBits >> UInt32(bitPosition)) & 1) << 4
         let quant = type == 6 ? Float(lowNibble | fifthBit) - 16 : Float(lowNibble | fifthBit)
-        let result = scale * quant + minimum
+        let result = parameters.scale * quant + parameters.minimum
         guard result.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
         return result
     }
@@ -96,9 +115,10 @@ public enum FreedomQ5MatrixVector {
         var output = [Float](repeating: 0, count: columns)
         for blockInRow in 0..<payload.blocksPerRow {
             let base = payload.start + (row * payload.blocksPerRow + blockInRow) * payload.blockBytes
+            let parameters = try blockParameters(data, block: base, type: tensor.ggmlType)
             for index in 0..<blockElements {
                 output[blockInRow * blockElements + index] = try quantizedValue(
-                    data, block: base, index: index, type: tensor.ggmlType
+                    data, parameters: parameters, index: index, type: tensor.ggmlType
                 )
             }
         }
@@ -124,10 +144,11 @@ public enum FreedomQ5MatrixVector {
             var sum: Float = 0
             for blockInRow in 0..<payload.blocksPerRow {
                 let base = payload.start + (row * payload.blocksPerRow + blockInRow) * payload.blockBytes
+                let parameters = try blockParameters(data, block: base, type: tensor.ggmlType)
                 let inputStart = blockInRow * blockElements
                 for index in 0..<blockElements {
                     sum += try quantizedValue(
-                        data, block: base, index: index, type: tensor.ggmlType
+                        data, parameters: parameters, index: index, type: tensor.ggmlType
                     ) * input[inputStart + index]
                 }
             }
