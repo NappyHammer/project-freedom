@@ -43,8 +43,16 @@ final class DesktopChatClientTests: XCTestCase {
     }
 
     func testResponseRejectsHostedExecution() throws {
-        let data = Data(#"{"text":"answer","model":"local","execution":"hosted","adapterId":"unexpected"}"#.utf8)
-        let response = try JSONDecoder().decode(DesktopChatResponse.self, from: data)
-        XCTAssertFalse(["local", "user-hosted"].contains(response.execution))
+        let data = Data(#"{"text":"answer","model":"remote","execution":"hosted","adapterId":"unexpected"}"#.utf8)
+        XCTAssertThrowsError(try DesktopChatClient.decodeResponse(data)) { error in
+            XCTAssertEqual(error as? DesktopChatClientError, .invalidResponse)
+        }
+    }
+
+    func testResponseAcceptsOnlyLocalExecution() throws {
+        let data = Data(#"{"text":"answer","model":"local-model","execution":"user-hosted","adapterId":"local.openai-compatible"}"#.utf8)
+        let response = try DesktopChatClient.decodeResponse(data)
+        XCTAssertEqual(response.text, "answer")
+        XCTAssertEqual(response.execution, "user-hosted")
     }
 }
