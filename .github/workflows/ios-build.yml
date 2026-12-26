@@ -19,7 +19,7 @@ permissions:
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
 # Keep one active and one latest pending validation per pull request; never cancel an in-progress Apple-platform build.
 concurrency:
-  group: native-ios-v16-${{ github.event.pull_request.number || github.ref }}
+  group: native-ios-v17-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
