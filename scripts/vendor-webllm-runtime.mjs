@@ -16,8 +16,8 @@ const specifiers = [
 const external = [...new Set(specifiers.filter(specifier =>
   !specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("data:")
 ))];
-if (external.length) {
-  throw new Error("WebLLM build is not self-contained; unresolved module imports: " + external.join(", "));
+if (specifiers.length) {
+  throw new Error("WebLLM runtime must be a single self-contained module; unresolved imports: " + specifiers.join(", "));
 }
 if (source.includes("esm.run/@mlc-ai/web-llm")) {
   throw new Error("The vendored WebLLM bundle still references esm.run.");
