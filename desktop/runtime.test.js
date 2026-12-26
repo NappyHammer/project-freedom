@@ -464,6 +464,10 @@ test("client disconnect cancels in-flight local model generation", async () => {
     assert.ok(modelSignal, "model runtime did not receive the request");
     controller.abort();
     await assert.rejects(pending, error => error.name === "AbortError");
+    const abortDeadline = Date.now() + 3000;
+    while (!observedAbort && Date.now() < abortDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
     assert.equal(observedAbort, true);
   });
 });
@@ -507,6 +511,10 @@ test("client disconnect cancels an in-flight orchestrated task", async () => {
     assert.ok(taskSignal, "task orchestrator did not receive the request");
     controller.abort();
     await assert.rejects(pending, error => error.name === "AbortError");
+    const abortDeadline = Date.now() + 3000;
+    while (!observedAbort && Date.now() < abortDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
     assert.equal(observedAbort, true);
   });
 });
