@@ -33,7 +33,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
     private let addBosToken: Bool
 
     public init(inspection: GGUFModelInspection) throws {
-        guard inspection.architecture == "llama",
+        guard (inspection.architecture == "llama" || inspection.architecture == "mistral"),
               inspection.tokenizerModel == "llama",
               let vocabulary = inspection.sentencePiece,
               vocabulary.tokens.count >= 2,
