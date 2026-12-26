@@ -15,7 +15,8 @@ async function makeWorkspace() {
   return {
     root,
     async close() { await fs.rm(root, { recursive: true, force: true }); },
-    async listChanges() { return []; }
+    async listChanges() { return []; },
+    async readFile() { return "fixture"; }
   };
 }
 
