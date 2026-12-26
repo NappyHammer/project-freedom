@@ -1,52 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, webcrypto } from "node:crypto";
+import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { loadVerifiedWebLLM, verifyRuntimeBytes } from "../core/verified-module.js";
 
-const UPSTREAM_COMMIT = "df83db6cb05bd78daf0cb1afd8c5da550c4a7c6e";
+const [PINNED_BYTES, PINNED_MANIFEST] = await Promise.all([
+  readFile(new URL("../vendor/webllm-runtime.js", import.meta.url)),
+  readFile(new URL("../vendor/webllm-runtime.json", import.meta.url), "utf8").then(JSON.parse)
+]);
 
-function manifestFor(bytes) {
-  return {
-    package: "@mlc-ai/web-llm",
-    version: "0.2.89",
-    upstreamCommit: UPSTREAM_COMMIT,
-    file: "webllm-runtime.js",
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-    bytes: bytes.byteLength
-  };
-}
-
-test("verified runtime loader accepts the pinned release and matching SHA-256", async () => {
-  const bytes = Buffer.from("export const runtimeMarker = true;");
-  const manifest = manifestFor(bytes);
-  assert.equal(await verifyRuntimeBytes(bytes, manifest, webcrypto), manifest.sha256);
+test("verified runtime loader accepts only the exact pinned release bytes", async () => {
+  assert.equal(
+    await verifyRuntimeBytes(PINNED_BYTES, PINNED_MANIFEST, webcrypto),
+    PINNED_MANIFEST.sha256
+  );
 });
 
-test("verified runtime loader rejects altered bytes and altered release metadata", async () => {
-  const bytes = Buffer.from("export const runtimeMarker = true;");
-  const manifest = manifestFor(bytes);
+test("verified runtime loader rejects altered bytes and a self-rewritten manifest digest", async () => {
+  const alteredBytes = Buffer.from(PINNED_BYTES);
+  alteredBytes[0] ^= 0xff;
   await assert.rejects(
-    verifyRuntimeBytes(Buffer.from("export const runtimeMarker = fals;"), manifest, webcrypto),
+    verifyRuntimeBytes(alteredBytes, PINNED_MANIFEST, webcrypto),
     /integrity verification failed/
   );
   await assert.rejects(
-    verifyRuntimeBytes(bytes, { ...manifest, upstreamCommit: "untrusted" }, webcrypto),
+    verifyRuntimeBytes(alteredBytes, {
+      ...PINNED_MANIFEST,
+      sha256: "0".repeat(64)
+    }, webcrypto),
     /pinned upstream release/
   );
   await assert.rejects(
-    verifyRuntimeBytes(bytes, { ...manifest, bytes: manifest.bytes + 1 }, webcrypto),
+    verifyRuntimeBytes(PINNED_BYTES, {
+      ...PINNED_MANIFEST,
+      upstreamCommit: "untrusted"
+    }, webcrypto),
     /pinned upstream release/
   );
 });
 
-test("runtime module is imported only after its local bundle passes integrity verification", async () => {
-  const bytes = Buffer.from("export const runtimeMarker = true;");
-  const manifest = manifestFor(bytes);
+test("runtime module is imported only after its local bundle passes the compiled-in digest", async () => {
   const imported = [];
   const fetchImpl = async url => url.pathname.endsWith(".json")
-    ? new Response(JSON.stringify(manifest), { status: 200 })
-    : new Response(bytes, { status: 200 });
+    ? new Response(JSON.stringify(PINNED_MANIFEST), { status: 200 })
+    : new Response(PINNED_BYTES, { status: 200 });
   const loaded = await loadVerifiedWebLLM({
     fetchImpl,
     cryptoProvider: webcrypto,
@@ -57,13 +54,13 @@ test("runtime module is imported only after its local bundle passes integrity ve
   assert.equal(loaded.url, imported[0]);
 });
 
-test("runtime loader refuses to import a tampered bundle", async () => {
-  const bytes = Buffer.from("trusted bytes");
-  const manifest = manifestFor(bytes);
+test("runtime loader refuses to import a tampered bundle even when its manifest is unchanged", async () => {
+  const alteredBytes = Buffer.from(PINNED_BYTES);
+  alteredBytes[0] ^= 0xff;
   const imported = [];
   const fetchImpl = async url => url.pathname.endsWith(".json")
-    ? new Response(JSON.stringify(manifest), { status: 200 })
-    : new Response("trusteD bytes", { status: 200 });
+    ? new Response(JSON.stringify(PINNED_MANIFEST), { status: 200 })
+    : new Response(alteredBytes, { status: 200 });
   await assert.rejects(loadVerifiedWebLLM({
     fetchImpl,
     cryptoProvider: webcrypto,
@@ -73,7 +70,7 @@ test("runtime loader refuses to import a tampered bundle", async () => {
 });
 
 test("vendored WebLLM runtime is a single self-contained module", async () => {
-  const runtime = await readFile(new URL("../vendor/webllm-runtime.js", import.meta.url), "utf8");
+  const runtime = PINNED_BYTES.toString("utf8");
   assert.doesNotMatch(runtime, /\bimport\s*\(/);
   assert.doesNotMatch(runtime, /(?:^|\n)\s*import\s+/);
 });
