@@ -63,6 +63,10 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
   const hosts = safeHosts(additionalHosts);
   if (!hosts.length) throw new TypeError("No valid certificate host names were found.");
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  const directoryInfo = await lstat(directory);
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) {
+    throw new Error("Certificate directory must be a real directory.");
+  }
   await chmod(directory, 0o700);
   const keyPath = path.join(directory, "desktop-key.pem");
   const certPath = path.join(directory, "desktop-cert.pem");
@@ -78,7 +82,7 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
       const parsed = new X509Certificate(cert);
       const daysRemaining = (Date.parse(parsed.validTo) - Date.now()) / 86_400_000;
       createSecureContext({ key, cert });
-      if (parsed.ca && daysRemaining > renewWithinDays && certificateCovers(parsed, hosts)) {
+      if (!parsed.ca && daysRemaining > renewWithinDays && certificateCovers(parsed, hosts)) {
         const fingerprint = createHash("sha256").update(parsed.raw).digest("hex");
         return Object.freeze({ key, cert, fingerprint: "sha256:" + fingerprint, hosts });
       }
@@ -102,8 +106,8 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
       "-days", "397", "-keyout", tempKey, "-out", tempCert,
       "-subj", "/CN=Project Freedom Desktop",
       "-addext", "subjectAltName=" + san,
-      "-addext", "basicConstraints=critical,CA:TRUE",
-      "-addext", "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign,cRLSign",
+      "-addext", "basicConstraints=critical,CA:FALSE",
+      "-addext", "keyUsage=critical,digitalSignature,keyEncipherment",
       "-addext", "extendedKeyUsage=serverAuth"
     ]);
     await chmod(tempKey, 0o600);
