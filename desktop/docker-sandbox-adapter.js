@@ -208,8 +208,7 @@ export function createDockerSandboxAdapter({
       }
       const workspaceRoot = await fs.realpath(request.cwd);
       const canonicalStat = await fs.stat(workspaceRoot);
-      if (!path.isAbsolute(workspaceRoot) ||
-          canonicalStat.dev !== originalStat.dev || canonicalStat.ino !== originalStat.ino ||
+      if (!path.isAbsolute(workspaceRoot) || !canonicalStat.isDirectory() ||
           workspaceRoot.includes(",") || /[\\r\\n]/.test(workspaceRoot)) {
         throw new TypeError("Sandbox workspace path cannot be safely mounted by Docker.");
       }
