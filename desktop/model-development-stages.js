@@ -5,7 +5,6 @@ import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
 const CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
 const EXTENSIONS = new Set([".js"]);
-const MAX_REVIEW_BYTES = 1024 * 1024;
 function isTestFile(value) {
   return value.split("/").some(part => ["test", "tests", "__tests__", "spec"].includes(part)) ||
     value.endsWith(".test.js") || value.endsWith(".spec.js");
@@ -175,21 +174,27 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       }
       const changedFiles = await session.workspace.listChanges();
       if (!changedFiles.length) return { ok: false, reason: "The proposed patch produced no changes." };
-      const rawReviewChanges = await session.workspace.getReviewChanges();
+      let rawReviewChanges;
+      try {
+        rawReviewChanges = await session.workspace.getReviewChanges();
+      } catch (error) {
+        if (error instanceof Error &&
+            error.message === "The complete review diff exceeds the bounded review payload limit.") {
+          return { ok: false, reason: "The proposed patch is too large to safely present for review." };
+        }
+        throw error;
+      }
       const reviewChanges = [];
-      let reviewBytes = 0;
       for (const change of rawReviewChanges) {
         throwIfCancelled(signal);
         if (change.after !== null && redact(change.after) !== change.after) {
           return { ok: false, reason: "The proposed patch contains credential-like content and cannot be safely exposed for review." };
         }
-        const before = change.before === null ? null : redact(change.before);
-        const after = change.after === null ? null : redact(change.after);
-        reviewBytes += Buffer.byteLength(before || "") + Buffer.byteLength(after || "");
-        if (reviewBytes > MAX_REVIEW_BYTES) {
-          return { ok: false, reason: "The proposed patch is too large to safely present for review." };
-        }
-        reviewChanges.push({ ...change, before, after });
+        reviewChanges.push({
+          ...change,
+          before: change.before === null ? null : redact(change.before),
+          after: change.after === null ? null : redact(change.after)
+        });
       }
       return { ok: true, proposal: {
         objective: diagnose.objective,
