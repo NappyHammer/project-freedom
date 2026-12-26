@@ -15,7 +15,7 @@ const PROTECTED_PATHS = [
   /^core\/(?:agent-loop|browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|development-learning-store|freedom-runtime|model-development-stages|owned-gguf-model-config|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
   /^desktop\/windows\/(?:package-check\.js|launcher\.cs|installer\.iss)$/,
-  /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
+  /^tests\/(?:agent-loop|capability-registry|development-cycle|memory-store|model-runtime|self-improvement-policy|task-orchestrator)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
