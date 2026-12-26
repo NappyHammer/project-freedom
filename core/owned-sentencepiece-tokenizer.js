@@ -156,6 +156,9 @@ export function createOwnedSentencePieceTokenizer({ model } = {}) {
       output += tokens[id].replace(/▁/gu, " ");
     }
     flushBytes();
+    // Byte-fallback pieces decode to their original UTF-8 spelling, including
+    // SentencePiece's U+2581 whitespace marker; normalize it like normal pieces.
+    output = output.replace(/▁/gu, " ");
     return output.startsWith(" ") ? output.slice(1) : output;
   }
 
