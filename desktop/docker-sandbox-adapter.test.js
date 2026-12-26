@@ -149,6 +149,25 @@ test("reports cancellation from the container process without a pass", async t =
     };
     return child;
   };
+  const spawnCalls = [];
+  const spawnProcess = (executable, args) => {
+    spawnCalls.push(args);
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    if (args[0] === "rm") {
+      queueMicrotask(() => {
+        child.stdout.end();
+        child.stderr.end();
+        child.emit("close", 0, null);
+      });
+    }
+    child.kill = signal => {
+      queueMicrotask(() => child.emit("close", null, signal));
+      return true;
+    };
+    return child;
+  };
   const sandbox = createDockerSandboxAdapter({ image, spawnProcess });
   const controller = new AbortController();
   const pending = runWorkspaceVerification({
@@ -162,6 +181,10 @@ test("reports cancellation from the container process without a pass", async t =
   const result = await pending;
   assert.equal(result.status, "cancelled");
   assert.equal(result.ok, false);
+  assert.ok(spawnCalls.some(args =>
+    args[0] === "rm" && args[1] === "--force" &&
+    args[2].startsWith("freedom-verification-")
+  ));
 });
 
 test("bounds output from the container process", async t => {

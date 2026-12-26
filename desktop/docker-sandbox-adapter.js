@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -113,11 +114,17 @@ function runProcess(spawnProcess, executable, args, options) {
       if (settled) return;
       settled = true;
       cleanup();
-      resolve({
-        ...result,
-        stdout: stdout.text(),
-        stderr: stderr.text()
-      });
+      const complete = async () => {
+        if ((result.timedOut || result.cancelled) && typeof options.onTerminate === "function") {
+          try { await options.onTerminate(); } catch {}
+        }
+        resolve({
+          ...result,
+          stdout: stdout.text(),
+          stderr: stderr.text()
+        });
+      };
+      void complete();
     };
     const terminate = () => {
       if (terminating || settled) return;
@@ -230,12 +237,13 @@ export function createDockerSandboxAdapter({
         throw new TypeError("Sandbox workspace path cannot be safely mounted by Docker.");
       }
 
+      const containerName = "freedom-verification-" + randomUUID();
       const user = typeof process.getuid === "function" && typeof process.getgid === "function"
         ? [ "--user", `${process.getuid()}:${process.getgid()}` ]
         : [];
 
       const args = [
-        "run", "--rm", "--pull=never",
+        "run", "--rm", "--pull=never", "--name=" + containerName, "--init",
         "--network=none",
         "--read-only",
         "--cap-drop=ALL",
@@ -261,7 +269,15 @@ export function createDockerSandboxAdapter({
 
       const result = await runProcess(spawnProcess, dockerExecutable, args, {
         timeoutMs: request.timeoutMs,
-        signal: request.signal
+        signal: request.signal,
+        onTerminate: async () => {
+          await runProcess(
+            spawnProcess,
+            dockerExecutable,
+            ["rm", "--force", containerName],
+            { timeoutMs: 5_000 }
+          );
+        }
       });
       return {
         exitCode: result.exitCode,

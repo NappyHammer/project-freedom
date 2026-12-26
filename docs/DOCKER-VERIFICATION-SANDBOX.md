@@ -43,7 +43,7 @@ Each verification uses a fresh disposable container with:
 - all Linux capabilities dropped and no-new-privileges enabled;
 - fixed 1 GiB memory, one CPU, 128-process, and file-descriptor limits;
 - a small no-exec temporary filesystem;
-- bounded execution time and captured output;
+- bounded execution time and captured output, with an explicit forced container-removal attempt after timeout or cancellation;
 - a fixed `node --test` or `node --check` command, with safe relative JavaScript paths only.
 
 The host project is not mounted into the container; the runner sees only the disposable copy. The Docker socket, host home directory, credentials, and other host paths are not mounted.
