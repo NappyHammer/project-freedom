@@ -110,3 +110,59 @@ $("send").addEventListener("click",async()=>{
  finally{$("send").disabled=false;$("chat").scrollTop=$("chat").scrollHeight;}
 });
 $("disconnect").addEventListener("click",()=>{trustSession.invalidate();deviceToken="";deliverySecret="";requestId="";endpoint="";$("connected").classList.add("hidden");$("setup").classList.remove("hidden");$("pair").disabled=true;$("fingerprint").textContent="";$("pair-status").textContent="Disconnected. The device credential has been cleared from this page.";$("endpoint").value="";});
+
+const isDesktopHostedPage=location.protocol==="https:"&&location.pathname==="/connect";
+function consumeQrPairingFragment(){
+ const fragment=location.hash;
+ if(!fragment)return;
+ history.replaceState(null,"",location.pathname+location.search);
+ if(!fragment.startsWith("#pair=")){ $("pairing-source").textContent="Unrecognized QR details were discarded. Request a fresh QR code from the desktop."; return; }
+ const parts=fragment.slice(6).split(".");
+ if(parts.length!==2||! /^[A-Za-z0-9_-]{20,64}$/.test(parts[0])||! /^[A-Za-z0-9_-]{20,64}$/.test(parts[1])){
+  $("pairing-source").textContent="The QR pairing details are invalid or incomplete. Request a fresh QR code.";
+  return;
+ }
+ $("endpoint").value=location.origin;
+ $("endpoint").readOnly=true;
+ $("session").value=parts[0];
+ $("session").readOnly=true;
+ $("code").value=parts[1];
+ $("code").readOnly=true;
+ endpoint=location.origin;
+ $("pairing-source").textContent="QR pairing details loaded. The desktop address, session, and one-time code were filled automatically.";
+}
+async function verifyLocalDesktopTrust(){
+ if(!isDesktopHostedPage)return;
+ endpoint=location.origin;
+ $("endpoint").value=endpoint;
+ $("endpoint").readOnly=true;
+ $("local-trust-status").hidden=false;
+ $("local-trust-status").textContent="Verifying the desktop certificate and trust profile over this iPhone's already-trusted HTTPS connection…";
+ $("pairing-guidance").textContent="The desktop's HTTPS certificate is being checked automatically. If Safari displayed a certificate warning before this page opened, stop and complete the iPhone trust setup first.";
+ const epoch=trustSession.capture();
+ const certificateResponse=await fetch(endpoint+"/desktop-certificate.cer",{cache:"no-store",credentials:"omit",redirect:"error"});
+ if(!certificateResponse.ok)throw new Error("The desktop certificate could not be retrieved over trusted HTTPS.");
+ const certificateBytes=await certificateResponse.arrayBuffer();
+ const digest=await crypto.subtle.digest("SHA-256",certificateBytes);
+ const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+ const profileResponse=await fetch(endpoint+"/desktop-trust.mobileconfig",{cache:"no-store",credentials:"omit",redirect:"error"});
+ if(!profileResponse.ok)throw new Error("The desktop trust profile could not be retrieved over trusted HTTPS.");
+ await verifyProfile(await profileResponse.text(),certificateBytes);
+ if(!trustSession.markCertificateVerified(epoch,actual))throw new Error("The desktop trust verification was interrupted. Reload and scan a fresh QR code.");
+ $("expected-fingerprint").value=actual;
+ const identity=await api("/v1/security/identity");
+ if(identity.transport!=="https"||hex(identity.certificateFingerprint)!==actual)throw new Error("The live HTTPS identity does not match the certificate trusted by this iPhone. Stop and check the desktop.");
+ if(!trustSession.markIdentityVerified(epoch,endpoint,actual))throw new Error("The desktop identity verification was interrupted. Reload and scan a fresh QR code.");
+ $("local-trust-status").textContent="Desktop HTTPS trust verified automatically. No certificate files, fingerprint typing, outside website, or QR service were needed.";
+ $("fingerprint").textContent="Trusted desktop identity verified.";
+ $("pair").disabled=false;
+}
+if(isDesktopHostedPage){
+ consumeQrPairingFragment();
+ verifyLocalDesktopTrust().catch(error=>{
+  trustSession.invalidate();
+  $("pair").disabled=true;
+  $("local-trust-status").hidden=false;
+  $("local-trust-status").textContent=(error.message||"Desktop trust verification failed.")+" Stop if Safari reports any certificate warning.";
+ });
+}
