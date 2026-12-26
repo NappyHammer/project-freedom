@@ -159,3 +159,11 @@ test('iOS restore reports when an invalid refresh credential cannot be removed f
   assert.match(restore, /invalidatesStoredSession == true[\s\S]*?do \{\s+try client\.signOut\(\)\s+\} catch \{[\s\S]*?could not remove its Keychain credential/);
   assert.doesNotMatch(restore, /try\? client\.signOut\(\)/);
 });
+
+test("native inference pull requests run independent Swift core tests", async () => {
+  const workflow = await read(".github/workflows/swift-core.yml");
+  assert.match(workflow, /swift-core-tests/);
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /container: swift:6\.1\.2/);
+  assert.match(workflow, /swift test --package-path ios/);
+});
