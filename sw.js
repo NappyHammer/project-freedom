@@ -3,7 +3,7 @@ const FILES=[
   "./", "./index.html", "./styles.css?v=100", "./app.js?v=100", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js", "./core/model-lifecycle.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
-  "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/verified-module.js", "./core/legacy-memory.js", "./core/serial-queue.js", "./manifest.webmanifest", "./vendor/webllm-runtime.json",
+  "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/verified-module.js", "./core/legacy-memory.js", "./core/serial-queue.js", "./manifest.webmanifest", "./vendor/webllm-runtime.json", "./vendor/WEBLLM-LICENSE.txt",
   "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./model-worker.js"
 ];
 const RUNTIME_FILES=["./vendor/webllm-runtime.js"];
