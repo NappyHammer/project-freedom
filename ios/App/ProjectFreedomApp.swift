@@ -1,8 +1,11 @@
 import SwiftUI
+import UIKit
 import AuthenticationServices
 import CryptoKit
 import Security
 import UniformTypeIdentifiers
+import PhotosUI
+import Vision
 import FreedomCore
 
 @main
@@ -22,6 +25,8 @@ private struct ConversationView: View {
     @State private var selectedLocalConversationID: UUID?
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var hasPhotoAnalysis = false
     private let localConversationStore = LocalConversationStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
@@ -50,9 +55,10 @@ private struct ConversationView: View {
     }
 
     private var firebaseClient: FirebaseAuthenticationClient? {
-        let configuredKey = firebaseAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String ?? "")
-            : firebaseAPIKey
+        let bundledKey = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_API_KEY") as? String ?? ""
+        let configuredKey = bundledKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? firebaseAPIKey
+            : bundledKey
         guard let configuration = try? FirebaseAuthConfiguration(apiKey: configuredKey) else { return nil }
         return FirebaseAuthenticationClient(configuration: configuration)
     }
@@ -117,6 +123,7 @@ private struct ConversationView: View {
                                     messages = []
                                     draft = ""
                                     attachments = []
+                                    hasPhotoAnalysis = false
                                 }
                             }
                         } label: {
@@ -250,6 +257,7 @@ private struct ConversationView: View {
             messages = selected.messages
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
         } catch {
             errorMessage = "Could not open that local conversation: \(error.localizedDescription)"
         }
@@ -267,6 +275,7 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
         } catch LocalConversationStoreError.conversationLimitReached {
             errorMessage = "You have reached the 50-conversation local history limit. Clear old local history in Settings to make room."
         } catch {
@@ -334,7 +343,7 @@ private struct ConversationView: View {
                     Text("Attached: " + attachments.map(\.name).joined(separator: ", "))
                         .lineLimit(2)
                     Spacer(minLength: 4)
-                    Button("Clear") { attachments = [] }
+                    Button("Clear") { attachments = []; hasPhotoAnalysis = false }
                         .font(.caption.weight(.medium))
                         .disabled(isWorking)
                 }
@@ -347,6 +356,10 @@ private struct ConversationView: View {
             composer
         }
         .background(Color(uiColor: .systemBackground))
+        .onChange(of: selectedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await importPhotos(items) }
+        }
         .fileImporter(
             isPresented: $isImportingFiles,
             allowedContentTypes: [.item],
@@ -478,19 +491,36 @@ private struct ConversationView: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 4, matching: .images, photoLibrary: .shared()) {
+                    VStack(spacing: 2) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 17, weight: .medium))
+                        Text("Photos").font(.caption2.weight(.medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(width: 48, height: 44)
+                    .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 13))
+                }
+                .disabled(isWorking)
+                .accessibilityLabel("Choose photos")
+                .accessibilityHint("Opens your iPhone photo library. Photos are classified and read on-device; the original images are never uploaded. A text-only Vision summary is shown in this conversation. Choose a local model for private follow-up reasoning.")
+
                 Button {
                     isImportingFiles = true
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 40, height: 40)
-                        .background(Color(uiColor: .tertiarySystemBackground), in: Circle())
+                    VStack(spacing: 2) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 17, weight: .medium))
+                        Text("Files").font(.caption2.weight(.medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(width: 48, height: 44)
+                    .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 13))
                 }
                 .disabled(isWorking)
-                .accessibilityLabel("Attach files")
-                .accessibilityHint("Adds text or code files to your next message.")
+                .accessibilityLabel("Choose files")
+                .accessibilityHint("Opens the iOS Files picker for Downloads, iCloud Drive, and other locations.")
 
                 TextField("Message Freedom", text: $draft, axis: .vertical)
                     .font(.body)
@@ -521,6 +551,11 @@ private struct ConversationView: View {
                     .stroke(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.7)
             }
 
+            if hasPhotoAnalysis {
+                Text("On-device photo analysis is attached")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Text("Freedom can make mistakes. Check important information.")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
@@ -534,7 +569,7 @@ private struct ConversationView: View {
     }
 
     private var canSendMessage: Bool {
-        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && !isWorking
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || hasPhotoAnalysis) && !isWorking
     }
 
     @MainActor
@@ -563,6 +598,72 @@ private struct ConversationView: View {
             attachments = combined
         } catch {
             errorMessage = "Could not attach files: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func importPhotos(_ items: [PhotosPickerItem]) async {
+        defer { selectedPhotos = [] }
+        do {
+            guard attachments.count + items.count <= TextFileAttachment.maximumFiles else {
+                throw TextFileAttachmentError.tooManyFiles
+            }
+            var imported: [TextFileAttachment] = []
+            for (index, item) in items.enumerated() {
+                guard let sourceData = try await item.loadTransferable(type: Data.self),
+                      let sourceImage = UIImage(data: sourceData) else {
+                    throw TextFileAttachmentError.invalidText("Selected photo")
+                }
+                let maxDimension: CGFloat = 1024
+                let ratio = min(1, maxDimension / max(sourceImage.size.width, sourceImage.size.height))
+                let targetSize = CGSize(width: max(1, sourceImage.size.width * ratio), height: max(1, sourceImage.size.height * ratio))
+                let rendererFormat = UIGraphicsImageRendererFormat()
+                rendererFormat.scale = 1
+                let renderer = UIGraphicsImageRenderer(size: targetSize, format: rendererFormat)
+                let optimizedImage = renderer.image { _ in
+                    sourceImage.draw(in: CGRect(origin: .zero, size: targetSize))
+                }
+                guard let jpegData = optimizedImage.jpegData(compressionQuality: 0.72),
+                      jpegData.count <= 1_500_000 else {
+                    throw TextFileAttachmentError.fileTooLarge("Selected photo")
+                }
+                let classification = VNClassifyImageRequest()
+                let textRecognition = VNRecognizeTextRequest()
+                textRecognition.recognitionLevel = .accurate
+                textRecognition.usesLanguageCorrection = true
+                try VNImageRequestHandler(data: jpegData).perform([classification, textRecognition])
+                let labels = (classification.results ?? []).prefix(6).map {
+                    "\($0.identifier) (\(Int($0.confidence * 100))% confidence)"
+                }
+                let visibleText = (textRecognition.results ?? [])
+                    .compactMap { $0.topCandidates(1).first?.string }
+                    .joined(separator: "\n")
+                guard !labels.isEmpty || !visibleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw PhotoAnalysisError.noUsefulContent
+                }
+                let report = [
+                    "On-device photo analysis by Apple Vision. Classification labels are predictions, not guarantees.",
+                    labels.isEmpty ? "" : "Likely visual contents: " + labels.joined(separator: ", "),
+                    visibleText.isEmpty ? "" : "Text recognized in the photo:\n" + String(visibleText.prefix(900))
+                ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                imported.append(try TextFileAttachment(
+                    name: "Photo \(index + 1) (Vision analysis).txt",
+                    data: Data(report.utf8)
+                ))
+            }
+            let combined = attachments + imported
+            _ = try TextFileAttachment.context(from: combined)
+            attachments = combined
+            hasPhotoAnalysis = true
+        } catch {
+            errorMessage = "Could not analyze selected photos on this iPhone: \(error.localizedDescription)"
+        }
+    }
+
+    private enum PhotoAnalysisError: LocalizedError {
+        case noUsefulContent
+        var errorDescription: String? {
+            "Apple Vision could not identify useful visual labels or readable text in one of the selected photos."
         }
     }
 
@@ -702,6 +803,7 @@ private struct ConversationView: View {
             messages = history.map { ChatMessage(role: $0.role, text: $0.content) }
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
         } catch {
             errorMessage = "Could not open that conversation: \(error.localizedDescription)"
         }
@@ -739,6 +841,7 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
             cloudConversations = try await client.loadConversations(firebaseIDToken: authSession.idToken)
         } catch {
             errorMessage = "Could not create a new conversation: \(error.localizedDescription)"
@@ -751,13 +854,41 @@ private struct ConversationView: View {
         guard !text.isEmpty || !attachments.isEmpty else { return }
         let prompt: String
         do {
-            prompt = text + (try TextFileAttachment.context(from: attachments))
+            let textContext = try TextFileAttachment.context(from: attachments)
+            prompt = text + textContext
         } catch {
             errorMessage = "Attached files could not be prepared: \(error.localizedDescription)"
             return
         }
         guard prompt.utf16.count <= 12_000 else {
             errorMessage = "The message and attachments exceed the 12,000-character message limit."
+            return
+        }
+        if hasPhotoAnalysis {
+            let photoReports = attachments.filter { $0.name.hasPrefix("Photo ") }
+            guard !photoReports.isEmpty, photoReports.count == attachments.count else {
+                errorMessage = "Send photo analysis separately from other text files."
+                return
+            }
+            let userPrompt = text.isEmpty ? "Analyze the selected photo(s)." : text
+            let reportText = photoReports.map(\.text).joined(separator: "\n\n")
+            let assistantText = [
+                "On-device photo analysis (Apple Vision)",
+                text.isEmpty ? "" : "Your question: \(text)",
+                "The built-in image classifier provides broad category predictions, and text recognition extracts visible writing. This is not a general-purpose vision-language model, so it cannot reliably answer questions requiring fine visual reasoning.",
+                reportText
+            ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            draft = ""
+            attachments = []
+            hasPhotoAnalysis = false
+            messages.append(ChatMessage(role: .user, text: userPrompt))
+            messages.append(ChatMessage(role: .assistant, text: assistantText))
+            if let conversationID = selectedLocalConversationID {
+                Task {
+                    _ = try? await localConversationStore.save(messages, for: conversationID)
+                    localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
+                }
+            }
             return
         }
         if !usePocketPalForChat {
@@ -771,8 +902,10 @@ private struct ConversationView: View {
             }
         }
         let pendingAttachments = attachments
+        let pendingHasPhotoAnalysis = hasPhotoAnalysis
         draft = ""
         attachments = []
+        hasPhotoAnalysis = false
         messages.append(ChatMessage(role: .user, text: prompt))
         beginWorking()
         Task {
@@ -820,6 +953,7 @@ private struct ConversationView: View {
                     }
                     draft = text
                     attachments = pendingAttachments
+                    hasPhotoAnalysis = pendingHasPhotoAnalysis
                     if usePocketPalForChat, let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
@@ -852,6 +986,7 @@ private struct ConversationView: View {
             messages = []
             draft = ""
             attachments = []
+            hasPhotoAnalysis = false
             throw error
         }
     }
@@ -873,6 +1008,7 @@ private struct ConversationView: View {
         messages = []
         draft = ""
         attachments = []
+        hasPhotoAnalysis = false
         cloudConversations = []
         activeCloudConversationID = "default"
         localConversations = []
@@ -1288,14 +1424,14 @@ private struct SettingsView: View {
     var body: some View {
         Form {
             Section("Cloud connection") {
-                TextField("Firebase Web API key", text: $firebaseAPIKey)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                Text("Firebase is configured automatically for project " + (Bundle.main.object(forInfoDictionaryKey: "FIREBASE_PROJECT_ID") as? String ?? "Project Freedom") + ".")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 TextField("Freedom Worker HTTPS URL", text: $freedomAPIBaseURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Text("Enter the public Web API key from Firebase project settings and the HTTPS base URL of your deployed Freedom Worker. These are client configuration values, not passwords. Keep provider secrets and the Firebase email allowlist on the server.")
+                Text("Firebase project configuration is bundled with this app. Only enter a Worker URL if your build does not already provide one. Keep provider secrets and the Firebase email allowlist on the server.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if firebaseClient == nil {
@@ -1311,6 +1447,9 @@ private struct SettingsView: View {
             }
 
             Section("PocketPal local model") {
+                Text("Photo analysis runs directly on this iPhone using Apple Vision classification and text recognition. It does not need PocketPal, internet access, or a cloud model.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 TextField("PocketPal server URL", text: $baseURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)

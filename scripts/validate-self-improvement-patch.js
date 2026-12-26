@@ -2,10 +2,8 @@ import fs from "node:fs";
 
 const MAX_PATCH_BYTES = 100_000;
 const ALLOWED_EXACT = new Set([
-  "app.js",
   "index.html",
   "styles.css",
-  "model-worker.js",
   "README.md"
 ]);
 const ALLOWED_PREFIXES = ["docs/", "tests/"];
@@ -47,12 +45,20 @@ export function validateSelfImprovementPatch(patch) {
       return { ok: false, error: "Renames and moves are not accepted." };
     }
     const path = newPath === "/dev/null" ? oldPath : newPath;
-    if (!path || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === "..") ||
-        !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)) || ALLOWED_TEST.test(path))) {
+    const pathParts = path.split("/");
+    const safePath = Boolean(path) && !path.startsWith("/") && !path.includes("\\") &&
+      !/[\u0000-\u001f]/.test(path) &&
+      pathParts.every(part => part && part !== "." && part !== ".." &&
+        !part.startsWith("-") && !part.includes(":") && !/[. ]$/.test(part) &&
+        !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part));
+    const normalizedPath = path.toLowerCase();
+    if (!safePath ||
+        !(ALLOWED_EXACT.has(normalizedPath) || ALLOWED_PREFIXES.some(prefix => normalizedPath.startsWith(prefix)) || ALLOWED_TEST.test(normalizedPath))) {
       return { ok: false, error: `Path is outside the self-improvement allowlist: ${path}` };
     }
-    if (/^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker(?:\.test)?|access-auth(?:\.test)?|firebase-auth(?:\.test)?|github-actions-auth(?:\.test)?|action-policy(?:\.test)?|secret-vault(?:\.test)?)\.js)/.test(path) ||
-        /(?:^|\/)[^/]*(?:auth|secret|credential|worker|wrangler|safety|policy)[^/]*(?:\/|$)/i.test(path)) {
+    if (normalizedPath === "tests/self-improvement-patch.test.js" ||
+        /^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker(?:\.test)?|access-auth(?:\.test)?|firebase-auth(?:\.test)?|github-actions-auth(?:\.test)?|action-policy(?:\.test)?|secret-vault(?:\.test)?)\.js)/.test(normalizedPath) ||
+        /(?:^|\/)[^/]*(?:auth|secret|credential|worker|wrangler|safety|policy)[^/]*(?:\/|$)/.test(normalizedPath)) {
       return { ok: false, error: `Protected project configuration cannot be changed: ${path}` };
     }
     paths.push(path);

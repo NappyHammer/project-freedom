@@ -31,6 +31,13 @@ test("discovers the loaded model and sends an authenticated non-streaming comple
   assert.ok(completion.options.signal instanceof AbortSignal, "requests should be cancellable on timeout");
 });
 
+test("rejects image content because PocketPal Local API accepts text only", async () => {
+  const fetchNever = async () => { throw new Error("invalid request must not reach PocketPal"); };
+  await assert.rejects(createPocketPalChatCompletion("http://127.0.0.1:8080", "", [{
+    role: "user", content: [{ type: "image_url", image_url: { url: "data:image/jpeg;base64,ZmFrZQ==" } }]
+  }], {}, fetchNever), /text attachment limits/);
+});
+
 test("explains the iPhone Safari loopback limitation when the browser cannot reach PocketPal", async () => {
   await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async () => {
     throw new TypeError("Failed to fetch");

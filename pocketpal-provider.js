@@ -76,9 +76,9 @@ export async function fetchPocketPalModels(baseUrl, apiKey = "", fetchImpl = fet
 }
 
 export async function createPocketPalChatCompletion(baseUrl, apiKey, messages, options = {}, fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
-  if (!Array.isArray(messages) || !messages.length || messages.some(message =>
-    !message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string")) {
-    throw new Error("PocketPal chat messages are invalid.");
+  if (!Array.isArray(messages) || !messages.length || messages.length > 40 || messages.some(message =>
+    !message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.length || message.content.length > 12_000)) {
+    throw new Error("PocketPal chat messages are invalid or exceed the local text attachment limits.");
   }
   const base = normalizePocketPalBaseUrl(baseUrl);
   const models = await fetchPocketPalModels(base, apiKey, fetchImpl, timeoutMs, options.signal);

@@ -63,6 +63,10 @@ export async function ensureDesktopCertificate({ directory, additionalHosts = []
   const hosts = safeHosts(additionalHosts);
   if (!hosts.length) throw new TypeError("No valid certificate host names were found.");
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  const directoryInfo = await lstat(directory);
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) {
+    throw new Error("Certificate directory must be a real directory.");
+  }
   await chmod(directory, 0o700);
   const keyPath = path.join(directory, "desktop-key.pem");
   const certPath = path.join(directory, "desktop-cert.pem");
