@@ -79,8 +79,8 @@ test("local model stages inspect, diagnose, propose, verify, and measure without
 
 test("bounds total review content before exposing a proposal", async t => {
   const projectDirectory = await createProject(t);
-  for (const name of ["large-a.js", "large-b.js", "large-c.js"]) {
-    await fs.writeFile(path.join(projectDirectory, "src", name), "x".repeat(400_000));
+  for (const name of ["large-a.js", "large-b.js", "large-c.js", "large-d.js", "large-e.js"]) {
+    await fs.writeFile(path.join(projectDirectory, "src", name), "x".repeat(110_000));
   }
   let generation = 0;
   const models = {
@@ -95,7 +95,9 @@ test("bounds total review content before exposing a proposal", async t => {
       return { text: JSON.stringify({ changes: [
         { path: "src/large-a.js", content: "export const a = 1;\\n" },
         { path: "src/large-b.js", content: "export const b = 2;\\n" },
-        { path: "src/large-c.js", content: "export const c = 3;\\n" }
+        { path: "src/large-c.js", content: "export const c = 3;\\n" },
+        { path: "src/large-d.js", content: "export const d = 4;\\n" },
+        { path: "src/large-e.js", content: "export const e = 5;\\n" }
       ] }) };
     }
   };
