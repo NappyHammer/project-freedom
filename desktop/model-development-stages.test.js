@@ -306,7 +306,7 @@ let package = Package(
   });
   try {
     const result = await runDevelopmentCycle({
-      task: "Improve the native Swift iOS tokenizer reliability",
+      task: "Improve Mistral GGUF tokenizer reliability",
       stages
     });
     assert.equal(result.status, "reviewable");
