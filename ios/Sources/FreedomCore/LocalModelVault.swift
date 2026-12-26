@@ -223,8 +223,13 @@ public actor LocalModelVault {
             throw LocalModelVaultError.invalidStoredModel
         }
         let values = try candidate.resourceValues(forKeys: [.fileSizeKey])
-        guard let size = values.fileSize, Int64(size) == manifest.byteCount,
-              try Self.sha256(fileURL: candidate) == manifest.sha256 else {
+        guard let size = values.fileSize, Int64(size) == manifest.byteCount else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+        guard Int64(size) <= maximumFileBytes else {
+            throw LocalModelVaultError.fileTooLarge
+        }
+        guard try Self.sha256(fileURL: candidate) == manifest.sha256 else {
             throw LocalModelVaultError.invalidStoredModel
         }
         return candidate
