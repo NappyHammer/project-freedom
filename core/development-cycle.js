@@ -80,9 +80,7 @@ export async function runDevelopmentCycle({ task, stages, signal, taskCategory }
 
     if (signal?.aborted) return cancelled(stage);
     if (!result || result.ok !== true) {
-      record(stage, "blocked", typeof result?.reason === "string"
-        ? result.reason.slice(0, 240)
-        : "Stage did not return an explicit successful result.");
+      record(stage, "blocked", "Stage did not return an explicit successful result.");
       return {
         status: "blocked", stage, reason: "A required stage did not pass.",
         learningContext: learningContext(stage), audit
