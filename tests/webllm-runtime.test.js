@@ -68,6 +68,12 @@ test("runtime loader refuses to import a tampered bundle", async () => {
   assert.equal(imported.length, 0);
 });
 
+test("vendored WebLLM runtime is a single self-contained module", async () => {
+  const runtime = await readFile(new URL("../vendor/webllm-runtime.js", import.meta.url), "utf8");
+  assert.doesNotMatch(runtime, /\bimport\s*\(/);
+  assert.doesNotMatch(runtime, /(?:^|\n)\s*import\s+/);
+});
+
 test("app and model worker no longer import WebLLM executable code from a CDN", async () => {
   const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
   const worker = await readFile(new URL("../model-worker.js", import.meta.url), "utf8");
