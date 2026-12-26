@@ -399,7 +399,8 @@ export function createFreedomDesktopRuntime({
       ...(modelTimeoutMs === undefined ? {} : { timeoutMs: modelTimeoutMs })
     }));
   }
-  if (!developmentStages && projectDirectory && model !== undefined && sandbox) {
+  if (!developmentStages && projectDirectory &&
+      (model !== undefined || ownedModelAdapter !== undefined) && sandbox) {
     developmentStages = createModelDevelopmentStages({
       models, projectDirectory, sandbox, independenceMode
     });
