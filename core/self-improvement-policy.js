@@ -26,11 +26,11 @@ const PROTECTED_PATHS = [
 
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value.trim() || value.startsWith("/") ||
-      value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
+      value.includes("\\") || value.includes("\0") || /[\u0000-\u001f]/.test(value)) return false;
   return value.split("/").every(part =>
     part && part !== "." && part !== ".." && !part.startsWith("-") &&
     !part.includes(":") && !/[. ]$/.test(part) &&
-    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
   );
 }
 
