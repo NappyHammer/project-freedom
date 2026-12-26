@@ -96,6 +96,26 @@ test("decodes Q5_K fifth-bit planes across all four quantization groups", () => 
   assert.equal(values.length, 256);
 });
 
+test("decodes every Q5_K fifth-bit lane and packed high scale/minimum groups", () => {
+  const payload = new Uint8Array(176);
+  const view = new DataView(payload.buffer);
+  view.setUint16(0, 0x3c00, true);
+  view.setUint16(2, 0x3800, true);
+  payload.set([0xc0, 0x40, 0x80, 0x00, 0xc0, 0x40, 0x80, 0x00, 0x31, 0x42, 0x53, 0x64], 4);
+  payload.fill(0xff, 16, 48);
+  payload.fill(0x21, 48);
+  const { bytes, index } = fixture(13, [256], payload);
+  const values = decodeGGUFTensor({ bytes, index, tensorName: "weight" }).data;
+  const expected = [
+    [0, 0], [0, 0], [0, 0], [0, 0],
+    [807.5, 856.5], [296, 314], [576.5, 611.5], [65, 69]
+  ];
+  for (let block = 0; block < expected.length; block += 1) {
+    assert.deepEqual([...values.slice(block * 32, (block + 1) * 32)], new Array(32).fill(expected[block][0]));
+    assert.deepEqual([...values.slice((block + 4) * 32, (block + 5) * 32)], new Array(32).fill(expected[block][1]));
+  }
+});
+
 test("rejects incomplete Q4_K and Q5_K super-blocks", () => {
   for (const type of [12, 13]) {
     const { bytes, index } = fixture(type, [255], new Uint8Array(0));
@@ -123,6 +143,8 @@ test("rejects truncated and overlapping tensor payloads", () => {
   }), /truncated|overlaps/);
   index.tensors.push({ name: "next", shape: [1], ggmlType: 0, offset: 4 });
   assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /overlaps/);
+  index.tensors[1].offset = Number.NaN;
+  assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /next GGUF tensor offset/);
 });
 
 test("requires the index to describe the exact supplied byte buffer", () => {
