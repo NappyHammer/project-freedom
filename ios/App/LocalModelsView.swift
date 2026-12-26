@@ -70,7 +70,15 @@ struct LocalModelsView: View {
                 } else {
                     ForEach(session.models, id: \.modelId) { model in
                         VStack(alignment: .leading, spacing: 6) {
+                            let exceedsDeviceBudget = session.memoryBudget.map {
+                                model.byteCount > $0.maximumModelBytes
+                            } ?? false
                             Text(model.fileName).font(.headline)
+                            if exceedsDeviceBudget {
+                                Label("Exceeds this device's current model-size limit", systemImage: "exclamationmark.triangle")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
                             Text(ByteCountFormatter.string(fromByteCount: model.byteCount, countStyle: .file))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -102,7 +110,7 @@ struct LocalModelsView: View {
                                         Task { await loadModel(model) }
                                     }
                                     .font(.caption)
-                                    .disabled(isWorking)
+                                    .disabled(isWorking || exceedsDeviceBudget)
                                 }
                                 Spacer()
                                 Button("Delete model", role: .destructive) {
