@@ -6,8 +6,13 @@ const hex=s=>String(s||"").toLowerCase().replace(/^sha256:/,"").replace(/[^a-f0-
 async function verifyProfile(profileText,certBytes){
  const xml=new DOMParser().parseFromString(profileText,"application/xml");
  if(xml.querySelector("parsererror"))throw new Error("The trust profile is not valid XML.");
- const keys=Array.from(xml.querySelectorAll("key"));
- const payload=keys.find(node=>node.textContent==="PayloadContent"&&node.nextElementSibling?.tagName==="data")?.nextElementSibling;
+ const certificatePayload=Array.from(xml.querySelectorAll("dict")).find(dict=>{
+  const children=Array.from(dict.children);
+  return children.some((node,index)=>node.tagName==="key"&&node.textContent==="PayloadType"&&children[index+1]?.textContent==="com.apple.security.root");
+ });
+ const children=certificatePayload?Array.from(certificatePayload.children):[];
+ const payloadIndex=children.findIndex((node,index)=>node.tagName==="key"&&node.textContent==="PayloadContent"&&children[index+1]?.tagName==="data");
+ const payload=payloadIndex>=0?children[payloadIndex+1]:null;
  if(payload?.tagName!=="data")throw new Error("The trust profile does not contain a certificate payload.");
  const embedded=payload.textContent.replace(/\s/g,"");
  const bytes=Array.from(new Uint8Array(certBytes),b=>String.fromCharCode(b)).join("");
