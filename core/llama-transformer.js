@@ -37,8 +37,9 @@ function readConfig(config) {
   });
 }
 
-function cloneWeight(weights, name, shape) {
-  const value = weights instanceof Map ? weights.get(name) : weights?.[name];
+function cloneWeight(weights, name, shape, fallbackName = null) {
+  const read = key => weights instanceof Map ? weights.get(key) : weights?.[key];
+  const value = read(name) ?? (fallbackName ? read(fallbackName) : undefined);
   if (!value || !(value.data instanceof Float32Array) ||
       !Array.isArray(value.shape) || value.shape.length !== shape.length ||
       value.shape.some((dimension, index) => dimension !== shape[index]) ||
@@ -89,7 +90,7 @@ export function createLlamaTransformer({ config, weights } = {}) {
   const prepared = {
     tokenEmbedding: cloneWeight(weights, "token_embd.weight", [vocabSize, hiddenSize]),
     outputNorm: cloneWeight(weights, "output_norm.weight", [hiddenSize]),
-    output: cloneWeight(weights, "output.weight", [vocabSize, hiddenSize]),
+    output: cloneWeight(weights, "output.weight", [vocabSize, hiddenSize], "token_embd.weight"),
     layers: []
   };
 

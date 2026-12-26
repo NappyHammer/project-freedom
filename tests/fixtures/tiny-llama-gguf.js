@@ -1,5 +1,5 @@
-export function buildTinyLlamaGGUF({ architecture = "llama", slidingWindow = null } = {}) {
-  if (!["llama", "mistral"].includes(architecture) ||
+export function buildTinyLlamaGGUF({ architecture = "llama", slidingWindow = null, omitOutputWeight = false } = {}) {
+  if (typeof omitOutputWeight !== "boolean" || !["llama", "mistral"].includes(architecture) ||
       (slidingWindow !== null && (!Number.isInteger(slidingWindow) || slidingWindow < 1 || slidingWindow > 128))) {
     throw new TypeError("Tiny GGUF fixture architecture or sliding window is invalid.");
   }
@@ -44,9 +44,11 @@ export function buildTinyLlamaGGUF({ architecture = "llama", slidingWindow = nul
     0,0,0,0, 0,0,0,0, 0,0,0,0, 1,1,1,1
   ]);
   add("output_norm.weight", [4], [1,1,1,1]);
-  add("output.weight", [4, 4], [
-    0,0,0,0, 0,0,0,0, 0,0,0,0, 1,1,1,1
-  ]);
+  if (!omitOutputWeight) {
+    add("output.weight", [4, 4], [
+      0,0,0,0, 0,0,0,0, 0,0,0,0, 1,1,1,1
+    ]);
+  }
   add("blk.0.attn_norm.weight", [4], [1,1,1,1]);
   add("blk.0.attn_q.weight", [4,4]);
   add("blk.0.attn_k.weight", [2,4]);

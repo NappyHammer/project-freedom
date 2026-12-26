@@ -13,8 +13,7 @@ function tensorPlan(config) {
   const kv = kh * d;
   const plan = new Map([
     ["token_embd.weight", [v, h]],
-    ["output_norm.weight", [h]],
-    ["output.weight", [v, h]]
+    ["output_norm.weight", [h]]
   ]);
   for (let layer = 0; layer < layerCount; layer += 1) {
     const p = `blk.${layer}.`;
@@ -105,6 +104,22 @@ export function createOwnedGGUFLlamaBackend({
       }
     }
 
+    // GGUF tied-embedding models omit output.weight and reuse token_embd.weight.
+    // Validate and budget a separate output matrix only when the file supplies one.
+    const outputDescriptor = descriptors.get("output.weight");
+    if (outputDescriptor) {
+      const outputShape = [config.vocabSize, config.hiddenSize];
+      if (outputDescriptor.shape.length !== outputShape.length ||
+          outputDescriptor.shape.some((dimension, index) =>
+            dimension !== outputShape[outputShape.length - 1 - index])) {
+        throw new TypeError("GGUF output.weight tensor shape is incompatible.");
+      }
+      totalElements += product(outputShape);
+      if (!Number.isSafeInteger(totalElements) || totalElements > maxDecodedElements) {
+        throw new RangeError("Llama model exceeds the configured decoded-weight memory budget.");
+      }
+    }
+
     const weights = new Map();
     for (const [name, expectedShape] of plan) {
       const decoded = decodeGGUFTensor({ bytes: file, index: inspected, tensorName: name });
@@ -113,6 +128,17 @@ export function createOwnedGGUFLlamaBackend({
         throw new TypeError(`Decoded GGUF tensor shape is incompatible: ${name}`);
       }
       weights.set(name, Object.freeze({
+        data: decoded.data,
+        shape: Object.freeze(modelShape)
+      }));
+    }
+    if (outputDescriptor) {
+      const decoded = decodeGGUFTensor({ bytes: file, index: inspected, tensorName: "output.weight" });
+      const modelShape = [...decoded.shape].reverse();
+      if (modelShape[0] !== config.vocabSize || modelShape[1] !== config.hiddenSize) {
+        throw new TypeError("Decoded GGUF output.weight tensor shape is incompatible.");
+      }
+      weights.set("output.weight", Object.freeze({
         data: decoded.data,
         shape: Object.freeze(modelShape)
       }));
