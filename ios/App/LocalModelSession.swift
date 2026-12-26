@@ -42,7 +42,14 @@ final class LocalModelSession: ObservableObject {
         if let engine {
             target = engine
         } else {
-            target = try FreedomLocalLlamaEngine()
+            let budget = FreedomLocalModelMemoryBudget.recommended(
+                physicalMemory: ProcessInfo.processInfo.physicalMemory
+            )
+            target = try FreedomLocalLlamaEngine(
+                maximumModelBytes: budget.maximumModelBytes,
+                maximumDecodedElements: budget.maximumDecodedElements,
+                maximumKVCacheBytes: budget.maximumKVCacheBytes
+            )
         }
 
         if let activeModelID, activeModelID != manifest.modelId {
