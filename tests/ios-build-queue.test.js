@@ -7,7 +7,6 @@ test("scheduled cleanup cancels superseded and closed PR builds without interrup
   assert.match(workflow, /push:/);
   assert.match(workflow, /branches: \[main\]/);
   assert.match(workflow, /workflow_run:/);
-  assert.match(workflow, /workflows: \["Native iOS build", "Test Project Freedom", "Windows desktop installer"\]/);
   assert.match(workflow, /types: \[completed\]/);
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /workflow_dispatch:/);
@@ -18,7 +17,7 @@ test("scheduled cleanup cancels superseded and closed PR builds without interrup
   assert.match(workflow, /isClosedOnly/);
   assert.match(workflow, /state !== "closed"/);
   assert.match(workflow, /workflows: \["Native iOS build", "Test Project Freedom", "Windows desktop installer"\]/);
-  assert.match(workflow, /head\.repo\?\.full_name !==/);
+  assert.match(workflow, /head\.repo\?\.full_name ===/);
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /\["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /getWorkflowRun/);
