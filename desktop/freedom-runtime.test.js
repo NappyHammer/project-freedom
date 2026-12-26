@@ -532,6 +532,6 @@ test("development cycle stays unavailable when its sandbox or trusted stages are
     );
     assert.ok(capability);
     assert.equal(capability.available, false);
-    assert.match(capability.reason, /five trusted stage adapters and an OS-level sandbox/i);
+    assert.match(capability.reason, /five trusted stage adapters and an available OS-level sandbox/i);
   });
 });
