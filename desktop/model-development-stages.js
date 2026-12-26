@@ -150,7 +150,9 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         return {
           ok: true,
           workspaceId: workspace.id,
-          evidence: "Baseline " + profile + " verification passed for " + verificationFiles.length + " file(s).",
+          evidence: profile === "swift-test"
+            ? "Baseline Swift package verification passed in the offline sandbox."
+            : "Baseline " + profile + " verification passed for " + verificationFiles.length + " file(s).",
           inventorySummary: inventory.summary,
           packageScriptNames: Object.keys(inventory.packageScripts || {}),
           sourceExcerpts
