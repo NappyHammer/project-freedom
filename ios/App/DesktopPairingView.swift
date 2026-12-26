@@ -3,6 +3,7 @@ import UIKit
 import FreedomCore
 
 struct DesktopPairingView: View {
+    var onDevicePaired: ((PairedDesktopDevice) -> Void)? = nil
     @State private var endpointText = ""
     @State private var sessionID = ""
     @State private var pairingCode = ""
@@ -149,6 +150,7 @@ struct DesktopPairingView: View {
                 deviceName: deviceName
             )
             statusMessage = "Securely paired with " + device.name + "."
+            onDevicePaired?(device)
             pairingCode = ""
             sessionID = ""
             fingerprintConfirmed = false
