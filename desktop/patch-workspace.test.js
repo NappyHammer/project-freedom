@@ -66,7 +66,7 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile(".github/workflows/ci.yml", "no"), /Unsafe or protected/);
   for (const protectedPath of [
-    "desktop/windows-sandbox.js", "desktop/docker-sandbox-adapter.js", "desktop/docker-sandbox-adapter.test.js", "desktop/sandboxed-test-runner.js",
+    "desktop/windows-sandbox.js", "desktop/docker-sandbox-adapter.js", "desktop/docker-sandbox-adapter.test.js", "desktop/owned-gguf-model-adapter.js", "desktop/owned-gguf-model-adapter.test.js", "desktop/owned-gguf-model-config.js", "desktop/owned-gguf-model-config.test.js", "desktop/sandboxed-test-runner.js",
     "desktop/model-development-stages.js", "desktop/model-development-stages.test.js",
     "desktop/runtime.js", "desktop/pairing-manager.js", "desktop/pairing-device-store.js",
     "desktop/patch-workspace.js", "desktop/freedom-runtime.js",
