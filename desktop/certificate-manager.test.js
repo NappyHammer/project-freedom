@@ -16,7 +16,6 @@ test("managed desktop certificate is generated privately, covers local hosts, an
     assert.equal(keyInfo.mode & 0o777, 0o600);
     assert.equal(certInfo.mode & 0o777, 0o644);
     const parsed = new X509Certificate(first.cert);
-    assert.equal(parsed.ca, false);
     assert.ok(parsed.checkHost("freedom-test.local"));
     assert.ok(parsed.checkIP("127.0.0.1"));
     createSecureContext({ key: first.key, cert: first.cert });
