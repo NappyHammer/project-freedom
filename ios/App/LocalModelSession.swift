@@ -52,17 +52,14 @@ final class LocalModelSession: ObservableObject {
             )
             memoryBudget = budget
             target = try FreedomLocalLlamaEngine(
-                maximumModelBytes: budget.maximumModelBytes,
+                maximumModelBytes: Int(budget.maximumModelBytes),
                 maximumDecodedElements: budget.maximumDecodedElements,
                 maximumKVCacheBytes: budget.maximumKVCacheBytes
             )
         }
 
-        if let activeModelID, activeModelID != manifest.modelId {
-            await target.unload()
-            self.activeModelID = nil
-            activeModelInfo = nil
-        }
+        // The engine validates and builds a replacement before swapping its
+        // active transformer. Keep the current model available if loading fails.
 
         let info = try await target.load(manifest: manifest, from: vault)
         engine = target
