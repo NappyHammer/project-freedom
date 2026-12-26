@@ -34,7 +34,7 @@ The desktop certificate is generated and held on the user's own computer. It is 
 6. Tap **Request pairing** and approve the pending device on the Windows dashboard. Grant only `chat.use` and `models.list` unless another permission is genuinely needed.
 7. The iPhone claims its one-time credential and can use the desktop's local models/chat route.
 
-The QR fragment contains only the short-lived session ID and one-time code. URL fragments are not sent in the initial HTTP request; the page removes the fragment with `history.replaceState` before performing pairing requests. The owner token and permanent device credential are never encoded in the QR. The session expires after five minutes, the code is single-use, failed attempts are limited, and the desktop owner must explicitly approve the device.
+The QR fragment contains the short-lived session ID, one-time code, and desktop certificate SHA-256 pin. URL fragments are not sent in the initial HTTP request; the page removes the fragment with `history.replaceState` before performing pairing requests. The certificate pin is checked against the certificate and live HTTPS identity before any pairing request. The owner token and permanent device credential are never encoded in the QR. The session expires after five minutes, the code is single-use, failed attempts are limited, and the desktop owner must explicitly approve the device.
 
 ## Manual fallback
 
