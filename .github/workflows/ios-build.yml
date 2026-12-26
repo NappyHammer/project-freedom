@@ -76,7 +76,13 @@ jobs:
                 run.name === "Native iOS build" &&
                 run.head_branch === branch &&
                 run.id !== context.runId &&
-                (isClosedOnly || run.head_sha !== currentHeadSha) &&
+                (isClosedOnly || (
+                  Array.isArray(run.pull_requests) &&
+                  run.pull_requests.length > 0 &&
+                  !run.pull_requests.some(item =>
+                    item.number === representative.number && item.head?.sha === currentHeadSha
+                  )
+                )) &&
                 Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
                 queuedStatuses.includes(run.status)
               );
@@ -97,7 +103,11 @@ jobs:
                 } else if (
                   refreshedPullRequest.data.state !== "open" ||
                   refreshedPullRequest.data.head.sha !== currentHeadSha ||
-                  latest.data.head_sha === currentHeadSha
+                  !Array.isArray(latest.data.pull_requests) ||
+                  latest.data.pull_requests.length === 0 ||
+                  latest.data.pull_requests.some(item =>
+                    item.number === representative.number && item.head?.sha === currentHeadSha
+                  )
                 ) {
                   continue;
                 }
