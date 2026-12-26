@@ -1,12 +1,14 @@
-const CACHE="project-freedom-shell-v100";
+const CACHE="project-freedom-shell-v101";
 const FILES=[
   "./", "./index.html", "./styles.css?v=100", "./app.js?v=100", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js", "./core/model-lifecycle.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
-  "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/legacy-memory.js", "./core/serial-queue.js", "./manifest.webmanifest",
+  "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/verified-module.js", "./core/legacy-memory.js", "./core/serial-queue.js", "./manifest.webmanifest", "./vendor/webllm-runtime.json",
   "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./model-worker.js"
 ];
-const SHELL_PATHS=new Set(FILES.map(file=>new URL(file,self.location.href).pathname));
+const RUNTIME_FILES=["./vendor/webllm-runtime.js"];
+const RUNTIME_PATHS=new Set(RUNTIME_FILES.map(file=>new URL(file,self.location.href).pathname));
+const SHELL_PATHS=new Set([...FILES,...RUNTIME_FILES].map(file=>new URL(file,self.location.href).pathname));
 const APP_SCOPE_PATH=new URL(self.registration.scope).pathname;
 
 self.addEventListener("install", event => event.waitUntil((async () => {
@@ -32,6 +34,10 @@ self.addEventListener("fetch", event => {
       (!isShellAsset && request.mode !== "navigate")) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    if (RUNTIME_PATHS.has(url.pathname)) {
+      const verifiedRuntime = await cache.match(request, { ignoreSearch: true });
+      if (verifiedRuntime) return verifiedRuntime;
+    }
     try {
       const response = await fetch(request);
       const cacheControl = response.headers?.get("Cache-Control") || "";
