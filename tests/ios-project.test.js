@@ -139,13 +139,13 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /@StateObject private var localModelSession = LocalModelSession\(\)/);
   assert.match(app, /LocalModelsView\(session: localModelSession\)/);
   const localSession = await read('ios/App/LocalModelSession.swift');
-  const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
+  const ownedLlamaEngineSource = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
   assert.match(localSession, /Formats a bounded recent transcript/);
   assert.match(localSession, /messages\.suffix\(12\)/);
   assert.match(localSession, /message\.role == \.user \? "User: " : "Assistant: "/);
   assert.match(localSession, /Model-specific GGUF chat-template rendering remains a separate capability/);
-  assert.match(localEngine, /tokenizer\.encode\(prompt\)/);
-  assert.match(localEngine, /Self\.greedyToken\(from: logits\)/);
+  assert.match(ownedLlamaEngineSource, /tokenizer\.encode\(prompt\)/);
+  assert.match(ownedLlamaEngineSource, /Self\.greedyToken\(from: logits\)/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
