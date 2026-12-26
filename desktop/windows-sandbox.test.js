@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -84,15 +85,13 @@ test("runs the fixed verification profile through the Windows Sandbox adapter co
     platform: "win32",
     sandboxExecutable,
     nodeExecutable,
-    exists: asyncPath => {
-      try { return require("node:fs").existsSync(asyncPath); } catch { return false; }
-    },
+    exists: existsSync,
     spawnProcess: (_executable, args) => {
       const child = new EventEmitter();
       child.kill = () => {};
       queueMicrotask(async () => {
         configuration = await fs.readFile(args[0], "utf8");
-        const mappings = [...configuration.matchAll(/<HostFolder>(.*?)<\\/HostFolder>/g)];
+        const mappings = [...configuration.matchAll(/<HostFolder>(.*?)<\/HostFolder>/g)];
         const outputRoot = mappings[3][1].replace(/&amp;/g, "&").replace(/&quot;/g, "\"")
           .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
         await fs.writeFile(path.join(outputRoot, "result.json"), JSON.stringify({
@@ -119,5 +118,5 @@ test("runs the fixed verification profile through the Windows Sandbox adapter co
   assert.equal(result.exitCode, 0);
   assert.equal(result.timedOut, false);
   assert.equal(result.stdout, "sandbox pass");
-  assert.match(configuration, /<Networking>Disable<\\/Networking>/);
+  assert.match(configuration, /<Networking>Disable<\/Networking>/);
 });
