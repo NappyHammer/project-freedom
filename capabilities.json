@@ -42,7 +42,7 @@
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
         "Initial model weights must be downloaded.",
-        "The WebLLM JavaScript runtime is bundled with the app; first-time model weights and model-specific runtime libraries require network access unless already cached."
+        "The WebLLM JavaScript runtime is bundled with the app; first-time model weights and model-specific libraries require network access unless already cached."
       ]
     },
     {
