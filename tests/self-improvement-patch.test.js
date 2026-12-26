@@ -11,8 +11,8 @@ test("allows safe UI, documentation, and test changes", () => {
   assert.deepEqual(result.paths, ["index.html", "styles.css", "docs/SELF-IMPROVEMENT.md", "backend/src/example.test.js"]);
 });
 
-test("rejects protected application and model-runtime entry points", () => {
-  for (const path of ["app.js", "model-worker.js", "scripts/validate-self-improvement-patch.js", "tests/self-improvement-patch.test.js"]) {
+test("rejects protected application and model-runtime entry points including case variants", () => {
+  for (const path of ["app.js", "model-worker.js", "scripts/validate-self-improvement-patch.js", "tests/self-improvement-patch.test.js", "APP.js", "Scripts/Validate-self-improvement-patch.js", "Tests/Self-improvement-patch.test.js"]) {
     assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
   }
 });
