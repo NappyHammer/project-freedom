@@ -1,4 +1,5 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
+import { firebaseConfig as bundledFirebaseConfig } from "./firebase-config.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
 import { unloadModelAndTerminate } from "./core/model-lifecycle.js";
 import { createSessionEpoch } from "./core/session-epoch.js";
@@ -1094,10 +1095,6 @@ const freedomAuditList = document.querySelector("#freedom-audit-list");
 const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
 const freedomExportData = document.querySelector("#freedom-export-data");
 
-const firebaseProjectIdInput = document.querySelector("#firebase-project-id");
-const firebaseApiKeyInput = document.querySelector("#firebase-api-key");
-const firebaseAppIdInput = document.querySelector("#firebase-app-id");
-const firebaseAuthDomainInput = document.querySelector("#firebase-auth-domain");
 const firebaseEmailInput = document.querySelector("#firebase-email");
 const firebasePasswordInput = document.querySelector("#firebase-password");
 const firebaseAuthStatus = document.querySelector("#firebase-auth-status");
@@ -1108,17 +1105,12 @@ let freedomFirebaseReady = false;
 let freedomFirebaseInitPromise = null;
 
 function firebaseConfigFromInputs() {
-  const config = {
-    projectId: firebaseProjectIdInput?.value.trim() || "",
-    apiKey: firebaseApiKeyInput?.value.trim() || "",
-    appId: firebaseAppIdInput?.value.trim() || "",
-    authDomain: firebaseAuthDomainInput?.value.trim() || ""
-  };
+  const config = bundledFirebaseConfig;
   if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId) ||
       !/^AIza[\w-]{20,}$/.test(config.apiKey) ||
       !/^\d+:\w+:web:[\w-]+$/i.test(config.appId) ||
       !/^[a-z0-9.-]+$/.test(config.authDomain)) {
-    throw new Error("Enter the Firebase project ID, public web API key, web app ID, and auth domain from Project settings.");
+    throw new Error("The bundled Firebase client configuration is invalid.");
   }
   return config;
 }
@@ -1131,7 +1123,6 @@ async function initializeFreedomFirebase() {
     let config;
     try {
       config = firebaseConfigFromInputs();
-      localStorage.setItem("freedom-firebase-config", JSON.stringify(config));
     } catch (error) {
       freedomFirebaseInitPromise = null;
       throw error;
@@ -1181,29 +1172,10 @@ async function initializeFreedomFirebase() {
   catch (error) { freedomFirebaseInitPromise = null; freedomFirebaseReady = false; throw error; }
 }
 function restoreFirebaseConfig() {
-  try {
-    const config = JSON.parse(localStorage.getItem("freedom-firebase-config") || "null");
-    if (!config || typeof config !== "object") return;
-    firebaseProjectIdInput.value = config.projectId || "";
-    firebaseApiKeyInput.value = config.apiKey || "";
-    firebaseAppIdInput.value = config.appId || "";
-    firebaseAuthDomainInput.value = config.authDomain || "";
-    initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
-  } catch (error) {
-    showFirebaseAuthStatus("Saved Firebase settings could not be loaded. Re-enter them.");
-  }
+  // The bundled public client configuration is authoritative for this build.
+  initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
 }
-document.querySelector("#firebase-configure")?.addEventListener("click", async () => {
-  const button = document.querySelector("#firebase-configure");
-  button.disabled = true;
-  showFirebaseAuthStatus("Checking Firebase settings and connecting…");
-  try {
-    await initializeFreedomFirebase();
-    showFirebaseAuthStatus("Firebase settings saved. Create an account or sign in.");
-  } catch (error) {
-    showFirebaseAuthStatus("Firebase setup failed: " + (error.message || String(error)));
-  } finally { button.disabled = false; }
-});
+restoreFirebaseConfig();
 document.querySelector("#firebase-signin")?.addEventListener("click", async () => {
   try {
     const auth = await initializeFreedomFirebase();
@@ -1252,7 +1224,7 @@ document.querySelector("#firebase-signout")?.addEventListener("click", async () 
     showFirebaseAuthStatus("Signed out.");
   } catch (error) { showFirebaseAuthStatus(error.message || String(error)); }
 });
-restoreFirebaseConfig();
+
 function freedomWorkerBase() {
   const raw = freedomApiUrl?.value.trim();
   if (!raw) throw new Error("Enter the Worker API URL.");
@@ -2758,15 +2730,26 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const status = document.querySelector("#unified-status");
   const results = document.querySelector("#unified-results");
   const fileInput = document.querySelector("#unified-files");
+  const photoInput = document.querySelector("#unified-photos");
+  const photoButton = document.querySelector("#unified-photos-button");
+  const filesButton = document.querySelector("#unified-files-button");
   const fileStatus = document.querySelector("#unified-files-status");
   if (!form || !input || !thread || !results) return;
-  const defaultFileStatus = "Up to 4 text files, 200 KB each, and 6,000 combined text characters. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
+  const defaultFileStatus = "Photos opens your photo library. The web app currently keeps selected photos on this device and does not send them. Files opens text documents from Files, Downloads, and iCloud Drive.";
+  photoButton?.addEventListener("click", () => photoInput?.click());
+  filesButton?.addEventListener("click", () => fileInput?.click());
+  photoInput?.addEventListener("change", () => {
+    const selected = Array.from(photoInput.files || []);
+    if (fileStatus) fileStatus.textContent = selected.length
+      ? selected.length + " photo(s) selected. The web app will not upload or send these photos."
+      : defaultFileStatus;
+  });
   fileInput?.addEventListener("change", () => {
     const selected = Array.from(fileInput.files || []);
     form.classList.toggle("has-files", selected.length > 0);
     if (fileStatus) fileStatus.textContent = selected.length
       ? "Attached: " + selected.map(file => file.name).join(", ")
-      : defaultFileStatus;
+      : (photoInput?.files?.length ? photoInput.files.length + " photo(s) selected; they will not be sent from the web app." : defaultFileStatus);
   });
 
   // The unified conversation hosts the cloud-agent transcript; connection controls remain in Explore.
@@ -2829,7 +2812,8 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     event.preventDefault();
     const request = input.value.trim();
     const selectedFiles = Array.from(fileInput?.files || []);
-    if (!request && !selectedFiles.length) return;
+    const selectedPhotos = Array.from(photoInput?.files || []);
+    if (!request && !selectedFiles.length && !selectedPhotos.length) return;
     if (send) send.disabled = true;
     status.textContent = selectedFiles.length ? "Reading your text files on this device…" : "Choosing the best available tool…";
     let message = request;
@@ -2844,8 +2828,14 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
         return;
       }
     }
+    if (selectedPhotos.length) {
+      status.textContent = "The web app does not yet include a bundled on-device image model. Your photos have not been sent anywhere. Use the native iPhone app for on-device photo classification and text recognition.";
+      if (send) send.disabled = false;
+      return;
+    }
     input.value = "";
     if (fileInput) fileInput.value = "";
+    if (photoInput) photoInput.value = "";
     if (fileStatus) fileStatus.textContent = defaultFileStatus;
     const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);
     if (intent === "image") {

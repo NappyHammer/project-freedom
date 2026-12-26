@@ -17,10 +17,10 @@ permissions:
   contents: read
 
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
-# New runs in this group still supersede older runs for the same pull request.
+# New runs queue behind active validation so Apple-platform tests are not cancelled mid-run.
 concurrency:
-  group: native-ios-v2-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: native-ios-v5-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
@@ -31,19 +31,19 @@ jobs:
     container: swift:6.1.2
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests
         run: swift test --package-path ios
 
   ios-simulator-build:
     name: Unsigned iOS simulator build
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install XcodeGen
         timeout-minutes: 5
         run: |
