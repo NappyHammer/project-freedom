@@ -442,7 +442,8 @@ test("workspace verification invokes only the fixed command through the injected
     assert.deepEqual(captured.args, ["--test", "tests/sample.test.js"]);
     assert.equal(captured.networkAccess, false);
     assert.deepEqual(captured.environment, {});
-    assert.deepEqual(captured.writablePaths, [captured.cwd]);
+    assert.deepEqual(captured.readOnlyPaths, [captured.cwd]);
+    assert.deepEqual(captured.writablePaths, []);
   });
 });
 
