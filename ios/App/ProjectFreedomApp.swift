@@ -504,7 +504,7 @@ private struct ConversationView: View {
                 }
                 .disabled(isWorking)
                 .accessibilityLabel("Choose photos")
-                .accessibilityHint("Opens your iPhone photo library. Photos are classified and read on-device, then only extracted text is sent to local PocketPal.")
+                .accessibilityHint("Opens your iPhone photo library. Photos are classified and read on-device; the original images are never uploaded. A text-only Vision summary is shown in this conversation. Choose a local model for private follow-up reasoning.")
 
                 Button {
                     isImportingFiles = true

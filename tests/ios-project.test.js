@@ -56,6 +56,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /proxy\.scrollTo\("conversation-bottom", anchor: \.bottom\)/);
   assert.match(app, /accessibilityHint\("Opens the iOS Files picker for Downloads, iCloud Drive, and other locations\."\)/);
   assert.match(app, /accessibilityHint\("Opens your iPhone photo library/);
+  assert.match(app, /original images are never uploaded[\s\S]*?Choose a local model for private follow-up reasoning/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
   assert.match(app, /guard !text\.isEmpty \|\| !attachments\.isEmpty else \{ return \}/);
   const sendMessage = app.slice(app.indexOf('private func sendMessage()'), app.indexOf('private func ensureFreshSession()'));
