@@ -13,8 +13,8 @@ private struct LocalPhotoPayload: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .image) { received in
             let attributes = try FileManager.default.attributesOfItem(atPath: received.file.path)
-            let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
-            guard fileSize > 0, fileSize <= LocalMediaAnalyzer.maximumPhotoBytes else {
+            let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            guard fileSize > 0, fileSize <= Int64(LocalMediaAnalyzer.maximumPhotoBytes) else {
                 throw LocalMediaError.fileTooLarge
             }
             return LocalPhotoPayload(
@@ -267,7 +267,7 @@ struct LocalMediaView: View {
             let result = try await Task.detached(priority: .utility) {
                 let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
                 let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
-                guard fileSize > 0, fileSize <= LocalMediaAnalyzer.maximumPDFBytes else {
+                guard fileSize > 0, fileSize <= Int64(LocalMediaAnalyzer.maximumPDFBytes) else {
                     throw LocalMediaError.fileTooLarge
                 }
                 let data = try Data(contentsOf: url, options: .mappedIfSafe)
