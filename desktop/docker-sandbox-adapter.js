@@ -35,12 +35,28 @@ function validateRequest(request) {
       request.timeoutMs > MAX_TIMEOUT_MS ||
       !Number.isInteger(request.maxOutputBytes) || request.maxOutputBytes < 1 ||
       request.maxOutputBytes > MAX_OUTPUT_BYTES ||
-      !Array.isArray(request.args) || request.args.length < 2 ||
-      typeof request.executable !== "string" ||
-      path.basename(request.executable).toLowerCase() !== "node") {
-    throw new TypeError("Docker sandbox accepts only a bounded, workspace-scoped Node verification request.");
+      !Array.isArray(request.args) ||
+      typeof request.executable !== "string") {
+    throw new TypeError("Docker sandbox accepts only a bounded, workspace-scoped verification request.");
   }
 
+  const executable = path.basename(request.executable).toLowerCase();
+  if (executable === "swift") {
+    if (request.args.length !== 3 ||
+        request.args[0] !== "test" ||
+        request.args[1] !== "--package-path" ||
+        request.args[2] !== "ios") {
+      throw new TypeError("Docker sandbox accepts only the fixed Swift package test command.");
+    }
+    if (request.signal && typeof request.signal.addEventListener !== "function") {
+      throw new TypeError("Invalid cancellation signal.");
+    }
+    return { executable: "swift", commandArgs: request.args };
+  }
+
+  if (executable !== "node" || request.args.length < 2) {
+    throw new TypeError("Docker sandbox accepts only fixed Node or Swift verification commands.");
+  }
   const [mode, ...files] = request.args;
   if ((mode !== "--test" && mode !== "--check") || files.length < 1 || files.length > 100 ||
       (mode === "--check" && files.length !== 1) ||
@@ -52,7 +68,7 @@ function validateRequest(request) {
   if (request.signal && typeof request.signal.addEventListener !== "function") {
     throw new TypeError("Invalid cancellation signal.");
   }
-  return { mode, files };
+  return { executable: "node", commandArgs: request.args };
 }
 
 function boundedCapture() {
@@ -221,7 +237,7 @@ export function createDockerSandboxAdapter({
       };
     },
     async run(request) {
-      const { mode, files } = validateRequest(request);
+      const { executable, commandArgs } = validateRequest(request);
       if (request.signal?.aborted) {
         return { exitCode: 130, timedOut: false, cancelled: true, stdout: "", stderr: "" };
       }
@@ -262,9 +278,8 @@ export function createDockerSandboxAdapter({
         "--env=TMPDIR=/tmp",
         "--env=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         image,
-        "node",
-        mode,
-        ...files
+        executable,
+        ...commandArgs
       ];
 
       const result = await runProcess(spawnProcess, dockerExecutable, args, {

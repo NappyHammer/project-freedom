@@ -214,7 +214,7 @@ export function createFreedomDesktopRuntime({
       execution: "local",
       tasks: ["development.workspace.verify"],
       permissions: ["development.verify"],
-      description: "Run fixed JavaScript checks inside an explicitly supplied OS-level sandbox; never falls back to host execution.",
+      description: "Run fixed Node.js or Swift package checks inside an explicitly supplied OS-level sandbox; never falls back to host execution.",
       async checkAvailability() {
         if (!sandbox || !["container", "os-sandbox"].includes(sandbox.isolation) ||
             typeof sandbox.run !== "function") {
