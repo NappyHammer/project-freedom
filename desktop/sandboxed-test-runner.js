@@ -57,6 +57,13 @@ export async function runWorkspaceVerification({
       reason: "A verified OS-level sandbox adapter is required; unsandboxed test execution is disabled."
     };
   }
+  if (Array.isArray(sandbox.profiles) && !sandbox.profiles.includes(profile)) {
+    return {
+      ok: false,
+      status: "unavailable",
+      reason: "The configured sandbox adapter does not support the requested verification profile."
+    };
+  }
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > MAX_TIMEOUT_MS) {
     throw new TypeError("Verification timeout must be between 1 and 300 seconds.");
   }

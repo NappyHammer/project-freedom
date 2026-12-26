@@ -6,6 +6,7 @@ import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
 import { createDockerSandboxAdapter } from "./docker-sandbox-adapter.js";
+import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
@@ -73,7 +74,9 @@ const sandbox = sandboxImage
       image: sandboxImage,
       ...(swiftSandboxImage ? { swiftImage: swiftSandboxImage } : {})
     })
-  : undefined;
+  : process.platform === "win32"
+    ? createWindowsSandboxAdapter()
+    : undefined;
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
   ...(projectDirectory ? { projectDirectory } : {}),

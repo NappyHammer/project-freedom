@@ -233,7 +233,14 @@ export function createDockerSandboxAdapter({
     isolation: "container",
     image,
     swiftImage,
+    profiles: Object.freeze([
+      "node-test", "node-check",
+      ...(swiftImage ? ["swift-test"] : [])
+    ]),
     async checkAvailability({ profile } = {}) {
+      if (profile !== undefined && !["node-test", "node-check", "swift-test"].includes(profile)) {
+        return { available: false, reason: "The requested Docker verification profile is unsupported." };
+      }
       const selectedImage = profile === "swift-test" ? swiftImage : image;
       if (!selectedImage) {
         return {

@@ -202,3 +202,27 @@ test("reports timeout and cancellation without claiming a pass", async () => {
   });
   assert.equal(cancelled.status, "cancelled");
 });
+
+test("reports unsupported sandbox profiles as unavailable without invoking the adapter", async () => {
+  let checked = false;
+  let ran = false;
+  const result = await runWorkspaceVerification({
+    workspace: {
+      ...workspace,
+      async readFile(relative) {
+        assert.equal(relative, "ios/Package.swift");
+        return "// Swift package manifest";
+      }
+    },
+    sandbox: {
+      isolation: "os-sandbox",
+      profiles: ["node-test", "node-check"],
+      async checkAvailability() { checked = true; return { available: true }; },
+      async run() { ran = true; throw new Error("must not run"); }
+    },
+    profile: "swift-test"
+  });
+  assert.equal(result.status, "unavailable");
+  assert.equal(checked, false);
+  assert.equal(ran, false);
+});

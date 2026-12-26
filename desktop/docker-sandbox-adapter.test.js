@@ -87,6 +87,7 @@ test("accepts only the fixed Swift package test command", async t => {
 test("requires a separate pinned image for Swift verification", async () => {
   const nodeOnlyFake = successfulSpawn();
   const nodeOnly = createDockerSandboxAdapter({ image, spawnProcess: nodeOnlyFake.spawnProcess });
+  assert.deepEqual(nodeOnly.profiles, ["node-test", "node-check"]);
   const unavailable = await nodeOnly.checkAvailability({ profile: "swift-test" });
   assert.equal(unavailable.available, false);
   assert.match(unavailable.reason, /Swift sandbox image is not configured/);
@@ -97,6 +98,7 @@ test("requires a separate pinned image for Swift verification", async () => {
   const withSwift = createDockerSandboxAdapter({
     image, swiftImage, spawnProcess: swiftFake.spawnProcess
   });
+  assert.deepEqual(withSwift.profiles, ["node-test", "node-check", "swift-test"]);
   assert.deepEqual(
     await withSwift.checkAvailability({ profile: "swift-test" }),
     { available: true }
