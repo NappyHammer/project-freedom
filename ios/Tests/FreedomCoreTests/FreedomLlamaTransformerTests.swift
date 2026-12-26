@@ -121,6 +121,81 @@ final class FreedomLlamaTransformerTests: XCTestCase {
 
 
 
+
+    func testUsesCompressedIQ4XSWeightsForTransformerProjection() throws {
+        let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1, contextLength: 2, hiddenSize: 256,
+            intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
+            headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
+        ))
+        var values: [String: [Float]] = [
+            "token_embd.weight": [Float](repeating: 1, count: 512),
+            "output_norm.weight": [Float](repeating: 1, count: 256),
+            "output.weight": [Float](repeating: 0, count: 512),
+            "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.attn_k.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_v.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_output.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.ffn_gate.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_up.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_down.weight": [Float](repeating: 0, count: 65_536)
+        ]
+        values.removeValue(forKey: "blk.0.attn_q.weight")
+        let executor = RecordingMatrixExecutor()
+        let descriptor = GGUFTensorDescriptor(
+            name: "blk.0.attn_q.weight", dimensions: [256, 256], ggmlType: 23, offset: 0
+        )
+        let data = Data(repeating: 0, count: 256 * 136)
+        let model = try FreedomLlamaTransformer(
+            configuration: config, weights: values, matrixExecutor: executor,
+            quantizedTensors: [descriptor.name: descriptor], quantizedData: data, tensorDataStart: 0
+        )
+        _ = try model.forward(tokenID: 0, position: 0)
+        XCTAssertEqual(executor.calls, 7)
+    }
+
+    func testUsesCompressedIQ4XSWeightsForTokenEmbeddings() throws {
+        let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1, contextLength: 2, hiddenSize: 256,
+            intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
+            headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
+        ))
+        var values: [String: [Float]] = [
+            "output_norm.weight": [Float](repeating: 1, count: 256),
+            "output.weight": (0..<512).map { $0 < 256 ? 1 : 0 },
+            "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.attn_q.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_k.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_v.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.attn_output.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_norm.weight": [Float](repeating: 1, count: 256),
+            "blk.0.ffn_gate.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_up.weight": [Float](repeating: 0, count: 65_536),
+            "blk.0.ffn_down.weight": [Float](repeating: 0, count: 65_536)
+        ]
+        values.removeValue(forKey: "token_embd.weight")
+        let descriptor = GGUFTensorDescriptor(
+            name: "token_embd.weight", dimensions: [256, 2], ggmlType: 23, offset: 0
+        )
+        var data = Data()
+        for _ in 0..<1 {
+            let d = Float16(0.5).bitPattern
+            data.append(UInt8(d & 0xff))
+            data.append(UInt8(d >> 8))
+            data.append(contentsOf: [0xaa, 0xaa])
+            data.append(contentsOf: [UInt8](repeating: 0x11, count: 4))
+            data.append(contentsOf: [UInt8](repeating: 0x88, count: 128))
+        }
+        data.append(contentsOf: [UInt8](repeating: 0, count: 136))
+        let model = try FreedomLlamaTransformer(
+            configuration: config, weights: values,
+            quantizedTensors: [descriptor.name: descriptor], quantizedData: data, tensorDataStart: 0
+        )
+        let output = try model.forward(tokenID: 0, position: 0)
+        XCTAssertGreaterThan(output.logits[0], output.logits[1])
+    }
+
     func testUsesCompressedIQ4NLWeightsForTransformerProjection() throws {
         let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
             layerCount: 1, contextLength: 2, hiddenSize: 256,
