@@ -9,7 +9,7 @@ public enum GGUFTensorDecodingError: Error, Equatable {
 }
 
 /// First-party decoder for common GGUF tensor encodings.
-/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K, Q3_K, Q4_K, Q5_K, and Q6_K GGML tensor blocks.
+/// Supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, IQ4_NL, IQ4_XS, Q2_K, Q3_K, Q4_K, Q5_K, and Q6_K GGML tensor blocks.
 public enum GGUFTensorDecoder {
     public static let maximumTensorElements = 64 * 1024 * 1024
 
@@ -19,11 +19,8 @@ public enum GGUFTensorDecoder {
         let sign = UInt32(bits & 0x8000) << 16
         let exponent = UInt32((bits >> 10) & 0x1f)
         var mantissa = UInt32(bits & 0x03ff)
-
         if exponent == 0 {
-            if mantissa == 0 {
-                return Float(bitPattern: sign)
-            }
+            if mantissa == 0 { return Float(bitPattern: sign) }
             var unbiasedExponent = -14
             while (mantissa & 0x0400) == 0 {
                 mantissa <<= 1
@@ -33,11 +30,9 @@ public enum GGUFTensorDecoder {
             let floatExponent = UInt32(unbiasedExponent + 127)
             return Float(bitPattern: sign | (floatExponent << 23) | (mantissa << 13))
         }
-
         if exponent == 0x1f {
             return Float(bitPattern: sign | 0x7f80_0000 | (mantissa << 13))
         }
-
         let floatExponent = exponent + (127 - 15)
         return Float(bitPattern: sign | (floatExponent << 23) | (mantissa << 13))
     }
@@ -76,6 +71,10 @@ public enum GGUFTensorDecoder {
             let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
+        case 30:
+            let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
+            guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
+            payloadBytes = bytes
         case 2:
             guard elementCount % 32 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
@@ -91,15 +90,21 @@ public enum GGUFTensorDecoder {
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
-        case 12, 13, 14:
+        case 12, 13, 14, 23:
             guard elementCount % 256 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
             }
-            let blockBytes = tensor.ggmlType == 12 ? 144 : (tensor.ggmlType == 13 ? 176 : 210)
+            let blockBytes: Int
+            switch tensor.ggmlType {
+            case 12: blockBytes = 144
+            case 13: blockBytes = 176
+            case 14: blockBytes = 210
+            default: blockBytes = 136
+            }
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
-        case 3, 6, 7, 8:
+        case 3, 6, 7, 8, 20:
             guard elementCount % 32 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
             }
@@ -108,6 +113,7 @@ public enum GGUFTensorDecoder {
             case 3: blockBytes = 20
             case 6: blockBytes = 22
             case 7: blockBytes = 24
+            case 20: blockBytes = 18
             default: blockBytes = 34
             }
             let (bytes, overflow) = (elementCount / 32).multipliedReportingOverflow(by: blockBytes)
@@ -145,6 +151,14 @@ public enum GGUFTensorDecoder {
                 guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                 values.append(value)
             }
+        case 30:
+            for index in 0..<elementCount {
+                let offset = payloadStart + index * 2
+                let bits = UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
+                let value = Float(bitPattern: UInt32(bits) << 16)
+                guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+                values.append(value)
+            }
         case 11:
             values = try decodeQ3K(data, payloadStart: payloadStart, elementCount: elementCount)
         case 10:
@@ -167,6 +181,10 @@ public enum GGUFTensorDecoder {
             )
         case 14:
             values = try decodeQ6K(data, payloadStart: payloadStart, elementCount: elementCount)
+        case 23:
+            values = try decodeIQ4XS(data, payloadStart: payloadStart, elementCount: elementCount)
+        case 20:
+            values = try decodeIQ4NL(data, payloadStart: payloadStart, elementCount: elementCount)
         case 2, 3, 6, 7, 8:
             values = [Float](repeating: 0, count: elementCount)
             let blockBytes: Int
@@ -379,6 +397,71 @@ public enum GGUFTensorDecoder {
                     output[outputStart + group * 64 + index + 32] =
                         d * Float(scale1) * high - dmin * Float(minimum1)
                 }
+            }
+        }
+        guard output.allSatisfy(\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+        return output
+    }
+
+    private static func decodeIQ4XS(
+        _ data: Data,
+        payloadStart: Int,
+        elementCount: Int
+    ) throws -> [Float] {
+        let lookup: [Float] = [
+            -127, -104, -83, -65, -49, -35, -22, -10,
+            1, 13, 25, 38, 53, 69, 89, 113
+        ]
+        var output = [Float](repeating: 0, count: elementCount)
+        for block in 0..<(elementCount / 256) {
+            let base = payloadStart + block * 136
+            let dBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
+            let d = float16ToFloat(dBits)
+            let highBits = UInt16(data[base + 2]) | (UInt16(data[base + 3]) << 8)
+            guard d.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+            for subBlock in 0..<8 {
+                let lowByte = Int(data[base + 4 + subBlock / 2])
+                let low = (lowByte >> (4 * (subBlock % 2))) & 0x0f
+                let high = (Int(highBits) >> (2 * subBlock)) & 0x03
+                let scale = d * Float((low | (high << 4)) - 32)
+                guard scale.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+                let quantStart = base + 8 + subBlock * 16
+                let outputStart = block * 256 + subBlock * 32
+                for index in 0..<16 {
+                    let packed = data[quantStart + index]
+                    output[outputStart + index] = scale * lookup[Int(packed & 0x0f)]
+                    output[outputStart + index + 16] = scale * lookup[Int(packed >> 4)]
+                }
+            }
+        }
+        guard output.allSatisfy(\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+        return output
+    }
+
+    private static func decodeIQ4NL(
+        _ data: Data,
+        payloadStart: Int,
+        elementCount: Int
+    ) throws -> [Float] {
+        let lookup: [Float] = [
+            -127, -104, -83, -65, -49, -35, -22, -10,
+            1, 13, 25, 38, 53, 69, 89, 113
+        ]
+        var output = [Float](repeating: 0, count: elementCount)
+        for block in 0..<(elementCount / 32) {
+            let base = payloadStart + block * 18
+            let scaleBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
+            let scale = float16ToFloat(scaleBits)
+            guard scale.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+            let outputStart = block * 32
+            for index in 0..<16 {
+                let packed = data[base + 2 + index]
+                output[outputStart + index] = scale * lookup[Int(packed & 0x0f)]
+                output[outputStart + index + 16] = scale * lookup[Int(packed >> 4)]
             }
         }
         guard output.allSatisfy(\.isFinite) else {

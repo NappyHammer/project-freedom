@@ -55,6 +55,53 @@ final class FreedomQ5KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(result, [4352, 4352])
     }
 
+    func testMatchesGGMLReferenceForMixedScalesMinsAndFifthBits() throws {
+        var payload = Data(repeating: 0, count: 176)
+        payload[0] = 0x00
+        payload[1] = 0x40 // d = 2
+        payload[2] = 0x00
+        payload[3] = 0x38 // dmin = 0.5
+
+        // Exercise both directly stored 6-bit scales/mins and the packed
+        // high bits used by subgroups four through seven.
+        for index in 0..<4 {
+            payload[4 + index] = UInt8(index + 2) | 0x40
+            payload[8 + index] = UInt8(index + 1)
+            payload[12 + index] = UInt8((index + 1) << 4) | UInt8(index + 1)
+        }
+        for index in 0..<32 {
+            payload[16 + index] = 0xff // fifth bit set in all eight subgroups
+            payload[48 + index] = 0x32 // q0 = 2, q1 = 3
+            payload[80 + index] = 0x54 // q2 = 4, q3 = 5
+            payload[112 + index] = 0x76 // q4 = 6, q5 = 7
+            payload[144 + index] = 0x98 // q6 = 8, q7 = 9
+        }
+
+        let tensor = GGUFTensorDescriptor(
+            name: "q5k-reference",
+            dimensions: [256, 1],
+            ggmlType: 13,
+            offset: 0
+        )
+        let row = try FreedomQ5KMatrixVector.decodeRow(
+            tensor, from: payload, tensorDataStart: 0,
+            row: 0, rows: 1, columns: 256
+        )
+        // Fixed values from GGML dequantize_row_q5_K, including the packed
+        // fifth-bit plane and all eight mixed-scale subgroups.
+        let expectedGroups: [Float] = [71.5, 113, 158.5, 208, 747.5, 827, 910.5, 998]
+        for group in expectedGroups.indices {
+            let range = (group * 32)..<((group + 1) * 32)
+            XCTAssertEqual(Array(row[range]), [Float](repeating: expectedGroups[group], count: 32))
+        }
+
+        let result = try FreedomQ5KMatrixVector.multiply(
+            tensor, from: payload, tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        )
+        XCTAssertEqual(result, [129088])
+    }
+
     func testRejectsTruncatedQ5KPayloadAndInvalidInput() {
         let tensor = GGUFTensorDescriptor(name: "q5_k", dimensions: [256, 1], ggmlType: 13, offset: 0)
         XCTAssertThrowsError(try FreedomQ5KMatrixVector.multiply(
