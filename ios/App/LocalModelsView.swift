@@ -40,6 +40,26 @@ struct LocalModelsView: View {
                 Text("The license field is an audit record you provide; Freedom does not automatically determine legal rights from a model file.")
             }
 
+            if let budget = session.memoryBudget {
+                Section("Device memory guardrails") {
+                    LabeledContent(
+                        "Maximum model file",
+                        value: ByteCountFormatter.string(fromByteCount: budget.maximumModelBytes, countStyle: .file)
+                    )
+                    LabeledContent(
+                        "Decoded weight budget",
+                        value: ByteCountFormatter.string(fromByteCount: Int64(budget.maximumDecodedElements) * 4, countStyle: .memory)
+                    )
+                    LabeledContent(
+                        "KV-cache budget",
+                        value: ByteCountFormatter.string(fromByteCount: Int64(budget.maximumKVCacheBytes), countStyle: .memory)
+                    )
+                    Text("These are conservative app limits based on physical RAM, not a guarantee that every model below the file-size limit will fit.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section("On-device model files") {
                 if session.models.isEmpty {
                     ContentUnavailableView(
@@ -50,7 +70,15 @@ struct LocalModelsView: View {
                 } else {
                     ForEach(session.models, id: \.modelId) { model in
                         VStack(alignment: .leading, spacing: 6) {
+                            let exceedsDeviceBudget = session.memoryBudget.map {
+                                model.byteCount > $0.maximumModelBytes
+                            } ?? false
                             Text(model.fileName).font(.headline)
+                            if exceedsDeviceBudget {
+                                Label("Exceeds this device's current model-size limit", systemImage: "exclamationmark.triangle")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
                             Text(ByteCountFormatter.string(fromByteCount: model.byteCount, countStyle: .file))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -82,7 +110,7 @@ struct LocalModelsView: View {
                                         Task { await loadModel(model) }
                                     }
                                     .font(.caption)
-                                    .disabled(isWorking)
+                                    .disabled(isWorking || exceedsDeviceBudget)
                                 }
                                 Spacer()
                                 Button("Delete model", role: .destructive) {
