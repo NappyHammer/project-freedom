@@ -243,6 +243,8 @@ test("pairing endpoints refuse plaintext transport and expose no identity on HTT
     assert.equal(runtime.certificateFingerprint, null);
     const identity = await fetch(base + "/v1/security/identity");
     assert.equal(identity.status, 404);
+    const localPairingPage = await fetch(base + "/connect");
+    assert.equal(localPairingPage.status, 403);
     const session = await fetch(base + "/v1/pairing/session", {
       method: "POST",
       headers: { authorization: "Bearer " + runtime.token }
