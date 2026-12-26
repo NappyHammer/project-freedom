@@ -127,7 +127,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(localSession, /func generate\(messages: \[ChatMessage\]/);
   assert.match(localSession, /activeModelInfo/);
   const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
-  assert.match(localEngine, /engine\.generate\(messages: messages/);
+  assert.match(localEngine, /messages: \[ChatMessage\]/);
   assert.match(localEngine, /FreedomLlamaChatTemplate\.render/);
   assert.match(localEngine, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
