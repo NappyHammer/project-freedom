@@ -156,7 +156,7 @@ test("runs the fixed verification command in a locked-down, networkless containe
     "run", "--rm", "--pull=never", "--network=none", "--read-only",
     "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
     "--pids-limit=128", "--memory=1g", "--memory-swap=1g", "--cpus=1",
-    "--stop-timeout=1", "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
+    "--stop-timeout=1", "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
     "--workdir=/workspace", "--env=HOME=/tmp", image, "node", "--test",
     "tests/engine.test.js"
   ]) assert.ok(call.args.includes(flag), "missing Docker isolation flag: " + flag);
