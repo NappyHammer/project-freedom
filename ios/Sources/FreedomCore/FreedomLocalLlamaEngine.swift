@@ -12,7 +12,7 @@ public enum FreedomLocalInferenceError: Error, Equatable {
     case invalidGenerationLimit
 }
 
-/// End-to-end local GGUF -> tokenizer -> first-party Llama generation pipeline.
+/// End-to-end local GGUF -> tokenizer -> first-party Llama-compatible generation pipeline.
 /// The vault verifies the file fingerprint before it is read. No network or
 /// third-party inference runtime is involved.
 public actor FreedomLocalLlamaEngine {
@@ -61,7 +61,7 @@ public actor FreedomLocalLlamaEngine {
         }
         let data = try Data(contentsOf: verifiedURL, options: .mappedIfSafe)
         let inspection = try GGUFInspector.inspect(data: data)
-        guard inspection.architecture == "llama",
+        guard (inspection.architecture == "llama" || inspection.architecture == "mistral"),
               let llama = inspection.llama,
               inspection.tokenizerModel == "llama",
               inspection.sentencePiece != nil,

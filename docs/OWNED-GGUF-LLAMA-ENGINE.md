@@ -25,3 +25,8 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 - The caller must review and record the model's actual license. The manifest's `licenseId` is an auditable identifier, not an automated license verifier.
 
 The regression suite includes a generated tiny GGUF fixture that exercises the real parser, digest gate, decoder, tokenizer, transformer, KV cache, and generation controller end to end. It does not claim that arbitrary third-party GGUF models are already runnable.
+
+
+## Llama-compatible Mistral subset
+
+The first-party engine accepts GGUF architecture metadata for `llama` and the supported `mistral` subset. Mistral metadata is read from the `mistral.*` namespace, including its positive sliding-window size. The same first-party transformer applies that window to attention while retaining the existing bounded KV-cache policy. This is not a claim of compatibility with every Mistral release, tokenizer family, tensor layout, or RoPE scaling variant; unsupported layouts continue to fail closed.
