@@ -140,9 +140,9 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /@StateObject private var localModelSession = LocalModelSession\(\)/);
   assert.match(app, /LocalModelsView\(session: localModelSession\)/);
   const localSessionTranscript = await read('ios/App/LocalModelSession.swift');
-  assert.match(localSessionTranscript, /Formats a bounded recent transcript/);
-  assert.match(localSessionTranscript, /messages\.suffix\(12\)/);
-  assert.match(localSessionTranscript, /message\.role == \.user \? "User: " : "Assistant: "/);
+  assert.match(localSessionTranscript, /The Local Models screen and the main conversation use the same loaded model/);
+  assert.match(localSessionTranscript, /func generate\(messages: \[ChatMessage\]/);
+  assert.match(localSessionTranscript, /engine\.generate\(messages: messages/);
   const ownedLlamaEngineSource = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
   assert.match(ownedLlamaEngineSource, /FreedomLlamaChatTemplate\.render/);
   assert.match(ownedLlamaEngineSource, /loadedChatTemplate = inspection\.chatTemplate/);
