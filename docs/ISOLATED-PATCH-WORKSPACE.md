@@ -5,7 +5,7 @@ The desktop patch workspace creates a disposable copy of an explicitly selected 
 Safety boundaries:
 - Copies only regular text files with bounded file count, depth, per-file size, and total size.
 - Skips dependency/build directories, secret-like paths, and symbolic links.
-- Rejects traversal paths, authentication/Firebase/Worker/deployment/capability controls, protected policy/security/workflow/credential files, and package manifests/lockfiles.
+- Rejects traversal paths, authentication/Firebase/Worker/deployment/capability controls, protected policy/security/workflow/credential files, and edits to package manifests/lockfiles. The Swift package manifest is copied read-only so the fixed offline Swift verifier can inspect it.
 - Limits a proposal to 12 changed files and 2,000 changed lines.
 - Computes stable SHA-256 before/after file hashes and a canonical patch fingerprint for audit records.
 - Exposes read, write, change-list, and close operations through the desktop runtime only when the explicit `development.patch` permission is granted; close deletes the workspace.
