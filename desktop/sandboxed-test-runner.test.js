@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
-const workspace = { root: "/tmp/freedom-workspace", async listChanges() { return []; } };
+const workspace = {
+  root: "/tmp/freedom-workspace",
+  async listChanges() { return []; },
+  async readFile() { return "test"; }
+};
 
 test("refuses to run tests without a verified OS sandbox adapter", async () => {
   const result = await runWorkspaceVerification({
@@ -32,7 +36,8 @@ test("uses a fixed Node test command and disables network access", async () => {
   assert.deepEqual(captured.args, ["--test", "tests/example.test.js"]);
   assert.equal(captured.networkAccess, false);
   assert.deepEqual(captured.environment, {});
-  assert.deepEqual(captured.writablePaths, [workspace.root]);
+  assert.deepEqual(captured.readOnlyPaths, [workspace.root]);
+  assert.deepEqual(captured.writablePaths, []);
   assert.equal(captured.executable.endsWith("node") || captured.executable.endsWith("node.exe"), true);
 });
 

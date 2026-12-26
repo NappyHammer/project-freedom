@@ -73,12 +73,16 @@ export async function runWorkspaceVerification({
     throw new TypeError("Unsupported verification profile.");
   }
 
+  await workspace.listChanges();
+  for (const file of args.slice(1)) await workspace.readFile(file);
+
   const request = Object.freeze({
     executable: process.execPath,
     args,
     cwd: workspace.root,
     filesystemScope: workspace.root,
-    writablePaths: [workspace.root],
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
     networkAccess: false,
     environment: Object.freeze({}),
     timeoutMs,

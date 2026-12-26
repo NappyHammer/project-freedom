@@ -5,6 +5,7 @@ import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
@@ -66,6 +67,7 @@ const runtime = createFreedomDesktopRuntime({
   token: owner.value,
   allowedOrigins: configuredOrigins,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
+  sandbox: createWindowsSandboxAdapter(),
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
     model: process.env.FREEDOM_MODEL
