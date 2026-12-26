@@ -1945,7 +1945,6 @@ private struct FilesLibraryView: View {
     }
 
     @MainActor
-    @MainActor
     private func handleImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
