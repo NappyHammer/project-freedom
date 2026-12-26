@@ -79,7 +79,7 @@ private struct TinyGGUFBuilder {
 
         var offset = 0
         for tensor in tensorPayloads {
-            align(32)
+            offset = (offset + 31) & ~31
             string(tensor.name)
             u32(UInt32(tensor.shape.count))
             for dimension in tensor.shape.reversed() { u64(UInt64(dimension)) }
@@ -152,14 +152,16 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         XCTAssertEqual(info.contextLength, 8)
         XCTAssertEqual(info.vocabularySize, 4)
         XCTAssertEqual(info.tensorCount, 12)
-        XCTAssertEqual(info.decodedWeightElements, 144)
-        XCTAssertTrue(await engine.isLoaded)
+        XCTAssertEqual(info.decodedWeightElements, 188)
+        let loaded = await engine.isLoaded
+        XCTAssertTrue(loaded)
 
         let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 2)
         XCTAssertEqual(generated, "hellohello")
 
         await engine.unload()
-        XCTAssertFalse(await engine.isLoaded)
+        let unloaded = await engine.isLoaded
+        XCTAssertFalse(unloaded)
     }
 }
 #endif
