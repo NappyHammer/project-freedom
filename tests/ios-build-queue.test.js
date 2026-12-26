@@ -28,3 +28,17 @@ test("scheduled native iOS build cleanup cancels superseded or closed PR builds 
   assert.match(workflow, /forceCancelWorkflowRun/);
   assert.match(workflow, /\[404, 409\]\.includes\(error\.status\)/);
 });
+
+test("native iOS workflow clears stale queued runs before allocating a simulator runner", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/ios-build.yml", import.meta.url), "utf8");
+  assert.match(workflow, /cancel-stale-ios-builds:/);
+  assert.match(workflow, /actions:\s+write/);
+  assert.match(workflow, /pull-requests:\s+read/);
+  assert.match(workflow, /state: "all"/);
+  assert.match(workflow, /run\.id !== context\.runId/);
+  assert.match(workflow, /pullRequest\.state === "closed" \|\| run\.head_sha !== pullRequest\.head\.sha/);
+  assert.match(workflow, /queuedStatuses = \["queued", "pending", "waiting", "requested"\]/);
+  assert.match(workflow, /forceCancelWorkflowRun/);
+  assert.match(workflow, /ios-simulator-build:[\s\S]*?needs: cancel-stale-ios-builds/);
+  assert.match(workflow, /always\(\) && !cancelled\(\)/);
+});
