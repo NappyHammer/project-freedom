@@ -1,0 +1,70 @@
+const WEBLLM_RELEASE = Object.freeze({
+  package: "@mlc-ai/web-llm",
+  version: "0.2.89",
+  upstreamCommit: "df83db6cb05bd78daf0cb1afd8c5da550c4a7c6e"
+});
+
+const MANIFEST_URL = new URL("../vendor/webllm-runtime.json", import.meta.url);
+const RUNTIME_URL = new URL("../vendor/webllm-runtime.js", import.meta.url);
+
+function toHex(bytes) {
+  return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function verifyRuntimeBytes(bytes, manifest, cryptoProvider = globalThis.crypto) {
+  if (!(bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(bytes)) {
+    throw new TypeError("WebLLM runtime bytes must be an ArrayBuffer or typed array.");
+  }
+  if (!manifest || manifest.package !== WEBLLM_RELEASE.package ||
+      manifest.version !== WEBLLM_RELEASE.version ||
+      manifest.upstreamCommit !== WEBLLM_RELEASE.upstreamCommit ||
+      manifest.file !== "webllm-runtime.js" ||
+      !/^[a-f0-9]{64}$/.test(manifest.sha256 || "")) {
+    throw new Error("WebLLM runtime manifest does not match the pinned upstream release.");
+  }
+
+  const digest = await cryptoProvider.subtle.digest("SHA-256", bytes);
+  const actual = toHex(digest);
+  if (actual !== manifest.sha256) {
+    throw new Error("WebLLM runtime integrity verification failed; refusing to execute unverified code.");
+  }
+  return actual;
+}
+
+async function evictCachedRuntime() {
+  if (!globalThis.caches?.keys) return;
+  const keys = await globalThis.caches.keys();
+  await Promise.all(keys
+    .filter(key => key.startsWith("project-freedom-shell-"))
+    .map(async key => {
+      const cache = await globalThis.caches.open(key);
+      await cache.delete(RUNTIME_URL);
+    }));
+}
+
+export async function loadVerifiedWebLLM({
+  fetchImpl = globalThis.fetch,
+  cryptoProvider = globalThis.crypto,
+  importer = url => import(url)
+} = {}) {
+  const manifestResponse = await fetchImpl(MANIFEST_URL, { cache: "no-cache" });
+  if (!manifestResponse.ok) throw new Error("The local WebLLM runtime manifest could not be loaded.");
+  const manifest = await manifestResponse.json();
+  if (manifest.file !== RUNTIME_URL.pathname.split("/").pop()) {
+    throw new Error("The local WebLLM runtime manifest points to an unexpected file.");
+  }
+
+  const runtimeResponse = await fetchImpl(RUNTIME_URL, { cache: "no-cache" });
+  if (!runtimeResponse.ok) throw new Error("The local WebLLM runtime bundle could not be loaded.");
+  const bytes = await runtimeResponse.arrayBuffer();
+  try {
+    await verifyRuntimeBytes(bytes, manifest, cryptoProvider);
+  } catch (error) {
+    await evictCachedRuntime();
+    throw error;
+  }
+
+  // The service worker serves this same-origin URL cache-first after the
+  // verified fetch, so the module loader executes the bytes just checked.
+  return importer(RUNTIME_URL.href);
+}
