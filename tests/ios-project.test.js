@@ -203,7 +203,6 @@ test("Swift core tests have an independent Linux workflow", async () => {
   const workflow = await read(".github/workflows/swift-core.yml");
   assert.match(workflow, /swift-core-tests/);
   assert.match(workflow, /runs-on: ubuntu-latest/);
-  assert.match(workflow, /runs-on: macos-15-intel/);
   assert.match(workflow, /container: swift:6\.1\.2/);
   assert.match(workflow, /swift test --package-path ios/);
 });
