@@ -21,10 +21,10 @@ This checklist is for the final account- and device-dependent acceptance pass. A
 
 ## Per-user isolation
 
-- [ ] As account A, create a task and a conversation; confirm A can list, read, and delete its own records.
-- [ ] As account B, attempt to list, read, update, approve, retry, cancel, and delete A's task/conversation identifiers. Every cross-user attempt must be denied without revealing record contents.
+- [ ] As account A, create a task and a conversation; confirm A can list/read its task and list/read/delete its own conversation.
+- [ ] As account B, attempt to list, read, update, approve, retry, and cancel A's task identifier, and list/read/delete A's conversation identifier. Every cross-user attempt must be denied without revealing record contents.
 - [ ] Repeat in the opposite direction (B creates, A probes).
-- [ ] Confirm exports and deletion operate only on the authenticated user's namespace.
+- [ ] Confirm account exports and account-data deletion operate only on the authenticated user's namespace; perform destructive deletion only against the dedicated test accounts.
 
 ## Approval, cancellation, and durable execution
 

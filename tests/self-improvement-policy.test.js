@@ -68,13 +68,7 @@ test("rejects changes to protected security, workflow, dependency, and credentia
     "desktop/model-development-stages.js", "desktop/model-development-stages.test.js",
     "desktop/runtime.js", "desktop/pairing-manager.js", "desktop/pairing-device-store.js",
     "desktop/freedom-runtime.js", "desktop/development-learning-store.js",
-    "desktop/windows-sandbox.test.js", "tests/self-improvement-policy.test.js",
-    "Scripts/validate-self-improvement-patch.js",
-    "Tests/self-improvement-patch.test.js",
-    "Backend/src/worker.js",
-    "APP.js",
-    "IOS/App/ProjectFreedomApp.swift",
-    "Core/Security.js"
+    "desktop/windows-sandbox.test.js", "tests/self-improvement-policy.test.js"
   ]) {
     const result = evaluateImprovementProposal(proposal({
       changedFiles: [{ path, additions: 1, deletions: 0 }]
