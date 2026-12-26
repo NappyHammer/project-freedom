@@ -91,4 +91,7 @@ await writeFile(
   JSON.stringify(manifest, null, 2) + "\n",
   "utf8"
 );
+if (sourceDir === DEFAULT_SOURCE) {
+  await rm(path.join(ROOT, ".build"), { recursive: true, force: true });
+}
 process.stdout.write(`Built pinned WebLLM ${VERSION} (${COMMIT}) and verified bundle hashes.\n`);
