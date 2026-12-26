@@ -18,15 +18,14 @@ final class LocalModelSession: ObservableObject {
     var isReady: Bool { engine != nil && activeModelID != nil }
 
     func prepare() async throws {
+        let budget = memoryBudget ?? FreedomLocalModelMemoryBudget.recommended(
+            physicalMemory: ProcessInfo.processInfo.physicalMemory
+        )
+        memoryBudget = budget
         if vault == nil {
-            vault = try LocalModelVault()
+            vault = try LocalModelVault(maximumFileBytes: budget.maximumModelBytes)
         }
         guard let vault else { throw LocalModelVaultError.invalidStoredModel }
-        if memoryBudget == nil {
-            memoryBudget = FreedomLocalModelMemoryBudget.recommended(
-                physicalMemory: ProcessInfo.processInfo.physicalMemory
-            )
-        }
         models = try await vault.listModels()
         isPrepared = true
     }
