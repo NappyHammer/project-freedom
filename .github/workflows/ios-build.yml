@@ -20,7 +20,7 @@ permissions:
 # New runs in this group still supersede older runs for the same pull request.
 concurrency:
   group: native-ios-v2-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
