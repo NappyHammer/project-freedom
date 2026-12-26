@@ -77,6 +77,49 @@ test("local model stages inspect, diagnose, propose, verify, and measure without
   }
 });
 
+test("bounds total review content before exposing a proposal", async t => {
+  const projectDirectory = await createProject(t);
+  for (const name of ["large-a.js", "large-b.js", "large-c.js"]) {
+    await fs.writeFile(path.join(projectDirectory, "src", name), "x".repeat(400_000));
+  }
+  let generation = 0;
+  const models = {
+    async resolve() { return { available: true }; },
+    async generate() {
+      generation += 1;
+      if (generation === 1) return { text: JSON.stringify({
+        objective: "Improve the source module reliability",
+        rationale: "The candidate is intentionally small and bounded.",
+        taskCategory: "reliability"
+      }) };
+      return { text: JSON.stringify({ changes: [
+        { path: "src/large-a.js", content: "export const a = 1;\\n" },
+        { path: "src/large-b.js", content: "export const b = 2;\\n" },
+        { path: "src/large-c.js", content: "export const c = 3;\\n" }
+      ] }) };
+    }
+  };
+  const stages = createModelDevelopmentStages({
+    models, projectDirectory, sandbox: sandbox(), independenceMode: false
+  });
+  try {
+    const inspect = await stages.inspect();
+    assert.equal(inspect.ok, true);
+    const diagnose = await stages.diagnose({
+      task: "Improve source module reliability", inspect
+    });
+    assert.equal(diagnose.ok, true);
+    const proposed = await stages.propose({
+      task: "Improve source module reliability", inspect, diagnose
+    });
+    assert.equal(proposed.ok, false);
+    assert.match(proposed.reason, /too large to safely present/);
+    assert.equal(generation, 2);
+  } finally {
+    await stages.cleanup();
+  }
+});
+
 test("rejects credential-like content in proposed review diffs", async t => {
   const projectDirectory = await createProject(t);
   let generation = 0;

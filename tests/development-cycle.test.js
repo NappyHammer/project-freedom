@@ -34,6 +34,9 @@ test("runs the complete cycle and produces a review-only proposal", async () => 
   assert.equal(result.applyAuthorized, false);
   assert.equal(result.proposal.taskCategory, "reliability");
   assert.equal(result.proposal.patchSha256, "b".repeat(64));
+  assert.deepEqual(result.proposal.reviewChanges, [{
+    path: "core/planner.js", before: "old plan\\n", after: "new plan\\n"
+  }]);
   assert.deepEqual(calls, ["inspect", "diagnose", "propose", "verify", "measure"]);
   assert.equal(result.audit.length, 6);
 });
