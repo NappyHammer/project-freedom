@@ -38,8 +38,13 @@ final class FreedomQ4MatrixVectorTests: XCTestCase {
         let row = try FreedomQ4MatrixVector.decodeRow(
             tensor, from: data, tensorDataStart: 0, row: 0, rows: 2, columns: 32
         )
-        let expected = ((0..<16).map { Float($0 - 8) * 0.5 } +
-                        (0..<16).map { Float(15 - $0 - 8) * 0.5 })
+        var expected: [Float] = []
+        for index in 0..<16 {
+            expected.append(Float(index - 8) * 0.5)
+        }
+        for index in 0..<16 {
+            expected.append(Float(15 - index - 8) * 0.5)
+        }
         XCTAssertEqual(row, expected)
         let output = try FreedomQ4MatrixVector.multiply(
             tensor, from: data, tensorDataStart: 0,
@@ -55,8 +60,13 @@ final class FreedomQ4MatrixVectorTests: XCTestCase {
         let row = try FreedomQ4MatrixVector.decodeRow(
             tensor, from: data, tensorDataStart: 0, row: 0, rows: 2, columns: 32
         )
-        let expected = ((0..<16).map { Float($0) * 0.5 + 1 } +
-                        (0..<16).map { Float(15 - $0) * 0.5 + 1 })
+        var expected: [Float] = []
+        for index in 0..<16 {
+            expected.append(Float(index) * 0.5 + 1)
+        }
+        for index in 0..<16 {
+            expected.append(Float(15 - index) * 0.5 + 1)
+        }
         XCTAssertEqual(row, expected)
         let output = try FreedomQ4MatrixVector.multiply(
             tensor, from: data, tensorDataStart: 0,
