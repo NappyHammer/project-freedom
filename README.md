@@ -47,6 +47,8 @@ The native source and core regression tests are in the repository, and hosted Gi
 
 See [the native iOS roadmap](docs/NATIVE-IOS-ROADMAP.md), [native API contract](docs/NATIVE-API-CONTRACT.md), and [iPhone test plan](docs/IOS-TEST-PLAN.md).
 
+The native iOS app also includes a Project Freedom-owned GGUF v3 inference path for Llama and compatible Mistral layouts, with a safe renderer for common Llama 3, ChatML, Gemma, and Mistral chat templates, RAM-aware resource guardrails, CPU inference, and optional Metal quantized matrix-vector kernels. Import a compatible GGUF model in **Local Models** to use it. This remains experimental: tokenizer/model-family coverage, Apple GPU parity, and physical-iPhone memory, thermal, and sustained-generation acceptance still require validation. See [Native GGUF decoding](docs/NATIVE-GGUF-DECODING.md) and [iOS memory budgets](docs/IOS-LOCAL-MODEL-MEMORY-BUDGETS.md).
+
 ## Free iPhone-only setup
 
 Use the [no-hosting, no-subscription iPhone setup](docs/PHONE-ONLY-FREE-SETUP.md) to run local chat without Memoh, a paid AI provider, or a cloud server. Memoh and PocketPal are optional integrations, not prerequisites. The guide also explains the current iPhone background-execution and native-app release limits.
