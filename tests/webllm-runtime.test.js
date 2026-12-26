@@ -27,7 +27,7 @@ test("verified runtime loader rejects altered bytes and altered release metadata
   const bytes = Buffer.from("export const runtimeMarker = true;");
   const manifest = manifestFor(bytes);
   await assert.rejects(
-    verifyRuntimeBytes(Buffer.from("export const runtimeMarker = false;"), manifest, webcrypto),
+    verifyRuntimeBytes(Buffer.from("export const runtimeMarker = flse;"), manifest, webcrypto),
     /integrity verification failed/
   );
   await assert.rejects(
