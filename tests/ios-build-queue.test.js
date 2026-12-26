@@ -1,3 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
 test("scheduled cleanup cancels superseded and closed PR builds without interrupting current runs", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cancel-stale-ios-builds.yml", import.meta.url), "utf8");
   assert.match(workflow, /push:/);
@@ -33,7 +37,7 @@ test("native iOS workflow clears stale queued runs before allocating a simulator
   assert.match(workflow, /run\.id !== context\.runId/);
   assert.match(workflow, /isClosedOnly \|\| run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /latest\.data\.head_sha === currentHeadSha/);
-  assert.match(workflow, /minimumStaleAgeMs = 0/);
+  assert.match(workflow, /minimumStaleAgeMs = 5 \* 60 \* 1000/);
   assert.match(workflow, /openPullRequests\.some/);
   assert.match(workflow, /queuedStatuses = \["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /forceCancelWorkflowRun/);
