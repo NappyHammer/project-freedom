@@ -38,8 +38,8 @@ function product(shape) {
 }
 
 /**
- * Connect a locally supplied GGUF byte source to Freedom's own Llama,
- * tokenizer, and autoregressive controller contracts.
+ * Connect a locally supplied GGUF byte source to Freedom's own Llama/Mistral
+ * transformer, tokenizer, and autoregressive controller contracts.
  *
  * readModel and hashBytes are narrow local-platform adapters. They must not
  * fetch remote data. The caller remains responsible for model license review.
@@ -64,7 +64,7 @@ export function createOwnedGGUFLlamaBackend({
 
   async function load({ manifest, signal } = {}) {
     if (transformer) return { loaded: true, modelId: loadedManifest.modelId };
-    if (!manifest || manifest.architecture !== "llama" ||
+    if (!manifest || !["llama", "mistral"].includes(manifest.architecture) ||
         typeof manifest.weightsSha256 !== "string" ||
         !/^[a-f0-9]{64}$/i.test(manifest.weightsSha256)) {
       throw new TypeError("A fingerprinted Llama model manifest is required.");
@@ -80,9 +80,9 @@ export function createOwnedGGUFLlamaBackend({
       expectedSha256: manifest.weightsSha256,
       maxFileBytes: maxModelBytes
     });
-    if (inspected.architecture !== "llama" || !inspected.modelConfig ||
+    if (inspected.architecture !== manifest.architecture || !inspected.modelConfig ||
         !inspected.tokenizer || inspected.tokenizer.model !== "llama") {
-      throw new TypeError("This local model does not contain the supported Llama architecture and tokenizer metadata.");
+      throw new TypeError("This local model does not contain the manifest's supported Llama-family architecture and SentencePiece tokenizer metadata.");
     }
     const config = inspected.modelConfig;
     if (manifest.contextLength !== config.contextLength ||
