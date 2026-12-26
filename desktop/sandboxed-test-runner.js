@@ -7,11 +7,11 @@ const MAX_TIMEOUT_MS = 300_000;
 function safeRelativePath(value) {
   if (typeof value !== "string" || value.length === 0 ||
       value.startsWith("/") || value.includes("\\") || value.includes("\0") ||
-      /[\\u0000-\\u001f]/.test(value)) return false;
+      /[\u0000-\u001f]/.test(value)) return false;
   return value.split("/").every(part =>
     part && part !== "." && part !== ".." &&
     !part.includes(":") && !part.startsWith("-") && !/[. ]$/.test(part) &&
-    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
   );
 }
 function boundedText(value) {
