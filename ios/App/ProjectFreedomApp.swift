@@ -191,7 +191,7 @@ private struct ConversationView: View {
         VStack(spacing: 20) {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(.tint)
             Text("Your personal AI assistant").font(.title2.bold())
-            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using PocketPal on this device. Cloud connection details can be entered in Settings.")
+            Text("Sign in with Apple for optional hosted features, or continue without an account and connect to your own Project Freedom desktop for local AI. No outside AI provider is required.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             SignInWithAppleButton(.signIn) { request in
                 guard let nonce = try? Self.makeNonce() else {
@@ -282,7 +282,14 @@ private struct ConversationView: View {
 
     private var conversation: some View {
         VStack(spacing: 0) {
-            if usePocketPalForChat {
+            if isLocalOnlyMode && !usePocketPalForChat {
+                Label("Local chat via your paired Project Freedom desktop", systemImage: "desktopcomputer")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+            } else if usePocketPalForChat {
                 Label("Local chat via PocketPal", systemImage: "iphone")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
