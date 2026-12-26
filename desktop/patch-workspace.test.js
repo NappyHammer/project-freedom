@@ -158,6 +158,7 @@ test("does not copy or expose authentication, Worker, deployment, or capability 
     "ios/App/LocalModelSession.swift",
     "ios/Sources/FreedomCore/FreedomAPIClient.swift",
     "ios/App/ProjectFreedomApp.swift",
+    "ios/App/LocalModelsView.swift",
     "ios/App/LocalMediaView.swift",
     "ios/Sources/FreedomCore/PocketPalClient.swift",
     "ios/App/ProjectFreedom.entitlements",
