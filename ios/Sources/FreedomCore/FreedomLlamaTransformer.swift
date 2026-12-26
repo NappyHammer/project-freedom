@@ -21,6 +21,7 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Float
+    public let rmsNormEpsilon: Float
     public let slidingWindow: Int?
 
     public init(_ value: GGUFLlamaConfiguration) throws {
@@ -36,7 +37,9 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
               value.vocabularySize > 1,
               value.slidingWindow == nil || value.slidingWindow! > 0,
               value.ropeTheta.isFinite, value.ropeTheta > 0,
-              value.ropeTheta <= Double(Float.greatestFiniteMagnitude) else {
+              value.ropeTheta <= Double(Float.greatestFiniteMagnitude),
+              value.rmsNormEpsilon.isFinite, value.rmsNormEpsilon > 0,
+              value.rmsNormEpsilon <= Double(Float.greatestFiniteMagnitude) else {
             throw FreedomLlamaError.invalidConfiguration
         }
         self.layerCount = value.layerCount
@@ -48,6 +51,7 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
         self.headDimension = value.headDimension
         self.vocabularySize = value.vocabularySize
         self.ropeTheta = Float(value.ropeTheta)
+        self.rmsNormEpsilon = Float(value.rmsNormEpsilon)
         self.slidingWindow = value.slidingWindow
     }
 }
@@ -459,7 +463,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 throw FreedomLlamaError.invalidCache
             }
 
-            let normalized = try FreedomTensorMath.rmsNorm(hidden, weights: layer.attentionNorm)
+            let normalized = try FreedomTensorMath.rmsNorm(hidden, weights: layer.attentionNorm, epsilon: c.rmsNormEpsilon)
             let query = try linear(normalized, weights: layer.query, outputWidth: qWidth)
             let key = try linear(normalized, weights: layer.key, outputWidth: kvWidth)
             let value = try linear(normalized, weights: layer.value, outputWidth: kvWidth)
@@ -487,7 +491,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             )
             hidden = try FreedomTensorMath.add(hidden, projectedAttention)
 
-            let ffnInput = try FreedomTensorMath.rmsNorm(hidden, weights: layer.ffnNorm)
+            let ffnInput = try FreedomTensorMath.rmsNorm(hidden, weights: layer.ffnNorm, epsilon: c.rmsNormEpsilon)
             let gate = try FreedomTensorMath.silu(
                 linear(ffnInput, weights: layer.gate, outputWidth: c.intermediateSize)
             )
@@ -502,7 +506,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             pendingCache.append((key: rotatedKey, value: value))
         }
 
-        let finalHidden = try FreedomTensorMath.rmsNorm(hidden, weights: outputNorm)
+        let finalHidden = try FreedomTensorMath.rmsNorm(hidden, weights: outputNorm, epsilon: c.rmsNormEpsilon)
         let logits = try linear(finalHidden, weights: output, outputWidth: c.vocabularySize)
         nextCache.append(pendingCache)
         return FreedomLlamaOutput(
