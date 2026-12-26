@@ -97,7 +97,7 @@
       $("session-expiry").textContent="Expires "+new Date(result.expiresAt).toLocaleTimeString()+". Use this code once.";
       const addresses = Array.isArray(window.freedomDesktopConnectAddresses) ? window.freedomDesktopConnectAddresses : [];
       const ipv4 = addresses.filter(value => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value));
-      const host = ipv4.find(value => /^192\.168\./.test(value) || /^10\./.test(value) || /^172\.(?:1[6-9]|2\d|3[01])\./.test(value)) || ipv4[0] || addresses[0];
+      const host = ipv4.find(value => /^192\.168\./.test(value) || /^10\./.test(value) || /^172\.(?:1[6-9]|2\d|3[01])\./.test(value));
       const qrRoot = $("pairing-qr");
       qrRoot.replaceChildren();
       $("pairing-url").textContent = "";
@@ -106,7 +106,9 @@
         target.host = (host.includes(":") ? "[" + host + "]" : host) + (location.port ? ":" + location.port : "");
         target.pathname = "/connect";
         target.search = "";
-        target.hash = "pair=" + result.sessionId + "." + result.code;
+        const certificateFingerprint = String(window.freedomCertificateFingerprint || "").toLowerCase().replace(/^sha256:/, "");
+        if (!/^[a-f0-9]{64}$/.test(certificateFingerprint)) throw new Error("The desktop certificate fingerprint is unavailable; update the desktop before pairing.");
+        target.hash = "pair=" + result.sessionId + "." + result.code + "." + certificateFingerprint;
         new QRCode(qrRoot, { text: target.toString(), width: 260, height: 260, colorDark: "#071321", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
         $("pairing-url").textContent = "Local desktop address: " + target.origin + "/connect";
         $("pairing-qr-help").textContent = "Scan with the iPhone camera. Both devices must be on the same reachable Wi-Fi network. Pairing details are in the URL fragment, are not sent in the page request, and expire with this one-time session.";
