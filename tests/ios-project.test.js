@@ -13,10 +13,12 @@ test('iOS custom Info.plist keys are generated into a real plist', async () => {
   }
   const info = spec.slice(spec.indexOf("info:"), spec.indexOf("dependencies:"));
   const settings = spec.slice(spec.indexOf("settings:\n      base:"));
-  assert.match(info, /FIREBASE_API_KEY: \$\(FIREBASE_API_KEY\)/);
-  assert.match(info, /FREEDOM_API_BASE_URL: \$\(FREEDOM_API_BASE_URL\)/);
-  assert.match(settings, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
-  assert.match(settings, /FREEDOM_API_BASE_URL: "https:\/\/project-freedom-agent\.reaperexile30\.workers\.dev"/);
+  assert.match(info, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
+  assert.match(info, /FREEDOM_API_BASE_URL: "https:\/\/project-freedom-agent\.reaperexile30\.workers\.dev"/);
+  assert.doesNotMatch(info, /FIREBASE_API_KEY: \$\(FIREBASE_API_KEY\)/);
+  assert.doesNotMatch(info, /FREEDOM_API_BASE_URL: \$\(FREEDOM_API_BASE_URL\)/);
+  assert.doesNotMatch(settings, /FIREBASE_API_KEY:/);
+  assert.doesNotMatch(settings, /FREEDOM_API_BASE_URL:/);
 });
 
 test('iOS workflow generates the project where xcodebuild looks for it', async () => {
