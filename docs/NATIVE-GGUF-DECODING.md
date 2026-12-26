@@ -7,13 +7,15 @@ Project Freedom's native Swift decoder converts selected GGUF tensors into bound
 | GGML type | Encoding | Block size | Elements per block |
 |---:|---|---:|---:|
 | 0 | F32 | 4 bytes | 1 |
-| 1 | F16 | 2 bytes | 1 |\n| 30 | BF16 | 2 bytes | 1 |
+| 1 | F16 | 2 bytes | 1 |
+| 30 | BF16 | 2 bytes | 1 |
 | 2 | Q4_0 | 18 bytes | 32 |
 | 3 | Q4_1 | 20 bytes | 32 |
 | 6 | Q5_0 | 22 bytes | 32 |
 | 7 | Q5_1 | 24 bytes | 32 |
 | 8 | Q8_0 | 34 bytes | 32 |
-| 20 | IQ4_NL | 18 bytes | 32 |\n| 23 | IQ4_XS | 136 bytes | 256 |
+| 20 | IQ4_NL | 18 bytes | 32 |
+| 23 | IQ4_XS | 136 bytes | 256 |
 | 10 | Q2_K | 84 bytes | 256 |
 | 11 | Q3_K | 110 bytes | 256 |
 | 12 | Q4_K | 144 bytes | 256 |
