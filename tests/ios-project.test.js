@@ -125,7 +125,10 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /LocalModelsView\(session: localModelSession\)/);
   const localSession = await read('ios/App/LocalModelSession.swift');
   assert.match(localSession, /func generate\(messages: \[ChatMessage\]/);
-  assert.match(localSession, /activeModelInfo\.contextLength/);
+  assert.match(localSession, /engine\.generate\(messages: messages/);
+  const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
+  assert.match(localEngine, /FreedomLlamaChatTemplate\.render/);
+  assert.match(localEngine, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
