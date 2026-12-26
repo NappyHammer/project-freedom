@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T03:41:41.081Z",
+  "updatedAt": "2026-12-26T03:45:41.859Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -258,36 +258,6 @@
         "Notification-driven background actions and broad native device control are not implemented.",
         "Photo analysis uses Apple Vision classification and text recognition on-device; it is not a general-purpose vision-language model.",
         "PDF chat attachments extract selectable text locally and are limited to 5 MB and 25 pages; scanned-image OCR is not supported."
-      ]
-    },
-    {
-      "id": "ios-local-gguf-inference",
-      "name": "Native iOS local GGUF inference",
-      "status": "limited",
-      "runtime": "FreedomCore parses locally imported GGUF models and runs Llama/Mistral text generation with recognized chat templates, dedicated special-token IDs, model-specific turn stops, bounded memory budgets, and available Metal acceleration with CPU fallback.",
-      "providers": [
-        "FreedomCore GGUF inspector and tensor decoder",
-        "FreedomCore Llama/Mistral transformer",
-        "Apple Metal when a supported accelerated path is available",
-        "LocalModelVault"
-      ],
-      "evidence": [
-        "ios/Sources/FreedomCore/GGUFInspector.swift",
-        "ios/Sources/FreedomCore/GGUFTensorDecoder.swift",
-        "ios/Sources/FreedomCore/FreedomLlamaChatTemplate.swift",
-        "ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift",
-        "ios/Sources/FreedomCore/FreedomLocalModelMemoryBudget.swift",
-        "ios/Sources/FreedomCore/FreedomMetalTensorExecutor.swift",
-        "ios/App/LocalModelSession.swift",
-        "ios/App/LocalModelsView.swift",
-        "docs/IOS-LOCAL-MODEL-MEMORY-BUDGETS.md",
-        "docs/NATIVE-GGUF-DECODING.md"
-      ],
-      "limits": [
-        "Models must be explicitly imported from local files; model weights are not downloaded automatically and no hosted-model fallback is used by the local-only path.",
-        "Supported architectures, tensor types, and Metal kernels remain a bounded subset of GGUF; unsupported metadata or quantization types fail closed.",
-        "Model-file, decoded-weight, context, and KV-cache limits are derived from physical device RAM and are hard safety ceilings, not guarantees that every model below the cap will fit.",
-        "No physical-iPhone acceptance test has yet certified generation speed, thermal behavior, or peak memory on real devices."
       ]
     },
     {
