@@ -41,7 +41,7 @@ final class FreedomIQ4NLMatrixVectorTests: XCTestCase {
             tensor, from: data, tensorDataStart: 0,
             input: [Float](repeating: 1, count: 32), rows: 2, columns: 32
         )
-        XCTAssertEqual(output[0], expected.reduce(0, +), accuracy: 0.001)
+        XCTAssertEqual(output[0], -94, accuracy: 0.001) // GGML IQ4_NL lookup-table reference sum.
         XCTAssertEqual(output[1], 32, accuracy: 0.001)
 
         let decoded = try GGUFTensorDecoder.decode(
