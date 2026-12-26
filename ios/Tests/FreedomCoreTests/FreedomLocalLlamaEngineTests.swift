@@ -55,10 +55,10 @@ private struct TinyGGUFBuilder {
         while data.count % alignment != 0 { byte(0) }
     }
 
-    mutating func build() -> Data {
+    mutating func build(architecture: String = "llama") -> Data {
         u32(0x46554747); u32(3)
         u64(UInt64(tensorPayloads.count)); u64(18)
-        stringMetadata("general.architecture", "llama")
+        stringMetadata("general.architecture", architecture)
         integerMetadata("general.alignment", 32)
         stringMetadata("general.name", "freedom-tiny-e2e")
         stringMetadata("tokenizer.ggml.model", "llama")
@@ -97,7 +97,7 @@ private struct TinyGGUFBuilder {
 }
 
 final class FreedomLocalLlamaEngineTests: XCTestCase {
-    private func tinyModelData(includeOutput: Bool = true) -> Data {
+    private func tinyModelData(includeOutput: Bool = true, architecture: String = "llama") -> Data {
         var builder = TinyGGUFBuilder()
         builder.tensor("token_embd.weight", shape: [4, 4], values: [
             0, 0, 0, 0,
@@ -123,7 +123,7 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         builder.tensor("blk.0.ffn_gate.weight", shape: [8, 4], values: Array(repeating: 0, count: 32))
         builder.tensor("blk.0.ffn_up.weight", shape: [8, 4], values: Array(repeating: 0, count: 32))
         builder.tensor("blk.0.ffn_down.weight", shape: [4, 8], values: Array(repeating: 0, count: 32))
-        return builder.build()
+        return builder.build(architecture: architecture)
     }
 
 
@@ -183,6 +183,53 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
             maximumKVCacheBytes: 32
         )
         _ = try await engine.load(manifest: manifest, from: vault)
+        let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 1)
+        XCTAssertEqual(generated, "hello")
+    }
+
+    func testFailedReplacementPreservesPreviouslyLoadedModel() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let validSource = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        let invalidSource = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: validSource)
+            try? fileManager.removeItem(at: invalidSource)
+        }
+        try tinyModelData().write(to: validSource, options: .atomic)
+        try tinyModelData(architecture: "unsupported").write(to: invalidSource, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let validManifest = try await vault.importGGUF(
+            from: validSource,
+            licenseIdentifier: "test-fixture"
+        )
+        let invalidManifest = try await vault.importGGUF(
+            from: invalidSource,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        _ = try await engine.load(manifest: validManifest, from: vault)
+
+        do {
+            _ = try await engine.load(manifest: invalidManifest, from: vault)
+            XCTFail("An unsupported replacement model must not load.")
+        } catch {
+            XCTAssertEqual(error as? FreedomLocalInferenceError, .unsupportedModel)
+        }
+
+        let activeInfo = await engine.modelInfo
+        XCTAssertEqual(activeInfo?.modelId, validManifest.modelId)
+        let stillLoaded = await engine.isLoaded
+        XCTAssertTrue(stillLoaded)
         let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 1)
         XCTAssertEqual(generated, "hello")
     }
