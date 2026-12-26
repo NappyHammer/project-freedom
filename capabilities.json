@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T02:11:56.634Z",
+  "updatedAt": "2026-12-26T03:18:57.725Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -231,7 +231,7 @@
       "id": "native-iphone-actions",
       "name": "Native iPhone app and device actions",
       "status": "limited",
-      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
+      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, on-device PhotosPicker and Apple Vision photo classification/text recognition, bounded PDFKit text extraction, private Files library, and bounded text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
       "providers": [
         "SwiftUI",
         "Apple Sign In via Firebase Authentication",
@@ -250,13 +250,14 @@
         "ios/App/ProjectFreedomIntents.swift"
       ],
       "limits": [
-        "Hosted macOS CI has successfully generated the Xcode project and compiled the unsigned iOS Simulator target; Linux Swift core tests and the browser/backend regression suite also pass.",
+        "Previous hosted macOS CI generated the Xcode project and compiled the unsigned iOS Simulator target; the current Photos/Files/PDF changes are awaiting a fresh simulator build.",
         "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
         "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
         "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
         "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
         "Notification-driven background actions and broad native device control are not implemented.",
-        "Native local GGUF inference includes Llama and Mistral chat formatting, bounded local model import, device-RAM-derived file/decoded-weight/KV-cache ceilings, and CPU/available-Metal execution paths; the current consolidated inference changes are awaiting a fresh simulator build and physical-device performance remains unverified."
+        "Photo analysis uses Apple Vision classification and text recognition on-device; it is not a general-purpose vision-language model.",
+        "PDF chat attachments extract selectable text locally and are limited to 5 MB and 25 pages; scanned-image OCR is not supported."
       ]
     },
     {
@@ -348,10 +349,13 @@
       "id": "text-file-attachments",
       "name": "Text and code file attachments in unified chat",
       "status": "limited",
-      "runtime": "Browser File API reads bounded text files locally and includes their contents in an authenticated cloud-agent message only when the user sends it.",
+      "runtime": "The browser PWA reads bounded text files locally and includes their contents in an authenticated cloud-agent message only when the user sends it. The native iOS app additionally extracts bounded PDF text locally and attaches on-device Apple Vision photo-analysis reports.",
       "providers": [
         "Browser File API",
-        "Cloudflare Workers AI"
+        "Cloudflare Workers AI",
+        "PDFKit",
+        "Apple Vision",
+        "PhotosPicker and iOS Files"
       ],
       "evidence": [
         "index.html",
@@ -359,12 +363,14 @@
         "file-attachments.js",
         "backend/src/worker.js",
         "backend/src/agent-runtime.js",
-        "tests/file-attachments.test.js"
+        "tests/file-attachments.test.js",
+        "ios/App/ProjectFreedomApp.swift"
       ],
       "limits": [
-        "Supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content.",
+        "The browser PWA supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content. Native iOS additionally supports selectable PDF text extraction and on-device photo classification/text recognition, but not scanned-PDF OCR or general visual reasoning.",
         "Maximum four files, 200 KB each, and 6,000 combined text characters; the cloud-agent message limit is 12,000 characters.",
-        "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys."
+        "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys.",
+        "Native PDF extraction is limited to 5 MB and 25 pages; photo analysis downsamples images before local Vision processing."
       ]
     }
   ]
