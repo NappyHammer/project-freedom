@@ -60,8 +60,12 @@ public struct DesktopChatClient: Sendable {
         guard http.statusCode == 200 else {
             throw DesktopChatClientError.requestFailed(http.statusCode)
         }
-        let decoded = try JSONDecoder().decode(DesktopChatResponse.self, from: data)
-        guard !decoded.text.isEmpty,
+        return try Self.decodeResponse(data)
+    }
+
+    static func decodeResponse(_ data: Data) throws -> DesktopChatResponse {
+        guard let decoded = try? JSONDecoder().decode(DesktopChatResponse.self, from: data),
+              !decoded.text.isEmpty,
               decoded.text.utf16.count <= 100_000,
               decoded.model.utf16.count <= 200,
               decoded.adapterId.utf16.count <= 200,
