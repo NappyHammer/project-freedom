@@ -18,5 +18,6 @@ test("scheduled native iOS build cleanup only cancels superseded non-running PR 
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /\["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /getWorkflowRun/);
-  assert.match(workflow, /cancelWorkflowRun/);
+  assert.match(workflow, /forceCancelWorkflowRun/);
+  assert.match(workflow, /\[404, 409\]\.includes\(error\.status\)/);
 });

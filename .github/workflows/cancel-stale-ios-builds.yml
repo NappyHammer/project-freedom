@@ -62,11 +62,16 @@ jobs:
                 ) {
                   continue;
                 }
-                await github.rest.actions.cancelWorkflowRun({
-                  owner,
-                  repo,
-                  run_id: run.id
-                });
-                core.info(`Cancelled superseded native iOS build ${run.id} for ${run.head_sha} on ${branch}.`);
+                try {
+                  await github.rest.actions.forceCancelWorkflowRun({
+                    owner,
+                    repo,
+                    run_id: run.id
+                  });
+                  core.info(`Force-cancelled superseded native iOS build ${run.id} for ${run.head_sha} on ${branch}.`);
+                } catch (error) {
+                  if (![404, 409].includes(error.status)) throw error;
+                  core.info(`Skipped native iOS build ${run.id}; its state changed before force-cancellation.`);
+                }
               }
             }
