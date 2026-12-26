@@ -124,6 +124,37 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         return builder.build()
     }
 
+
+    func testFinalRequestedTokenDoesNotRequireAnotherKVCacheSlot() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData().write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        // The prompt consumes two KV positions (BOS + "hello"). This budget
+        // intentionally has room for exactly those two positions, not a
+        // speculative forward pass after the one requested output token.
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 32
+        )
+        _ = try await engine.load(manifest: manifest, from: vault)
+        let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 1)
+        XCTAssertEqual(generated, "hello")
+    }
+
     func testImportsLoadsAndGeneratesThroughFirstPartyPipeline() async throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory
