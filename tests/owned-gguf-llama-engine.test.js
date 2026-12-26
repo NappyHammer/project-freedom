@@ -7,8 +7,10 @@ const digest = "c".repeat(64);
 
 function setup(overrides = {}) {
   const architecture = overrides.architecture ?? "llama";
+  const fixtureArchitecture = architecture === "mistral" ? "mistral" : "llama";
   const bytes = buildTinyLlamaGGUF({
-    architecture, slidingWindow: architecture === "mistral" ? 64 : null
+    architecture: fixtureArchitecture,
+    slidingWindow: fixtureArchitecture === "mistral" ? 64 : null
   });
   const manifest = {
     modelId: `tiny-${architecture}`,
