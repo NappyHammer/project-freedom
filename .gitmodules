@@ -1,0 +1,3 @@
+[submodule "vendor/memoh"]
+	path = vendor/memoh
+	url = https://github.com/felinics/Memoh.git
