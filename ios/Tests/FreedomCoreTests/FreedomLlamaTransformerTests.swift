@@ -34,6 +34,24 @@ final class FreedomLlamaTransformerTests: XCTestCase {
         ))
     }
 
+    func testConfigurationPreservesRMSNormEpsilonAndSlidingWindow() throws {
+        let configuration = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1,
+            contextLength: 128,
+            hiddenSize: 4,
+            intermediateSize: 8,
+            attentionHeads: 2,
+            kvHeads: 1,
+            headDimension: 2,
+            vocabularySize: 4,
+            ropeTheta: 10_000,
+            rmsNormEpsilon: 1e-6,
+            slidingWindow: 64
+        ))
+        XCTAssertEqual(configuration.rmsNormEpsilon, 1e-6, accuracy: 1e-9)
+        XCTAssertEqual(configuration.slidingWindow, 64)
+    }
+
     private func weights() -> [String: [Float]] {
         [
             "token_embd.weight": [Float](repeating: 0, count: 16),
