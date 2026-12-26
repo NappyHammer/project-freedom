@@ -95,10 +95,10 @@ private enum LocalMediaAnalyzer {
             if characterCount >= maximumExtractedCharacters { break }
         }
 
+        guard characterCount > 0 else { throw LocalMediaError.noPDFText }
         if skippedScannedPages {
             sections.append("Note: the local scanned-page OCR limit of \(maximumOCRPages) pages was reached; remaining scanned pages were not processed.")
         }
-        guard !sections.isEmpty else { throw LocalMediaError.noPDFText }
         return "PDF text — extracted with PDFKit and on-device Vision. The document was not uploaded.\n\n" +
             sections.joined(separator: "\n\n")
     }
