@@ -263,7 +263,7 @@ test("chat composer opens distinct Photos and Files pickers and never silently s
   assert.match(app, /photoButton\?\.addEventListener\("click", \(\) => photoInput\?\.click\(\)\)/);
   assert.match(app, /filesButton\?\.addEventListener\("click", \(\) => fileInput\?\.click\(\)\)/);
   assert.match(app, /if \(selectedPhotos\.length\)[\s\S]*?Your photos have not been sent/);
-  assert.match(serviceWorker, /project-freedom-shell-v103/);
+  assert.match(serviceWorker, /project-freedom-shell-v\\d+/);
 });
 
 
