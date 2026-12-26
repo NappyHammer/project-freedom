@@ -186,6 +186,10 @@ test("local OpenAI-compatible adapter speaks the local chat-completions contract
       model: "tiny-local"
     });
     assert.equal((await adapter.checkAvailability()).available, true);
+    await assert.rejects(
+      adapter.generate({ prompt: "hello" }, { maxOutputTokens: 8193 }),
+      /output token limit/
+    );
     const result = await adapter.generate({ prompt: "hello" }, { maxOutputTokens: 128 });
     assert.equal(result.text, "hello from local inference");
   } finally {

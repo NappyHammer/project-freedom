@@ -148,6 +148,10 @@ export function createOpenAICompatibleLocalAdapter({
       }
     },
     async generate(request, options = {}) {
+      const maxOutputTokens = options.maxOutputTokens ?? 2048;
+      if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 8192) {
+        throw new TypeError("Local model output token limit must be between 1 and 8,192.");
+      }
       const controller = new AbortController();
       const abort = () => controller.abort(options.signal?.reason);
       options.signal?.addEventListener("abort", abort, { once: true });
@@ -159,7 +163,7 @@ export function createOpenAICompatibleLocalAdapter({
           body: JSON.stringify({
             model,
             messages: [{ role: "user", content: request.prompt }],
-            max_tokens: options.maxOutputTokens ?? 2048,
+            max_tokens: maxOutputTokens,
             stream: false
           }),
           signal: controller.signal
