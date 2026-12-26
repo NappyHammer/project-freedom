@@ -75,8 +75,7 @@ final class LocalModelSession: ObservableObject {
         return try await engine.generate(prompt: prompt, maximumNewTokens: maximumNewTokens)
     }
 
-    /// Formats a bounded recent transcript for the currently loaded model.
-    /// Model-specific GGUF chat-template rendering remains a separate capability.
+    /// Sends a bounded conversation to the engine, which applies the loaded GGUF chat template.
     func generate(messages: [ChatMessage], maximumNewTokens: Int = 160) async throws -> String {
         guard let engine, activeModelID != nil else {
             throw FreedomLocalInferenceError.modelNotLoaded
