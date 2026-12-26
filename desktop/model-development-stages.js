@@ -16,9 +16,13 @@ function parseObject(value, label) {
   return result;
 }
 function redact(value) {
-  return value.replace(/-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
-    .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g, "[REDACTED TOKEN]")
-    .replace(/((?:password|secret|token)\s*[:=]\s*["'])[^"']{4,}(["'])/gi, "$1[REDACTED]$2");
+  return value
+    .replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+    .replace(/\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})\b/g, "[REDACTED TOKEN]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{12,}={0,2}/gi, "Bearer [REDACTED]")
+    .replace(/:\/\/[^:/@\s]+:[^/@\s]+@/g, "://[REDACTED]@")
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key|password|passwd|secret|token|authorization|private[_-]?key|cookie|set-cookie)\s*[:=]\s*["'])[^"'\r\n]{4,}(["'])/gi, "$1[REDACTED]$2")
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?access[_-]?key|password|passwd|secret|token|authorization|private[_-]?key|cookie|set-cookie)\s*[:=]\s*)(?!["'])([^\s,;}\]]{6,})/gi, "$1[REDACTED]");
 }
 
 export function createModelDevelopmentStages({ models, projectDirectory, sandbox, independenceMode = false } = {}) {

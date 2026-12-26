@@ -89,3 +89,6 @@ The current model-driven development stage reports a `verification` measurement:
 ### Measurement semantics
 
 A model-driven cycle currently reports only whether the baseline and candidate verification gates passed. This is a binary non-regression gate, not a fabricated quality or speed score. The policy accepts that explicit verification result or a separately measured normalized benchmark where the candidate is no worse than baseline. Learning records leave benchmark score fields null for verification-only cycles.
+
+
+The autonomous patch boundary also protects the model-driven development stages, the local desktop runtime and authentication path, pairing and trusted-device stores, and their regression tests. These components define how models are selected, what project data is exposed, how a workstation is authenticated, and how verification is isolated; they cannot be modified by the self-improvement loop.

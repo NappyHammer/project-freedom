@@ -90,3 +90,37 @@ test("strict independence mode does not silently use a user-hosted model adapter
   assert.match(readiness.reason, /Freedom-owned local model/);
   await stages.cleanup();
 });
+
+test("redacts credentials and private keys from inspected source excerpts", async t => {
+  const projectDirectory = await createProject(t);
+  const secrets = [
+    "ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+    "eyJhbGciOiJIUzI1NiJ9.payload.signature",
+    "db-password-should-never-leak",
+    "-----BEGIN PRIVATE KEY-----\\nprivate-key-material\\n-----END PRIVATE KEY-----",
+    "db-user:db-password@localhost"
+  ];
+  await fs.writeFile(path.join(projectDirectory, "src", "app.js"), [
+    'export const apiKey = "' + secrets[0] + '";',
+    'export const authorization = "Bearer ' + secrets[1] + '";',
+    'export const password = "' + secrets[2] + '";',
+    'export const signingKey = "' + secrets[3] + '";',
+    'export const database = "postgres://' + secrets[4] + '/freedom";'
+  ].join("\\n"));
+  const models = {
+    async resolve() { return { available: true }; },
+    async generate() { throw new Error("Inspection must not invoke the model."); }
+  };
+  const stages = createModelDevelopmentStages({
+    models, projectDirectory, sandbox: sandbox(), independenceMode: false
+  });
+  try {
+    const result = await stages.inspect({});
+    assert.equal(result.ok, true);
+    const excerpts = JSON.stringify(result.sourceExcerpts);
+    for (const secret of secrets) assert.equal(excerpts.includes(secret), false, "source excerpt leaked a credential");
+    assert.match(excerpts, /REDACTED/);
+  } finally {
+    await stages.cleanup();
+  }
+});
