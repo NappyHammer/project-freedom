@@ -242,7 +242,8 @@ public actor LocalModelVault {
               Int64(size) == manifest.byteCount else {
             throw LocalModelVaultError.invalidStoredModel
         }
-        if let maximumBytes, Int64(size) > maximumBytes {
+        let allowedBytes = min(maximumBytes ?? maximumFileBytes, maximumFileBytes)
+        guard Int64(size) <= allowedBytes else {
             throw LocalModelVaultError.fileTooLarge
         }
         let data = try Data(contentsOf: candidate, options: .mappedIfSafe)
