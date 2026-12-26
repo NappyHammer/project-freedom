@@ -118,7 +118,7 @@ function consumeQrPairingFragment(){
  history.replaceState(null,"",location.pathname+location.search);
  if(!fragment.startsWith("#pair=")){ $("pairing-source").textContent="Unrecognized QR details were discarded. Request a fresh QR code from the desktop."; return; }
  const parts=fragment.slice(6).split(".");
- if(parts.length!==2||! /^[A-Za-z0-9_-]{20,64}$/.test(parts[0])||! /^[A-Za-z0-9_-]{20,64}$/.test(parts[1])){
+ if(parts.length!==3||! /^[A-Za-z0-9_-]{20,64}$/.test(parts[0])||! /^[A-Za-z0-9_-]{20,64}$/.test(parts[1])||! /^[a-f0-9]{64}$/.test(parts[2])){
   $("pairing-source").textContent="The QR pairing details are invalid or incomplete. Request a fresh QR code.";
   return;
  }
@@ -129,6 +129,7 @@ function consumeQrPairingFragment(){
  $("session").readOnly=true;
  $("code").value=parts[1];
  $("code").readOnly=true;
+ $("expected-fingerprint").value=parts[2];
  endpoint=location.origin;
  $("pairing-source").textContent="QR pairing details loaded. The desktop address, session, and one-time code were filled automatically.";
 }
@@ -152,7 +153,7 @@ async function verifyLocalDesktopTrust(){
  if(!trustSession.markCertificateVerified(epoch,actual))throw new Error("The desktop trust verification was interrupted. Reload and scan a fresh QR code.");
  $("expected-fingerprint").value=actual;
  const identity=await api("/v1/security/identity");
- if(identity.transport!=="https"||hex(identity.certificateFingerprint)!==actual)throw new Error("The live HTTPS identity does not match the certificate trusted by this iPhone. Stop and check the desktop.");
+ if(identity.transport!=="https"||hex(identity.certificateFingerprint)!==actual||actual!==$("expected-fingerprint").value)throw new Error("The live HTTPS identity does not match the certificate pin carried by the locally generated QR code. Stop and check the desktop.");
  if(!trustSession.markIdentityVerified(epoch,endpoint,actual))throw new Error("The desktop identity verification was interrupted. Reload and scan a fresh QR code.");
  $("local-trust-status").textContent="Desktop HTTPS trust verified automatically. No certificate files, fingerprint typing, outside website, or QR service were needed.";
  $("fingerprint").textContent="Trusted desktop identity verified.";
