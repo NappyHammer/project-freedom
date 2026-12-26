@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { X509Certificate } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -427,6 +427,7 @@ test("paired-device capability scopes flow into readiness and task permission ch
   assert.ok(!taskContext.grantedPermissions.includes("memory.notes.write"));
 });
 
+
 test("client disconnect cancels in-flight local model generation", async () => {
   let modelSignal;
   let observedAbort = false;
@@ -447,23 +448,25 @@ test("client disconnect cancels in-flight local model generation", async () => {
     }
   };
   await withRuntime({ modelRuntime }, async ({ runtime, base }) => {
-    const controller = new AbortController();
-    const pending = fetch(base + "/v1/chat", {
+    const clientRequest = httpRequest(base + "/v1/chat", {
       method: "POST",
-      signal: controller.signal,
       headers: {
         authorization: `Bearer ${runtime.token}`,
         "content-type": "application/json"
-      },
-      body: JSON.stringify({ prompt: "a request that will be cancelled" })
+      }
     });
+    const responsePromise = new Promise((resolve, reject) => {
+      clientRequest.once("response", resolve);
+      clientRequest.once("error", reject);
+    });
+    clientRequest.end(JSON.stringify({ prompt: "a request that will be cancelled" }));
     const deadline = Date.now() + 3000;
     while (!modelSignal && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     assert.ok(modelSignal, "model runtime did not receive the request");
-    controller.abort();
-    await assert.rejects(pending, error => error.name === "AbortError");
+    clientRequest.destroy();
+    await assert.rejects(responsePromise);
     const abortDeadline = Date.now() + 3000;
     while (!observedAbort && Date.now() < abortDeadline) {
       await new Promise(resolve => setTimeout(resolve, 5));
@@ -492,25 +495,27 @@ test("client disconnect cancels an in-flight orchestrated task", async () => {
     }
   };
   await withRuntime({ capabilityRegistry, taskOrchestrator }, async ({ runtime, base }) => {
-    const controller = new AbortController();
-    const pending = fetch(base + "/v1/tasks", {
+    const clientRequest = httpRequest(base + "/v1/tasks", {
       method: "POST",
-      signal: controller.signal,
       headers: {
         authorization: `Bearer ${runtime.token}`,
         "content-type": "application/json"
-      },
-      body: JSON.stringify({ plan: [{
-        id: "cancel", capabilityId: "test.long-running", task: "test.run"
-      }] })
+      }
     });
+    const responsePromise = new Promise((resolve, reject) => {
+      clientRequest.once("response", resolve);
+      clientRequest.once("error", reject);
+    });
+    clientRequest.end(JSON.stringify({ plan: [{
+      id: "cancel", capabilityId: "test.long-running", task: "test.run"
+    }] }));
     const deadline = Date.now() + 3000;
     while (!taskSignal && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     assert.ok(taskSignal, "task orchestrator did not receive the request");
-    controller.abort();
-    await assert.rejects(pending, error => error.name === "AbortError");
+    clientRequest.destroy();
+    await assert.rejects(responsePromise);
     const abortDeadline = Date.now() + 3000;
     while (!observedAbort && Date.now() < abortDeadline) {
       await new Promise(resolve => setTimeout(resolve, 5));
