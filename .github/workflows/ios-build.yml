@@ -19,7 +19,7 @@ permissions:
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
 # New runs in this group still supersede older runs for the same pull request.
 concurrency:
-  group: native-ios-v7-${{ github.event.pull_request.number || github.ref }}
+  group: native-ios-v9-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
