@@ -708,6 +708,40 @@ test("first-party development capabilities remain available in strict independen
 });
 
 
+test("the first-party local model enables autonomous development in independence mode", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-owned-development-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const ownedModelAdapter = {
+    id: "freedom.test-autonomous-model",
+    provider: "Project Freedom test model",
+    owner: "project-freedom",
+    execution: "local",
+    tasks: ["text.generate"],
+    async checkAvailability() { return { available: true }; },
+    async generate() { return { text: "{}" }; }
+  };
+  const sandbox = {
+    isolation: "os-sandbox",
+    async checkAvailability() { return { available: true }; },
+    async run() { return { exitCode: 0, timedOut: false, stdout: "", stderr: "" }; }
+  };
+  await withRuntime({
+    projectDirectory: project,
+    ownedModelAdapter,
+    sandbox,
+    independenceMode: true,
+    grantedPermissions: ["development.cycle"]
+  }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const data = await response.json();
+    const capability = data.capabilities.find(item => item.id === "development.improvement.cycle");
+    assert.ok(capability);
+    assert.equal(capability.available, true);
+    assert.equal(capability.owner, "project-freedom");
+    assert.equal(capability.execution, "local");
+  });
+});
+
 test("registers the first-party local model adapter before optional user-hosted models and disposes it on close", async () => {
   let disposed = false;
   const ownedModelAdapter = {
