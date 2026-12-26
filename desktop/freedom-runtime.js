@@ -272,7 +272,7 @@ export function createFreedomDesktopRuntime({
         }
         return { available: true };
       },
-      async execute(input) {
+      async execute(input, { signal } = {}) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
             Object.keys(input).some(key => key !== "task") ||
             typeof input.task !== "string" || input.task.trim().length < 8) {

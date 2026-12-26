@@ -44,7 +44,7 @@ export async function runDevelopmentCycle({ task, stages, signal } = {}) {
     if (signal?.aborted) return cancelled(stage);
     let result;
     try {
-      const context = { task, signal, audit: audit.map(entry => ({ ...entry })), ...outputs };
+      const context = { task, audit: audit.map(entry => ({ ...entry })), ...outputs, signal };
       result = await stages[stage](context);
     } catch (error) {
       if (signal?.aborted || error?.name === "AbortError") return cancelled(stage);
