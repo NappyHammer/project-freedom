@@ -138,17 +138,6 @@ test("rejects network, extra writable paths, arbitrary commands and unsafe paths
 test("reports cancellation from the container process without a pass", async t => {
   const workspace = await makeWorkspace();
   t.after(() => workspace.close());
-  let child;
-  const spawnProcess = () => {
-    child = new EventEmitter();
-    child.stdout = new PassThrough();
-    child.stderr = new PassThrough();
-    child.kill = signal => {
-      queueMicrotask(() => child.emit("close", null, signal));
-      return true;
-    };
-    return child;
-  };
   const spawnCalls = [];
   const spawnProcess = (executable, args) => {
     spawnCalls.push(args);
