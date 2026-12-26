@@ -27,6 +27,8 @@ The canonical direction is documented in [Independent AI Architecture](INDEPENDE
 - The Memoh bridge is retained only as a separately configured, opt-in compatibility adapter while existing users may depend on it. It is not the default orchestration layer and should not be expanded as a core dependency.
 - Direct email/calendar/file-provider integrations remain out of scope for the independent core until Freedom has native, provider-neutral capability contracts and local approval/execution boundaries. Do not introduce a provider app merely to fill a capability checklist.
 
+The detailed local image/video engine decision and implementation milestones are tracked in [Local Media Engine](LOCAL-MEDIA-ENGINE.md). The target is an embedded, Project Freedom-managed engine rather than a separate ComfyUI application or hosted inference provider.
+
 ## Integration acceptance criteria
 
 An optional integration is acceptable only when all of the following are true:
