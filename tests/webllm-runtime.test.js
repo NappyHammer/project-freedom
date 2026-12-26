@@ -34,6 +34,10 @@ test("verified runtime loader rejects altered bytes and altered release metadata
     verifyRuntimeBytes(bytes, { ...manifest, upstreamCommit: "untrusted" }, webcrypto),
     /pinned upstream release/
   );
+  await assert.rejects(
+    verifyRuntimeBytes(bytes, { ...manifest, bytes: manifest.bytes + 1 }, webcrypto),
+    /pinned upstream release/
+  );
 });
 
 test("runtime module is imported only after its local bundle passes integrity verification", async () => {
