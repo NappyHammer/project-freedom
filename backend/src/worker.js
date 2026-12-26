@@ -101,6 +101,28 @@ async function appendAuditEvent(storage, fields) {
   await storage.put("auditEvents", events.slice(0, 2000));
 }
 
+async function invalidateTaskApproval(storage, tasks, task, now, reason) {
+  task.status = "awaiting_approval";
+  task.approvedAt = null;
+  task.lastError = reason;
+  delete task.approvedPayloadDigest;
+  delete task.leaseToken;
+  delete task.leaseExpiresAt;
+  delete task.retryAt;
+  task.automaticRetries = 0;
+  await storage.put("tasks", tasks);
+  await appendAuditEvent(storage, {
+    entityType: "task",
+    entityId: task.id,
+    event: "approval_invalidated",
+    status: task.status,
+    now,
+    attempt: task.attempts || 0,
+    automaticRetries: 0,
+    terminal: true
+  });
+}
+
 function publicAuditEvent(event) {
   const visible = {
     id: event.id, entityType: event.entityType, entityId: event.entityId,
@@ -889,6 +911,10 @@ export class FreedomState {
           task.approvedPayloadDigest = await taskApprovalDigest(task);
           task.approvedAt = new Date(now).toISOString();
           task.status = "approved_waiting_for_executor";
+          task.automaticRetries = 0;
+          delete task.lastError;
+          delete task.retryAt;
+          delete task.failedAt;
         } else if (action === "retry") {
           if (!["approved_waiting_for_executor", "failed"].includes(task.status) ||
               typeof task.lastError !== "string" || !task.lastError) {
@@ -922,7 +948,9 @@ export class FreedomState {
           // executable: ask the user to approve again under the bound policy.
           const currentApprovalDigest = await taskApprovalDigest(task);
           if (!task.approvedPayloadDigest || task.approvedPayloadDigest !== currentApprovalDigest) {
-            return { status: 409, error: "Approval no longer matches this task. Review and approve it again." };
+            const reason = "Approval no longer matches this task. Review and approve it again.";
+            await invalidateTaskApproval(storage, tasks, task, now, reason);
+            return { status: 409, error: reason };
           }
           const automaticRetries = Number.isInteger(task.automaticRetries) ? task.automaticRetries : 0;
           if (leaseExpired && automaticRetries >= MAX_AUTOMATIC_TASK_RETRIES) {
