@@ -49,4 +49,4 @@ The first-party transformer accepts Llama GGUF models and the compatible Mistral
 
 This does not imply support for every model architecture or every Mistral-family variation. The current Mistral path expects the Llama-compatible SentencePiece tokenizer and tensor naming/layout; other tokenizer families, rope-scaling variants, and architectures still require dedicated implementations.
 
-The browser-side WebLLM runtime is also bundled locally and SHA-256 pinned by `core/verified-module.js`; first-time model weights and model-library assets may still require a network connection until cached. This is separate from the native Swift GGUF inference path.
+The browser-side WebLLM runtime is also bundled locally and SHA-256 pinned by `core/verified-module.js`; first-time model weights and model-library assets may still require a network connection until cached. This is separate from the native Swift GGUF inference path; the native decoder reads model files directly from the local vault.
