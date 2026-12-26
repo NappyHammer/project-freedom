@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T04:03:00Z",
+  "updatedAt": "2026-12-26T04:06:00Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -307,7 +307,10 @@
         "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
         "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
         "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
-        "Notification-driven background actions and broad native device control are not implemented."
+        "Notification-driven background actions and broad native device control are not implemented.",
+        "Previous hosted macOS CI generated the Xcode project and compiled the unsigned iOS Simulator target; the current Photos/Files/PDF changes are awaiting a fresh simulator build.",
+        "Photo analysis uses Apple Vision classification and text recognition on-device; it is not a general-purpose vision-language model.",
+        "PDF chat attachments extract selectable text locally and are limited to 5 MB and 25 pages; scanned-image OCR is not supported."
       ]
     },
     {
@@ -372,7 +375,10 @@
       "runtime": "Browser File API reads bounded text files locally and includes their contents in an authenticated cloud-agent message only when the user sends it.",
       "providers": [
         "Browser File API",
-        "Cloudflare Workers AI"
+        "Cloudflare Workers AI",
+        "PDFKit",
+        "Apple Vision",
+        "PhotosPicker and iOS Files"
       ],
       "evidence": [
         "index.html",
@@ -380,19 +386,22 @@
         "file-attachments.js",
         "backend/src/worker.js",
         "backend/src/agent-runtime.js",
-        "tests/file-attachments.test.js"
+        "tests/file-attachments.test.js",
+        "ios/App/ProjectFreedomApp.swift"
       ],
       "limits": [
         "Supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content.",
         "Maximum four files, 200 KB each, and 6,000 combined text characters; the cloud-agent message limit is 12,000 characters.",
-        "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys."
+        "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys.",
+        "The browser PWA supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content. Native iOS additionally supports selectable PDF text extraction and on-device photo classification/text recognition, but not scanned-PDF OCR or general visual reasoning.",
+        "Native PDF extraction is limited to 5 MB and 25 pages; photo analysis downsamples images before local Vision processing."
       ]
     },
     {
       "id": "ios-local-gguf-inference",
-      "name": "Native on-device GGUF Llama inference",
+      "name": "Native on-device GGUF Llama/Mistral inference",
       "status": "limited",
-      "runtime": "Project Freedom-owned Swift GGUF v3 inspector, SentencePiece tokenizer, Llama transformer, CPU tensor math and optional Apple Metal quantized matrix-vector kernels, local model vault, and native iOS Local Models/chat UI",
+      "runtime": "Project Freedom-owned Swift GGUF v3 inspector, Llama-compatible Llama/Mistral transformer, template-aware chat renderer, SentencePiece tokenizer, hardware-aware memory budgets, CPU tensor math, optional Apple Metal quantized matrix-vector kernels, and native iOS Local Models/chat UI",
       "providers": [
         "Project Freedom native Swift GGUF/Llama engine",
         "Apple Metal (optional accelerator)"
@@ -405,19 +414,35 @@
         "ios/Sources/FreedomCore/GGUFSentencePieceTokenizer.swift",
         "ios/Sources/FreedomCore/FreedomLlamaTransformer.swift",
         "ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift",
+        "ios/Sources/FreedomCore/FreedomLlamaChatTemplate.swift",
+        "ios/Sources/FreedomCore/FreedomLocalModelMemoryBudget.swift",
         "ios/Sources/FreedomCore/FreedomMetalTensorExecutor.swift",
+        "ios/Sources/FreedomCore/FreedomIQ4NLMatrixVector.swift",
+        "ios/Sources/FreedomCore/FreedomIQ4XSMatrixVector.swift",
+        "ios/Sources/FreedomCore/FreedomQ4MatrixVector.swift",
+        "ios/Sources/FreedomCore/FreedomQ5MatrixVector.swift",
+        "ios/Sources/FreedomCore/FreedomQ8MatrixVector.swift",
         "ios/Sources/FreedomCore/LocalModelVault.swift",
+        "ios/Tests/FreedomCoreTests/FreedomLlamaChatTemplateTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomLocalModelMemoryBudgetTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomIQ4NLMatrixVectorTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomIQ4XSMatrixVectorTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomQ4MatrixVectorTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomQ5MatrixVectorTests.swift",
+        "ios/Tests/FreedomCoreTests/FreedomQ8MatrixVectorTests.swift",
         "ios/Tests/FreedomCoreTests/FreedomLocalLlamaEngineTests.swift",
         "ios/Tests/FreedomCoreTests/FreedomLlamaTransformerTests.swift",
-        "docs/NATIVE-GGUF-DECODING.md"
+        "docs/NATIVE-GGUF-DECODING.md",
+        "docs/IOS-LOCAL-MODEL-MEMORY-BUDGETS.md"
       ],
       "limits": [
-        "The native engine currently targets GGUF v3 Llama models with supported tensor layouts and quantization types; other model families and unsupported tensor formats are rejected.",
-        "Model files are imported by the user; no model weights are bundled. Initial model import requires local storage and sufficient free space.",
-        "Peak memory, sustained generation speed, battery use, and thermal behavior vary by device and have not yet passed physical-iPhone acceptance testing.",
-        "Apple Metal acceleration is optional and device-dependent; the CPU path remains the fallback.",
-        "The local chat prompt currently uses a bounded plain-text User/Assistant transcript. Model-specific GGUF chat-template rendering is not yet implemented.",
-        "This native iOS engine is separate from the browser WebLLM route and is not yet integrated as a desktop runtime."
+        "Supports GGUF v3 Llama and Llama-compatible Mistral tensor layouts; this is not support for every Mistral variant or other model architectures.",
+        "The decoder supports F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, IQ4_NL, IQ4_XS, Q2_K, Q3_K, Q4_K, Q5_K, and Q6_K; unsupported tensor formats fail closed.",
+        "The tokenizer targets the GGUF llama SentencePiece family. Other tokenizer families and some model-specific normalization or special-token behaviors are not yet supported.",
+        "The safe chat-template renderer recognizes Llama 3, ChatML, Gemma, and Mistral marker families; unknown templates use a bounded role-labelled fallback. It does not evaluate model-supplied Jinja or arbitrary template code.",
+        "Memory limits are conservative guardrails derived from physical RAM, not a guarantee of currently available memory. Peak memory, battery, thermal behavior, and sustained generation still require physical-iPhone validation.",
+        "Apple Metal accelerates selected quantized matrix-vector paths; attention, normalization, activation, and KV-cache work still use CPU reference paths. Apple GPU numerical parity and sustained performance remain unverified.",
+        "Model files are imported by the user; no model weights are bundled. The native engine is not yet integrated as a desktop runtime."
       ]
     }
   ]

@@ -21,6 +21,7 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let vocabularySize: Int
     public let ropeTheta: Double
     public let rmsNormEpsilon: Double
+    public let slidingWindow: Int?
 
     public init(
         layerCount: Int,
@@ -32,7 +33,8 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
         headDimension: Int,
         vocabularySize: Int,
         ropeTheta: Double,
-        rmsNormEpsilon: Double = 1e-5
+        rmsNormEpsilon: Double = 1e-5,
+        slidingWindow: Int? = nil
     ) {
         self.layerCount = layerCount
         self.contextLength = contextLength
@@ -44,6 +46,7 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
         self.vocabularySize = vocabularySize
         self.ropeTheta = ropeTheta
         self.rmsNormEpsilon = rmsNormEpsilon
+        self.slidingWindow = slidingWindow
     }
 }
 
@@ -68,6 +71,7 @@ public struct GGUFModelInspection: Equatable, Sendable {
     public let version: UInt32
     public let architecture: String
     public let name: String?
+    public let chatTemplate: String?
     public let alignment: Int
     public let tokenizerModel: String?
     public let vocabularySize: Int?
@@ -258,6 +262,12 @@ public enum GGUFInspector {
         if case let .string(value)? = metadata["general.name"] { name = value } else { name = nil }
         let tokenizerModel: String?
         if case let .string(value)? = metadata["tokenizer.ggml.model"] { tokenizerModel = value } else { tokenizerModel = nil }
+        let chatTemplate: String?
+        if case let .string(value)? = metadata["tokenizer.chat_template"], !value.isEmpty {
+            chatTemplate = value
+        } else {
+            chatTemplate = nil
+        }
         let vocabularySize: Int?
         if case let .strings(tokens)? = metadata["tokenizer.ggml.tokens"] {
             guard tokens.count >= 2, tokens.allSatisfy({ !$0.isEmpty }) else {
@@ -369,11 +379,12 @@ public enum GGUFInspector {
         }
 
         let llama: GGUFLlamaConfiguration?
-        if architecture == "llama" {
+        if architecture == "llama" || architecture == "mistral" {
+            let prefix = architecture
             let keys = [
-                "llama.block_count", "llama.context_length", "llama.embedding_length",
-                "llama.feed_forward_length", "llama.attention.head_count",
-                "llama.attention.head_count_kv"
+                "\(prefix).block_count", "\(prefix).context_length", "\(prefix).embedding_length",
+                "\(prefix).feed_forward_length", "\(prefix).attention.head_count",
+                "\(prefix).attention.head_count_kv"
             ]
             let present = keys.filter { metadata[$0] != nil }
             if !present.isEmpty && present.count != keys.count {
@@ -392,10 +403,15 @@ public enum GGUFInspector {
                       (hiddenSize / attentionHeads) % 2 == 0 else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
-                let ropeTheta = try numericValue(metadata["llama.rope.freq_base"]) ?? 10_000
+                let ropeTheta = try numericValue(metadata["\(prefix).rope.freq_base"]) ?? 10_000
                 let rmsNormEpsilon = try numericValue(
-                    metadata["llama.attention.layer_norm_rms_epsilon"]
+                    metadata["\(prefix).attention.layer_norm_rms_epsilon"]
                 ) ?? 1e-5
+                let slidingWindowKey = "\(prefix).attention.sliding_window"
+                let slidingWindow = try positiveInteger(metadata[slidingWindowKey])
+                if metadata[slidingWindowKey] != nil && slidingWindow == nil {
+                    throw GGUFInspectionError.incompleteLlamaConfiguration
+                }
                 guard ropeTheta.isFinite, ropeTheta > 0,
                       rmsNormEpsilon.isFinite, rmsNormEpsilon > 0,
                       rmsNormEpsilon <= Double(Float.greatestFiniteMagnitude) else {
@@ -411,7 +427,8 @@ public enum GGUFInspector {
                     headDimension: hiddenSize / attentionHeads,
                     vocabularySize: vocabularySize,
                     ropeTheta: ropeTheta,
-                    rmsNormEpsilon: rmsNormEpsilon
+                    rmsNormEpsilon: rmsNormEpsilon,
+                    slidingWindow: slidingWindow
                 )
             } else {
                 llama = nil
@@ -424,6 +441,7 @@ public enum GGUFInspector {
             version: version,
             architecture: architecture,
             name: name,
+            chatTemplate: chatTemplate,
             alignment: alignment,
             tokenizerModel: tokenizerModel,
             vocabularySize: vocabularySize,
@@ -490,19 +508,29 @@ public enum GGUFInspector {
             let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
             guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
             return bytes
+        case 30:
+            let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
+            guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
+            return bytes
         case 10, 11:
             guard elementCount % 256 == 0 else { throw GGUFInspectionError.invalidTensorIndex }
             let blockBytes = tensor.ggmlType == 10 ? 84 : 110
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
             return bytes
-        case 12, 13, 14:
+        case 12, 13, 14, 23:
             guard elementCount % 256 == 0 else { throw GGUFInspectionError.invalidTensorIndex }
-            let blockBytes = tensor.ggmlType == 12 ? 144 : (tensor.ggmlType == 13 ? 176 : 210)
+            let blockBytes: Int
+            switch tensor.ggmlType {
+            case 12: blockBytes = 144
+            case 13: blockBytes = 176
+            case 14: blockBytes = 210
+            default: blockBytes = 136
+            }
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
             return bytes
-        case 2, 3, 6, 7, 8:
+        case 2, 3, 6, 7, 8, 20:
             guard elementCount % 32 == 0 else { throw GGUFInspectionError.invalidTensorIndex }
             let blockBytes: Int
             switch tensor.ggmlType {
@@ -510,6 +538,7 @@ public enum GGUFInspector {
             case 3: blockBytes = 20
             case 6: blockBytes = 22
             case 7: blockBytes = 24
+            case 20: blockBytes = 18
             default: blockBytes = 34
             }
             let (bytes, overflow) = (elementCount / 32).multipliedReportingOverflow(by: blockBytes)
