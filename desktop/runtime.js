@@ -316,7 +316,8 @@ export function createDesktopRuntime({
         "content-type": "application/x-apple-aspen-config",
         "content-disposition": "attachment; filename=project-freedom-desktop-trust.mobileconfig",
         "cache-control": "no-store",
-        "x-content-type-options": "nosniff"
+        "x-content-type-options": "nosniff",
+        ...(corsOrigin ? { "access-control-allow-origin": corsOrigin, vary: "Origin" } : {})
       });
       response.end(profile);
       return;
