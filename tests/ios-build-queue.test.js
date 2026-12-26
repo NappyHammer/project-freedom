@@ -7,7 +7,7 @@ test("scheduled native iOS build cleanup only cancels superseded non-running PR 
   assert.match(workflow, /push:/);
   assert.match(workflow, /branches: \[main\]/);
   assert.match(workflow, /workflow_run:/);
-  assert.match(workflow, /workflows: \["Native iOS build"\]/);
+  assert.ok(workflow.includes('workflows: ["Native iOS build", "Test Project Freedom", "Windows desktop installer"]'));
   assert.match(workflow, /types: \[completed\]/);
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /workflow_dispatch:/);
