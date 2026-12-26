@@ -27,25 +27,16 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 The regression suite includes a generated tiny GGUF fixture that exercises the real parser, digest gate, decoder, tokenizer, transformer, KV cache, and generation controller end to end. It does not claim that arbitrary third-party GGUF models are already runnable.
 
 
-## Desktop model-runtime adapter
+## Native iOS Swift inference (experimental)
 
-`desktop/owned-gguf-model-adapter.js` connects the tested first-party engine to the provider-neutral model registry. It reads only the explicitly configured local GGUF file, requires a user-supplied license record, verifies SHA-256, serializes generation, and disposes the engine during desktop shutdown. No hosted model endpoint is required.
+The iOS app has a separate Foundation-first Swift inference path. It accepts GGUF v3 Llama models and a deliberately bounded, Llama-compatible Mistral subset, including Mistral sliding-window attention and each model's validated RMSNorm epsilon. It does not claim compatibility with every architecture, tokenizer, tensor layout, RoPE scaling variant, or Mistral release.
 
-## Desktop configuration
+The native tensor path supports F32, F16, BF16, Q4_0/Q4_1, Q5_0/Q5_1, Q8_0, IQ4_NL/IQ4_XS, and Q2_K through Q6_K. Compressed blocks remain packed for direct CPU matrix-vector and embedding-row operations where implemented. Q4_K, Q5_K, and Q6_K also have Metal projection kernels; CPU results are used as the reference/fallback. Tied-embedding models may omit `output.weight` when the supported token-embedding output path is available.
 
-The desktop host does not discover, download, or silently select a model. To enable the owned local adapter, configure both:
+The native tokenizer reads local GGUF SentencePiece metadata and preserves dedicated special-token IDs. Recognized Llama 3, ChatML, Gemma, and Mistral chat-template families are rendered by fixed first-party formatters. Model-supplied Jinja is never evaluated. Unknown templates use a conservative fallback, and generation stops at the model's end-of-turn tokens.
 
-- `FREEDOM_GGUF_MODEL_PATH`: an absolute path to a locally stored `.gguf` file.
-- `FREEDOM_GGUF_LICENSE_ID`: a short, reviewed license identifier recorded for that model.
+The Local Models path derives model-file, decoded-weight, and KV-cache ceilings from physical device RAM. The model vault is excluded from device backups and uses iOS file protection. Built-in local-only chat has no cloud fallback and does not call a hosted inference provider.
 
-Optional bounded overrides:
+Regression coverage includes tiny GGUF import/load/generation, chat generation, Mistral sliding-window behavior, quantized tensor reference vectors, and CPU/Metal parity. The Metal tests require a Metal-capable Apple validation runner so they cannot silently all skip.
 
-| Variable | Default | Accepted range |
-| --- | ---: | ---: |
-| `FREEDOM_GGUF_MAX_MODEL_BYTES` | 512 MiB | 1 KiB–2 GiB |
-| `FREEDOM_GGUF_MAX_DECODED_ELEMENTS` | 32 Mi | 1–128 Mi elements |
-| `FREEDOM_GGUF_MAX_CONTEXT_TOKENS` | 4096 | 16–32768 |
-| `FREEDOM_GGUF_MAX_GENERATION_TOKENS` | 1024 | 1–4096 |
-| `FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS` | 512 | 1–4096, no greater than the generation cap |
-
-Invalid, partial, relative-path, or out-of-range configuration stops startup rather than silently falling back to a hosted provider. The license identifier is an audit record supplied by the operator; it does not establish that a model's license permits a particular use.
+This remains experimental until the latest Apple-platform simulator/Metal build completes and model import, sustained generation, thermal behavior, and memory stability are verified on a physical iPhone with legally obtained models. The tokenizer is not yet certified against the full upstream conformance corpus, and the supported model subset remains intentionally narrow.
