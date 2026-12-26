@@ -2,7 +2,7 @@ name: Test Project Freedom
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "integration/firebase-local-photos-rebased"]
   pull_request:
   workflow_dispatch:
 
