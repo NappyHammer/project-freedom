@@ -95,6 +95,11 @@ public actor FreedomLocalLlamaEngine {
                 quantizedTensors[name] = descriptor
                 continue
             }
+            if (descriptor.ggmlType == 6 || descriptor.ggmlType == 7),
+               shape.count == 2, shape[1].isMultiple(of: 32) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
             if descriptor.ggmlType == 8, shape.count == 2, shape[1].isMultiple(of: 32) {
                 quantizedTensors[name] = descriptor
                 continue
