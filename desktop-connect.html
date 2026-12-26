@@ -11,10 +11,11 @@
 <p class="muted">PROJECT FREEDOM · LOCAL DESKTOP</p><h1>Connect to your Windows desktop</h1>
 <p class="muted">This page connects directly to your own Project Freedom desktop over HTTPS. No outside AI or QR service participates. Your desktop owner token is never entered here; pairing creates a separate, limited device credential.</p>
 <section class="panel" id="setup">
+<p id="pairing-source" class="status" role="status"></p>
 <h2>1. Desktop connection</h2>
 <label for="endpoint">Desktop HTTPS address</label><input id="endpoint" type="url" placeholder="https://192.168.1.20:8765" autocomplete="url">
 <p><a id="certificate-download" href="#" rel="nofollow">Download desktop certificate (.cer)</a></p>
-<div id="manual-trust">\n<label for="expected-fingerprint">SHA-256 fingerprint shown in the Windows dashboard</label><input id="expected-fingerprint" autocomplete="off" placeholder="sha256:…">
+<label for="expected-fingerprint">SHA-256 fingerprint shown in the Windows dashboard</label><input id="expected-fingerprint" autocomplete="off" placeholder="sha256:…">
 <label for="certificate-file">Downloaded desktop certificate (.cer)</label><input id="certificate-file" type="file" accept=".cer,application/pkix-cert">
 <p><a id="profile-download" href="#" rel="nofollow">Download iPhone trust profile (.mobileconfig)</a></p>
 <label for="profile-file">iPhone trust profile (optional if already installed)</label><input id="profile-file" type="file" accept=".mobileconfig,application/x-apple-aspen-config">
@@ -24,7 +25,8 @@
 <label for="session">Pairing session ID</label><input id="session" autocomplete="off">
 <label for="code">One-time pairing code</label><input id="code" autocomplete="one-time-code">
 <p class="muted" id="pairing-guidance">Before continuing, install and trust the desktop certificate on this iPhone. Do not use an HTTP address.</p>
-<button id="inspect">Verify HTTPS identity</button><p id="fingerprint" class="status" role="status"></p>\n</div>\n<p id="local-trust-status" class="status" role="status" hidden></p>
+<button id="inspect">Verify HTTPS identity</button><p id="fingerprint" class="status" role="status"></p>
+<p id="local-trust-status" class="status" role="status" hidden></p>
 <button id="pair" disabled>Request pairing</button><p id="pair-status" class="status" role="status"></p>
 </section>
 <section class="panel hidden" id="connected">
