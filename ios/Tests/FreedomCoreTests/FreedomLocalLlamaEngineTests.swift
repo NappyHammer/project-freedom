@@ -154,7 +154,7 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         XCTAssertEqual(info.tensorCount, 11)
         XCTAssertEqual(info.decodedWeightElements, 172)
         let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 2)
-        XCTAssertEqual(generated, "hellohello")
+        XCTAssertEqual(generated, "hello hello")
     }
 
     func testFinalRequestedTokenDoesNotRequireAnotherKVCacheSlot() async throws {
@@ -220,7 +220,7 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         XCTAssertTrue(loaded)
 
         let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 2)
-        XCTAssertEqual(generated, "hellohello")
+        XCTAssertEqual(generated, "hello hello")
 
         await engine.unload()
         let unloaded = await engine.isLoaded
