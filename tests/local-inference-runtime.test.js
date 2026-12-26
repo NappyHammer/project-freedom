@@ -17,5 +17,5 @@ test("local inference loads a locally bundled and integrity-verified WebLLM runt
   assert.equal(readme.includes("esm.run"), false);
   const capabilities = JSON.parse(inventory);
   const localInference = capabilities.capabilities.find(item => item.id === "local-text-inference");
-  assert.ok(localInference?.limits.some(limit => /first model load still downloads model weights/.test(limit)));
+  assert.ok(localInference?.limits.some(limit => /Initial model weights and model libraries must be downloaded/.test(limit)));
 });
