@@ -141,6 +141,14 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.llama?.rmsNormEpsilon, 1e-6)
     }
 
+    func testRejectsNonPositiveRMSNormEpsilon() {
+        XCTAssertThrowsError(
+            try GGUFInspector.inspect(data: fixture(rmsNormEpsilon: 0))
+        ) {
+            XCTAssertEqual($0 as? GGUFInspectionError, .incompleteLlamaConfiguration)
+        }
+    }
+
     func testInspectsChatTemplateMetadataWithoutEvaluatingIt() throws {
         let template = "{{ messages }}<|im_end|>"
         let result = try GGUFInspector.inspect(data: fixture(chatTemplate: template))
