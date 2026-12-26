@@ -67,7 +67,7 @@ The dependency update configuration, structured capability-upgrade planner, sche
 
 ## Protected self-improvement controls
 
-The patch workspace and deterministic proposal policy refuse autonomous edits to permission and capability enforcement, independence-mode runtime checks, the development-cycle policy, learning-store integrity, project inspection, patch-workspace isolation, sandbox execution, desktop startup wiring, installer/launcher controls, and their regression tests. These controls require a separate, human-led maintenance path; the autonomous improvement loop cannot weaken its own safety boundary.
+The patch workspace and deterministic proposal policy refuse autonomous edits to authentication, Firebase configuration, Worker routing and deployment, capability enforcement, iOS entitlements and approval controls, service-worker/model-worker integrity, permission and independence-mode checks, the development-cycle policy, learning-store integrity, project inspection, patch-workspace isolation, sandbox execution, desktop startup/certificate wiring, installer/launcher controls, and their regression tests. These controls require a separate, human-led maintenance path; the autonomous improvement loop cannot weaken its own safety boundary.
 
 
 ## Local autonomous development bootstrap
