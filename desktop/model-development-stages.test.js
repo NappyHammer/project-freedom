@@ -315,8 +315,8 @@ let package = Package(
     assert.equal(result.proposal.reviewChanges.length, 2);
     assert.equal(result.proposal.tests[0].name, "Swift package test suite");
     assert.equal(requests.length, 2);
-    assert.match(prompts[0], /Tokenizer\\.swift/);
-    assert.match(prompts[1], /\\.swift and \\.md only/);
+    assert.ok(prompts[0].includes("Tokenizer.swift"));
+    assert.ok(prompts[1].includes(".swift and .md only"));
     assert.equal(await fs.readFile(path.join(projectDirectory, "ios", "Sources", "FreedomCore", "Tokenizer.swift"), "utf8"), originalSource);
     await assert.rejects(fs.stat(path.join(projectDirectory, "ios", "Tests", "FreedomCoreTests", "TokenizerRegressionTests.swift")));
   } finally {
