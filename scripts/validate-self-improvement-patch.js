@@ -2,10 +2,8 @@ import fs from "node:fs";
 
 const MAX_PATCH_BYTES = 100_000;
 const ALLOWED_EXACT = new Set([
-  "app.js",
   "index.html",
   "styles.css",
-  "model-worker.js",
   "README.md"
 ]);
 const ALLOWED_PREFIXES = ["docs/", "tests/"];
