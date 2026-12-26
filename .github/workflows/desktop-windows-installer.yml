@@ -27,6 +27,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
+      - name: Build and verify the pinned local WebLLM runtime
+        run: npm run build:webllm
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Run regression tests
         run: npm test
 
