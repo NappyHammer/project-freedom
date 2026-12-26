@@ -4,9 +4,29 @@ import PhotosUI
 import Vision
 import PDFKit
 import UniformTypeIdentifiers
+import CoreTransferable
+import ImageIO
+
+private struct LocalPhotoPayload: Transferable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            let attributes = try FileManager.default.attributesOfItem(atPath: received.file.path)
+            let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            guard fileSize > 0, fileSize <= LocalMediaAnalyzer.maximumPhotoBytes else {
+                throw LocalMediaError.fileTooLarge
+            }
+            return LocalPhotoPayload(
+                data: try Data(contentsOf: received.file, options: .mappedIfSafe)
+            )
+        }
+    }
+}
 
 private enum LocalMediaAnalyzer {
     static let maximumPhotoBytes = 20 * 1024 * 1024
+    static let maximumPhotoDimension = 3072
     static let maximumPDFBytes = 20 * 1024 * 1024
     static let maximumPDFPages = 100
     static let maximumOCRPages = 25
@@ -17,12 +37,26 @@ private enum LocalMediaAnalyzer {
             throw LocalMediaError.fileTooLarge
         }
 
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            throw LocalMediaError.unavailablePhoto
+        }
+        let thumbnailOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumPhotoDimension
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+            source, 0, thumbnailOptions as CFDictionary
+        ) else {
+            throw LocalMediaError.unavailablePhoto
+        }
+
         let textRequest = VNRecognizeTextRequest()
         textRequest.recognitionLevel = .accurate
         textRequest.usesLanguageCorrection = true
 
         let classificationRequest = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(data: data, options: [:])
+        let handler = VNImageRequestHandler(cgImage: thumbnail, options: [:])
         try handler.perform([textRequest, classificationRequest])
 
         let recognizedText = (textRequest.results ?? [])
@@ -203,11 +237,11 @@ struct LocalMediaView: View {
         }
 
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let payload = try await item.loadTransferable(type: LocalPhotoPayload.self) else {
                 throw LocalMediaError.unavailablePhoto
             }
             let result = try await Task.detached(priority: .utility) {
-                try LocalMediaAnalyzer.analyzeImage(data)
+                try LocalMediaAnalyzer.analyzeImage(payload.data)
             }.value
             report = result
             statusMessage = "Photo analysis completed locally. No photo data was uploaded."
