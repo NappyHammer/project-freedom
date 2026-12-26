@@ -141,7 +141,6 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   const localSession = await read('ios/App/LocalModelSession.swift');
   const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
   assert.match(localSession, /engine\.generate\(messages: messages, maximumNewTokens: maximumNewTokens\)/);
-  const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
   assert.match(localEngine, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(localEngine, /FreedomLlamaChatTemplate\.render/);
   assert.match(localEngine, /tokenizer\.encode\(prompt\)/);
