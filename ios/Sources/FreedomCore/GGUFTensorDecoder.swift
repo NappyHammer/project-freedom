@@ -47,6 +47,10 @@ public enum GGUFTensorDecoder {
             let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
+        case 30:
+            let (bytes, overflow) = elementCount.multipliedReportingOverflow(by: 2)
+            guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
+            payloadBytes = bytes
         case 2:
             guard elementCount % 32 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
@@ -120,6 +124,14 @@ public enum GGUFTensorDecoder {
                 let offset = payloadStart + index * 2
                 let bits = UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
                 let value = Float(Float16(bitPattern: bits))
+                guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+                values.append(value)
+            }
+        case 30:
+            for index in 0..<elementCount {
+                let offset = payloadStart + index * 2
+                let bits = UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
+                let value = Float(bitPattern: UInt32(bits) << 16)
                 guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                 values.append(value)
             }
