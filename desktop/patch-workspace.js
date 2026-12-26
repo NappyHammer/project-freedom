@@ -33,9 +33,13 @@ const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
 const EXISTING_TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[^.]+$/i;
 
 function validPath(value) {
-  return typeof value === "string" && value.length > 0 &&
-    !value.startsWith("/") && !value.includes("\\") && !value.includes("\0") &&
-    value.split("/").every(part => part && part !== "." && part !== "..");
+  if (typeof value !== "string" || !value || value.startsWith("/") ||
+      value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
+  return value.split("/").every(part =>
+    part && part !== "." && part !== ".." && !part.startsWith("-") &&
+    !part.includes(":") && !/[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+  );
 }
 function protectedPath(value) {
   return PROTECTED.some(pattern => pattern.test(value)) || SECRET.test(value);
