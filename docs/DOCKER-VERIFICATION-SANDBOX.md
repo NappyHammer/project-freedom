@@ -29,7 +29,7 @@ The operator must select a project directory and configure a locally available, 
    npm run desktop:start
    ```
 
-The Node image ID may also be supplied as `repository@sha256:<digest>`. Mutable tags such as `node:22-alpine` are rejected. Capability availability checks run `docker image inspect` against the exact local ID/digest. Swift verification uses the separate optional `FREEDOM_SWIFT_SANDBOX_IMAGE_ID`; if it is not configured, the `swift-test` profile reports unavailable instead of falling back to the Node image. If an image is not already present, Docker is invoked with `--pull=never` and verification fails rather than accessing the network.
+The Node image ID may also be supplied as `repository@sha256:<digest>`. Mutable tags such as `node:22-alpine` are rejected. On Windows, the existing Windows Sandbox adapter remains the default when no Docker image is configured. On macOS and Linux, verification stays unavailable until a pinned local Docker image is configured; there is no host-execution fallback. Capability availability checks run `docker image inspect` against the exact local ID/digest. Swift verification uses the separate optional `FREEDOM_SWIFT_SANDBOX_IMAGE_ID`; if it is not configured, the `swift-test` profile reports unavailable instead of falling back to the Node image. If an image is not already present, Docker is invoked with `--pull=never` and verification fails rather than accessing the network.
 
 Selecting a project directory enables the bounded inspect and disposable patch-workspace capabilities. Supplying the immutable sandbox image additionally enables the fixed verification capability, subject to the existing explicit `development.verify` permission. No development permission is granted automatically.
 
