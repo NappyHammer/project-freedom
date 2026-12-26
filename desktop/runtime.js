@@ -18,6 +18,10 @@ const DASHBOARD_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DASHBOARD_HTML = readFileSync(path.join(DASHBOARD_DIR, "dashboard.html"), "utf8");
 const DASHBOARD_CSS = readFileSync(path.join(DASHBOARD_DIR, "dashboard.css"), "utf8");
 const DASHBOARD_JS = readFileSync(path.join(DASHBOARD_DIR, "dashboard.js"), "utf8");
+const QR_JS = readFileSync(path.join(DASHBOARD_DIR, "qrcode.js"), "utf8");
+const CONNECT_HTML = readFileSync(path.resolve(DASHBOARD_DIR, "../desktop-connect.html"), "utf8");
+const CONNECT_JS = readFileSync(path.resolve(DASHBOARD_DIR, "../desktop-connect.js"), "utf8");
+const TRUST_SESSION_JS = readFileSync(path.resolve(DASHBOARD_DIR, "../core/desktop-trust-session.js"), "utf8");
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 function isLoopback(host) {
@@ -161,6 +165,7 @@ export function createDesktopRuntime({
   token,
   allowRemote = false,
   allowedOrigins = [],
+  connectAddresses = [],
   tlsOptions,
   maxConcurrentRequests = 4
 } = {}) {
@@ -187,6 +192,11 @@ export function createDesktopRuntime({
     throw new TypeError("Concurrent request limit must be between 1 and 16.");
   }
 
+  if (!Array.isArray(connectAddresses) || connectAddresses.some(address =>
+      typeof address !== "string" || !isIP(address.replace(/^\[|\]$/g, "")))) {
+    throw new TypeError("Desktop connection addresses must be valid IP addresses.");
+  }
+  const lanAddresses = [...new Set(connectAddresses.map(address => address.replace(/^\[|\]$/g, "")))];
   const authToken = token || randomBytes(32).toString("base64url");
   if (typeof authToken !== "string" || authToken.length < 32) {
     throw new TypeError("Runtime bearer token must contain at least 32 characters.");
@@ -255,6 +265,31 @@ export function createDesktopRuntime({
       response.end(DASHBOARD_HTML);
       return;
     }
+    if (request.method === "GET" && (url.pathname === "/connect" || url.pathname === "/connect.html")) {
+      if (!tlsEnabled) return json(response, 403, { error: "The iPhone pairing page requires HTTPS." });
+      response.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer"
+      });
+      response.end(CONNECT_HTML);
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/desktop-connect.js") {
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(CONNECT_JS); return;
+    }
+    if (request.method === "GET" && url.pathname === "/core/desktop-trust-session.js") {
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(TRUST_SESSION_JS); return;
+    }
+    if (request.method === "GET" && url.pathname === "/qrcode.js") {
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(QR_JS); return;
+    }
     if (request.method === "GET" && url.pathname === "/dashboard.css") {
       response.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
       response.end(DASHBOARD_CSS); return;
@@ -266,7 +301,8 @@ export function createDesktopRuntime({
     if (request.method === "GET" && url.pathname === "/dashboard-config.js") {
       const fingerprint = certificateFingerprint ? "sha256:" + certificateFingerprint : "HTTPS is not configured";
       response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      response.end("window.freedomCertificateFingerprint = " + JSON.stringify(fingerprint) + ";"); return;
+      response.end("window.freedomCertificateFingerprint = " + JSON.stringify(fingerprint) + ";\n" +
+        "window.freedomDesktopConnectAddresses = " + JSON.stringify(lanAddresses) + ";"); return;
     }
     if (request.method === "GET" && url.pathname === "/desktop-certificate.cer") {
       if (!tlsEnabled) return json(response, 404, { error: "HTTPS certificate is not configured." }, corsOrigin);
