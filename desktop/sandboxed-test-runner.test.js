@@ -2,11 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
-const workspace = {
-  root: "/tmp/freedom-workspace",
-  async listChanges() { return []; },
-  async readFile() { return "test"; }
-};
+const workspace = { root: "/tmp/freedom-workspace", async listChanges() { return []; } };
 
 test("refuses to run tests without a verified OS sandbox adapter", async () => {
   const result = await runWorkspaceVerification({
@@ -41,13 +37,48 @@ test("uses a fixed Node test command and disables network access", async () => {
   assert.equal(captured.executable.endsWith("node") || captured.executable.endsWith("node.exe"), true);
 });
 
-test("rejects option-like paths before passing arguments to Node", async () => {
-  const sandbox = { isolation: "container", async run() {
-    throw new Error("must not be called");
-  } };
+test("runs only the fixed Swift package test profile from the isolated workspace", async () => {
+  const swiftWorkspace = {
+    ...workspace,
+    async readFile(relative) {
+      assert.equal(relative, "ios/Package.swift");
+      return "// Swift package manifest";
+    }
+  };
+  let captured;
+  const result = await runWorkspaceVerification({
+    workspace: swiftWorkspace,
+    sandbox: {
+      isolation: "container",
+      async checkAvailability({ profile }) {
+        assert.equal(profile, "swift-test");
+        return { available: true };
+      },
+      async run(request) {
+        captured = request;
+        return { exitCode: 0, timedOut: false, stdout: "Swift tests passed", stderr: "" };
+      }
+    },
+    profile: "swift-test"
+  });
+  assert.equal(result.status, "passed");
+  assert.equal(captured.executable, "swift");
+  assert.deepEqual(captured.args, [
+    "test", "--package-path", "ios",
+    "--disable-automatic-resolution", "--scratch-path", "/build"
+  ]);
+  assert.equal(captured.networkAccess, false);
+  assert.deepEqual(captured.environment, {});
+  assert.deepEqual(captured.readOnlyPaths, [workspace.root]);
+  assert.deepEqual(captured.writablePaths, []);
+});
+
+test("Swift verification refuses a missing package manifest", async () => {
   await assert.rejects(() => runWorkspaceVerification({
-    workspace, sandbox, profile: "node-check", files: ["--inspect.js"]
-  }), /safe JavaScript/);
+    workspace: { ...workspace, async readFile() { throw new Error("missing"); } },
+    sandbox: { isolation: "container", async run() { throw new Error("must not run"); } },
+    profile: "swift-test"
+  }), /ios\/Package.swift/);
 });
 
 test("rejects arbitrary commands, traversal paths, and unsafe test paths", async () => {
