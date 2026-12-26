@@ -48,3 +48,5 @@ This is not yet a complete GGUF implementation. IQ4_NL and IQ4_XS are supported;
 The first-party transformer accepts Llama GGUF models and the compatible Mistral tensor layout. Mistral metadata is read from the `mistral.*` namespace, and its optional `mistral.attention.sliding_window` setting limits attention to the most recent configured positions. The KV cache remains bounded separately by the engine's byte budget.
 
 This does not imply support for every model architecture or every Mistral-family variation. The current Mistral path expects the Llama-compatible SentencePiece tokenizer and tensor naming/layout; other tokenizer families, rope-scaling variants, and architectures still require dedicated implementations.
+
+The browser-side WebLLM runtime is also bundled locally and SHA-256 pinned by `core/verified-module.js`; first-time model weights and model-library assets may still require a network connection until cached. This is separate from the native Swift GGUF inference path.
