@@ -62,6 +62,21 @@ test("decodes Q4_K 256-value super-blocks and packed scale/minimum groups", () =
   assert.equal(values.length, 256);
 });
 
+test("decodes Q4_K packed high scale and minimum bits", () => {
+  const payload = new Uint8Array(144);
+  const view = new DataView(payload.buffer);
+  view.setUint16(0, 0x3c00, true);
+  view.setUint16(2, 0x3800, true);
+  payload.set([0xc0, 0x40, 0x80, 0x00, 0xc0, 0x40, 0x80, 0x00, 0x31, 0x42, 0x53, 0x64], 4);
+  payload.fill(0x21, 16);
+  const { bytes, index } = fixture(12, [256], payload);
+  const values = decodeGGUFTensor({ bytes, index, tensorName: "weight" }).data;
+  assert.deepEqual([...values.slice(128, 160)], new Array(32).fill(23.5));
+  assert.deepEqual([...values.slice(160, 192)], new Array(32).fill(26));
+  assert.deepEqual([...values.slice(192, 224)], new Array(32).fill(16.5));
+  assert.deepEqual([...values.slice(224, 256)], new Array(32).fill(5));
+});
+
 test("decodes Q5_K fifth-bit planes across all four quantization groups", () => {
   const payload = new Uint8Array(176);
   new DataView(payload.buffer).setUint16(0, 0x3c00, true);
