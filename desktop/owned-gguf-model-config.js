@@ -50,7 +50,7 @@ export function readOwnedGGUFModelConfiguration(environment = process.env) {
   if (!modelPath || !licenseId) {
     throw new TypeError("FREEDOM_GGUF_MODEL_PATH and FREEDOM_GGUF_LICENSE_ID must be configured together.");
   }
-  if (!path.isAbsolute(modelPath) || modelPath.includes("\\0")) {
+  if (!path.isAbsolute(modelPath) || /[\\u0000-\\u001f]/.test(modelPath)) {
     throw new TypeError("FREEDOM_GGUF_MODEL_PATH must be an absolute local file path.");
   }
   if (licenseId.length > 256 || /[\r\n\0]/.test(licenseId)) {
