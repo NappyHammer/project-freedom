@@ -16,6 +16,11 @@ permissions:
   actions: write
   pull-requests: read
 
+# Coalesce completion events into one fresh sweep instead of queueing stale cleanup jobs.
+concurrency:
+  group: cancel-stale-ios-builds
+  cancel-in-progress: true
+
 jobs:
   cancel-stale-ios-builds:
     runs-on: ubuntu-latest
