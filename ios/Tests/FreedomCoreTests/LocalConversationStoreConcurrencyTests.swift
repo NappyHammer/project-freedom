@@ -109,7 +109,7 @@ final class LocalConversationStoreConcurrencyTests: XCTestCase {
             try await store.clear()
             XCTFail("Expected the current-record deletion to fail")
         } catch {
-            XCTAssertTrue(error is NSError)
+            XCTAssertFalse(error.localizedDescription.isEmpty)
         }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))

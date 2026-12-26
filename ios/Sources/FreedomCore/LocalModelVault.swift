@@ -211,7 +211,7 @@ public actor LocalModelVault {
         }.sorted { $0.importedAt > $1.importedAt }
     }
 
-    public func modelFileURL(for manifest: LocalModelManifest) throws -> URL {
+    private func validatedModelURL(for manifest: LocalModelManifest) throws -> URL {
         let expectedName = manifest.modelId + ".gguf"
         guard manifest.fileName == expectedName,
               manifest.modelId.range(of: "^[a-f0-9-]{36}$", options: .regularExpression) != nil else {
@@ -222,27 +222,38 @@ public actor LocalModelVault {
               fileManager.fileExists(atPath: candidate.path) else {
             throw LocalModelVaultError.invalidStoredModel
         }
-        let values = try candidate.resourceValues(forKeys: [.fileSizeKey])
-        guard let size = values.fileSize, Int64(size) == manifest.byteCount,
-              try Self.sha256(fileURL: candidate) == manifest.sha256 else {
-            throw LocalModelVaultError.invalidStoredModel
-        }
-        return candidate
-    }
-
-    /// Reads a verified model snapshot. The digest is checked again after the bytes
-    /// are read so a file replacement between path validation and loading is rejected.
-    public func readModelData(
-        for manifest: LocalModelManifest,
-        maximumBytes: Int64? = nil
-    ) throws -> Data {
-        let candidate = try modelFileURL(for: manifest)
         let values = try candidate.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard values.isRegularFile == true, let size = values.fileSize,
               Int64(size) == manifest.byteCount else {
             throw LocalModelVaultError.invalidStoredModel
         }
-        if let maximumBytes, Int64(size) > maximumBytes {
+        guard Int64(size) <= maximumFileBytes else {
+            throw LocalModelVaultError.fileTooLarge
+        }
+        return candidate
+    }
+
+    public func modelFileURL(for manifest: LocalModelManifest) throws -> URL {
+        let candidate = try validatedModelURL(for: manifest)
+        guard try Self.sha256(fileURL: candidate) == manifest.sha256 else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+        return candidate
+    }
+
+    /// Reads and fingerprints the exact mapped snapshot returned to the caller.
+    /// This avoids a verify-then-open race without hashing a large model twice.
+    public func readModelData(
+        for manifest: LocalModelManifest,
+        maximumBytes: Int64? = nil
+    ) throws -> Data {
+        let candidate = try validatedModelURL(for: manifest)
+        let values = try candidate.resourceValues(forKeys: [.fileSizeKey])
+        guard let size = values.fileSize, Int64(size) == manifest.byteCount else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+        let allowedBytes = min(maximumBytes ?? maximumFileBytes, maximumFileBytes)
+        guard Int64(size) <= allowedBytes else {
             throw LocalModelVaultError.fileTooLarge
         }
         let data = try Data(contentsOf: candidate, options: .mappedIfSafe)
