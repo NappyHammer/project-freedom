@@ -119,4 +119,41 @@ test("runs the fixed verification profile through the Windows Sandbox adapter co
   assert.equal(result.timedOut, false);
   assert.equal(result.stdout, "sandbox pass");
   assert.match(configuration, /<Networking>Disable<\/Networking>/);
+
+  const excessiveAdapter = createWindowsSandboxAdapter({
+    platform: "win32",
+    sandboxExecutable,
+    nodeExecutable,
+    exists: existsSync,
+    spawnProcess: (_executable, args) => {
+      const child = new EventEmitter();
+      child.kill = () => {};
+      queueMicrotask(async () => {
+        const config = await fs.readFile(args[0], "utf8");
+        const mappings = [...config.matchAll(/<HostFolder>(.*?)<\/HostFolder>/g)];
+        const outputRoot = mappings[3][1];
+        let nested = outputRoot;
+        for (let index = 0; index < 18; index += 1) {
+          nested = path.join(nested, "d" + index);
+          await fs.mkdir(nested);
+        }
+        child.emit("close", 0, null);
+      });
+      return child;
+    }
+  });
+  const excessive = await excessiveAdapter.run({
+    executable: nodeExecutable,
+    args: ["--test", "tests/example.test.js"],
+    cwd: workspace,
+    filesystemScope: workspace,
+    readOnlyPaths: [workspace],
+    writablePaths: [],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 10_000,
+    maxOutputBytes: 64 * 1024
+  });
+  assert.equal(excessive.exitCode, 1);
+  assert.match(excessive.stderr, /output storage limit exceeded/);
 });

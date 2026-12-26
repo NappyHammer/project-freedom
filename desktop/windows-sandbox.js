@@ -6,6 +6,8 @@ import path from "node:path";
 
 const MAX_OUTPUT_BYTES = 64 * 1024;
 const MAX_OUTPUT_DIRECTORY_BYTES = 1024 * 1024;
+const MAX_OUTPUT_ENTRIES = 10_000;
+const MAX_OUTPUT_DEPTH = 16;
 const MAX_TIMEOUT_MS = 300_000;
 const SANDBOX_WORKSPACE = "C:\\FreedomWorkspace";
 const SANDBOX_NODE = "C:\\FreedomNode";
@@ -85,13 +87,17 @@ export function buildWindowsSandboxConfiguration({
 const GUEST_RUNNER = "import { spawn } from \"node:child_process\";\nimport fs from \"node:fs/promises\";\nconst request = JSON.parse(await fs.readFile(process.argv[2], \"utf8\"));\nconst limit = request.maxOutputBytes;\nlet stdout = Buffer.alloc(0), stderr = Buffer.alloc(0), timedOut = false;\nfunction append(current, chunk) {\n  const remaining = Math.max(0, limit - current.length);\n  return remaining ? Buffer.concat([current, chunk.subarray(0, remaining)]) : current;\n}\nfunction text(buffer) {\n  const value = buffer.toString(\"utf8\");\n  return buffer.length >= limit ? value + \"\\n[output truncated]\" : value;\n}\nlet exitCode = 1;\ntry {\n  const child = spawn(process.execPath, [\n    \"--v8-pool-size=2\", \"--max-old-space-size=1024\", ...request.args\n  ], {\n    cwd: request.cwd, windowsHide: true,\n    env: {\n      SystemRoot: process.env.SystemRoot || \"C:\\\\Windows\",\n      WINDIR: process.env.WINDIR || \"C:\\\\Windows\",\n      PATH: process.env.PATH || \"C:\\\\Windows\\\\System32;C:\\\\FreedomNode\",\n      TEMP: \"C:\\\\FreedomOutput\\\\tmp\",\n      TMP: \"C:\\\\FreedomOutput\\\\tmp\"},\n    stdio: [\"ignore\", \"pipe\", \"pipe\"]\n  });\n  child.stdout.on(\"data\", chunk => { stdout = append(stdout, chunk); });\n  child.stderr.on(\"data\", chunk => { stderr = append(stderr, chunk); });\n  const timer = setTimeout(() => { timedOut = true; child.kill(); }, request.timeoutMs);\n  exitCode = await new Promise(resolve => {\n    child.once(\"error\", error => {\n      stderr = append(stderr, Buffer.from(\"Sandboxed Node process could not start: \" + error.message));\n      resolve(127);\n    });\n    child.once(\"close\", code => resolve(Number.isInteger(code) ? code : 1));\n  });\n  clearTimeout(timer);\n} catch (error) {\n  stderr = append(stderr, Buffer.from(\"Sandboxed verification failed: \" + error.message));\n}\nawait fs.writeFile(request.resultPath, JSON.stringify({\n  exitCode: timedOut ? 124 : exitCode, timedOut,\n  stdout: text(stdout), stderr: text(stderr)\n}), { encoding: \"utf8\" });\n";
 const GUEST_SCRIPT = "$ErrorActionPreference = \"Stop\"\ntry {\n  & \"C:\\FreedomNode\\node.exe\" \"C:\\FreedomRunner\\runner.mjs\" \"C:\\FreedomRunner\\request.json\"\n} finally {\n  shutdown.exe /s /t 0\n}\n";
 function isRegularFile(stat) { return stat.isFile() && !stat.isSymbolicLink(); }
-async function directoryBytes(directory) {
+async function directoryBytes(directory, depth = 0, budget = { entries: 0 }) {
+  if (depth > MAX_OUTPUT_DEPTH) return Number.POSITIVE_INFINITY;
   let total = 0;
-  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  if (budget.entries > MAX_OUTPUT_ENTRIES - entries.length) return Number.POSITIVE_INFINITY;
+  budget.entries += entries.length;
+  for (const entry of entries) {
     const target = path.join(directory, entry.name);
     const stat = await fs.lstat(target);
     if (stat.isSymbolicLink()) return Number.POSITIVE_INFINITY;
-    if (stat.isDirectory()) total += await directoryBytes(target);
+    if (stat.isDirectory()) total += await directoryBytes(target, depth + 1, budget);
     else if (stat.isFile()) total += stat.size;
     if (total > MAX_OUTPUT_DIRECTORY_BYTES) return total;
   }
@@ -185,23 +191,31 @@ export function createWindowsSandboxAdapter({
         request.signal?.addEventListener("abort", abortHandler, { once: true });
         if (request.signal?.aborted) abortHandler();
         const timeout = setTimeout(() => { timedOut = true; terminate(); }, request.timeoutMs + 60_000);
-        const monitor = setInterval(async () => {
-          if (finished || outputExceeded) return;
-          try {
-            if (await directoryBytes(outputRoot) > MAX_OUTPUT_DIRECTORY_BYTES) {
+        let monitorBusy = false;
+        let monitorPending = Promise.resolve();
+        const monitor = setInterval(() => {
+          if (finished || outputExceeded || monitorBusy) return;
+          monitorBusy = true;
+          monitorPending = (async () => {
+            try {
+              if (await directoryBytes(outputRoot) > MAX_OUTPUT_DIRECTORY_BYTES) {
+                outputExceeded = true;
+                terminate();
+              }
+            } catch {
               outputExceeded = true;
               terminate();
+            } finally {
+              monitorBusy = false;
             }
-          } catch {
-            outputExceeded = true;
-            terminate();
-          }
+          })();
         }, 100);
         monitor.unref?.();
         try { await exitPromise; }
         finally {
           clearTimeout(timeout);
           clearInterval(monitor);
+          await monitorPending;
           request.signal?.removeEventListener("abort", abortHandler);
         }
         if (cancelled || request.signal?.aborted) return { cancelled: true };
@@ -213,19 +227,6 @@ export function createWindowsSandboxAdapter({
           exitCode: 1, timedOut: false, stdout: "",
           stderr: "Windows Sandbox output storage limit exceeded."
         };
-        try {
-          if (await directoryBytes(outputRoot) > MAX_OUTPUT_DIRECTORY_BYTES) {
-            return {
-              exitCode: 1, timedOut: false, stdout: "",
-              stderr: "Windows Sandbox output storage limit exceeded."
-            };
-          }
-        } catch {
-          return {
-            exitCode: 1, timedOut: false, stdout: "",
-            stderr: "Windows Sandbox output storage could not be verified."
-          };
-        }
         try {
           if (await directoryBytes(outputRoot) > MAX_OUTPUT_DIRECTORY_BYTES) {
             return {
