@@ -49,10 +49,10 @@ export function validateSelfImprovementPatch(patch) {
     const path = newPath === "/dev/null" ? oldPath : newPath;
     const pathParts = path.split("/");
     const safePath = Boolean(path) && !path.startsWith("/") &&
-      !/[\\u0000-\\u001f]/.test(path) &&
+      !/[\u0000-\u001f]/.test(path) &&
       pathParts.every(part => part && part !== "." && part !== ".." &&
         !part.startsWith("-") && !part.includes(":") && !/[. ]$/.test(part) &&
-        !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part));
+        !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part));
     if (!safePath ||
         !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)) || ALLOWED_TEST.test(path))) {
       return { ok: false, error: `Path is outside the self-improvement allowlist: ${path}` };
