@@ -142,3 +142,44 @@ test("emits step progress and reports an all-failed plan accurately", async () =
   assert.ok(progress.some(item => item.status === "running" && item.progress?.progress === 0.5));
   assert.equal(result.steps[0].error, "failed");
 });
+
+
+test("resolves explicit predecessor output references into later step inputs", async () => {
+  let received;
+  const capabilities = registryWith({
+    "task.create": async () => ({ workspaceId: "workspace-123" }),
+    "task.write": async input => { received = input; return { written: true }; }
+  });
+  const result = await new TaskOrchestrator({ capabilities, maxConcurrency: 1 }).run({
+    plan: [
+      { id: "create", capabilityId: "task.create", task: "run", input: {} },
+      {
+        id: "write", capabilityId: "task.write", task: "run",
+        dependsOn: ["create"],
+        input: { workspaceId: { $from: "create", path: "workspaceId" }, path: "src/app.js" }
+      }
+    ]
+  });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(received, { workspaceId: "workspace-123", path: "src/app.js" });
+});
+
+test("fails closed on undeclared and unsafe predecessor output references", async () => {
+  let ran = false;
+  const capabilities = registryWith({
+    "task.create": async () => ({ workspaceId: "workspace-123" }),
+    "task.write": async () => { ran = true; return {}; }
+  });
+  const result = await new TaskOrchestrator({ capabilities, maxConcurrency: 1 }).run({
+    plan: [
+      { id: "create", capabilityId: "task.create", task: "run", input: {} },
+      {
+        id: "write", capabilityId: "task.write", task: "run",
+        input: { workspaceId: { $from: "create", path: "__proto__.polluted" } }
+      }
+    ]
+  });
+  assert.equal(result.status, "partial");
+  assert.equal(result.steps[1].status, "failed");
+  assert.equal(ran, false);
+});

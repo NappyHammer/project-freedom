@@ -3,6 +3,8 @@ import path from "node:path";
 
 const required = [
   "desktop/start.js",
+  "desktop/windows-sandbox.js",
+  "desktop/model-development-stages.js",
   "desktop/windows/launcher.cs",
   "desktop/freedom-runtime.js",
   "desktop/certificate-manager.js",
@@ -14,6 +16,7 @@ const required = [
   "core/node-file-memory-adapter.js",
   "core/model-runtime.js",
   "core/capability-registry.js",
+  "core/agent-loop.js",
   "core/task-orchestrator.js"
 ];
 

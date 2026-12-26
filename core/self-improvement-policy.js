@@ -8,9 +8,14 @@
 
 const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
+const TASK_CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
 const PROTECTED_PATHS = [
   /^\.github\/workflows\//,
-  /^core\/(?:permissions|security|self-improvement-policy)(?:\/|$)/,
+  /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
+  /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator)(?:\.js)?(?:\/|$)/,
+  /^desktop\/(?:development-learning-store|freedom-runtime|model-development-stages|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
+  /^desktop\/windows\/(?:package-check\.js|launcher\.cs|installer\.iss)$/,
+  /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
@@ -22,8 +27,12 @@ function safeRelativePath(value) {
   return parts.every(part => part && part !== "." && part !== "..");
 }
 
-function finiteNonNegative(value) {
-  return Number.isFinite(value) && value >= 0;
+function utf8Length(value) {
+  return new TextEncoder().encode(value).length;
+}
+
+function finiteScore(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 /**
@@ -42,6 +51,12 @@ export function evaluateImprovementProposal(proposal = {}) {
   }
   if (typeof proposal.evidence !== "string" || proposal.evidence.trim().length < 20) {
     return reject("Reproducible evidence for the problem is required.");
+  }
+  if (!TASK_CATEGORIES.has(proposal.taskCategory)) {
+    return reject("A supported development task category is required.");
+  }
+  if (typeof proposal.patchSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(proposal.patchSha256)) {
+    return reject("A SHA-256 fingerprint of the proposed patch is required.");
   }
   if (!Array.isArray(proposal.changedFiles) || proposal.changedFiles.length < 1 ||
       proposal.changedFiles.length > MAX_FILES) {
@@ -66,6 +81,29 @@ export function evaluateImprovementProposal(proposal = {}) {
     return reject(`The proposal exceeds the ${MAX_CHANGED_LINES}-line review limit.`);
   }
 
+  if (!Array.isArray(proposal.reviewChanges) ||
+      proposal.reviewChanges.length !== proposal.changedFiles.length) {
+    return reject("A complete before/after review diff is required for every changed file.");
+  }
+  let reviewBytes = 0;
+  for (let index = 0; index < proposal.reviewChanges.length; index += 1) {
+    const change = proposal.reviewChanges[index];
+    const file = proposal.changedFiles[index];
+    if (!change || change.path !== file.path ||
+        (change.before !== null && typeof change.before !== "string") ||
+        (change.after !== null && typeof change.after !== "string") ||
+        (file.created === true ? change.before !== null : change.before === null) ||
+        (file.deleted === true ? change.after !== null : change.after === null)) {
+      return reject("Review diffs must align with each changed file and include its complete before/after content.");
+    }
+    const bytes = (change.before === null ? 0 : utf8Length(change.before)) +
+      (change.after === null ? 0 : utf8Length(change.after));
+    if (bytes > 131072 || reviewBytes > 524288 - bytes) {
+      return reject("The complete review diff exceeds the bounded review payload limit.");
+    }
+    reviewBytes += bytes;
+  }
+
   if (!Array.isArray(proposal.tests) || proposal.tests.length < 1 ||
       proposal.tests.some(test => !test || typeof test.name !== "string" ||
         !test.name.trim() || test.status !== "passed")) {
@@ -73,9 +111,17 @@ export function evaluateImprovementProposal(proposal = {}) {
   }
 
   const metrics = proposal.metrics;
-  if (!metrics || !finiteNonNegative(metrics.baseline) ||
-      !finiteNonNegative(metrics.candidate) || metrics.candidate < metrics.baseline) {
-    return reject("Measured candidate quality must be at least the baseline.");
+  const benchmarkPassed = metrics?.kind === "benchmark" &&
+    finiteScore(metrics.baseline) && finiteScore(metrics.candidate) &&
+    metrics.candidate >= metrics.baseline;
+  const verificationPassed = metrics?.kind === "verification" &&
+    metrics.baselinePassed === true && metrics.candidatePassed === true;
+  if (metrics?.kind === "benchmark" && finiteScore(metrics.baseline) &&
+      finiteScore(metrics.candidate) && metrics.candidate < metrics.baseline) {
+    return reject("Candidate benchmark regressed against baseline.");
+  }
+  if (!benchmarkPassed && !verificationPassed) {
+    return reject("A valid non-regression verification or a benchmark no worse than baseline is required.");
   }
 
   return {
@@ -86,8 +132,11 @@ export function evaluateImprovementProposal(proposal = {}) {
       changedFiles: proposal.changedFiles.length,
       changedLines,
       passingTests: proposal.tests.length,
-      baselineMetric: metrics.baseline,
-      candidateMetric: metrics.candidate
+      taskCategory: proposal.taskCategory,
+      patchSha256: proposal.patchSha256.toLowerCase(),
+      measurementKind: metrics.kind,
+      baselineMetric: benchmarkPassed ? metrics.baseline : null,
+      candidateMetric: benchmarkPassed ? metrics.candidate : null
     }
   };
 }
