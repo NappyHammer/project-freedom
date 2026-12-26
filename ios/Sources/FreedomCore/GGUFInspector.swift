@@ -465,9 +465,15 @@ public enum GGUFInspector {
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
             return bytes
-        case 12, 13, 14:
+        case 12, 13, 14, 23:
             guard elementCount % 256 == 0 else { throw GGUFInspectionError.invalidTensorIndex }
-            let blockBytes = tensor.ggmlType == 12 ? 144 : (tensor.ggmlType == 13 ? 176 : 210)
+            let blockBytes: Int
+            switch tensor.ggmlType {
+            case 12: blockBytes = 144
+            case 13: blockBytes = 176
+            case 14: blockBytes = 210
+            default: blockBytes = 136
+            }
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFInspectionError.invalidTensorIndex }
             return bytes
