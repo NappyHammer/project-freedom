@@ -10,6 +10,8 @@ const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
 const TASK_CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
 const PROTECTED_PATHS = [
+  /^scripts\/validate-self-improvement-patch\.js$/,
+  /^tests\/self-improvement-patch\.test\.js$/,
   /^\.github\//,
   /^backend\//,
   /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
