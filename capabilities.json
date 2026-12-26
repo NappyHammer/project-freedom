@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T02:11:56.634Z",
+  "updatedAt": "2026-12-26T04:43:30.000Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -231,14 +231,17 @@
       "id": "native-iphone-actions",
       "name": "Native iPhone app and device actions",
       "status": "limited",
-      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
+      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab, plus a local-only Photos & PDFs screen., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
       "providers": [
         "SwiftUI",
         "Apple Sign In via Firebase Authentication",
         "Freedom Worker API",
         "PocketPal OpenAI-compatible local API",
         "EventKit",
-        "Apple App Intents"
+        "Apple App Intents",
+        "PhotosUI",
+        "Apple Vision",
+        "PDFKit"
       ],
       "evidence": [
         "ios/App/ProjectFreedomApp.swift",
@@ -247,7 +250,8 @@
         "ios/Sources/FreedomCore/LocalConversationStore.swift",
         "docs/NATIVE-IOS-ROADMAP.md",
         "ios/App/LocalCalendarView.swift",
-        "ios/App/ProjectFreedomIntents.swift"
+        "ios/App/ProjectFreedomIntents.swift",
+        "ios/App/LocalMediaView.swift"
       ],
       "limits": [
         "Hosted macOS CI has successfully generated the Xcode project and compiled the unsigned iOS Simulator target; Linux Swift core tests and the browser/backend regression suite also pass.",
@@ -255,7 +259,8 @@
         "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
         "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
         "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
-        "Notification-driven background actions and broad native device control are not implemented."
+        "Notification-driven background actions and broad native device control are not implemented.",
+        "The native Photos & PDFs screen performs Vision image classification/OCR and PDFKit embedded-text extraction entirely on-device; it enforces 20 MB media limits, a 100-page PDF limit, and a 100,000-character extraction limit. It does not upload or attach media to cloud chat. Scanned-PDF OCR is not included."
       ]
     },
     {
@@ -331,7 +336,7 @@
         "tests/file-attachments.test.js"
       ],
       "limits": [
-        "Supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content.",
+        "The PWA unified chat supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content. The native iOS app has a separate local-only Photos/PDF screen that never sends selected media to the cloud agent.",
         "Maximum four files, 200 KB each, and 6,000 combined text characters; the cloud-agent message limit is 12,000 characters.",
         "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys."
       ]
