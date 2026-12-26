@@ -21,14 +21,9 @@ Firebase Authentication's email/password provider is available on Spark. Project
 
 ## 3. Configure the Project Freedom app
 
-Open the live app in Safari and go to **Approvals**. In **Secure account sign-in**, enter these values from the Firebase web-app config:
+The public Firebase web-app configuration for Project Freedom is bundled into both the PWA and native iOS app. Open the app's **Settings** view; it will connect to the configured Firebase project automatically. You no longer need to copy or type the project ID, web API key, app ID, or auth domain.
 
-- **Firebase project ID**: `projectId`
-- **Firebase web API key**: `apiKey`
-- **Firebase web app ID**: `appId`
-- **Firebase auth domain**: `authDomain`
-
-Tap **Save Firebase settings**, create an account, open the verification email, and verify it. Return to the app and sign in.
+Create an account if you do not already have one, open the verification email, and verify it. Then sign in. The PWA keeps its Firebase session in browser-managed local persistence; the native app keeps its refresh token in the iOS Keychain.
 
 The web API key is public client configuration, not a service-account secret. Never paste a Firebase service-account private key into the app, GitHub, or chat.
 
@@ -51,7 +46,7 @@ The native SwiftUI app uses **Sign in with Apple** through Firebase Authenticati
    `https://FIREBASE_PROJECT_ID.firebaseapp.com/__/auth/handler`
 4. Create a **Sign in with Apple** private key. Record the Apple **Team ID**, **Key ID**, and **Services ID**; keep the downloaded private key private and out of GitHub.
 5. In Firebase Console → **Authentication → Sign-in method → Apple**, enable Apple and enter the Services ID, Team ID, Key ID, and private key as requested by Firebase. Follow Firebase's current console validation if it asks for additional Apple configuration.
-6. Add the Firebase Web API key and the deployed HTTPS Worker origin to the iOS Xcode build settings as `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL`.
+6. The Firebase Web API key and project ID are already bundled in `ios/project.yml`; no manual Firebase key entry is required. Configure the deployed HTTPS Worker origin as `FREEDOM_API_BASE_URL` when building the native app.
 7. Ensure the Firebase project ID matches the Worker variable `FIREBASE_PROJECT_ID`. Add the verified email claim issued for the Apple-linked Firebase account to `FIREBASE_ALLOWED_EMAILS`. If the user selects Apple's private email relay, allowlist that relay address.
 8. Build and test on a physical iPhone. Simulator/CI success alone does not verify Apple provider configuration or the live Worker.
 
