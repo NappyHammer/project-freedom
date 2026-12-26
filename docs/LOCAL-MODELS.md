@@ -62,3 +62,6 @@ The desktop host can register Freedom's own local Llama engine by setting:
 - `FREEDOM_GGUF_LICENSE_ID`: a license identifier recorded by the user. This is metadata, not a license verifier.
 
 Optional resource limits are `FREEDOM_GGUF_MAX_MODEL_BYTES` (default 512 MiB) and `FREEDOM_GGUF_MAX_DECODED_ELEMENTS` (default 32 million). The model is fingerprinted at registration and fingerprint-checked again when weights are loaded. It is loaded lazily on first generation, runs as a Project Freedom-owned local adapter, and is eligible in strict independence mode. The user-hosted loopback adapter remains optional and is never a silent fallback in independence mode.
+
+
+Generation limits default to a 4096-token context, a 1024-token generation ceiling, and a 512-token default output. They can be bounded further or raised within the engine's hard limits with `FREEDOM_GGUF_MAX_CONTEXT_TOKENS`, `FREEDOM_GGUF_MAX_GENERATION_TOKENS`, and `FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS`. Larger settings increase memory use and generation time; they do not guarantee a model can fit the requested prompt.

@@ -66,7 +66,13 @@ const ownedModelAdapter = process.env.FREEDOM_GGUF_MODEL_PATH
       ...(process.env.FREEDOM_GGUF_MAX_MODEL_BYTES
         ? { maxModelBytes: Number(process.env.FREEDOM_GGUF_MAX_MODEL_BYTES) } : {}),
       ...(process.env.FREEDOM_GGUF_MAX_DECODED_ELEMENTS
-        ? { maxDecodedElements: Number(process.env.FREEDOM_GGUF_MAX_DECODED_ELEMENTS) } : {})
+        ? { maxDecodedElements: Number(process.env.FREEDOM_GGUF_MAX_DECODED_ELEMENTS) } : {}),
+      ...(process.env.FREEDOM_GGUF_MAX_CONTEXT_TOKENS
+        ? { maxContextTokens: Number(process.env.FREEDOM_GGUF_MAX_CONTEXT_TOKENS) } : {}),
+      ...(process.env.FREEDOM_GGUF_MAX_GENERATION_TOKENS
+        ? { maxGenerationTokens: Number(process.env.FREEDOM_GGUF_MAX_GENERATION_TOKENS) } : {}),
+      ...(process.env.FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS
+        ? { defaultOutputTokens: Number(process.env.FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS) } : {})
     })
   : undefined;
 

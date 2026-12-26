@@ -19,7 +19,7 @@ function sha256(bytes) {
 
 export function createOwnedGGUFModelAdapter({
   engine, manifest, checkFileAvailability,
-  maxGenerationTokens = 512, defaultOutputTokens = 128
+  maxGenerationTokens = 1024, defaultOutputTokens = 512
 } = {}) {
   if (!engine || typeof engine.load !== "function" || typeof engine.generate !== "function" ||
       typeof engine.unload !== "function" || typeof engine.loaded !== "boolean" ||
@@ -94,8 +94,8 @@ export async function createNodeOwnedGGUFModelAdapter({
   maxModelBytes = DEFAULT_MAX_MODEL_BYTES,
   maxDecodedElements = DEFAULT_MAX_DECODED_ELEMENTS,
   maxContextTokens = 4096,
-  maxGenerationTokens = 512,
-  defaultOutputTokens = 128
+  maxGenerationTokens = 1024,
+  defaultOutputTokens = 512
 } = {}) {
   if (typeof modelPath !== "string" || !modelPath.trim() ||
       typeof licenseId !== "string" || !licenseId.trim() ||
