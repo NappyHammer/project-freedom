@@ -77,7 +77,12 @@ test("rejects changes to protected security, workflow, dependency, and credentia
 });
 
 test("rejects traversal and absolute paths", () => {
-  for (const path of ["../app.js", "/tmp/app.js", "core\\app.js"]) {
+  for (const path of [
+    "../app.js", "/tmp/app.js", "core\\app.js",
+    "core/engine.js:alternate-stream", "core/CON.js",
+    "core/trailing./engine.js", "core/trailing /engine.js",
+    "core/-option.js", "core/control\u0001.js"
+  ]) {
     assert.equal(evaluateImprovementProposal(proposal({
       changedFiles: [{ path, additions: 1, deletions: 0 }]
     })).eligibleForReview, false);
