@@ -19,7 +19,7 @@ permissions:
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
 # New runs queue behind active validation so Apple-platform tests are not cancelled mid-run.
 concurrency:
-  group: native-ios-v4-${{ github.event.pull_request.number || github.ref }}
+  group: native-ios-v5-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
 
   ios-simulator-build:
     name: Unsigned iOS simulator build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"

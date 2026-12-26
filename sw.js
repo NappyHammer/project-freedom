@@ -1,4 +1,4 @@
-const CACHE="project-freedom-shell-v104";
+const CACHE="project-freedom-shell-v103";
 const FILES=[
   "./", "./index.html", "./styles.css?v=103", "./app.js?v=103", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./firebase-config.js", "./core/model-runtime.js", "./core/model-lifecycle.js",
