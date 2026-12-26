@@ -246,7 +246,7 @@
         "ios/App/ProjectFreedomIntents.swift"
       ],
       "limits": [
-        "Hosted macOS CI has successfully generated the Xcode project and compiled the unsigned iOS Simulator target; Linux Swift core tests and the browser/backend regression suite also pass.",
+        "Previous hosted macOS CI generated the Xcode project and compiled the unsigned iOS Simulator target; the current Photos/Files/PDF changes are awaiting a fresh simulator build.",
         "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
         "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
         "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
@@ -329,7 +329,8 @@
         "file-attachments.js",
         "backend/src/worker.js",
         "backend/src/agent-runtime.js",
-        "tests/file-attachments.test.js"
+        "tests/file-attachments.test.js",
+        "ios/App/ProjectFreedomApp.swift"
       ],
       "limits": [
         "The browser PWA supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content. Native iOS additionally supports selectable PDF text extraction and on-device photo classification/text recognition, but not scanned-PDF OCR or general visual reasoning.",
