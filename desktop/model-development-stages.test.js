@@ -150,7 +150,10 @@ test("rejects credential-like content in proposed review diffs", async t => {
     });
     assert.equal(result.status, "blocked");
     assert.equal(result.stage, "propose");
-    assert.match(result.reason, /credential-like content/);
+    assert.equal(result.reason, "A required stage did not pass.");
+    assert.equal(result.proposal, undefined);
+    assert.equal(result.learningContext.patchSha256, null);
+    assert.equal(JSON.stringify(result).includes("ghp_"), false);
   } finally {
     await stages.cleanup();
   }
