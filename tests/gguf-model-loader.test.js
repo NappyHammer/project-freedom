@@ -3,6 +3,38 @@ import assert from "node:assert/strict";
 import { inspectGGUFModel } from "../core/gguf-model-loader.js";
 
 const hash = "a".repeat(64);
+function tokenizerFixture() {
+  const bytes = new Uint8Array(1024);
+  const view = new DataView(bytes.buffer);
+  let offset = 0;
+  const u32 = value => { view.setUint32(offset, value, true); offset += 4; };
+  const u64 = value => { view.setBigUint64(offset, BigInt(value), true); offset += 8; };
+  const string = value => {
+    const encoded = new TextEncoder().encode(value);
+    u64(encoded.length); bytes.set(encoded, offset); offset += encoded.length;
+  };
+  const metadataString = (key, value) => { string(key); u32(8); string(value); };
+  const metadataArray = (key, elementType, values, write) => {
+    string(key); u32(9); u32(elementType); u64(values.length);
+    for (const value of values) write(value);
+  };
+  u32(0x46554747); u32(3); u64(1); u64(12);
+  metadataString("general.architecture", "llama");
+  string("general.alignment"); u32(4); u32(32);
+  metadataString("general.name", "tokenizer-test");
+  metadataString("tokenizer.ggml.model", "llama");
+  metadataArray("tokenizer.ggml.tokens", 8, ["<unk>", "<s>", "</s>", "▁hi"], string);
+  metadataArray("tokenizer.ggml.scores", 6, [0, 0, 0, 2], value => { view.setFloat32(offset, value, true); offset += 4; });
+  metadataArray("tokenizer.ggml.token_type", 5, [2, 3, 3, 1], value => { view.setInt32(offset, value, true); offset += 4; });
+  string("tokenizer.ggml.unknown_token_id"); u32(4); u32(0);
+  string("tokenizer.ggml.bos_token_id"); u32(4); u32(1);
+  string("tokenizer.ggml.eos_token_id"); u32(4); u32(2);
+  string("tokenizer.ggml.add_bos_token"); u32(7); view.setUint8(offset, 1); offset += 1;
+  string("tokenizer.ggml.add_eos_token"); u32(7); view.setUint8(offset, 0); offset += 1;
+  string("test.weight"); u32(1); u64(4); u32(0); u64(0);
+  return bytes;
+}
+
 function fixture({ version = 3, alignment = 32, tensorOffset = 0, corruptMagic = false } = {}) {
   const bytes = new Uint8Array(256);
   const view = new DataView(bytes.buffer);
@@ -63,4 +95,19 @@ test("accepts uppercase SHA-256 fingerprints and returns a frozen tensor index",
   assert.equal(Object.isFrozen(result.tensors), true);
   const badDigest = hash.toUpperCase();
   assert.equal(inspectGGUFModel({ bytes, actualSha256: badDigest, expectedSha256: badDigest }).weightsSha256, hash);
+});
+
+test("extracts bounded SentencePiece vocabulary and special-token metadata", () => {
+  const result = inspectGGUFModel({
+    bytes: tokenizerFixture(),
+    actualSha256: hash,
+    expectedSha256: hash
+  });
+  assert.equal(result.tokenizer.model, "llama");
+  assert.deepEqual(result.tokenizer.tokens, ["<unk>", "<s>", "</s>", "▁hi"]);
+  assert.deepEqual(result.tokenizer.scores, [0, 0, 0, 2]);
+  assert.deepEqual(result.tokenizer.tokenTypes, [2, 3, 3, 1]);
+  assert.deepEqual(result.tokenizer.specialTokenIds, { unknown: 0, bos: 1, eos: 2 });
+  assert.equal(result.tokenizer.addBosToken, true);
+  assert.equal(result.tokenizer.addEosToken, false);
 });
