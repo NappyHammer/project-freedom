@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/cancel-stale-ios-builds.yml"
   workflow_run:
-    workflows: ["Native iOS build"]
+    workflows: ["Native iOS build", "Test Project Freedom", "Windows desktop installer"]
     types: [completed]
   schedule:
     - cron: "0 * * * *"
