@@ -19,6 +19,8 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
+      - name: Build pinned same-origin WebLLM runtime
+        run: npm run build:webllm
       - name: Check browser JavaScript syntax
         run: node --check app.js && node --check sw.js && node --check model-worker.js
       - name: Run project regression tests
