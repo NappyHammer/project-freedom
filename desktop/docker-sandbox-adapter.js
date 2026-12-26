@@ -15,7 +15,7 @@ function validRelativePath(value) {
   if (typeof value !== "string" || !value || value.startsWith("/") ||
       value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
   return value.split("/").every(part =>
-    part && part !== "." && part !== ".." && !part.includes(":") &&
+    part && part !== "." && part !== ".." && !part.startsWith("-") && !part.includes(":") &&
     !/[. ]$/.test(part) &&
     !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
   );
@@ -41,7 +41,7 @@ function validateRequest(request) {
   }
 
   const [mode, ...files] = request.args;
-  if ((mode !== "--test" && mode !== "--check") || files.length < 1 ||
+  if ((mode !== "--test" && mode !== "--check") || files.length < 1 || files.length > 100 ||
       (mode === "--check" && files.length !== 1) ||
       files.some(file => !validRelativePath(file) ||
         path.extname(file).toLowerCase() !== ".js" ||
@@ -98,10 +98,13 @@ function runProcess(spawnProcess, executable, args, options) {
     let timedOut = false;
     let cancelled = false;
     let killTimer;
+    let forceTimer;
+    let terminating = false;
 
     const cleanup = () => {
       clearTimeout(timeoutTimer);
       clearTimeout(killTimer);
+      clearTimeout(forceTimer);
       options.signal?.removeEventListener("abort", abort);
     };
     const finish = result => {
@@ -115,9 +118,20 @@ function runProcess(spawnProcess, executable, args, options) {
       });
     };
     const terminate = () => {
+      if (terminating || settled) return;
+      terminating = true;
       try { child.kill("SIGTERM"); } catch {}
       killTimer = setTimeout(() => {
         try { child.kill("SIGKILL"); } catch {}
+        forceTimer = setTimeout(() => {
+          finish({
+            exitCode: timedOut ? 124 : 130,
+            timedOut,
+            cancelled,
+            signal: "SIGKILL"
+          });
+        }, 1_000);
+        forceTimer.unref?.();
       }, 1_500);
       killTimer.unref?.();
     };
