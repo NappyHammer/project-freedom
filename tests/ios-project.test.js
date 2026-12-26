@@ -98,7 +98,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(signOut, /try client\.signOut\(\)/);
   assert.match(app, /deleteCloudConversation\(conversation\)/);
   assert.match(app, /permanently deleted/);
-  assert.equal(app.includes('\\\\('), false, 'Swift interpolation must not be escaped into a literal backslash');
+  assert.equal(app.includes('\('), false, 'Swift interpolation must not be escaped into a literal backslash');
   const enterLocalMode = app.slice(app.indexOf('private func enterLocalMode()'), app.indexOf('private func selectLocalConversation'));
   assert.match(enterLocalMode, /beginWorking\(\)/);
   assert.match(enterLocalMode, /defer \{ endWorking\(\) \}/);
