@@ -1,4 +1,5 @@
-import { WebWorkerMLCEngineHandler } from "https://esm.run/@mlc-ai/web-llm@0.2.89";
+import { loadVerifiedWebLLM } from "./core/verified-module.js";
 
-const handler = new WebWorkerMLCEngineHandler();
+const webllm = await loadVerifiedWebLLM();
+const handler = new webllm.WebWorkerMLCEngineHandler();
 self.onmessage = event => handler.onmessage(event);
