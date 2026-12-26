@@ -1,8 +1,7 @@
 name: Deploy Project Freedom to GitHub Pages
 
 on:
-  push:
-    branches: ["main"]
+  # Publishing the public PWA is a production deployment. Keep it explicit.
   workflow_dispatch:
 
 permissions:
@@ -18,6 +17,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Build and verify the pinned local WebLLM runtime
+        run: npm run build:webllm
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Upload site
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
