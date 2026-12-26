@@ -44,10 +44,12 @@ function validPath(value) {
   );
 }
 function protectedPath(value) {
-  // Windows and default macOS filesystems are case-insensitive. Normalize for
-  // policy checks so case-variant paths cannot alias protected files.
-  const normalized = value.toLowerCase();
-  return PROTECTED.some(pattern => pattern.test(normalized)) || SECRET.test(normalized);
+  // Windows and default macOS filesystems are case-insensitive. Apply
+  // case-insensitive matching to every protected-path rule.
+  return PROTECTED.some(pattern => {
+    const flags = pattern.flags.includes("i") ? pattern.flags : pattern.flags + "i";
+    return new RegExp(pattern.source, flags).test(value);
+  }) || SECRET.test(value);
 }
 function readProtectedPath(value) {
   // SwiftPM's manifest is required for the fixed offline verification profile.
