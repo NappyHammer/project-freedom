@@ -10,7 +10,7 @@ function proposal(overrides = {}) {
     evidence: "The versioned planning benchmark reproduced 8 failures across 40 tasks.",
     changedFiles: [{ path: "core/task-planner.js", additions: 24, deletions: 6 }],
     tests: [{ name: "planning regression suite", status: "passed" }],
-    metrics: { baseline: 0.72, candidate: 0.78 },
+    metrics: { kind: "benchmark", baseline: 0.72, candidate: 0.78 },
     ...overrides
   };
 }
@@ -25,7 +25,7 @@ test("eligible improvement is reviewable but never self-authorizes application",
 test("requires a supported category and a valid patch fingerprint", () => {
   assert.equal(evaluateImprovementProposal(proposal({ taskCategory: "unknown" })).eligibleForReview, false);
   assert.equal(evaluateImprovementProposal(proposal({ patchSha256: "not-a-hash" })).eligibleForReview, false);
-  assert.equal(evaluateImprovementProposal(proposal({ metrics: { baseline: 1.1, candidate: 1.2 } })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({ metrics: { kind: "benchmark", baseline: 1.1, candidate: 1.2 } })).eligibleForReview, false);
 });
 
 test("rejects changes to protected security, workflow, dependency, and credential paths", () => {
@@ -67,9 +67,15 @@ test("requires every verification result to pass", () => {
 
 test("rejects regressions and missing benchmark metrics", () => {
   assert.equal(evaluateImprovementProposal(proposal({
-    metrics: { baseline: 0.8, candidate: 0.79 }
+    metrics: { kind: "benchmark", baseline: 0.8, candidate: 0.79 }
   })).eligibleForReview, false);
   assert.equal(evaluateImprovementProposal(proposal({ metrics: null })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({
+    metrics: { kind: "verification", baselinePassed: true, candidatePassed: true }
+  })).eligibleForReview, true);
+  assert.equal(evaluateImprovementProposal(proposal({
+    metrics: { kind: "verification", baselinePassed: true, candidatePassed: false }
+  })).eligibleForReview, false);
 });
 
 test("bounds proposal size and requires evidence", () => {

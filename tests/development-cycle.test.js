@@ -14,7 +14,7 @@ function adapters(overrides = {}) {
       changedFiles: [{ path: "core/planner.js", additions: 12, deletions: 3 }]
     } }; },
     verify: async () => { calls.push("verify"); return { ok: true, tests: [{ name: "planner regression suite", status: "passed" }] }; },
-    measure: async () => { calls.push("measure"); return { ok: true, metrics: { baseline: 0.7, candidate: 0.8 } }; },
+    measure: async () => { calls.push("measure"); return { ok: true, metrics: { kind: "benchmark", baseline: 0.7, candidate: 0.8 } }; },
     ...overrides
   };
   return { stages, calls };
@@ -43,7 +43,7 @@ test("stops immediately when a stage does not pass", async () => {
 
 test("blocks a measured regression", async () => {
   const { stages } = adapters({
-    measure: async () => ({ ok: true, metrics: { baseline: 0.8, candidate: 0.7 } })
+    measure: async () => ({ ok: true, metrics: { kind: "benchmark", baseline: 0.8, candidate: 0.7 } })
   });
   const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
   assert.equal(result.status, "blocked");

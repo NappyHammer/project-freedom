@@ -81,3 +81,6 @@ The desktop can assemble a review-only model-backed development cycle when all o
 The model endpoint is an optional user-hosted local collaborator, not a hosted AI dependency. No model endpoint means no model-backed cycle. Setting `FREEDOM_INDEPENDENCE_MODE=1` enforces the strict Freedom-owned runtime policy; the current user-hosted adapter will then be unavailable until a Freedom-owned local model runtime is connected.
 
 The first implementation is deliberately limited to JavaScript source and tests. It verifies the baseline before asking the model for a narrow patch, keeps existing tests immutable, permits new regression tests, verifies the candidate in the OS sandbox, and returns a review-only proposal with a patch fingerprint. The current measurement is a non-regression check, not a performance-improvement claim. It never applies the patch automatically.
+
+
+The current model-driven development stage reports a `verification` measurement: baseline checks passed and candidate checks passed. It does not invent a numeric performance or quality score. Numeric `benchmark` measurements are accepted only when both values are finite normalized scores and the candidate is no worse than baseline. Verification-only learning records store null benchmark scores.

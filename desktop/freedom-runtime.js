@@ -292,8 +292,10 @@ export function createFreedomDesktopRuntime({
             changedFiles: result.proposal.changedFiles.length,
             testsPassed: result.proposal.tests.length,
             testsFailed: 0,
-            baselineScore: result.proposal.metrics.baseline,
-            candidateScore: result.proposal.metrics.candidate,
+            baselineScore: result.proposal.metrics.kind === "benchmark"
+              ? result.proposal.metrics.baseline : null,
+            candidateScore: result.proposal.metrics.kind === "benchmark"
+              ? result.proposal.metrics.candidate : null,
             outcome: "accepted_for_review",
             reasonCode: "success"
           });

@@ -191,7 +191,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       if (!session || inspect?.workspaceId !== session.workspace.id || verify?.ok !== true) return { ok: false, reason: "Passing candidate verification is required." };
       return {
         ok: true,
-        metrics: { baseline: 1, candidate: 1 },
+        metrics: { kind: "verification", baselinePassed: true, candidatePassed: true },
         evidence: "Baseline and candidate verification both passed. This is a non-regression check, not a performance claim."
       };
     },

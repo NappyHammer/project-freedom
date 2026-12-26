@@ -84,9 +84,13 @@ export function evaluateImprovementProposal(proposal = {}) {
   }
 
   const metrics = proposal.metrics;
-  if (!metrics || !finiteScore(metrics.baseline) ||
-      !finiteScore(metrics.candidate) || metrics.candidate < metrics.baseline) {
-    return reject("Measured candidate quality must be at least the baseline.");
+  const benchmarkPassed = metrics?.kind === "benchmark" &&
+    finiteScore(metrics.baseline) && finiteScore(metrics.candidate) &&
+    metrics.candidate >= metrics.baseline;
+  const verificationPassed = metrics?.kind === "verification" &&
+    metrics.baselinePassed === true && metrics.candidatePassed === true;
+  if (!benchmarkPassed && !verificationPassed) {
+    return reject("A valid non-regression verification or a benchmark no worse than baseline is required.");
   }
 
   return {
@@ -99,8 +103,9 @@ export function evaluateImprovementProposal(proposal = {}) {
       passingTests: proposal.tests.length,
       taskCategory: proposal.taskCategory,
       patchSha256: proposal.patchSha256.toLowerCase(),
-      baselineMetric: metrics.baseline,
-      candidateMetric: metrics.candidate
+      measurementKind: metrics.kind,
+      baselineMetric: benchmarkPassed ? metrics.baseline : null,
+      candidateMetric: benchmarkPassed ? metrics.candidate : null
     }
   };
 }
