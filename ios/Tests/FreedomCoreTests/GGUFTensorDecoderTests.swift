@@ -93,6 +93,17 @@ final class GGUFTensorDecoderTests: XCTestCase {
             XCTAssertEqual($0 as? GGUFTensorDecodingError, .nonFiniteValue)
         }
 
+        var nonFiniteF16 = Data()
+        appendUInt16(0x7c00, to: &nonFiniteF16) // IEEE-754 binary16 positive infinity
+        let f16 = GGUFTensorDescriptor(
+            name: "bad-f16", dimensions: [1], ggmlType: 1, offset: 0
+        )
+        XCTAssertThrowsError(
+            try GGUFTensorDecoder.decode(f16, from: nonFiniteF16, tensorDataStart: 0)
+        ) {
+            XCTAssertEqual($0 as? GGUFTensorDecodingError, .nonFiniteValue)
+        }
+
         let large = GGUFTensorDescriptor(
             name: "large", dimensions: [100, 100], ggmlType: 0, offset: 0
         )
