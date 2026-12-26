@@ -178,7 +178,7 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertThrowsError(try GGUFInspector.inspect(
             data: fixture(architecture: "mistral", slidingWindow: 0)
         )) {
-            XCTAssertEqual($0 as? GGUFInspectionError, .incompleteLlamaConfiguration)
+            XCTAssertEqual($0 as? GGUFInspectionError, .invalidMetadata)
         }
     }
 
