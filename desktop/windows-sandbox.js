@@ -116,6 +116,7 @@ export function createWindowsSandboxAdapter({
       path.win32.basename(nodeExecutable).toLowerCase() !== "node.exe") return null;
   return Object.freeze({
     isolation: "os-sandbox",
+    profiles: Object.freeze(["node-test", "node-check"]),
     async checkAvailability() {
       return { available: true, reason: "Windows Sandbox executable and Node runtime are present." };
     },
