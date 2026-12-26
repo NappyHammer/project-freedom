@@ -30,23 +30,19 @@
       "id": "local-text-inference",
       "name": "On-device text inference",
       "status": "local",
-      "runtime": "Project-controlled WebLLM 0.2.89 bundle + verified WebGPU worker",
+      "runtime": "WebLLM + WebGPU worker",
       "providers": [
-        "WebLLM 0.2.89 (bundled from a signed upstream release)"
+        "WebLLM"
       ],
       "evidence": [
         "app.js",
         "model-worker.js",
-        "core/verified-module.js",
-        "scripts/build-webllm-runtime.mjs",
-        "scripts/vendor-webllm-runtime.mjs",
-        "scripts/verify-webllm-runtime.mjs",
-        ".github/workflows/test.yml",
-        ".github/workflows/pages.yml"
+        "README.md"
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
-        "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets. After those files are cached, offline startup depends on browser storage availability and GPU support."
+        "Initial model weights must be downloaded.",
+        "The WebLLM JavaScript runtime is fetched from esm.run at model startup, so a fresh page load still needs network access for runtime code even when model weights were previously downloaded; local inference is not yet fully self-contained offline."
       ]
     },
     {
