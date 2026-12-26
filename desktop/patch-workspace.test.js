@@ -46,6 +46,15 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   await assert.rejects(() => workspace.writeFile("core/security.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile(".github/workflows/ci.yml", "no"), /Unsafe or protected/);
+  for (const protectedPath of [
+    "desktop/windows-sandbox.js", "desktop/sandboxed-test-runner.js",
+    "desktop/patch-workspace.js", "desktop/freedom-runtime.js",
+    "desktop/development-learning-store.js", "desktop/start.js",
+    "desktop/windows/launcher.cs", "desktop/windows/installer.iss",
+    "core/development-cycle.js", "core/model-runtime.js"
+  ]) {
+    await assert.rejects(() => workspace.writeFile(protectedPath, "no"), /Unsafe or protected/);
+  }
 });
 
 test("enforces changed-file and changed-line limits", async t => {

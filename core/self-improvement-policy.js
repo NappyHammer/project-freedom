@@ -12,6 +12,10 @@ const TASK_CATEGORIES = new Set(["coding", "testing", "performance", "reliabilit
 const PROTECTED_PATHS = [
   /^\.github\/workflows\//,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
+  /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator)(?:\.js)?(?:\/|$)/,
+  /^desktop\/(?:development-learning-store|freedom-runtime|patch-workspace|project-inspector|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
+  /^desktop\/windows\/(?:package-check\.js|launcher\.cs|installer\.iss)$/,
+  /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
