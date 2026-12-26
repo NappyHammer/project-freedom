@@ -122,14 +122,13 @@ struct DesktopPairingView: View {
         .navigationTitle("Desktop pairing")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: endpointText) { _, newValue in
+            guard newValue != qrEndpointText else { return }
             identityCheckID = UUID()
             inspectedEndpoint = nil
             fingerprint = nil
             fingerprintConfirmed = false
-            if newValue != qrEndpointText {
-                qrFingerprint = nil
-                qrEndpointText = ""
-            }
+            qrFingerprint = nil
+            qrEndpointText = ""
         }
         .task { await refreshDevices() }
     }
