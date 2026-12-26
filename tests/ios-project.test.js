@@ -139,12 +139,12 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /@StateObject private var localModelSession = LocalModelSession\(\)/);
   assert.match(app, /LocalModelsView\(session: localModelSession\)/);
   const localSession = await read('ios/App/LocalModelSession.swift');
-  const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
+  const ownedLlamaEngineSource = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
   assert.match(localSession, /engine\.generate\(messages: messages, maximumNewTokens: maximumNewTokens\)/);
-  assert.match(localEngine, /loadedChatTemplate = inspection\.chatTemplate/);
-  assert.match(localEngine, /FreedomLlamaChatTemplate\.render/);
-  assert.match(localEngine, /tokenizer\.encode\(prompt\)/);
-  assert.match(localEngine, /Self\.greedyToken\(from: logits\)/);
+  assert.match(ownedLlamaEngineSource, /loadedChatTemplate = inspection\.chatTemplate/);
+  assert.match(ownedLlamaEngineSource, /FreedomLlamaChatTemplate\.render/);
+  assert.match(ownedLlamaEngineSource, /tokenizer\.encode\(prompt\)/);
+  assert.match(ownedLlamaEngineSource, /Self\.greedyToken\(from: logits\)/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
