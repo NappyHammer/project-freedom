@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("scheduled native iOS build cleanup only cancels superseded non-running PR builds", async () => {
+test("scheduled cleanup cancels superseded and closed PR builds without interrupting current runs", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cancel-stale-ios-builds.yml", import.meta.url), "utf8");
   assert.match(workflow, /push:/);
   assert.match(workflow, /branches: \[main\]/);
   assert.match(workflow, /workflow_run:/);
-  assert.match(workflow, /workflows: \["Native iOS build"\]/);
+  assert.match(workflow, /workflows: \["Native iOS build", "Test Project Freedom", "Windows desktop installer"\]/);
   assert.match(workflow, /types: \[completed\]/);
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /workflow_dispatch:/);
