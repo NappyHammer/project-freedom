@@ -154,7 +154,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       const prompt = [
         "Propose the smallest complete patch for the diagnosis.",
         "Return raw JSON with a changes array. Each change must contain a relative path and complete new file content.",
-        "Return 1-12 changes. Allowed extensions: .js, .mjs, .cjs, .md.",
+        "Return 1-12 changes. Allowed extensions: .js and .md only.",
         "Do not modify existing tests. Add new regression tests instead. Do not edit security, permissions, workflows, dependencies, sandbox, or learning-store controls.",
         "Do not add dependencies, execute commands, access the network, or include credentials.",
         "User task: " + String(task || "").slice(0, 2000),
