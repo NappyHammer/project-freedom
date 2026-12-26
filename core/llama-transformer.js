@@ -37,8 +37,9 @@ function readConfig(config) {
   });
 }
 
-function cloneWeight(weights, name, shape) {
-  const value = weights instanceof Map ? weights.get(name) : weights?.[name];
+function cloneWeight(weights, name, shape, fallbackName = null) {
+  const read = key => weights instanceof Map ? weights.get(key) : weights?.[key];
+  const value = read(name) ?? (fallbackName ? read(fallbackName) : undefined);
   if (!value || !(value.data instanceof Float32Array) ||
       !Array.isArray(value.shape) || value.shape.length !== shape.length ||
       value.shape.some((dimension, index) => dimension !== shape[index]) ||
@@ -86,10 +87,16 @@ export function createLlamaTransformer({ config, weights } = {}) {
     intermediateSize, vocabSize, ropeTheta } = model;
   const kvWidth = kvHeads * headDim;
   const qWidth = attentionHeads * headDim;
+  const tokenEmbedding = cloneWeight(weights, "token_embd.weight", [vocabSize, hiddenSize]);
+  const outputWeight = weights instanceof Map ? weights.get("output.weight") : weights?.["output.weight"];
+  // Tied embeddings share one validated tensor; do not allocate a second copy.
+  const output = outputWeight
+    ? cloneWeight(weights, "output.weight", [vocabSize, hiddenSize])
+    : tokenEmbedding;
   const prepared = {
-    tokenEmbedding: cloneWeight(weights, "token_embd.weight", [vocabSize, hiddenSize]),
+    tokenEmbedding,
     outputNorm: cloneWeight(weights, "output_norm.weight", [hiddenSize]),
-    output: cloneWeight(weights, "output.weight", [vocabSize, hiddenSize]),
+    output,
     layers: []
   };
 
@@ -126,8 +133,11 @@ export function createLlamaTransformer({ config, weights } = {}) {
       const prior = cache?.layers[layerIndex] ?? {
         keys: new Float32Array(0), values: new Float32Array(0)
       };
+      const expectedCacheTokens = model.slidingWindow === null
+        ? position : Math.min(position, model.slidingWindow);
       if (!(prior.keys instanceof Float32Array) || !(prior.values instanceof Float32Array) ||
-          prior.keys.length !== position * kvWidth || prior.values.length !== position * kvWidth) {
+          prior.keys.length !== expectedCacheTokens * kvWidth ||
+          prior.values.length !== expectedCacheTokens * kvWidth) {
         throw new TypeError("Llama KV cache tensor dimensions are invalid.");
       }
 
@@ -143,13 +153,15 @@ export function createLlamaTransformer({ config, weights } = {}) {
       });
       const keys = appendCache(prior.keys, rotatedKey.data, kvWidth);
       const values = appendCache(prior.values, value.data, kvWidth);
-      const windowStart = model.slidingWindow === null
-        ? 0 : Math.max(0, position + 1 - model.slidingWindow);
-      const attentionLength = position + 1 - windowStart;
+      const retainedStart = model.slidingWindow === null
+        ? 0 : Math.max(0, keys.length / kvWidth - model.slidingWindow);
+      const attentionKeys = keys.subarray(retainedStart * kvWidth);
+      const attentionValues = values.subarray(retainedStart * kvWidth);
+      const attentionLength = attentionKeys.length / kvWidth;
       const attended = groupedQueryAttention(
         rotatedQuery,
-        createTensor(keys.subarray(windowStart * kvWidth), [attentionLength, kvHeads, headDim], { copy: false }),
-        createTensor(values.subarray(windowStart * kvWidth), [attentionLength, kvHeads, headDim], { copy: false }),
+        createTensor(attentionKeys, [attentionLength, kvHeads, headDim], { copy: false }),
+        createTensor(attentionValues, [attentionLength, kvHeads, headDim], { copy: false }),
         { queryHeads: attentionHeads, kvHeads, headDim }
       );
       const attentionVector = createTensor(attended.data, [qWidth], { copy: false });
@@ -159,7 +171,11 @@ export function createLlamaTransformer({ config, weights } = {}) {
       const gate = silu(linear(ffnInput, layer.gate));
       const up = linear(ffnInput, layer.up);
       hidden = add(hidden, linear(multiply(gate, up), layer.down));
-      nextLayers.push(Object.freeze({ keys, values }));
+      // Sliding-window models retain only the keys/values needed by the next step.
+      nextLayers.push(Object.freeze({
+        keys: model.slidingWindow === null ? keys : Float32Array.from(attentionKeys),
+        values: model.slidingWindow === null ? values : Float32Array.from(attentionValues)
+      }));
     }
 
     const logits = linear(rmsNorm(hidden, prepared.outputNorm), prepared.output);
