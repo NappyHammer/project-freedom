@@ -24,6 +24,19 @@ test("rejects path traversal, absolute paths, binary changes, and deletions", ()
   assert.equal(validateSelfImprovementPatch(diff("app.js").replace("+const value = 1;", "deleted file mode 100644")).ok, false);
 });
 
+test("rejects alternate streams, reserved device names, and unsafe path segments", () => {
+  for (const path of [
+    "docs/guide.md:alternate-stream",
+    "docs/CON.md",
+    "docs/trailing./guide.md",
+    "docs/trailing /guide.md",
+    "docs/-option.md",
+    "docs/control\u0001.md"
+  ]) {
+    assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
+  }
+});
+
 test("rejects empty and oversized patches", () => {
   assert.equal(validateSelfImprovementPatch("").ok, false);
   assert.equal(validateSelfImprovementPatch("x".repeat(100_001)).ok, false);
