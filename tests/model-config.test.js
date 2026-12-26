@@ -35,11 +35,13 @@ test("service worker cache references the current app script version", () => {
   assert.ok(serviceWorker.includes("project-freedom-shell-v" + appVersion), "service worker cache name must match the app version");
 });
 
-test("main thread and model worker use the same WebLLM release", () => {
-  const mainVersion = app.match(/@mlc-ai\/web-llm@(\d+\.\d+\.\d+)/)?.[1];
-  const workerVersion = modelWorker.match(/@mlc-ai\/web-llm@(\d+\.\d+\.\d+)/)?.[1];
-  assert.ok(mainVersion);
-  assert.equal(workerVersion, mainVersion);
+test("main thread and model worker use the same integrity-verified WebLLM runtime", async () => {
+  const verifiedModule = await readFile(new URL("../core/verified-module.js", import.meta.url), "utf8");
+  assert.match(app, /loadVerifiedWebLLM/);
+  assert.match(modelWorker, /loadVerifiedWebLLM/);
+  assert.ok(verifiedModule.includes("version: \"0.2.89\""));
+  assert.match(verifiedModule, /upstreamCommit: "[a-f0-9]{40}"/);
+  assert.ok(serviceWorker.includes("./vendor/webllm-runtime.js"));
 });
 
 
