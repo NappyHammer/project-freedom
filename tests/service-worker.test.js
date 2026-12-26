@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
 const CACHE_NAME = source.match(/const CACHE=["\']([^"\']+)["\']/)?.[1];
-const APP_VERSION = source.match(/app\\.js\\?v=(\\d+)/)?.[1];
+const APP_VERSION = source.match(/app\.js\?v=(\d+)/)?.[1];
 
 function response(body, ok = true) {
   return { body, ok, clone() { return response(body, ok); } };
@@ -79,6 +79,7 @@ function triggerFetch(harness, request) {
 }
 
 test("install precaches the current shell and activates only after all assets are cached", async () => {
+  assert.ok(APP_VERSION, "the service-worker shell must expose its app.js cache version");
   const harness = createHarness();
   let install;
   harness.handlers.get("install")({ waitUntil(value) { install = value; } });
