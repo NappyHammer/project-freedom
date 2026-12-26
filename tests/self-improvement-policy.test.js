@@ -142,6 +142,9 @@ test("rejects edits to authentication, Worker routing, deployment, and capabilit
     "ios/Sources/FreedomCore/FreedomAccessMode.swift",
     "ios/Sources/FreedomCore/LocalConversationStore.swift",
     "ios/App/ProjectFreedomApp.swift",
+    "ios/App/LocalModelsView.swift",
+    "ios/App/LocalMediaView.swift",
+    "ios/Sources/FreedomCore/PocketPalClient.swift",
     "ios/App/ProjectFreedom.entitlements",
     "desktop/certificate-manager.js",
     ".github/dependabot.yml"

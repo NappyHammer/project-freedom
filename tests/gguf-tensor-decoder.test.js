@@ -48,6 +48,70 @@ test("decodes Q4_0 block scale and signed nibbles", () => {
 });
 
 
+
+test("decodes Q4_1 affine blocks and signed Q8_0 blocks", () => {
+  const q4 = new Uint8Array(20);
+  const q4View = new DataView(q4.buffer);
+  q4View.setUint16(0, 0x3c00, true);
+  q4View.setUint16(2, 0x3800, true);
+  q4.fill(0x21, 4);
+  const q4Fixture = fixture(3, [32], q4);
+  const q4Values = decodeGGUFTensor({ bytes: q4Fixture.bytes, index: q4Fixture.index, tensorName: "weight" }).data;
+  assert.equal(q4Values[0], 1.5);
+  assert.equal(q4Values[16], 2.5);
+
+  const q8 = new Uint8Array(34);
+  new DataView(q8.buffer).setUint16(0, 0x3c00, true);
+  q8[2] = 0xff;
+  q8[3] = 1;
+  q8[4] = 0x80;
+  const q8Fixture = fixture(8, [32], q8);
+  const q8Values = decodeGGUFTensor({ bytes: q8Fixture.bytes, index: q8Fixture.index, tensorName: "weight" }).data;
+  assert.deepEqual([...q8Values.slice(0, 3)], [-1, 1, -128]);
+});
+
+test("decodes Q5_0 and Q5_1 fifth-bit planes", () => {
+  const q5_0 = new Uint8Array(22);
+  new DataView(q5_0.buffer).setUint16(0, 0x3c00, true);
+  q5_0.fill(0xff, 2, 6);
+  q5_0.fill(0x21, 6);
+  const q5_0Fixture = fixture(6, [32], q5_0);
+  const q5_0Values = decodeGGUFTensor({ bytes: q5_0Fixture.bytes, index: q5_0Fixture.index, tensorName: "weight" }).data;
+  assert.equal(q5_0Values[0], 1);
+  assert.equal(q5_0Values[16], 2);
+
+  const q5_1 = new Uint8Array(24);
+  const q5_1View = new DataView(q5_1.buffer);
+  q5_1View.setUint16(0, 0x3c00, true);
+  q5_1View.setUint16(2, 0x3800, true);
+  q5_1.fill(0xff, 4, 8);
+  q5_1.fill(0x21, 8);
+  const q5_1Fixture = fixture(7, [32], q5_1);
+  const q5_1Values = decodeGGUFTensor({ bytes: q5_1Fixture.bytes, index: q5_1Fixture.index, tensorName: "weight" }).data;
+  assert.equal(q5_1Values[0], 17.5);
+  assert.equal(q5_1Values[16], 18.5);
+});
+
+test("decodes Q5 high-bit planes at their exact token positions", () => {
+  const q5_0 = new Uint8Array(22);
+  new DataView(q5_0.buffer).setUint16(0, 0x3c00, true);
+  q5_0.set([0x01, 0x02, 0x04, 0x08], 2);
+  const q5_0Fixture = fixture(6, [32], q5_0);
+  const q5_0Values = decodeGGUFTensor({ bytes: q5_0Fixture.bytes, index: q5_0Fixture.index, tensorName: "weight" }).data;
+  assert.deepEqual([q5_0Values[0], q5_0Values[1], q5_0Values[8], q5_0Values[9],
+    q5_0Values[16], q5_0Values[18], q5_0Values[27]], [0, -16, -16, 0, -16, 0, 0]);
+
+  const q5_1 = new Uint8Array(24);
+  const view = new DataView(q5_1.buffer);
+  view.setUint16(0, 0x3c00, true);
+  view.setUint16(2, 0x3800, true);
+  q5_1.set([0x01, 0x02, 0x04, 0x08], 4);
+  const q5_1Fixture = fixture(7, [32], q5_1);
+  const q5_1Values = decodeGGUFTensor({ bytes: q5_1Fixture.bytes, index: q5_1Fixture.index, tensorName: "weight" }).data;
+  assert.deepEqual([q5_1Values[0], q5_1Values[1], q5_1Values[8], q5_1Values[9],
+    q5_1Values[16], q5_1Values[18], q5_1Values[27]], [16.5, 0.5, 0.5, 16.5, 0.5, 16.5, 16.5]);
+});
+
 test("decodes Q4_K 256-value super-blocks and packed scale/minimum groups", () => {
   const payload = new Uint8Array(144);
   new DataView(payload.buffer).setUint16(0, 0x3c00, true);
@@ -127,9 +191,16 @@ test("rejects unknown tensors, unsupported types, and incomplete quantized block
   assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "missing" }), /not found/);
   index.tensors[0].ggmlType = 99;
   assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /not supported/);
-  index.tensors[0].ggmlType = 2;
-  index.tensors[0].shape = [31];
-  assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /complete 32-value/);
+  for (const type of [2, 3, 6, 7, 8]) {
+    index.tensors[0].ggmlType = type;
+    index.tensors[0].shape = [31];
+    assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /complete 32-value/);
+  }
+  for (const type of [12, 13]) {
+    index.tensors[0].ggmlType = type;
+    index.tensors[0].shape = [255];
+    assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /complete 256-value/);
+  }
 });
 
 test("rejects truncated and overlapping tensor payloads", () => {
