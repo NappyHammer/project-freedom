@@ -49,3 +49,28 @@ Optional bounded overrides:
 | `FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS` | 512 | 1–4096, no greater than the generation cap |
 
 Invalid, partial, relative-path, or out-of-range configuration stops startup rather than silently falling back to a hosted provider. The license identifier is an audit record supplied by the operator; it does not establish that a model's license permits a particular use.
+
+### Windows PowerShell example
+
+From the repository root, set the model path and its reviewed license record before launching the desktop host:
+
+```powershell
+$env:FREEDOM_GGUF_MODEL_PATH = "C:\\Models\\your-model.gguf"
+$env:FREEDOM_GGUF_LICENSE_ID = "<verified model license identifier>"
+$env:FREEDOM_INDEPENDENCE_MODE = "1"
+$env:FREEDOM_GRANTED_PERMISSIONS = "agent.tasks.run,memory.notes.read,memory.notes.write"
+npm run desktop:start
+```
+
+The host loads only that selected local file. It does not download model weights, discover a remote endpoint, or silently switch to hosted inference. The license value is an operator-supplied audit record, not legal verification.
+
+To enable the optional project-development workflow, explicitly select a project directory and grant its separate permissions:
+
+```powershell
+$env:FREEDOM_PROJECT_DIRECTORY = "C:\\src\\your-project"
+$env:FREEDOM_GRANTED_PERMISSIONS += ",development.inspect,development.patch,development.verify,development.cycle"
+npm run desktop:start
+```
+
+This enables the registered inspect/patch/verify/improvement workflow only when the local model and OS sandbox adapter are available. It still does not authorize production deployment, access to credentials, billing, or bypassing repository approval controls. Review each generated patch and verification result before applying it to a real project.
+
