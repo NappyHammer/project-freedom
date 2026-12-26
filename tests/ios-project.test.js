@@ -56,6 +56,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /proxy\.scrollTo\("conversation-bottom", anchor: \.bottom\)/);
   assert.match(app, /accessibilityHint\("Opens the iOS Files picker for Downloads, iCloud Drive, and other locations\."\)/);
   assert.match(app, /accessibilityHint\("Opens your iPhone photo library/);
+  assert.match(app, /original images are never uploaded[\\s\\S]*?Choose a local model for private follow-up reasoning/);
   assert.match(app, /import PDFKit/);
   assert.match(app, /private func extractPDFText/);
   const photoImporter = app.slice(app.indexOf('private func importPhotos('), app.indexOf('private enum PhotoAnalysisError'));
