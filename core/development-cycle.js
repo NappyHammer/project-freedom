@@ -56,6 +56,8 @@ export async function runDevelopmentCycle({ task, stages } = {}) {
   const decision = evaluateImprovementProposal({
     objective: candidate?.objective || outputs.diagnose.objective,
     evidence: inspection.evidence,
+    taskCategory: candidate?.taskCategory,
+    patchSha256: candidate?.patchSha256,
     changedFiles: candidate?.changedFiles,
     tests: verification.tests,
     metrics: measurement.metrics
@@ -78,6 +80,8 @@ export async function runDevelopmentCycle({ task, stages } = {}) {
     proposal: {
       objective: candidate.objective || outputs.diagnose.objective,
       rationale: outputs.diagnose.rationale || "",
+      taskCategory: candidate.taskCategory,
+      patchSha256: candidate.patchSha256.toLowerCase(),
       evidence: inspection.evidence,
       changedFiles: candidate.changedFiles,
       tests: verification.tests,

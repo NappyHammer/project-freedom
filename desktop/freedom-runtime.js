@@ -273,7 +273,42 @@ export function createFreedomDesktopRuntime({
           ...developmentStages,
           verify: context => developmentStages.verify({ ...context, sandbox })
         };
-        return runDevelopmentCycle({ task: input.task, stages });
+        const result = await runDevelopmentCycle({ task: input.task, stages });
+        if (result.status !== "reviewable") return result;
+        try {
+          const record = await learning.append({
+            taskCategory: result.proposal.taskCategory,
+            patchSha256: result.proposal.patchSha256,
+            changedFiles: result.proposal.changedFiles.length,
+            testsPassed: result.proposal.tests.length,
+            testsFailed: 0,
+            baselineScore: result.proposal.metrics.baseline,
+            candidateScore: result.proposal.metrics.candidate,
+            outcome: "accepted_for_review",
+            reasonCode: "success"
+          });
+          return {
+            ...result,
+            learningRecord: { id: record.id, hash: record.hash },
+            audit: [...result.audit, {
+              stage: "learning",
+              status: "passed",
+              detail: "Structured review outcome was persisted to the local hash-chained learning store."
+            }]
+          };
+        } catch {
+          return {
+            status: "blocked",
+            stage: "learning",
+            reason: "The reviewable proposal could not be persisted to the local development learning store.",
+            applyAuthorized: false,
+            audit: [...result.audit, {
+              stage: "learning",
+              status: "failed",
+              detail: "Local learning-record persistence failed; no reviewable proposal was returned."
+            }]
+          };
+        }
       },
       validateOutput(output) {
         return !!output && (

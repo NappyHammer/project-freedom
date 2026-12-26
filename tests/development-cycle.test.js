@@ -7,7 +7,12 @@ function adapters(overrides = {}) {
   const stages = {
     inspect: async () => { calls.push("inspect"); return { ok: true, evidence: "Baseline benchmark reproduced 4 planning failures across 20 tasks.", baseline: 0.7 }; },
     diagnose: async () => { calls.push("diagnose"); return { ok: true, objective: "Improve multi-step planning reliability.", rationale: "Failures cluster around dependency ordering." }; },
-    propose: async () => { calls.push("propose"); return { ok: true, proposal: { objective: "Improve multi-step planning reliability.", changedFiles: [{ path: "core/planner.js", additions: 12, deletions: 3 }] } }; },
+    propose: async () => { calls.push("propose"); return { ok: true, proposal: {
+      objective: "Improve multi-step planning reliability.",
+      taskCategory: "reliability",
+      patchSha256: "b".repeat(64),
+      changedFiles: [{ path: "core/planner.js", additions: 12, deletions: 3 }]
+    } }; },
     verify: async () => { calls.push("verify"); return { ok: true, tests: [{ name: "planner regression suite", status: "passed" }] }; },
     measure: async () => { calls.push("measure"); return { ok: true, metrics: { baseline: 0.7, candidate: 0.8 } }; },
     ...overrides
@@ -20,6 +25,8 @@ test("runs the complete cycle and produces a review-only proposal", async () => 
   const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
   assert.equal(result.status, "reviewable");
   assert.equal(result.applyAuthorized, false);
+  assert.equal(result.proposal.taskCategory, "reliability");
+  assert.equal(result.proposal.patchSha256, "b".repeat(64));
   assert.deepEqual(calls, ["inspect", "diagnose", "propose", "verify", "measure"]);
   assert.equal(result.audit.length, 6);
 });

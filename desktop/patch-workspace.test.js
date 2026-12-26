@@ -20,9 +20,20 @@ test("creates an isolated copy and leaves the selected project unchanged", async
   assert.equal(await workspace.readFile("core/engine.js"), "export const value = 1;\n");
   await workspace.writeFile("core/engine.js", "export const value = 2;\n");
   assert.equal(await fs.readFile(path.join(project, "core", "engine.js"), "utf8"), "export const value = 1;\n");
-  assert.deepEqual(await workspace.listChanges(), [{
-    path: "core/engine.js", additions: 1, deletions: 1, created: false
-  }]);
+  const changes = await workspace.listChanges();
+  assert.deepEqual({
+    path: changes[0].path,
+    additions: changes[0].additions,
+    deletions: changes[0].deletions,
+    created: changes[0].created
+  }, { path: "core/engine.js", additions: 1, deletions: 1, created: false });
+  assert.match(changes[0].beforeHash, /^[a-f0-9]{64}$/);
+  assert.match(changes[0].afterHash, /^[a-f0-9]{64}$/);
+  const fingerprint = await workspace.patchFingerprint();
+  assert.match(fingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(await workspace.patchFingerprint(), fingerprint);
+  await workspace.writeFile("core/engine.js", "export const value = 3;\\n");
+  assert.notEqual(await workspace.patchFingerprint(), fingerprint);
 });
 
 test("blocks traversal, secret paths, and protected project controls", async t => {

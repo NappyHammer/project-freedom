@@ -5,6 +5,8 @@ import { evaluateImprovementProposal } from "../core/self-improvement-policy.js"
 function proposal(overrides = {}) {
   return {
     objective: "Improve task planning success rate on multi-step coding prompts.",
+    taskCategory: "coding",
+    patchSha256: "a".repeat(64),
     evidence: "The versioned planning benchmark reproduced 8 failures across 40 tasks.",
     changedFiles: [{ path: "core/task-planner.js", additions: 24, deletions: 6 }],
     tests: [{ name: "planning regression suite", status: "passed" }],
@@ -18,6 +20,12 @@ test("eligible improvement is reviewable but never self-authorizes application",
   assert.equal(result.eligibleForReview, true);
   assert.equal(result.applyAuthorized, false);
   assert.equal(result.summary.candidateMetric, 0.78);
+});
+
+test("requires a supported category and a valid patch fingerprint", () => {
+  assert.equal(evaluateImprovementProposal(proposal({ taskCategory: "unknown" })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({ patchSha256: "not-a-hash" })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({ metrics: { baseline: 1.1, candidate: 1.2 } })).eligibleForReview, false);
 });
 
 test("rejects changes to protected security, workflow, dependency, and credential paths", () => {

@@ -170,7 +170,13 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
       throw new Error("Patch exceeds the 12-file or 2,000-changed-line workspace limit.");
     }
     await fs.writeFile(target, content, { mode: 0o600 });
-    return { path: relative, ...changes, created: !existed };
+    return {
+      path: relative,
+      ...changes,
+      created: !existed,
+      beforeHash: before === null ? (baseline.get(relative) ?? null) : digest(before),
+      afterHash: digest(content)
+    };
   }
   async function listChanges() {
     assertOpen();
@@ -193,14 +199,37 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
         const original = await findOriginal(relative);
         if (original !== null) {
           const diff = changeLines(original, "");
-          changed.push({ path: relative, ...diff, deleted: true });
+          changed.push({
+            path: relative, ...diff, deleted: true,
+            beforeHash: baseline.get(relative) ?? digest(original),
+            afterHash: null
+          });
         }
         continue;
       }
       const original = await findOriginal(relative);
-      if (original !== content) changed.push({ path: relative, ...changeLines(original ?? "", content), created: original === null });
+      if (original !== content) changed.push({
+        path: relative,
+        ...changeLines(original ?? "", content),
+        created: original === null,
+        beforeHash: original === null ? null : (baseline.get(relative) ?? digest(original)),
+        afterHash: digest(content)
+      });
     }
     return changed;
+  }
+  async function patchFingerprint() {
+    const changes = await listChanges();
+    const canonical = changes.map(change => ({
+      path: change.path,
+      additions: change.additions,
+      deletions: change.deletions,
+      created: change.created === true,
+      deleted: change.deleted === true,
+      beforeHash: change.beforeHash ?? null,
+      afterHash: change.afterHash ?? null
+    }));
+    return digest(JSON.stringify(canonical));
   }
   async function findOriginal(relative) {
     if (!baseline.has(relative)) return null;
@@ -221,6 +250,7 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
     async readFile(relative) { return readFile(relative); },
     async writeFile(relative, content) { return writeFile(relative, content); },
     async listChanges() { return listChanges(); },
+    async patchFingerprint() { return patchFingerprint(); },
     async close() {
       if (closed) return;
       closed = true;

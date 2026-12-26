@@ -8,6 +8,7 @@
 
 const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
+const TASK_CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
 const PROTECTED_PATHS = [
   /^\.github\/workflows\//,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
@@ -22,8 +23,8 @@ function safeRelativePath(value) {
   return parts.every(part => part && part !== "." && part !== "..");
 }
 
-function finiteNonNegative(value) {
-  return Number.isFinite(value) && value >= 0;
+function finiteScore(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 /**
@@ -42,6 +43,12 @@ export function evaluateImprovementProposal(proposal = {}) {
   }
   if (typeof proposal.evidence !== "string" || proposal.evidence.trim().length < 20) {
     return reject("Reproducible evidence for the problem is required.");
+  }
+  if (!TASK_CATEGORIES.has(proposal.taskCategory)) {
+    return reject("A supported development task category is required.");
+  }
+  if (typeof proposal.patchSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(proposal.patchSha256)) {
+    return reject("A SHA-256 fingerprint of the proposed patch is required.");
   }
   if (!Array.isArray(proposal.changedFiles) || proposal.changedFiles.length < 1 ||
       proposal.changedFiles.length > MAX_FILES) {
@@ -73,8 +80,8 @@ export function evaluateImprovementProposal(proposal = {}) {
   }
 
   const metrics = proposal.metrics;
-  if (!metrics || !finiteNonNegative(metrics.baseline) ||
-      !finiteNonNegative(metrics.candidate) || metrics.candidate < metrics.baseline) {
+  if (!metrics || !finiteScore(metrics.baseline) ||
+      !finiteScore(metrics.candidate) || metrics.candidate < metrics.baseline) {
     return reject("Measured candidate quality must be at least the baseline.");
   }
 
@@ -86,6 +93,8 @@ export function evaluateImprovementProposal(proposal = {}) {
       changedFiles: proposal.changedFiles.length,
       changedLines,
       passingTests: proposal.tests.length,
+      taskCategory: proposal.taskCategory,
+      patchSha256: proposal.patchSha256.toLowerCase(),
       baselineMetric: metrics.baseline,
       candidateMetric: metrics.candidate
     }

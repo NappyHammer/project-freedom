@@ -442,6 +442,8 @@ test("development cycle is permission-gated, sandbox-required, and proposal-only
         ok: true,
         proposal: {
           objective: "Improve tokenizer path performance",
+          taskCategory: "performance",
+          patchSha256: "c".repeat(64),
           changedFiles: [{ path: "ios/Sources/FreedomCore/Tokenizer.swift", additions: 8, deletions: 3 }]
         }
       };
@@ -493,6 +495,13 @@ test("development cycle is permission-gated, sandbox-required, and proposal-only
     assert.equal(result.steps[0].output.status, "reviewable");
     assert.equal(result.steps[0].output.applyAuthorized, false);
     assert.equal(result.steps[0].output.proposal.changedFiles.length, 1);
+    assert.equal(result.steps[0].output.learningRecord.hash.length, 64);
+    const records = await runtime.learning.list();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].taskCategory, "performance");
+    assert.equal(records[0].patchSha256, "c".repeat(64));
+    assert.equal(records[0].outcome, "accepted_for_review");
+    assert.equal(Object.hasOwn(records[0], "prompt"), false);
   });
 });
 
