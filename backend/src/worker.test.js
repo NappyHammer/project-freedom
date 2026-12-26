@@ -2474,3 +2474,129 @@ test("cloud conversation storage refuses overflow instead of silently pruning ol
   assert.equal(conversations.conversations.length, 50);
   assert.ok(conversations.conversations.some(item => item.id === "thread_0"));
 });
+
+test("Firebase-authenticated PWA requests are isolated by verified user identity", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  Object.assign(jwk, { kid: "firebase-isolation-key", use: "sig", alg: "RS256", key_ops: ["verify"] });
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("securetoken@system.gserviceaccount.com")) {
+      return new Response(JSON.stringify({ keys: [jwk] }), {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" }
+      });
+    }
+    return originalFetch(input, init);
+  };
+
+  try {
+    const env = environment();
+    delete env.FREEDOM_ENABLE_SINGLE_USER_PROTOTYPE;
+    delete env.FREEDOM_API_TOKEN;
+    env.FIREBASE_PROJECT_ID = "freedom-firebase-12345";
+    env.FIREBASE_ALLOWED_EMAILS = "alice@example.test,bob@example.test";
+    env.FREEDOM_STATE = new MemoryNamespace();
+    const now = Math.floor(Date.now() / 1000);
+    const makeFirebaseToken = (userId, email) => createAccessToken(keys.privateKey, {
+      iss: "https://securetoken.google.com/" + env.FIREBASE_PROJECT_ID,
+      aud: env.FIREBASE_PROJECT_ID,
+      sub: userId,
+      user_id: userId,
+      iat: now - 10,
+      exp: now + 3500,
+      auth_time: now - 20,
+      email,
+      email_verified: true,
+      firebase: { sign_in_provider: "password" }
+    }, "firebase-isolation-key");
+
+    const aliceToken = await makeFirebaseToken("firebase-alice", "alice@example.test");
+    const bobToken = await makeFirebaseToken("firebase-bob", "bob@example.test");
+    const deniedToken = await makeFirebaseToken("firebase-charlie", "charlie@example.test");
+
+    const unauthenticated = await call(env, "/tasks", { origin: env.FREEDOM_APP_ORIGIN });
+    assert.equal(unauthenticated.response.status, 401);
+
+    const badOrigin = await call(env, "/tasks", {
+      token: aliceToken, origin: "https://attacker.example"
+    });
+    assert.equal(badOrigin.response.status, 403);
+
+    const deniedEmail = await call(env, "/tasks", {
+      token: deniedToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(deniedEmail.response.status, 403);
+
+    const aliceCreated = await call(env, "/tasks", {
+      method: "POST", token: aliceToken, origin: env.FREEDOM_APP_ORIGIN,
+      body: { title: "Alice private task" }
+    });
+    const bobCreated = await call(env, "/tasks", {
+      method: "POST", token: bobToken, origin: env.FREEDOM_APP_ORIGIN,
+      body: { title: "Bob private task" }
+    });
+    assert.equal(aliceCreated.response.status, 201);
+    assert.equal(bobCreated.response.status, 201);
+    const aliceTaskId = aliceCreated.data.task.id;
+    const bobTaskId = bobCreated.data.task.id;
+
+    const aliceTasks = await call(env, "/tasks", { token: aliceToken, origin: env.FREEDOM_APP_ORIGIN });
+    const bobTasks = await call(env, "/tasks", { token: bobToken, origin: env.FREEDOM_APP_ORIGIN });
+    assert.deepEqual(aliceTasks.data.tasks.map(task => task.id), [aliceTaskId]);
+    assert.deepEqual(bobTasks.data.tasks.map(task => task.id), [bobTaskId]);
+
+    const crossUserApproval = await call(env, "/tasks/" + aliceTaskId + "/approve", {
+      method: "POST", token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(crossUserApproval.response.status, 404);
+
+    const ownApproval = await call(env, "/tasks/" + aliceTaskId + "/approve", {
+      method: "POST", token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(ownApproval.response.status, 200);
+    const bobTasksAfter = await call(env, "/tasks", { token: bobToken, origin: env.FREEDOM_APP_ORIGIN });
+    assert.deepEqual(bobTasksAfter.data.tasks.map(task => task.id), [bobTaskId]);
+
+    const aliceHistorySaved = await call(env, "/agent/history", {
+      method: "POST", token: aliceToken, origin: env.FREEDOM_APP_ORIGIN,
+      body: {
+        conversationId: "alice-private-thread",
+        messages: [{ role: "user", content: "Alice private conversation history." }]
+      }
+    });
+    assert.equal(aliceHistorySaved.response.status, 200);
+    const aliceHistory = await call(env, "/agent/history?conversationId=alice-private-thread", {
+      token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    const bobHistory = await call(env, "/agent/history?conversationId=alice-private-thread", {
+      token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(aliceHistory.data.messages[0].content, "Alice private conversation history.");
+    assert.deepEqual(bobHistory.data.messages, []);
+
+    const aliceConversations = await call(env, "/agent/conversations", {
+      token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    const bobConversations = await call(env, "/agent/conversations", {
+      token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.deepEqual(aliceConversations.data.conversations.map(item => item.id), ["alice-private-thread"]);
+    assert.deepEqual(bobConversations.data.conversations, []);
+
+    const crossUserDelete = await call(env, "/agent/conversations/alice-private-thread", {
+      method: "DELETE", token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(crossUserDelete.response.status, 404);
+    const aliceHistoryAfterDelete = await call(env, "/agent/history?conversationId=alice-private-thread", {
+      token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(aliceHistoryAfterDelete.data.messages[0].content, "Alice private conversation history.");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
