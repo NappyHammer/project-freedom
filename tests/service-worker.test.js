@@ -86,6 +86,7 @@ test("install precaches the current shell and activates only after all assets ar
   assert.equal(harness.skippedWaiting, true);
   const cache = harness.cacheStore.get(CACHE_NAME);
   assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
+  assert.ok(cache.precachedFiles.includes("./firebase-config.js"));
   assert.ok(cache.precachedFiles.includes("./core/verified-module.js"));
   assert.ok(cache.precachedFiles.includes("./vendor/webllm-runtime.json"));
   assert.ok(!cache.precachedFiles.includes("./vendor/webllm-runtime.js"), "large runtime bundle is cached lazily on first model load");
