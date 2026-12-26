@@ -5,7 +5,7 @@ import Foundation
 public enum FreedomQ4MatrixVector {
     private static let blockElements = 32
 
-    private static func blockBytes(for type: Int) throws -> Int {
+    private static func blockBytes(for type: UInt32) throws -> Int {
         switch type {
         case 2: return 18 // FP16 d + 16 packed nibbles
         case 3: return 20 // FP16 d + FP16 m + 16 packed nibbles
@@ -52,7 +52,7 @@ public enum FreedomQ4MatrixVector {
         _ data: Data,
         block: Int,
         index: Int,
-        type: Int
+        type: UInt32
     ) throws -> Float {
         let scale = try half(data, at: block)
         let minimum: Float
