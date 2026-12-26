@@ -27,7 +27,7 @@ test("verified runtime loader rejects altered bytes and altered release metadata
   const bytes = Buffer.from("export const runtimeMarker = true;");
   const manifest = manifestFor(bytes);
   await assert.rejects(
-    verifyRuntimeBytes(Buffer.from("export const runtimeMarker = false;"), manifest, webcrypto),
+    verifyRuntimeBytes(Buffer.from("export const runtimeMarker = fals;"), manifest, webcrypto),
     /integrity verification failed/
   );
   await assert.rejects(
@@ -63,7 +63,7 @@ test("runtime loader refuses to import a tampered bundle", async () => {
   const imported = [];
   const fetchImpl = async url => url.pathname.endsWith(".json")
     ? new Response(JSON.stringify(manifest), { status: 200 })
-    : new Response("tampered bytes", { status: 200 });
+    : new Response("trusteD bytes", { status: 200 });
   await assert.rejects(loadVerifiedWebLLM({
     fetchImpl,
     cryptoProvider: webcrypto,
