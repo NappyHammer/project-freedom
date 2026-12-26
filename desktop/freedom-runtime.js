@@ -264,7 +264,7 @@ export function createFreedomDesktopRuntime({
       tasks: ["development.cycle.run"],
       permissions: ["development.cycle"],
       description: "Run a bounded inspect-diagnose-propose-verify-measure cycle. It can produce reviewable proposals only; it cannot apply patches, merge, or deploy.",
-      inputHint: "{ task: string }",
+      inputHint: "{ task: string, taskCategory?: coding|testing|performance|reliability|documentation }",
       async checkAvailability() {
         const stageNames = ["inspect", "diagnose", "propose", "verify", "measure"];
         const stagesReady = developmentStages &&
@@ -280,21 +280,26 @@ export function createFreedomDesktopRuntime({
         }
         return { available: true };
       },
-      async execute(input) {
+      async execute(input, { signal } = {}) {
+        const categories = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
         if (!input || typeof input !== "object" || Array.isArray(input) ||
-            Object.keys(input).some(key => key !== "task") ||
-            typeof input.task !== "string" || input.task.trim().length < 8) {
-          throw new TypeError("A concrete development-cycle task is required.");
+            Object.keys(input).some(key => !["task", "taskCategory"].includes(key)) ||
+            typeof input.task !== "string" || input.task.trim().length < 8 ||
+            (input.taskCategory !== undefined && !categories.has(input.taskCategory))) {
+          throw new TypeError("A concrete development-cycle task and supported optional category are required.");
         }
         const stages = {
           ...developmentStages,
           verify: context => developmentStages.verify({ ...context, sandbox })
         };
         try {
-          const result = await runDevelopmentCycle({ task: input.task, stages });
-          if (result.status !== "reviewable") return result;
-          try {
-          const record = await learning.append({
+          const result = await runDevelopmentCycle({
+            task: input.task,
+            taskCategory: input.taskCategory,
+            stages,
+            signal
+          });
+          const context = result.proposal ? {
             taskCategory: result.proposal.taskCategory,
             patchSha256: result.proposal.patchSha256,
             changedFiles: result.proposal.changedFiles.length,
@@ -303,31 +308,60 @@ export function createFreedomDesktopRuntime({
             baselineScore: result.proposal.metrics.kind === "benchmark"
               ? result.proposal.metrics.baseline : null,
             candidateScore: result.proposal.metrics.kind === "benchmark"
-              ? result.proposal.metrics.candidate : null,
-            outcome: "accepted_for_review",
-            reasonCode: "success"
-          });
-          return {
-            ...result,
-            learningRecord: { id: record.id, hash: record.hash },
-            audit: [...result.audit, {
+              ? result.proposal.metrics.candidate : null
+          } : (result.learningContext || {});
+          const isReviewable = result.status === "reviewable";
+          const reasonCode = isReviewable ? "success"
+            : result.status === "cancelled" ? "cancelled"
+            : result.stage === "verify" ? "test_failure"
+            : result.stage === "policy" && /regressed/i.test(result.reason || "") ? "regression"
+            : result.stage === "policy" ? "policy_block" : "manual_review";
+          const outcome = isReviewable ? "accepted_for_review"
+            : result.status === "cancelled" ? "abandoned"
+            : ["verify", "policy"].includes(result.stage) ? "rejected" : "abandoned";
+          try {
+            const record = await learning.append({
+              taskCategory: context.taskCategory || input.taskCategory || "coding",
+              patchSha256: context.patchSha256 ?? null,
+              changedFiles: context.changedFiles ?? 0,
+              testsPassed: context.testsPassed ?? null,
+              testsFailed: context.testsFailed ?? null,
+              baselineScore: context.baselineScore ?? null,
+              candidateScore: context.candidateScore ?? null,
+              outcome,
+              reasonCode
+            });
+            return {
+              ...result,
+              learningRecord: { id: record.id, hash: record.hash },
+              audit: [...result.audit, {
+                stage: "learning",
+                status: "passed",
+                detail: "Structured development outcome was persisted without prompts, source contents, or diffs."
+              }]
+            };
+          } catch {
+            if (!isReviewable) {
+              return {
+                ...result,
+                audit: [...result.audit, {
+                  stage: "learning",
+                  status: "failed",
+                  detail: "The structured outcome could not be persisted; no sensitive task content was retained."
+                }]
+              };
+            }
+            return {
+              status: "blocked",
               stage: "learning",
-              status: "passed",
-              detail: "Structured review outcome was persisted to the local hash-chained learning store."
-            }]
-          };
-        } catch {
-          return {
-            status: "blocked",
-            stage: "learning",
-            reason: "The reviewable proposal could not be persisted to the local development learning store.",
-            applyAuthorized: false,
-            audit: [...result.audit, {
-              stage: "learning",
-              status: "failed",
-              detail: "Local learning-record persistence failed; no reviewable proposal was returned."
-            }]
-          };
+              reason: "The reviewable proposal could not be persisted to the local development learning store.",
+              applyAuthorized: false,
+              audit: [...result.audit, {
+                stage: "learning",
+                status: "failed",
+                detail: "Local learning-record persistence failed; no reviewable proposal was returned."
+              }]
+            };
           }
         } finally {
           if (typeof developmentStages.cleanup === "function") {

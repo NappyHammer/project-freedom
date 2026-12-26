@@ -525,6 +525,63 @@ test("development cycle is permission-gated, sandbox-required, and proposal-only
   });
 });
 
+test("records failed verification outcomes without storing task text", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-cycle-failure-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await writeFile(path.join(project, "engine.js"), "export const value = 1;\\n");
+  const stages = {
+    async inspect() {
+      return { ok: true, evidence: "A repeatable regression is reproduced in the local test suite." };
+    },
+    async diagnose() {
+      return { ok: true, objective: "Improve regression reliability", rationale: "Isolate the failure." };
+    },
+    async propose() {
+      return { ok: true, proposal: {
+        objective: "Improve regression reliability",
+        taskCategory: "testing",
+        patchSha256: "d".repeat(64),
+        changedFiles: [{ path: "engine.js", additions: 1, deletions: 1 }]
+      }};
+    },
+    async verify() { return { ok: false, reason: "A regression test failed." }; },
+    async measure() { throw new Error("Measure must not run after a failed verification."); }
+  };
+  const sandbox = { isolation: "os-sandbox", async run() {
+    return { exitCode: 0, timedOut: false, stdout: "", stderr: "" };
+  } };
+  await withRuntime({
+    projectDirectory: project,
+    developmentStages: stages,
+    sandbox,
+    grantedPermissions: ["development.cycle"]
+  }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime),
+      body: JSON.stringify({ plan: [{
+        id: "failed-cycle",
+        capabilityId: "development.improvement.cycle",
+        task: "development.cycle.run",
+        input: { task: "Improve regression reliability", taskCategory: "testing" }
+      }] })
+    });
+    const result = await response.json();
+    assert.equal(result.steps[0].output.status, "blocked");
+    assert.equal(result.steps[0].output.learningRecord.hash.length, 64);
+    const records = await runtime.learning.list();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].taskCategory, "testing");
+    assert.equal(records[0].patchSha256, "d".repeat(64));
+    assert.equal(records[0].changedFiles, 1);
+    assert.equal(records[0].testsPassed, null);
+    assert.equal(records[0].testsFailed, null);
+    assert.equal(records[0].outcome, "rejected");
+    assert.equal(records[0].reasonCode, "test_failure");
+    assert.equal(JSON.stringify(records).includes("Improve regression reliability"), false);
+  });
+});
+
 test("development cycle stays unavailable when its sandbox or trusted stages are missing", async t => {
   const project = await mkdtemp(path.join(os.tmpdir(), "freedom-cycle-project-"));
   t.after(() => rm(project, { recursive: true, force: true }));

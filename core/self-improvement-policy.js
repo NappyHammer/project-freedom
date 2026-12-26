@@ -89,6 +89,10 @@ export function evaluateImprovementProposal(proposal = {}) {
     metrics.candidate >= metrics.baseline;
   const verificationPassed = metrics?.kind === "verification" &&
     metrics.baselinePassed === true && metrics.candidatePassed === true;
+  if (metrics?.kind === "benchmark" && finiteScore(metrics.baseline) &&
+      finiteScore(metrics.candidate) && metrics.candidate < metrics.baseline) {
+    return reject("Candidate benchmark regressed against baseline.");
+  }
   if (!benchmarkPassed && !verificationPassed) {
     return reject("A valid non-regression verification or a benchmark no worse than baseline is required.");
   }

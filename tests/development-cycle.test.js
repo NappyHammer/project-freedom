@@ -22,7 +22,11 @@ function adapters(overrides = {}) {
 
 test("runs the complete cycle and produces a review-only proposal", async () => {
   const { stages, calls } = adapters();
-  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  const result = await runDevelopmentCycle({
+    task: "Improve multi-step planning reliability",
+    taskCategory: "reliability",
+    stages
+  });
   assert.equal(result.status, "reviewable");
   assert.equal(result.applyAuthorized, false);
   assert.equal(result.proposal.taskCategory, "reliability");
@@ -38,6 +42,10 @@ test("stops immediately when a stage does not pass", async () => {
   const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
   assert.equal(result.status, "blocked");
   assert.equal(result.stage, "verify");
+  assert.equal(result.learningContext.taskCategory, "reliability");
+  assert.equal(result.learningContext.patchSha256, "b".repeat(64));
+  assert.equal(result.learningContext.testsPassed, null);
+  assert.equal(result.learningContext.testsFailed, null);
   assert.deepEqual(calls, ["inspect", "diagnose", "propose", "verify"]);
 });
 
@@ -49,6 +57,9 @@ test("blocks a measured regression", async () => {
   assert.equal(result.status, "blocked");
   assert.equal(result.stage, "policy");
   assert.equal(result.audit.at(-1).status, "rejected");
+  assert.equal(result.learningContext.patchSha256, "b".repeat(64));
+  assert.equal(result.learningContext.baselineScore, 0.8);
+  assert.equal(result.learningContext.candidateScore, 0.7);
 });
 
 test("does not preserve exception details from stage adapters", async () => {
