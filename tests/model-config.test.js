@@ -274,10 +274,10 @@ test("Firebase client configuration is bundled and restored automatically by the
   assert.match(config, /project-freedom-6fc98/);
   assert.match(config, /1:485404431951:web:5cd8c9adf31063df847c3a/);
   const { firebaseConfig } = await import("../firebase-config.js");
-  assert.match(firebaseConfig.apiKey, /^AIza[\\w-]{20,}$/);
-  assert.match(firebaseConfig.appId, /^\\d+:\\w+:web:[\\w-]+$/i);
-  assert.ok(app.includes(String.raw`!/^AIza[\\w-]{20,}$/.test(config.apiKey)`));
-  assert.ok(app.includes(String.raw`!/ ^\\d+:\\w+:web:[\\w-]+$/i.test(config.appId)`.replace("!/ ^", "!/^")));
+  assert.match(firebaseConfig.apiKey, /^AIza[\w-]{20,}$/);
+  assert.match(firebaseConfig.appId, /^\d+:\w+:web:[\w-]+$/i);
+  assert.ok(app.includes(String.raw`!/^AIza[\w-]{20,}$/.test(config.apiKey)`));
+  assert.ok(app.includes(String.raw`!/ ^\d+:\w+:web:[\w-]+$/i.test(config.appId)`.replace("!/ ^", "!/^")));
   assert.doesNotMatch(html, /id="firebase-(?:project-id|api-key|app-id|auth-domain|configure)"/);
   assert.match(html, /Firebase is configured automatically for Project Freedom/);
   assert.match(serviceWorker, /firebase-config\.js/);
