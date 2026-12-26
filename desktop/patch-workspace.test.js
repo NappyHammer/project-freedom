@@ -140,6 +140,8 @@ test("rejects workspace parents inside the selected project", async t => {
 test("does not copy or expose authentication, Worker, deployment, or capability controls", async t => {
   const project = await fixture(t);
   const protectedFiles = [
+    "scripts/validate-self-improvement-patch.js",
+    "tests/self-improvement-patch.test.js",
     "backend/src/worker.js",
     "backend/src/firebase-auth.js",
     "backend/wrangler.toml",
