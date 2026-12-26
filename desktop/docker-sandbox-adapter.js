@@ -26,8 +26,9 @@ function validateRequest(request) {
   if (!request || typeof request !== "object" ||
       typeof request.cwd !== "string" || !path.isAbsolute(request.cwd) ||
       request.filesystemScope !== request.cwd ||
-      !Array.isArray(request.writablePaths) ||
-      request.writablePaths.length !== 1 || request.writablePaths[0] !== request.cwd ||
+      !Array.isArray(request.readOnlyPaths) ||
+      request.readOnlyPaths.length !== 1 || request.readOnlyPaths[0] !== request.cwd ||
+      !Array.isArray(request.writablePaths) || request.writablePaths.length !== 0 ||
       request.networkAccess !== false ||
       !request.environment || typeof request.environment !== "object" ||
       Object.keys(request.environment).length !== 0 ||
@@ -42,10 +43,13 @@ function validateRequest(request) {
 
   const executable = path.basename(request.executable).toLowerCase();
   if (executable === "swift") {
-    if (request.args.length !== 3 ||
+    if (request.args.length !== 6 ||
         request.args[0] !== "test" ||
         request.args[1] !== "--package-path" ||
-        request.args[2] !== "ios") {
+        request.args[2] !== "ios" ||
+        request.args[3] !== "--disable-automatic-resolution" ||
+        request.args[4] !== "--scratch-path" ||
+        request.args[5] !== "/build") {
       throw new TypeError("Docker sandbox accepts only the fixed Swift package test command.");
     }
     if (request.signal && typeof request.signal.addEventListener !== "function") {
@@ -71,16 +75,19 @@ function validateRequest(request) {
   return { executable: "node", commandArgs: request.args };
 }
 
-function boundedCapture() {
+function boundedCapture(limit = MAX_OUTPUT_BYTES) {
   const chunks = [];
-  const marker = "\n[container output truncated]";
+  const marker = "\n[container output truncated]".slice(0, Math.min(
+    limit, Buffer.byteLength("\n[container output truncated]")
+  ));
   const markerBytes = Buffer.byteLength(marker);
+  const contentLimit = Math.max(0, limit - markerBytes);
   let bytes = 0;
   let truncated = false;
   return {
     push(chunk) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      const remaining = MAX_OUTPUT_BYTES - markerBytes - bytes;
+      const remaining = contentLimit - bytes;
       if (remaining <= 0) {
         truncated = true;
         return;
@@ -111,8 +118,8 @@ function runProcess(spawnProcess, executable, args, options) {
       return;
     }
 
-    const stdout = boundedCapture();
-    const stderr = boundedCapture();
+    const stdout = boundedCapture(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
+    const stderr = boundedCapture(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
     let settled = false;
     let timedOut = false;
     let cancelled = false;
@@ -287,8 +294,9 @@ export function createDockerSandboxAdapter({
         "--ulimit=nofile=256:256",
         "--stop-timeout=1",
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
+        ...(executable === "swift" ? ["--tmpfs=/build:rw,nosuid,nodev,size=512m"] : []),
         ...user,
-        "--mount", `type=bind,source=${workspaceRoot},target=/workspace`,
+        "--mount", `type=bind,source=${workspaceRoot},target=/workspace,readonly`,
         "--workdir=/workspace",
         "--env=HOME=/tmp",
         "--env=TMPDIR=/tmp",
@@ -300,6 +308,7 @@ export function createDockerSandboxAdapter({
 
       const result = await runProcess(spawnProcess, dockerExecutable, args, {
         timeoutMs: request.timeoutMs,
+        maxOutputBytes: request.maxOutputBytes,
         signal: request.signal,
         onTerminate: async () => {
           await runProcess(

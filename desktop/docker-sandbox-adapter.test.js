@@ -60,10 +60,11 @@ test("accepts only the fixed Swift package test command", async t => {
   const sandbox = createDockerSandboxAdapter({ image, swiftImage, spawnProcess: fake.spawnProcess });
   const result = await sandbox.run({
     executable: "swift",
-    args: ["test", "--package-path", "ios"],
+    args: ["test", "--package-path", "ios", "--disable-automatic-resolution", "--scratch-path", "/build"],
     cwd: workspace.root,
     filesystemScope: workspace.root,
-    writablePaths: [workspace.root],
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
     networkAccess: false,
     environment: {},
     timeoutMs: 120_000,
@@ -124,7 +125,8 @@ test("runs the fixed verification command in a locked-down, networkless containe
     args: ["--test", "tests/engine.test.js"],
     cwd: workspace.root,
     filesystemScope: workspace.root,
-    writablePaths: [workspace.root],
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
     networkAccess: false,
     environment: {},
     timeoutMs: 120_000,
@@ -153,8 +155,9 @@ test("runs the fixed verification command in a locked-down, networkless containe
     "tests/engine.test.js"
   ]) assert.ok(call.args.includes(flag), "missing Docker isolation flag: " + flag);
   assert.ok(call.args.includes("--mount"));
+  assert.ok(call.args.includes("--tmpfs=/build:rw,nosuid,nodev,size=512m"));
   const canonicalRoot = await fs.realpath(workspace.root);
-  assert.ok(call.args.includes("type=bind,source=" + canonicalRoot + ",target=/workspace"));
+  assert.ok(call.args.includes("type=bind,source=" + canonicalRoot + ",target=/workspace,readonly"));
   assert.equal(call.args.includes("--privileged"), false);
   assert.equal(call.args.some(value => value.includes("docker.sock")), false);
 });
@@ -169,14 +172,17 @@ test("rejects network, extra writable paths, arbitrary commands and unsafe paths
     args: ["--test", "tests/engine.test.js"],
     cwd: workspace.root,
     filesystemScope: workspace.root,
-    writablePaths: [workspace.root],
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
     networkAccess: false,
     environment: {},
     timeoutMs: 5_000,
     maxOutputBytes: 64 * 1024
   };
   await assert.rejects(() => sandbox.run({ ...base, networkAccess: true }), /bounded, workspace-scoped/);
+  await assert.rejects(() => sandbox.run({ ...base, writablePaths: [workspace.root] }), /bounded, workspace-scoped/);
   await assert.rejects(() => sandbox.run({ ...base, writablePaths: [workspace.root, os.tmpdir()] }), /bounded, workspace-scoped/);
+  await assert.rejects(() => sandbox.run({ ...base, readOnlyPaths: [] }), /bounded, workspace-scoped/);
   await assert.rejects(() => sandbox.run({ ...base, args: ["--eval", "process.exit(0)"] }), /unsupported Node command/);
   await assert.rejects(() => sandbox.run({ ...base, args: ["--test", "../outside.test.js"] }), /unsupported Node command/);
   await assert.rejects(() => sandbox.run({ ...base, args: ["--test", "src/engine.js"] }), /unsupported Node command/);
@@ -256,7 +262,8 @@ test("rejects symlink workspaces", async t => {
     args: ["--test", "tests/engine.test.js"],
     cwd: link,
     filesystemScope: link,
-    writablePaths: [link],
+    readOnlyPaths: [link],
+    writablePaths: [],
     networkAccess: false,
     environment: {},
     timeoutMs: 5_000,

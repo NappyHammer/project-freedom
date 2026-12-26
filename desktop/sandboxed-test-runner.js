@@ -86,7 +86,11 @@ export async function runWorkspaceVerification({
       throw new TypeError("Swift verification requires ios/Package.swift in the isolated workspace.");
     }
     executable = "swift";
-    args = ["test", "--package-path", "ios"];
+    args = [
+      "test", "--package-path", "ios",
+      "--disable-automatic-resolution",
+      "--scratch-path", "/build"
+    ];
   } else {
     throw new TypeError("Unsupported verification profile.");
   }
@@ -113,7 +117,8 @@ export async function runWorkspaceVerification({
     args,
     cwd: workspace.root,
     filesystemScope: workspace.root,
-    writablePaths: [workspace.root],
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
     networkAccess: false,
     environment: Object.freeze({}),
     timeoutMs,

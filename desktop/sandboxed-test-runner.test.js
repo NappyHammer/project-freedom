@@ -32,7 +32,8 @@ test("uses a fixed Node test command and disables network access", async () => {
   assert.deepEqual(captured.args, ["--test", "tests/example.test.js"]);
   assert.equal(captured.networkAccess, false);
   assert.deepEqual(captured.environment, {});
-  assert.deepEqual(captured.writablePaths, [workspace.root]);
+  assert.deepEqual(captured.readOnlyPaths, [workspace.root]);
+  assert.deepEqual(captured.writablePaths, []);
   assert.equal(captured.executable.endsWith("node") || captured.executable.endsWith("node.exe"), true);
 });
 
@@ -62,10 +63,14 @@ test("runs only the fixed Swift package test profile from the isolated workspace
   });
   assert.equal(result.status, "passed");
   assert.equal(captured.executable, "swift");
-  assert.deepEqual(captured.args, ["test", "--package-path", "ios"]);
+  assert.deepEqual(captured.args, [
+    "test", "--package-path", "ios",
+    "--disable-automatic-resolution", "--scratch-path", "/build"
+  ]);
   assert.equal(captured.networkAccess, false);
   assert.deepEqual(captured.environment, {});
-  assert.deepEqual(captured.writablePaths, [workspace.root]);
+  assert.deepEqual(captured.readOnlyPaths, [workspace.root]);
+  assert.deepEqual(captured.writablePaths, []);
 });
 
 test("Swift verification refuses a missing package manifest", async () => {
