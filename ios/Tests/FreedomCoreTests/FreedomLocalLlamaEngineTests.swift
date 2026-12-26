@@ -61,7 +61,7 @@ private struct TinyGGUFBuilder {
     mutating func build() -> Data {
         u32(0x46554747); u32(3)
         u64(UInt64(tensorPayloads.count))
-        u64(18 + (slidingWindow == nil ? 0 : 1))
+        u64(UInt64(18 + (slidingWindow == nil ? 0 : 1)))
         stringMetadata("general.architecture", architecture)
         integerMetadata("general.alignment", 32)
         stringMetadata("general.name", "freedom-tiny-e2e")
