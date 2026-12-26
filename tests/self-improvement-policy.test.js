@@ -113,3 +113,24 @@ test("bounds proposal size and requires evidence", () => {
   })).eligibleForReview, false);
   assert.equal(evaluateImprovementProposal(proposal({ evidence: "not enough" })).eligibleForReview, false);
 });
+
+test("rejects edits to authentication, Worker routing, deployment, and capability controls", () => {
+  for (const path of [
+    "backend/src/worker.js", "backend/src/firebase-auth.js", "backend/wrangler.toml",
+    "firebase-config.js", "capabilities.json", "app.js", "sw.js", "model-worker.js",
+    "core/agent-loop.js", "core/verified-module.js",
+    "ios/Sources/FreedomCore/FirebaseAuthentication.swift",
+    "ios/Sources/FreedomCore/FreedomAPIClient.swift",
+    "ios/Sources/FreedomCore/FreedomAPIConfiguration.swift",
+    "ios/Sources/FreedomCore/FreedomAccessMode.swift",
+    "ios/Sources/FreedomCore/LocalConversationStore.swift",
+    "ios/App/ProjectFreedomApp.swift", "ios/App/ProjectFreedom.entitlements",
+    "desktop/certificate-manager.js", ".github/dependabot.yml"
+  ]) {
+    const result = evaluateImprovementProposal(proposal({
+      changedFiles: [{ path, additions: 1, deletions: 0 }]
+    }));
+    assert.equal(result.eligibleForReview, false, path);
+    assert.match(result.reason, /Protected project control/);
+  }
+});
