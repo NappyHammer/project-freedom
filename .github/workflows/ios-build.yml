@@ -19,8 +19,8 @@ permissions:
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
 # New runs in this group still supersede older runs for the same pull request.
 concurrency:
-  group: native-ios-v2-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: native-ios-v3-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
