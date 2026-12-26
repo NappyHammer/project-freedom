@@ -30,6 +30,77 @@ final class FreedomMetalTensorExecutorTests: XCTestCase {
         XCTAssertEqual(result[3], 154, accuracy: 0.0001)
     }
 
+    func testQ4KMetalProjectionMatchesGGMLReferenceCPUResult() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("This runner does not expose a Metal device.")
+        }
+        var data = Data(repeating: 0, count: 144)
+        data[0] = 0x00; data[1] = 0x40
+        data[2] = 0x00; data[3] = 0x38
+        for index in 0..<4 {
+            data[4 + index] = UInt8(index + 2) | 0x40
+            data[8 + index] = UInt8(index + 1)
+            data[12 + index] = UInt8((index + 1) << 4) | UInt8(index + 1)
+        }
+        for index in 0..<32 {
+            data[16 + index] = 0x32
+            data[48 + index] = 0x54
+            data[80 + index] = 0x76
+            data[112 + index] = 0x98
+        }
+        let tensor = GGUFTensorDescriptor(name: "q4k-metal-reference", dimensions: [256, 1], ggmlType: 12, offset: 0)
+        let input = [Float](repeating: 1, count: 256)
+        let expected = try FreedomQ4KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 1, columns: 256
+        )
+        let executor = try FreedomMetalTensorExecutor(q4kCacheNamespace: "q4k-ggml-reference")
+        let actual = try XCTUnwrap(executor.multiplyQ4K(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 1, columns: 256
+        ))
+        XCTAssertEqual(actual.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(actual[index], expected[index], accuracy: 0.01)
+        }
+    }
+
+    func testQ5KMetalProjectionMatchesGGMLReferenceCPUResult() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("This runner does not expose a Metal device.")
+        }
+        var data = Data(repeating: 0, count: 176)
+        data[0] = 0x00; data[1] = 0x40
+        data[2] = 0x00; data[3] = 0x38
+        for index in 0..<4 {
+            data[4 + index] = UInt8(index + 2) | 0x40
+            data[8 + index] = UInt8(index + 1)
+            data[12 + index] = UInt8((index + 1) << 4) | UInt8(index + 1)
+        }
+        for index in 0..<32 {
+            data[16 + index] = 0xff
+            data[48 + index] = 0x32
+            data[80 + index] = 0x54
+            data[112 + index] = 0x76
+            data[144 + index] = 0x98
+        }
+        let tensor = GGUFTensorDescriptor(name: "q5k-metal-reference", dimensions: [256, 1], ggmlType: 13, offset: 0)
+        let input = [Float](repeating: 1, count: 256)
+        let expected = try FreedomQ5KMatrixVector.multiply(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 1, columns: 256
+        )
+        let executor = try FreedomMetalTensorExecutor(q4kCacheNamespace: "q5k-ggml-reference")
+        let actual = try XCTUnwrap(executor.multiplyQ5K(
+            tensor, from: data, tensorDataStart: 0,
+            input: input, rows: 1, columns: 256
+        ))
+        XCTAssertEqual(actual.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(actual[index], expected[index], accuracy: 0.01)
+        }
+    }
+
     func testQ6KMetalProjectionMatchesCPUReference() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("This runner does not expose a Metal device.")
