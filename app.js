@@ -1,4 +1,5 @@
 import { classifyUnifiedRequest } from "./unified-intent.js";
+import { firebaseConfig as bundledFirebaseConfig } from "./firebase-config.js";
 import { ModelRuntimeRegistry } from "./core/model-runtime.js";
 import { unloadModelAndTerminate } from "./core/model-lifecycle.js";
 import { createSessionEpoch } from "./core/session-epoch.js";
@@ -1109,10 +1110,11 @@ let freedomFirebaseInitPromise = null;
 
 function firebaseConfigFromInputs() {
   const config = {
-    projectId: firebaseProjectIdInput?.value.trim() || "",
-    apiKey: firebaseApiKeyInput?.value.trim() || "",
-    appId: firebaseAppIdInput?.value.trim() || "",
-    authDomain: firebaseAuthDomainInput?.value.trim() || ""
+    ...bundledFirebaseConfig,
+    ...(firebaseProjectIdInput?.value.trim() ? { projectId: firebaseProjectIdInput.value.trim() } : {}),
+    ...(firebaseApiKeyInput?.value.trim() ? { apiKey: firebaseApiKeyInput.value.trim() } : {}),
+    ...(firebaseAppIdInput?.value.trim() ? { appId: firebaseAppIdInput.value.trim() } : {}),
+    ...(firebaseAuthDomainInput?.value.trim() ? { authDomain: firebaseAuthDomainInput.value.trim() } : {})
   };
   if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId) ||
       !/^AIza[\w-]{20,}$/.test(config.apiKey) ||
@@ -1182,15 +1184,16 @@ async function initializeFreedomFirebase() {
 }
 function restoreFirebaseConfig() {
   try {
-    const config = JSON.parse(localStorage.getItem("freedom-firebase-config") || "null");
-    if (!config || typeof config !== "object") return;
+    // The bundled project configuration is authoritative; old per-device values
+    // must not silently point this install at a different Firebase project.
+    const config = bundledFirebaseConfig;
     firebaseProjectIdInput.value = config.projectId || "";
     firebaseApiKeyInput.value = config.apiKey || "";
     firebaseAppIdInput.value = config.appId || "";
     firebaseAuthDomainInput.value = config.authDomain || "";
     initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
   } catch (error) {
-    showFirebaseAuthStatus("Saved Firebase settings could not be loaded. Re-enter them.");
+    showFirebaseAuthStatus("Firebase configuration could not be loaded: " + (error.message || String(error)));
   }
 }
 document.querySelector("#firebase-configure")?.addEventListener("click", async () => {
@@ -2292,27 +2295,8 @@ function renderFreedomTasks(tasks) {
       });
       card.append(approve);
     }
-    const canManuallyRetry = task.status === "failed" ||
-      (task.status === "approved_waiting_for_executor" && Boolean(task.lastError));
-    if (canManuallyRetry) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "secondary";
-      retry.textContent = "Retry task";
-      retry.addEventListener("click", async () => {
-        retry.disabled = true;
-        try {
-          await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/retry", { method: "POST" });
-          await loadFreedomTasks();
-        } catch (error) {
-          freedomTaskStatus.textContent = error.message || String(error);
-          retry.disabled = false;
-        }
-      });
-      card.append(retry);
-    }
     const leaseExpired = task.status === "running" && Number.isFinite(Date.parse(task.leaseExpiresAt || "")) && Date.parse(task.leaseExpiresAt) <= Date.now();
-    if ((task.status === "approved_waiting_for_executor" && !task.lastError) || leaseExpired) {
+    if (task.status === "approved_waiting_for_executor" || leaseExpired) {
       const run = document.createElement("button");
       run.type = "button";
       run.textContent = engine ? "Run locally on this iPhone" : "Load local AI to run";
@@ -2758,15 +2742,26 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
   const status = document.querySelector("#unified-status");
   const results = document.querySelector("#unified-results");
   const fileInput = document.querySelector("#unified-files");
+  const photoInput = document.querySelector("#unified-photos");
+  const photoButton = document.querySelector("#unified-photos-button");
+  const filesButton = document.querySelector("#unified-files-button");
   const fileStatus = document.querySelector("#unified-files-status");
   if (!form || !input || !thread || !results) return;
-  const defaultFileStatus = "Up to 4 text files, 200 KB each, and 6,000 combined text characters. Contents are read on this device, then sent to your signed-in cloud agent and saved in private chat history when you send. Do not attach passwords, API keys, or private keys.";
+  const defaultFileStatus = "Photos opens your photo library. The web app currently keeps selected photos on this device and does not send them. Files opens text documents from Files, Downloads, and iCloud Drive.";
+  photoButton?.addEventListener("click", () => photoInput?.click());
+  filesButton?.addEventListener("click", () => fileInput?.click());
+  photoInput?.addEventListener("change", () => {
+    const selected = Array.from(photoInput.files || []);
+    if (fileStatus) fileStatus.textContent = selected.length
+      ? selected.length + " photo(s) selected. The web app will not upload or send these photos."
+      : defaultFileStatus;
+  });
   fileInput?.addEventListener("change", () => {
     const selected = Array.from(fileInput.files || []);
     form.classList.toggle("has-files", selected.length > 0);
     if (fileStatus) fileStatus.textContent = selected.length
       ? "Attached: " + selected.map(file => file.name).join(", ")
-      : defaultFileStatus;
+      : (photoInput?.files?.length ? photoInput.files.length + " photo(s) selected; they will not be sent from the web app." : defaultFileStatus);
   });
 
   // The unified conversation hosts the cloud-agent transcript; connection controls remain in Explore.
@@ -2829,7 +2824,8 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
     event.preventDefault();
     const request = input.value.trim();
     const selectedFiles = Array.from(fileInput?.files || []);
-    if (!request && !selectedFiles.length) return;
+    const selectedPhotos = Array.from(photoInput?.files || []);
+    if (!request && !selectedFiles.length && !selectedPhotos.length) return;
     if (send) send.disabled = true;
     status.textContent = selectedFiles.length ? "Reading your text files on this device…" : "Choosing the best available tool…";
     let message = request;
@@ -2844,8 +2840,14 @@ document.querySelector("#freedom-create-task")?.addEventListener("click", async 
         return;
       }
     }
+    if (selectedPhotos.length) {
+      status.textContent = "The web app does not yet include a bundled on-device image model. Your photos have not been sent anywhere. Use the native iPhone app for on-device photo classification and text recognition.";
+      if (send) send.disabled = false;
+      return;
+    }
     input.value = "";
     if (fileInput) fileInput.value = "";
+    if (photoInput) photoInput.value = "";
     if (fileStatus) fileStatus.textContent = defaultFileStatus;
     const intent = selectedFiles.length ? "chat" : classifyUnifiedRequest(request);
     if (intent === "image") {

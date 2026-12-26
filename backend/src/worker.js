@@ -13,48 +13,6 @@ import { executeApprovedReadOnlyAction } from "./read-only-action-adapters.js";
  * executor; consequential third-party side effects remain disabled until separately
  * configured adapters and their approval/lease contracts are independently validated.
  */
-const MAX_AUTOMATIC_TASK_RETRIES = 2;
-const TASK_LEASE_MS = 5 * 60 * 1000;
-const TASK_RETRY_BASE_MS = 30 * 1000;
-const TASK_RETRY_MAX_MS = 5 * 60 * 1000;
-
-function taskRetryDelay(retryNumber) {
-  return Math.min(TASK_RETRY_BASE_MS * (2 ** Math.max(0, retryNumber - 1)), TASK_RETRY_MAX_MS);
-}
-
-function nextTaskAlarmAt(tasks, now = Date.now()) {
-  const deadlines = [];
-  for (const task of tasks) {
-    if (task.status === "approved_waiting_for_executor") {
-      if (task.retryAt) {
-        const retryAt = Date.parse(task.retryAt);
-        if (Number.isFinite(retryAt)) deadlines.push(Math.max(now + 1000, retryAt));
-      } else if (!task.lastError) deadlines.push(now + 1000);
-    } else if (task.status === "running") {
-      const leaseExpiry = Date.parse(task.leaseExpiresAt || "");
-      if (Number.isFinite(leaseExpiry)) deadlines.push(Math.max(now + 1000, leaseExpiry));
-    }
-  }
-  return deadlines.length ? Math.min(...deadlines) : null;
-}
-
-async function scheduleBackgroundAlarm(storage, now = Date.now()) {
-  const tasks = (await storage.get("tasks")) || [];
-  const actions = (await storage.get("actions")) || [];
-  const taskAlarm = nextTaskAlarmAt(tasks, now);
-  const actionAlarm = actions.some(action => action.status === "approved_waiting_for_executor")
-    ? now + 1000
-    : null;
-  const deadlines = [taskAlarm, actionAlarm].filter(value => Number.isFinite(value));
-  if (deadlines.length) await storage.setAlarm(Math.min(...deadlines));
-  else await storage.deleteAlarm();
-}
-
-async function sha256Text(value) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
 // Bind approval to the exact immutable task payload. The executor re-checks
 // this digest immediately before issuing a lease; a changed task fails closed.
 async function taskApprovalDigest(task) {
@@ -85,53 +43,30 @@ async function consumeRateLimit(storage, key, limit, windowMs, now = Date.now())
   return true;
 }
 
-async function appendAuditEvent(storage, fields) {
-  const { entityType, entityId, event, status, now = Date.now() } = fields;
+async function appendAuditEvent(storage, { entityType, entityId, event, status, now = Date.now() }) {
   const cutoff = now - 90 * 24 * 60 * 60 * 1000;
   const events = ((await storage.get("auditEvents")) || [])
     .filter(item => Number.isFinite(Date.parse(item.timestamp)) && Date.parse(item.timestamp) >= cutoff);
-  const record = {
-    id: crypto.randomUUID(), entityType, entityId, event, status,
+  events.unshift({
+    id: crypto.randomUUID(),
+    entityType,
+    entityId,
+    event,
+    status,
     timestamp: new Date(now).toISOString()
-  };
-  for (const key of ["attempt", "automaticRetries", "retryAt", "resultSha256", "resultLength", "terminal"]) {
-    if (fields[key] !== undefined) record[key] = fields[key];
-  }
-  events.unshift(record);
+  });
   await storage.put("auditEvents", events.slice(0, 2000));
 }
 
-async function invalidateTaskApproval(storage, tasks, task, now, reason) {
-  task.status = "awaiting_approval";
-  task.approvedAt = null;
-  task.lastError = reason;
-  delete task.approvedPayloadDigest;
-  delete task.leaseToken;
-  delete task.leaseExpiresAt;
-  delete task.retryAt;
-  task.automaticRetries = 0;
-  await storage.put("tasks", tasks);
-  await appendAuditEvent(storage, {
-    entityType: "task",
-    entityId: task.id,
-    event: "approval_invalidated",
-    status: task.status,
-    now,
-    attempt: task.attempts || 0,
-    automaticRetries: 0,
-    terminal: true
-  });
-}
-
 function publicAuditEvent(event) {
-  const visible = {
-    id: event.id, entityType: event.entityType, entityId: event.entityId,
-    event: event.event, status: event.status, timestamp: event.timestamp
+  return {
+    id: event.id,
+    entityType: event.entityType,
+    entityId: event.entityId,
+    event: event.event,
+    status: event.status,
+    timestamp: event.timestamp
   };
-  for (const key of ["attempt", "automaticRetries", "retryAt", "resultSha256", "resultLength", "terminal"]) {
-    if (event[key] !== undefined) visible[key] = event[key];
-  }
-  return visible;
 }
 
 export class FreedomState {
@@ -850,9 +785,7 @@ export class FreedomState {
           status: "awaiting_approval",
           createdAt: new Date(now).toISOString(),
           approvedAt: null,
-          completedAt: null,
-          attempts: 0,
-          automaticRetries: 0
+          completedAt: null
         };
         tasks.unshift(task);
         await storage.put("tasks", tasks.slice(0, 200));
@@ -911,13 +844,8 @@ export class FreedomState {
           task.approvedPayloadDigest = await taskApprovalDigest(task);
           task.approvedAt = new Date(now).toISOString();
           task.status = "approved_waiting_for_executor";
-          task.automaticRetries = 0;
-          delete task.lastError;
-          delete task.retryAt;
-          delete task.failedAt;
         } else if (action === "retry") {
-          if (!["approved_waiting_for_executor", "failed"].includes(task.status) ||
-              typeof task.lastError !== "string" || !task.lastError) {
+          if (task.status !== "approved_waiting_for_executor" || typeof task.lastError !== "string" || !task.lastError) {
             return { status: 409, error: "Only a failed, previously approved task can be retried." };
           }
           const currentApprovalDigest = await taskApprovalDigest(task);
@@ -925,11 +853,7 @@ export class FreedomState {
             return { status: 409, error: "The task changed after approval. Create and approve a new task instead." };
           }
           delete task.lastError;
-          delete task.retryAt;
-          delete task.failedAt;
-          task.automaticRetries = 0;
           task.retryRequestedAt = new Date(now).toISOString();
-          task.status = "approved_waiting_for_executor";
         } else if (action === "cancel") {
           if (["completed", "cancelled"].includes(task.status)) return { status: 409, error: "Task is already closed." };
           task.status = "cancelled";
@@ -940,46 +864,21 @@ export class FreedomState {
           if (task.status !== "approved_waiting_for_executor" && !leaseExpired) {
             return { status: 409, error: "Task is not approved and available to run." };
           }
-          if (task.status === "approved_waiting_for_executor" && task.retryAt &&
-              Date.parse(task.retryAt) > now) {
-            return { status: 409, error: "The next automatic retry is not due yet." };
-          }
           // Legacy approvals without a payload digest are intentionally not
           // executable: ask the user to approve again under the bound policy.
           const currentApprovalDigest = await taskApprovalDigest(task);
           if (!task.approvedPayloadDigest || task.approvedPayloadDigest !== currentApprovalDigest) {
-            const reason = "Approval no longer matches this task. Review and approve it again.";
-            await invalidateTaskApproval(storage, tasks, task, now, reason);
-            return { status: 409, error: reason };
+            return { status: 409, error: "Approval no longer matches this task. Review and approve it again." };
           }
-          const automaticRetries = Number.isInteger(task.automaticRetries) ? task.automaticRetries : 0;
-          if (leaseExpired && automaticRetries >= MAX_AUTOMATIC_TASK_RETRIES) {
-            task.status = "failed";
-            task.failedAt = new Date(now).toISOString();
-            task.lastError = "The execution lease expired after the automatic recovery limit.";
-            delete task.leaseToken;
-            delete task.leaseExpiresAt;
-            await storage.put("tasks", tasks);
-            await appendAuditEvent(storage, {
-              entityType: "task", entityId: task.id, event: "failed",
-              status: task.status, now, attempt: task.attempts || 0,
-              automaticRetries, terminal: true
-            });
-            return { status: 409, error: "The task exceeded its automatic recovery limit." };
-          }
-          if (leaseExpired) task.automaticRetries = automaticRetries + 1;
           task.status = "running";
           task.leaseToken = crypto.randomUUID();
-          task.leaseExpiresAt = new Date(now + TASK_LEASE_MS).toISOString();
+          task.leaseExpiresAt = new Date(now + 5 * 60 * 1000).toISOString();
           task.attempts = (task.attempts || 0) + 1;
-          delete task.lastError;
-          delete task.retryAt;
           task.startedAt = new Date(now).toISOString();
           await storage.put("tasks", tasks);
           await appendAuditEvent(storage, {
             entityType: "task", entityId: task.id, event: "claimed",
-            status: task.status, now, attempt: task.attempts,
-            automaticRetries: task.automaticRetries || 0
+            status: task.status, now
           });
           return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
         } else if (action === "renew") {
@@ -990,7 +889,7 @@ export class FreedomState {
             return { status: 409, error: "Execution lease has expired." };
           }
           const previousExpiry = Date.parse(task.leaseExpiresAt || "");
-          task.leaseExpiresAt = new Date(Math.max(now + TASK_LEASE_MS, previousExpiry + 1)).toISOString();
+          task.leaseExpiresAt = new Date(Math.max(now + 5 * 60 * 1000, previousExpiry + 1)).toISOString();
           await storage.put("tasks", tasks);
           return { status: 200, task: publicTask(task), leaseToken: task.leaseToken };
         } else {
@@ -1001,25 +900,12 @@ export class FreedomState {
             return { status: 409, error: "Execution lease has expired." };
           }
           if (action === "complete") {
-            task.outputSha256 = await sha256Text(body.output);
-            task.outputLength = body.output.length;
             task.status = "completed";
             task.output = body.output;
             task.completedAt = new Date(now).toISOString();
-            delete task.lastError;
-            delete task.retryAt;
           } else {
+            task.status = "approved_waiting_for_executor";
             task.lastError = body.error;
-            const automaticRetries = Number.isInteger(task.automaticRetries) ? task.automaticRetries : 0;
-            if (automaticRetries < MAX_AUTOMATIC_TASK_RETRIES) {
-              task.automaticRetries = automaticRetries + 1;
-              task.retryAt = new Date(now + taskRetryDelay(task.automaticRetries)).toISOString();
-              task.status = "approved_waiting_for_executor";
-            } else {
-              task.status = "failed";
-              task.failedAt = new Date(now).toISOString();
-              delete task.retryAt;
-            }
           }
           delete task.leaseToken;
           delete task.leaseExpiresAt;
@@ -1035,22 +921,13 @@ export class FreedomState {
               action === "cancel" ? "cancelled" :
               action === "retry" ? "retry_requested" : action,
             status: task.status,
-            now,
-            attempt: task.attempts,
-            automaticRetries: task.automaticRetries,
-            retryAt: task.retryAt,
-            resultSha256: task.outputSha256,
-            resultLength: task.outputLength,
-            terminal: action === "fail" && task.status === "failed"
+            now
           });
         }
         return { status: 200, task };
       });
-      if (result.error) {
-        await scheduleBackgroundAlarm(this.state.storage);
-        return json({ error: result.error }, result.status);
-      }
-      await scheduleBackgroundAlarm(this.state.storage);
+      if (result.error) return json({ error: result.error }, result.status);
+      if (["approve", "retry"].includes(action)) await this.state.storage.setAlarm(Date.now() + 1000);
       return json({ task: publicTask(result.task), ...(result.leaseToken ? { leaseToken: result.leaseToken } : {}) });
     }
     return json({ error: "Not found." }, 404);
@@ -1059,15 +936,10 @@ export class FreedomState {
   async alarm() {
     await this.state.storage.deleteAlarm();
     const tasks = (await this.state.storage.get("tasks")) || [];
-    const now = Date.now();
-    // Recover expired leases and run only due retries. Keep concurrency small
-    // so free-tier inference quotas and per-user isolation remain predictable.
+    // Keep background concurrency deliberately small so free-tier inference
+    // quotas and per-user isolation remain predictable.
     const candidates = tasks
-      .filter(task =>
-        (task.status === "approved_waiting_for_executor" &&
-          (task.retryAt ? Date.parse(task.retryAt) <= now : !task.lastError)) ||
-        (task.status === "running" && Date.parse(task.leaseExpiresAt || "") <= now)
-      )
+      .filter(task => task.status === "approved_waiting_for_executor" && !task.lastError)
       .slice(0, 2);
     const claimed = [];
     for (const task of candidates) {
@@ -1154,7 +1026,12 @@ export class FreedomState {
       }
     }));
 
-    await scheduleBackgroundAlarm(this.state.storage);
+    const remaining = (await this.state.storage.get("tasks")) || [];
+    const actionsAfterExecution = (await this.state.storage.get("actions")) || [];
+    if (remaining.some(task => task.status === "approved_waiting_for_executor" && !task.lastError) ||
+        actionsAfterExecution.some(action => action.status === "approved_waiting_for_executor")) {
+      await this.state.storage.setAlarm(Date.now() + 1000);
+    }
   }
 }
 
