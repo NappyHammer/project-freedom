@@ -76,11 +76,11 @@ The desktop can assemble a review-only model-backed development cycle when all o
 
 - `FREEDOM_PROJECT_DIRECTORY` points to the project folder Freedom is allowed to inspect.
 - `FREEDOM_MODEL` names a model served by the loopback OpenAI-compatible endpoint (default `http://127.0.0.1:11434/v1`).
-- Windows Sandbox is installed and available, so baseline and candidate JavaScript tests run in the disposable, network-disabled VM.
+- A supported OS-level sandbox is available: Windows Sandbox, or Docker with an immutable local Node image. Swift tasks additionally require the separately pinned offline Swift sandbox image.
 
 The model endpoint is an optional user-hosted local collaborator, not a hosted AI dependency. No model endpoint means no model-backed cycle. Setting `FREEDOM_INDEPENDENCE_MODE=1` enforces the strict Freedom-owned runtime policy; the current user-hosted adapter will then be unavailable until a Freedom-owned local model runtime is connected.
 
-The first implementation is deliberately limited to JavaScript source and tests. It verifies the baseline before asking the model for a narrow patch, keeps existing tests immutable, permits new regression tests, verifies the candidate in the OS sandbox, and returns a review-only proposal with a patch fingerprint. The current measurement is a non-regression check, not a performance-improvement claim. It never applies the patch automatically.
+The development cycle supports JavaScript and Swift source. It selects the fixed Swift package profile for Swift/iOS and GGUF/Metal tasks only when the pinned offline Swift image is available; other tasks use fixed Node test/check profiles. It verifies the baseline before asking the model for a narrow patch, keeps existing tests immutable, permits new regression tests, verifies the candidate in the OS sandbox, and returns a review-only proposal with a patch fingerprint. Native authentication, entitlements, model-vault, memory-budget, engine-loading, and other protected controls remain outside the patch boundary. The current measurement is a non-regression check, not a performance-improvement claim. It never applies the patch automatically.
 
 
 The current model-driven development stage reports a `verification` measurement: baseline checks passed and candidate checks passed. It does not invent a numeric performance or quality score. Numeric `benchmark` measurements are accepted only when both values are finite normalized scores and the candidate is no worse than baseline. Verification-only learning records store null benchmark scores.
