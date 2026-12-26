@@ -271,6 +271,7 @@ test("Firebase client configuration is bundled and restored automatically by the
   assert.match(app, /firebaseConfig as bundledFirebaseConfig/);
   assert.match(app, /const config = bundledFirebaseConfig/);
   assert.doesNotMatch(app, /localStorage\.(?:getItem|setItem)\("freedom-firebase-config"/);
+  assert.equal((app.match(/restoreFirebaseConfig\(\);/g) || []).length, 1, "Firebase initialization should be registered once.");
   assert.match(config, /project-freedom-6fc98/);
   assert.match(config, /1:485404431951:web:5cd8c9adf31063df847c3a/);
   const { firebaseConfig } = await import("../firebase-config.js");
