@@ -22,6 +22,8 @@ function readConfig(config) {
   const intermediateSize = positiveInteger(config.intermediateSize, "intermediate size");
   const vocabSize = positiveInteger(config.vocabSize, "vocabulary size");
   const contextLength = positiveInteger(config.contextLength ?? 4096, "context length", 1_000_000);
+  const slidingWindow = config.slidingWindow == null
+    ? null : positiveInteger(config.slidingWindow, "sliding window", contextLength);
   const headDim = config.headDim ?? hiddenSize / attentionHeads;
   positiveInteger(headDim, "head dimension");
   const ropeTheta = config.ropeTheta ?? 10000;
@@ -31,7 +33,7 @@ function readConfig(config) {
   }
   return Object.freeze({
     hiddenSize, layerCount, attentionHeads, kvHeads, headDim,
-    intermediateSize, vocabSize, contextLength, ropeTheta
+    intermediateSize, vocabSize, contextLength, ropeTheta, slidingWindow
   });
 }
 
@@ -73,7 +75,7 @@ function appendCache(previous, addition, width) {
 }
 
 /**
- * First-party single-token Llama transformer execution.
+ * First-party single-token Llama-family transformer execution (Llama/Mistral).
  * Weights must already be decoded into conventional row-major shapes:
  * embeddings [vocabulary, hidden], projections [output, input].
  * GGUF-native dimensions are reversed when adapting decoded tensors.
@@ -141,10 +143,13 @@ export function createLlamaTransformer({ config, weights } = {}) {
       });
       const keys = appendCache(prior.keys, rotatedKey.data, kvWidth);
       const values = appendCache(prior.values, value.data, kvWidth);
+      const windowStart = model.slidingWindow === null
+        ? 0 : Math.max(0, position + 1 - model.slidingWindow);
+      const attentionLength = position + 1 - windowStart;
       const attended = groupedQueryAttention(
         rotatedQuery,
-        createTensor(keys, [position + 1, kvHeads, headDim], { copy: false }),
-        createTensor(values, [position + 1, kvHeads, headDim], { copy: false }),
+        createTensor(keys.subarray(windowStart * kvWidth), [attentionLength, kvHeads, headDim], { copy: false }),
+        createTensor(values.subarray(windowStart * kvWidth), [attentionLength, kvHeads, headDim], { copy: false }),
         { queryHeads: attentionHeads, kvHeads, headDim }
       );
       const attentionVector = createTensor(attended.data, [qWidth], { copy: false });
