@@ -83,10 +83,84 @@ function decodeQ5K(view, start, count) {
   return output;
 }
 
+
+function decodeQ4_1(view, start, count) {
+  const output = new Float32Array(count);
+  for (let block = 0; block < count / 32; block += 1) {
+    const base = start + block * 20;
+    const d = halfToFloat(view.getUint16(base, true));
+    const minimum = halfToFloat(view.getUint16(base + 2, true));
+    if (!Number.isFinite(d) || !Number.isFinite(minimum)) throw new TypeError("Q4_1 block parameters must be finite.");
+    for (let pair = 0; pair < 16; pair += 1) {
+      const packed = view.getUint8(base + 4 + pair);
+      output[block * 32 + pair] = d * (packed & 0x0f) + minimum;
+      output[block * 32 + pair + 16] = d * (packed >> 4) + minimum;
+    }
+  }
+  for (const value of output) if (!Number.isFinite(value)) throw new TypeError("Decoded Q4_1 tensor contains a non-finite value.");
+  return output;
+}
+
+function decodeQ5_0(view, start, count) {
+  const output = new Float32Array(count);
+  for (let block = 0; block < count / 32; block += 1) {
+    const base = start + block * 22;
+    const d = halfToFloat(view.getUint16(base, true));
+    if (!Number.isFinite(d)) throw new TypeError("Q5_0 block scale must be finite.");
+    for (let pair = 0; pair < 16; pair += 1) {
+      const packed = view.getUint8(base + 6 + pair);
+      const lowHigh = view.getUint8(base + 2 + Math.floor(pair / 8));
+      const highLow = view.getUint8(base + 2 + Math.floor((pair + 16) / 8));
+      const low = (packed & 0x0f) | (((lowHigh >> (pair % 8)) & 1) << 4);
+      const high = (packed >> 4) | (((highLow >> ((pair + 16) % 8)) & 1) << 4);
+      output[block * 32 + pair] = d * (low - 16);
+      output[block * 32 + pair + 16] = d * (high - 16);
+    }
+  }
+  for (const value of output) if (!Number.isFinite(value)) throw new TypeError("Decoded Q5_0 tensor contains a non-finite value.");
+  return output;
+}
+
+function decodeQ5_1(view, start, count) {
+  const output = new Float32Array(count);
+  for (let block = 0; block < count / 32; block += 1) {
+    const base = start + block * 24;
+    const d = halfToFloat(view.getUint16(base, true));
+    const minimum = halfToFloat(view.getUint16(base + 2, true));
+    if (!Number.isFinite(d) || !Number.isFinite(minimum)) throw new TypeError("Q5_1 block parameters must be finite.");
+    for (let pair = 0; pair < 16; pair += 1) {
+      const packed = view.getUint8(base + 8 + pair);
+      const lowHigh = view.getUint8(base + 4 + Math.floor(pair / 8));
+      const highLow = view.getUint8(base + 4 + Math.floor((pair + 16) / 8));
+      const low = (packed & 0x0f) | (((lowHigh >> (pair % 8)) & 1) << 4);
+      const high = (packed >> 4) | (((highLow >> ((pair + 16) % 8)) & 1) << 4);
+      output[block * 32 + pair] = d * low + minimum;
+      output[block * 32 + pair + 16] = d * high + minimum;
+    }
+  }
+  for (const value of output) if (!Number.isFinite(value)) throw new TypeError("Decoded Q5_1 tensor contains a non-finite value.");
+  return output;
+}
+
+function decodeQ8_0(view, start, count) {
+  const output = new Float32Array(count);
+  for (let block = 0; block < count / 32; block += 1) {
+    const base = start + block * 34;
+    const d = halfToFloat(view.getUint16(base, true));
+    if (!Number.isFinite(d)) throw new TypeError("Q8_0 block scale must be finite.");
+    for (let index = 0; index < 32; index += 1) {
+      output[block * 32 + index] = d * view.getInt8(base + 2 + index);
+    }
+  }
+  for (const value of output) if (!Number.isFinite(value)) throw new TypeError("Decoded Q8_0 tensor contains a non-finite value.");
+  return output;
+}
+
 function tensorByteLength(type, count) {
-  if (type === 2) {
-    if (count % 32 !== 0) throw new RangeError("Q4_0 tensors must contain complete 32-value blocks.");
-    return (count / 32) * 18;
+  const blockBytes = new Map([[2, 18], [3, 20], [6, 22], [7, 24], [8, 34]]);
+  if (blockBytes.has(type)) {
+    if (count % 32 !== 0) throw new RangeError("Q4_0/Q4_1/Q5_0/Q5_1/Q8_0 tensors must contain complete 32-value blocks.");
+    return (count / 32) * blockBytes.get(type);
   }
   if (type === 12 || type === 13) {
     if (count % 256 !== 0) throw new RangeError("Q4_K and Q5_K tensors must contain complete 256-value blocks.");
@@ -99,7 +173,7 @@ function tensorByteLength(type, count) {
 
 /**
  * Decode one indexed GGUF tensor into a bounded Float32 tensor.
- * Supported GGML types: F32 (0), F16 (1), Q4_0 (2), Q4_K (12), and Q5_K (13).
+ * Supported GGML types: F32 (0), F16 (1), Q4_0 (2), Q4_1 (3), Q5_0 (6), Q5_1 (7), Q8_0 (8), Q4_K (12), and Q5_K (13).
  * Returned shape preserves GGUF's native dimension order.
  */
 export function decodeGGUFTensor({ bytes, index, tensorName } = {}) {
@@ -147,6 +221,14 @@ export function decodeGGUFTensor({ bytes, index, tensorName } = {}) {
         output[block * 32 + pair + 16] = ((packed >>> 4) - 8) * scale;
       }
     }
+  } else if (descriptor.ggmlType === 3) {
+    return createTensor(decodeQ4_1(view, start, count), descriptor.shape, { copy: false });
+  } else if (descriptor.ggmlType === 6) {
+    return createTensor(decodeQ5_0(view, start, count), descriptor.shape, { copy: false });
+  } else if (descriptor.ggmlType === 7) {
+    return createTensor(decodeQ5_1(view, start, count), descriptor.shape, { copy: false });
+  } else if (descriptor.ggmlType === 8) {
+    return createTensor(decodeQ8_0(view, start, count), descriptor.shape, { copy: false });
   } else if (descriptor.ggmlType === 12) {
     return createTensor(decodeQ4K(view, start, count), descriptor.shape, { copy: false });
   } else if (descriptor.ggmlType === 13) {
