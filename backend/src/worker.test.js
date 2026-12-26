@@ -1144,6 +1144,13 @@ test("task audit events are written atomically without storing task details", as
   assert.deepEqual(audit.data.events.map(event => event.event), ["completed", "claimed", "approved", "created"]);
   assert.equal(JSON.stringify(audit.data.events).includes("Sensitive task details"), false);
   assert.equal(JSON.stringify(audit.data.events).includes("Private task title"), false);
+  const completedEvent = audit.data.events[0];
+  const expectedDigest = [...new Uint8Array(await crypto.subtle.digest(
+    "SHA-256", new TextEncoder().encode("Completed.")
+  ))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  assert.equal(completedEvent.resultSha256, expectedDigest);
+  assert.equal(completedEvent.resultLength, "Completed.".length);
+  assert.equal(completedEvent.attempt, 1);
   assert.ok(audit.data.events.every(event => event.entityType === "task" && event.entityId === created.data.task.id));
 });
 
@@ -2473,4 +2480,99 @@ test("cloud conversation storage refuses overflow instead of silently pruning ol
   const conversations = await listed.json();
   assert.equal(conversations.conversations.length, 50);
   assert.ok(conversations.conversations.some(item => item.id === "thread_0"));
+});
+
+
+test("Durable Object alarms recover expired leases and stop after bounded automatic retries", async () => {
+  const storage = new MemoryStorage();
+  const state = new FreedomState({ storage }, {});
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Recover and retry safely" })
+  }));
+  const created = await createdResponse.json();
+  await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+
+  // No AI binding is configured in this fixture, so each run fails deterministically.
+  await state.alarm();
+  let task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "approved_waiting_for_executor");
+  assert.equal(task.attempts, 1);
+  assert.equal(task.automaticRetries, 1);
+  assert.ok(Date.parse(task.retryAt) > Date.now());
+  assert.ok(await storage.getAlarm());
+
+  task.retryAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", [task]);
+  await state.alarm();
+  task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "approved_waiting_for_executor");
+  assert.equal(task.attempts, 2);
+  assert.equal(task.automaticRetries, 2);
+
+  task.retryAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", [task]);
+  await state.alarm();
+  task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "failed");
+  assert.equal(task.attempts, 3);
+  assert.equal(task.automaticRetries, 2);
+  assert.ok(task.failedAt);
+  assert.equal(task.retryAt, undefined);
+  assert.equal(await storage.getAlarm(), null);
+
+  const audit = await (await state.fetch(new Request("https://state/audit"))).json();
+  const failures = audit.events.filter(event => event.entityId === created.task.id && event.event === "failed");
+  assert.equal(failures.length, 3);
+  assert.equal(failures.filter(event => event.terminal === true).length, 1);
+});
+
+test("manual retry restarts the bounded retry budget after a terminal failure", async () => {
+  const storage = new MemoryStorage();
+  const state = new FreedomState({ storage }, {});
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Manual retry after failure" })
+  }));
+  const created = await createdResponse.json();
+  await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+  for (let index = 0; index < 3; index++) {
+    const claimResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/claim", { method: "POST" }));
+    const claim = await claimResponse.json();
+    const failResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/fail", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ leaseToken: claim.leaseToken, error: "Deterministic failure." })
+    }));
+    assert.equal(failResponse.status, 200);
+    if (index < 2) {
+      const tasks = await storage.get("tasks");
+      tasks[0].retryAt = new Date(Date.now() - 1000).toISOString();
+      await storage.put("tasks", tasks);
+    }
+  }
+  let task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "failed");
+  assert.equal(task.attempts, 3);
+  const retryResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/retry", { method: "POST" }));
+  assert.equal(retryResponse.status, 200);
+  task = (await storage.get("tasks"))[0];
+  assert.equal(task.status, "approved_waiting_for_executor");
+  assert.equal(task.automaticRetries, 0);
+  assert.equal(task.attempts, 3);
+  assert.equal(task.lastError, undefined);
+  assert.equal(task.retryAt, undefined);
+});
+
+test("cancelling a running task invalidates its lease and prevents stale completion", async () => {
+  const env = environment();
+  const created = await call(env, "/tasks", { method: "POST", body: { title: "Cancel active execution" } });
+  await call(env, `/tasks/${created.data.task.id}/approve`, { method: "POST" });
+  const claimed = await call(env, `/tasks/${created.data.task.id}/claim`, { method: "POST" });
+  const cancelled = await call(env, `/tasks/${created.data.task.id}/cancel`, { method: "POST" });
+  assert.equal(cancelled.response.status, 200);
+  assert.equal(cancelled.data.task.status, "cancelled");
+  const stale = await call(env, `/tasks/${created.data.task.id}/complete`, {
+    method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Must not be stored." }
+  });
+  assert.equal(stale.response.status, 409);
 });
