@@ -150,6 +150,10 @@ test('native photo and PDF tools process bounded media locally without network c
   assert.match(media, /maximumPhotoBytes = 20 \* 1024 \* 1024/);
   assert.match(media, /maximumPDFBytes = 20 \* 1024 \* 1024/);
   assert.match(media, /maximumPDFPages = 100/);
+  assert.match(media, /maximumOCRPages = 25/);
+  assert.match(media, /page\.thumbnail\(/);
+  assert.match(media, /VNImageRequestHandler\(cgImage:/);
+  assert.match(media, /OCR processed on this iPhone/);
   assert.match(media, /VNRecognizeTextRequest/);
   assert.match(media, /VNClassifyImageRequest/);
   assert.match(media, /PDFDocument\(data: data\)/);
