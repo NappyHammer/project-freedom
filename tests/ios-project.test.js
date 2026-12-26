@@ -144,11 +144,15 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(localSessionTranscript, /engine\.generate\(messages: messages, maximumNewTokens: maximumNewTokens\)/);
   assert.doesNotMatch(localSessionTranscript, /Formats a bounded recent transcript|messages\.suffix\(12\)|message\.role == \.user \? "User: " : "Assistant: "/);
   const ownedLlamaEngineSource = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
+  assert.match(ownedLlamaEngineSource, /vault\.readModelData\(\s*for: manifest,\s*maximumBytes: Int64\(maximumModelBytes\)\s*\)/);
+  assert.doesNotMatch(ownedLlamaEngineSource, /vault\.modelFileURL\(for: manifest\)[\s\S]*?Data\(contentsOf:/);
   assert.match(ownedLlamaEngineSource, /FreedomLlamaChatTemplate\.render/);
   assert.match(ownedLlamaEngineSource, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(ownedLlamaEngineSource, /tokenizer\.encode\(prompt\)/);
   assert.match(ownedLlamaEngineSource, /Self\.greedyToken\(from: logits\)/);
   const localSessionSource = await read('ios/App/LocalModelSession.swift');
+  assert.match(localSessionSource, /vault\.readModelData\(for: manifest\)/);
+  assert.match(localSessionSource, /GGUFInspector\.inspect\(data: data\)/);
   assert.match(localSessionSource, /FreedomLocalModelMemoryBudget\.recommended/);
   assert.match(localSessionSource, /maximumDecodedElements: budget\.maximumDecodedElements/);
   const memoryBudgetSource = await read('ios/Sources/FreedomCore/FreedomLocalModelMemoryBudget.swift');
