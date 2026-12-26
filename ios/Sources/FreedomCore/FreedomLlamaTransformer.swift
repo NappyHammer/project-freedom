@@ -236,12 +236,6 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             if descriptor.ggmlType == 3, shape[1].isMultiple(of: 32) {
                 return .q4_1(descriptor)
             }
-            if descriptor.ggmlType == 2, shape[1].isMultiple(of: 32) {
-                return .q4_0(descriptor)
-            }
-            if descriptor.ggmlType == 3, shape[1].isMultiple(of: 32) {
-                return .q4_1(descriptor)
-            }
             if descriptor.ggmlType == 8, shape[1].isMultiple(of: 32) {
                 return .q8(descriptor)
             }
@@ -266,6 +260,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                   quantizedData != nil,
                   shape.count == 2 else {
                 throw FreedomLlamaError.missingWeight(name)
+            }
+            if descriptor.ggmlType == 2, shape[1].isMultiple(of: 32) {
+                return .q4_0(descriptor)
+            }
+            if descriptor.ggmlType == 3, shape[1].isMultiple(of: 32) {
+                return .q4_1(descriptor)
             }
             if descriptor.ggmlType == 8, shape[1].isMultiple(of: 32) {
                 return .q8(descriptor)
