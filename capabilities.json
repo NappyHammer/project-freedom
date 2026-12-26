@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T05:24:57.792Z",
+  "updatedAt": "2026-12-26T05:28:48.742Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -99,7 +99,8 @@
         "Conservative defaults cap the model file at 512 MiB, decoded weights at 32 million elements, context at 4096 tokens, and generation at 1024 tokens; larger overrides remain bounded.",
         "Supports a bounded Llama-compatible and Mistral-compatible text-inference subset with F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, and Q5_K tensors. Unsupported architectures, tensor layouts, and quantization formats are rejected.",
         "Tied-embedding models may omit output.weight; the validated token embedding matrix is reused. Mistral sliding-window KV cache retains only the active window.",
-        "This is not a general vision, audio, or multimodal engine. Local inference has no mandatory hosted-model fallback; performance depends on desktop CPU and available memory."
+        "This is not a general vision, audio, or multimodal engine. Local inference has no mandatory hosted-model fallback; performance depends on desktop CPU and available memory.",
+        "Only GGUF v3 with the `llama` SentencePiece tokenizer family is supported; BPE tokenizer families (including Llama 3 BPE) are rejected even when a matching chat-template renderer exists."
       ]
     },
     {
