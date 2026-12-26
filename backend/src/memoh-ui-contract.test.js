@@ -92,7 +92,7 @@ test("Memoh background task updates are rendered in the conversation", () => {
 });
 
 test("local AI loads a pinned WebLLM release and a catalogued Qwen model ID", () => {
-  assert.ok(verifiedModule.includes("version: " + String.fromCharCode(34) + "0.2.89" + String.fromCharCode(34)));
+  assert.ok(verifiedModule.includes("version: \"0.2.89\""));
   assert.match(verifiedModule, /upstreamCommit: "[a-f0-9]{40}"/);
   assert.match(app, /loadVerifiedWebLLM/);
   assert.match(app, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
