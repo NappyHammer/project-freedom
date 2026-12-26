@@ -49,8 +49,8 @@ final class FreedomLlamaChatTemplateTests: XCTestCase {
             template: "[INST] {{ content }} [/INST]"
         )
         XCTAssertTrue(prompt.hasPrefix("[INST] Be helpful.\n\nHello [/INST]"))
-        XCTAssertTrue(prompt.contains(" Hi there.</s>"))
-        XCTAssertTrue(prompt.contains("Hi there.</s> [INST] What can you do? [/INST]"))
+        XCTAssertTrue(prompt.contains(" Hi there. </s>"))
+        XCTAssertTrue(prompt.contains("Hi there. </s>[INST] What can you do? [/INST]"))
         XCTAssertTrue(prompt.contains("[INST] What can you do? [/INST]"))
     }
 
