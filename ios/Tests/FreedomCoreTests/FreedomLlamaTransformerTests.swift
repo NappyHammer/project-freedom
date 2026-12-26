@@ -82,6 +82,52 @@ final class FreedomLlamaTransformerTests: XCTestCase {
         XCTAssertNotEqual(standardLogits, largerEpsilonLogits)
     }
 
+    func testMatchesIndependentSingleTokenGroupedQueryAttentionReference() throws {
+        var modelWeights = weights()
+        modelWeights["token_embd.weight"] = [
+            1, 2, 3, 4,
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+            0, 0, 0, 0
+        ]
+        // Two query heads share one KV head. Zero Q/K makes the one-token
+        // attention probability exactly one; V projects the first normalized
+        // hidden component, which is repeated into both query-head outputs.
+        modelWeights["blk.0.attn_v.weight"] = [
+            1, 0, 0, 0,
+            0, 0, 0, 0
+        ]
+        modelWeights["blk.0.attn_output.weight"] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        ]
+        modelWeights["output.weight"] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        ]
+        let model = try FreedomLlamaTransformer(
+            configuration: configuration(),
+            weights: modelWeights
+        )
+
+        let epsilon: Float = 1e-5
+        let inputNorm = 1 / sqrt(Float(7.5) + epsilon)
+        let residual: [Float] = [1 + inputNorm, 2, 3 + inputNorm, 4]
+        let meanSquare = residual.reduce(Float.zero) { $0 + $1 * $1 } / 4
+        let outputNorm = 1 / sqrt(meanSquare + epsilon)
+        let expected = residual.map { $0 * outputNorm }
+
+        let actual = try model.forward(tokenID: 0, position: 0).logits
+        XCTAssertEqual(actual.count, expected.count)
+        for (value, reference) in zip(actual, expected) {
+            XCTAssertEqual(value, reference, accuracy: 1e-5)
+        }
+    }
+
     func testRunsSingleTokenAndAdvancesGroupedQueryKVCache() throws {
         let model = try FreedomLlamaTransformer(
             configuration: configuration(),
