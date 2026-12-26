@@ -1768,6 +1768,12 @@ private struct PhotosLibraryView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                     }
+                    Button("Clear selection") {
+                        selectedItems = []
+                        thumbnails = []
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .padding()
@@ -1964,9 +1970,15 @@ private struct FilesLibraryView: View {
                 guard size > 0, size <= maximumFileBytes,
                       totalBytes <= maximumTotalBytes - size else { continue }
                 try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
-                let destination = libraryDirectory
-                    .appendingPathComponent(UUID().uuidString)
-                    .appendingPathExtension(source.pathExtension)
+                let originalName = source.lastPathComponent
+                var destination = libraryDirectory.appendingPathComponent(originalName)
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    let stem = source.deletingPathExtension().lastPathComponent
+                    let suffix = source.pathExtension.isEmpty ? "" : "." + source.pathExtension
+                    destination = libraryDirectory.appendingPathComponent(
+                        stem + "-" + UUID().uuidString.prefix(8) + suffix
+                    )
+                }
                 try FileManager.default.copyItem(at: source, to: destination)
                 totalBytes += size
                 importedCount += 1
