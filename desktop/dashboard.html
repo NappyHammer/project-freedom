@@ -7,6 +7,7 @@
 <title>Project Freedom · Desktop</title>
 <link rel="stylesheet" href="/dashboard.css">
 <script src="/dashboard-config.js" defer></script>
+<script src="/qrcode.js" defer></script>
 <script src="/dashboard.js" defer></script>
 </head>
 <body>
@@ -20,9 +21,10 @@
 </section>
 <div id="workspace" hidden>
 <section class="panel">
-<div class="section-head"><div><h2>Pair a new device</h2><p class="muted">Create a short-lived code. Enter it in Project Freedom on the iPhone.</p></div><button id="create-session">Create pairing code</button></div>
+<div class="section-head"><div><h2>Pair a new device</h2><p class="muted">Create a short-lived code, then scan the QR code with your iPhone camera. No external website or QR service is used.</p></div><button id="create-session">Create pairing code</button></div>
 <div id="session-result" class="session" hidden>
-<p>Server fingerprint — compare this exact value with the iPhone:</p><code id="fingerprint"></code>
+<div id="pairing-qr-panel" class="qr-panel"><div id="pairing-qr" aria-label="QR code for local iPhone pairing"></div><p class="muted" id="pairing-qr-help">Scan with the iPhone camera while both devices are on the same Wi-Fi network. The QR code expires with this one-time pairing session.</p><p class="muted" id="pairing-url"></p></div>
+<p>Server fingerprint — compare this exact value with the iPhone (also verified automatically over trusted HTTPS):</p><code id="fingerprint"></code>
 <p>Pairing session ID</p><code id="session-id"></code>
 <p>One-time code</p><code id="pairing-code"></code>
 <p class="muted" id="session-expiry"></p>

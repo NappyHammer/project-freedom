@@ -70,6 +70,8 @@ jobs:
           }
           Copy-Item "desktop" (Join-Path $stage "desktop") -Recurse
           Copy-Item "core" (Join-Path $stage "core") -Recurse
+          Copy-Item "desktop-connect.html" (Join-Path $stage "desktop-connect.html")
+          Copy-Item "desktop-connect.js" (Join-Path $stage "desktop-connect.js")
           $opensslDir = "C:\Program Files\Git\usr\bin"
           if (!(Test-Path (Join-Path $opensslDir "openssl.exe"))) {
             throw "Bundled OpenSSL executable was not found on the Windows runner."
@@ -146,7 +148,11 @@ jobs:
             if (!$ready) { throw "Installed desktop host did not become healthy. $((Get-Content $stderr -Raw -ErrorAction SilentlyContinue))" }
             $dashboard = Invoke-WebRequest -Uri "https://127.0.0.1:$port/" -SkipCertificateCheck -TimeoutSec 5
             if ($dashboard.StatusCode -ne 200 -or $dashboard.Content -notmatch "Project Freedom") { throw "Installed dashboard did not return the expected page." }
-            Write-Host "Installed Windows package started, passed HTTPS health check, and served its dashboard."
+            $connect = Invoke-WebRequest -Uri "https://127.0.0.1:$port/connect" -SkipCertificateCheck -TimeoutSec 5
+            if ($connect.StatusCode -ne 200 -or $connect.Content -notmatch "Connect to your Windows desktop") { throw "Installed desktop pairing page did not return the expected page." }
+            $qr = Invoke-WebRequest -Uri "https://127.0.0.1:$port/qrcode.js" -SkipCertificateCheck -TimeoutSec 5
+            if ($qr.StatusCode -ne 200 -or $qr.Content -notmatch "QRCode") { throw "Installed local QR generator asset is missing." }
+            Write-Host "Installed Windows package started, passed HTTPS health check, and served its dashboard, local QR pairing page, and QR generator."
           } finally {
             if (!$process.HasExited) {
               $process.Kill()
