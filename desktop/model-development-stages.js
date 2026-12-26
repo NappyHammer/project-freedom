@@ -233,9 +233,17 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         : { ok: false, reason: "No candidate verification checks were available." };
     },
 
-    async measure({ inspect, verify, signal } = {}) {
+    async measure({ inspect, diagnose, taskCategory, verify, signal } = {}) {
       throwIfCancelled(signal);
-      if (!session || inspect?.workspaceId !== session.workspace.id || verify?.ok !== true) return { ok: false, reason: "Passing candidate verification is required." };
+      if (!session || inspect?.workspaceId !== session.workspace.id || verify?.ok !== true) {
+        return { ok: false, reason: "Passing candidate verification is required." };
+      }
+      if (taskCategory === "performance" || diagnose?.taskCategory === "performance") {
+        return {
+          ok: false,
+          reason: "Performance proposals require a reproducible benchmark adapter; passing tests alone cannot establish a performance improvement."
+        };
+      }
       return {
         ok: true,
         metrics: { kind: "verification", baselinePassed: true, candidatePassed: true },
