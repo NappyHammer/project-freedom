@@ -68,6 +68,35 @@ test("plans and executes only available granted capabilities, then summarizes ac
   assert.equal(memoryQueries, 1);
 });
 
+test("reports failed capability steps from verified execution state", async () => {
+  const capabilities = new CapabilityRegistry();
+  registerEcho(capabilities, {
+    id: "test.failing",
+    permission: "test.failing",
+    execute: async () => { throw new Error("local capability failed"); }
+  });
+  let modelCalls = 0;
+  const result = await runAgentTask({
+    task: "Run the failing local capability",
+    models: {
+      async generate(_request, options) {
+        modelCalls += 1;
+        assert.equal(options.allowHosted, false);
+        return { text: JSON.stringify({
+          goal: "Run the failing local capability",
+          steps: [{ id: "fail", capabilityId: "test.failing", task: "test.echo", input: {} }]
+        }) };
+      }
+    },
+    capabilities,
+    grantedPermissions: ["test.failing"]
+  });
+  assert.equal(modelCalls, 1);
+  assert.equal(result.status, "failed");
+  assert.match(result.summary, /^Task failed\\. fail: failed \\(local capability failed\\)$/);
+  assert.doesNotMatch(result.summary, /completed|succeeded/i);
+});
+
 test("does not expose or execute capabilities without their permissions", async () => {
   const capabilities = new CapabilityRegistry();
   let ran = false;
