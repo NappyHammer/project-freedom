@@ -6,11 +6,15 @@ import { createHash } from "node:crypto";
 const SKIP = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".cache", ".turbo", "vendor", ".venv", "venv"]);
 const SECRET = /(?:^|[._-])(?:secrets?|credentials?|private|signing|certificates?)(?:[._-]|$)|(?:^|\/)(?:\.env(?:\..*)?|.*\.pem|.*\.key)$/i;
 const PROTECTED = [
-  /^\.github\/workflows\//,
+  /^\.github\//,
+  /^backend\//,
+  /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
+  /^ios\/(?:project\.yml|Package\.swift|App\/(?:ProjectFreedomApp|ActionApprovalsView|ProjectFreedomIntents)\.swift|App\/ProjectFreedom\.entitlements|Sources\/FreedomCore\/(?:FirebaseAuthentication|FreedomAPIClient|FreedomAPIConfiguration|FreedomAccessMode|LocalConversationStore|MemoryStore|DevicePairing|DesktopPairingClient)\.swift)$/,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
-  /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator)(?:\.js)?(?:\/|$)/,
+  /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|agent-loop|verified-module)(?:\.js)?(?:\/|$)/,
+  /^desktop\/(?:agent-loop|certificate-manager)(?:\.test)?\.js$/,
   /^desktop\/(?:development-learning-store|freedom-runtime|model-development-stages|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
-  /^desktop\/windows\/(?:package-check\.js|launcher\.cs|installer\.iss)$/,
+  /^desktop\/windows\//,,
   /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
@@ -107,7 +111,7 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
         if (baseline.size >= limits.maxFiles || totalBytes >= limits.maxTotalBytes || visitedEntries >= limits.maxEntries) break;
         visitedEntries += 1;
         const relative = current.relative ? current.relative + "/" + entry.name : entry.name;
-        if (!validPath(relative) || SECRET.test(relative) || entry.isSymbolicLink()) continue;
+        if (!validPath(relative) || protectedPath(relative) || SECRET.test(relative) || entry.isSymbolicLink()) continue;
         const sourcePath = path.join(current.source, entry.name);
         if (entry.isDirectory()) {
           if (!SKIP.has(entry.name) && current.depth < limits.maxDepth) {
