@@ -45,11 +45,8 @@ final class LocalModelSession: ObservableObject {
             target = try FreedomLocalLlamaEngine()
         }
 
-        if let activeModelID, activeModelID != manifest.modelId {
-            await target.unload()
-            self.activeModelID = nil
-            activeModelInfo = nil
-        }
+        // The engine swaps models only after the replacement is fully validated.
+        // Keep the current model active if loading the new file fails.
 
         let info = try await target.load(manifest: manifest, from: vault)
         engine = target

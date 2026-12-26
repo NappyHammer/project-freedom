@@ -116,7 +116,7 @@ struct LocalModelsView: View {
             Section {
                 Label("Local storage only", systemImage: "lock.shield")
                     .foregroundStyle(.secondary)
-                Text("Experimental local inference is available for supported Llama GGUF models. Weights are decoded on this iPhone and matrix projections use Metal when available, with a first-party CPU fallback. Unsupported quantization formats and model layouts are rejected; there is no cloud fallback.")
+                Text("Experimental local inference is available for supported Llama and Mistral GGUF models. Weights are decoded on this iPhone and matrix projections use Metal when available, with a first-party CPU fallback. Unsupported quantization formats and model layouts are rejected; there is no cloud fallback.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
