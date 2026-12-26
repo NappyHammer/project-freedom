@@ -90,7 +90,11 @@ public actor FreedomLocalLlamaEngine {
             guard descriptor.dimensions.reversed().elementsEqual(shape) else {
                 throw FreedomLocalInferenceError.incompatibleTensor(name)
             }
-            if (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14), shape.count == 2, shape[1].isMultiple(of: 256) {
+            if descriptor.ggmlType == 8, shape.count == 2, shape[1].isMultiple(of: 32) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
+            if (10...14).contains(descriptor.ggmlType), shape.count == 2, shape[1].isMultiple(of: 256) {
                 quantizedTensors[name] = descriptor
                 continue
             }

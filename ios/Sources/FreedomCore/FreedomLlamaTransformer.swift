@@ -138,6 +138,7 @@ public struct FreedomLlamaOutput: Sendable {
 public final class FreedomLlamaTransformer: @unchecked Sendable {
     private enum MatrixWeights {
         case float32([Float])
+        case q8(GGUFTensorDescriptor)
         case q4k(GGUFTensorDescriptor)
         case q5k(GGUFTensorDescriptor)
         case q6k(GGUFTensorDescriptor)
@@ -147,6 +148,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
     private enum EmbeddingWeights {
         case float32([Float])
+        case q8(GGUFTensorDescriptor)
         case q2k(GGUFTensorDescriptor)
         case q3k(GGUFTensorDescriptor)
         case q4k(GGUFTensorDescriptor)
@@ -219,11 +221,15 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
-                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14),
                   descriptor.dimensions.reversed().elementsEqual(shape),
                   quantizedData != nil,
-                  shape.count == 2,
-                  shape[1].isMultiple(of: 256) else {
+                  shape.count == 2 else {
+                throw FreedomLlamaError.missingWeight(name)
+            }
+            if descriptor.ggmlType == 8, shape[1].isMultiple(of: 32) {
+                return .q8(descriptor)
+            }
+            guard (10...14).contains(descriptor.ggmlType), shape[1].isMultiple(of: 256) else {
                 throw FreedomLlamaError.missingWeight(name)
             }
             switch descriptor.ggmlType {
@@ -240,11 +246,15 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 return .float32(try load(name, shape: shape))
             }
             guard let descriptor = quantizedTensors[name],
-                  (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14),
                   descriptor.dimensions.reversed().elementsEqual(shape),
                   quantizedData != nil,
-                  shape.count == 2,
-                  shape[1].isMultiple(of: 256) else {
+                  shape.count == 2 else {
+                throw FreedomLlamaError.missingWeight(name)
+            }
+            if descriptor.ggmlType == 8, shape[1].isMultiple(of: 32) {
+                return .q8(descriptor)
+            }
+            guard (10...14).contains(descriptor.ggmlType), shape[1].isMultiple(of: 256) else {
                 throw FreedomLlamaError.missingWeight(name)
             }
             switch descriptor.ggmlType {
@@ -311,6 +321,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case .float32(let values):
             let hiddenStart = tokenID * c.hiddenSize
             hidden = Array(values[hiddenStart..<(hiddenStart + c.hiddenSize)])
+        case .q8(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            hidden = try FreedomQ8MatrixVector.decodeRow(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                row: tokenID, rows: c.vocabularySize, columns: c.hiddenSize
+            )
         case .q4k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
             hidden = try FreedomQ4KMatrixVector.decodeRow(
@@ -429,6 +445,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             throw FreedomTensorMathError.invalidShape
         }
         switch weights {
+        case .q8(let descriptor):
+            guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
+            return try FreedomQ8MatrixVector.multiply(
+                descriptor, from: quantizedData, tensorDataStart: tensorDataStart,
+                input: input, rows: outputWidth, columns: input.count
+            )
         case .q4k(let descriptor):
             guard let quantizedData else { throw FreedomLlamaError.missingWeight(descriptor.name) }
             if let quantizedExecutor = matrixExecutor as? any FreedomQ4KMatrixVectorExecuting {
