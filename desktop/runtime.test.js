@@ -350,6 +350,13 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     const approved = JSON.parse(claim.text);
     assert.equal(approved.status, "approved");
     assert.equal(approved.token.length >= 32, true);
+    const deviceChat = await requestPinnedTestHttps(base + "/v1/chat", {
+      method: "POST",
+      headers: { authorization: "Bearer " + approved.token, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "hello from the paired iPhone" })
+    });
+    assert.equal(deviceChat.status, 200);
+    assert.equal(JSON.parse(deviceChat.text).text, "local reply");
     const devices = await requestPinnedTestHttps(base + "/v1/pairing/devices", { headers });
     assert.equal(devices.status, 200);
     const device = JSON.parse(devices.text).devices[0];
@@ -360,6 +367,12 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     });
     assert.equal(revoked.status, 200);
     assert.equal(pairingManager.authenticate(approved.token, "chat.use"), null);
+    const revokedChat = await requestPinnedTestHttps(base + "/v1/chat", {
+      method: "POST",
+      headers: { authorization: "Bearer " + approved.token, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "must fail after revocation" })
+    });
+    assert.equal(revokedChat.status, 401);
   } finally {
     await runtime.close();
     await rm(directory, { recursive: true, force: true });
