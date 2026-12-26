@@ -77,6 +77,32 @@ test("local model stages inspect, diagnose, propose, verify, and measure without
   }
 });
 
+test("does not label test-only verification as a performance measurement", async t => {
+  const projectDirectory = await createProject(t);
+  const stages = createModelDevelopmentStages({
+    models: {
+      async resolve() { return { available: true }; },
+      async generate() { throw new Error("Measurement must not generate model output."); }
+    },
+    projectDirectory,
+    sandbox: sandbox(),
+    independenceMode: false
+  });
+  try {
+    const inspect = await stages.inspect();
+    assert.equal(inspect.ok, true);
+    const measured = await stages.measure({
+      inspect,
+      diagnose: { taskCategory: "performance" },
+      verify: { ok: true }
+    });
+    assert.equal(measured.ok, false);
+    assert.match(measured.reason, /reproducible benchmark adapter/);
+  } finally {
+    await stages.cleanup();
+  }
+});
+
 test("bounds total review content before exposing a proposal", async t => {
   const projectDirectory = await createProject(t);
   for (const name of ["large-a.js", "large-b.js", "large-c.js", "large-d.js", "large-e.js"]) {
