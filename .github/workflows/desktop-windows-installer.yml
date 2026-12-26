@@ -9,7 +9,7 @@ on:
       - "package.json"
       - ".github/workflows/desktop-windows-installer.yml"
   push:
-    branches: [main, feat/multi-conversation-history]
+    branches: [main, feat/multi-conversation-history, feature/native-inference-complete]
     paths:
       - "desktop/**"
       - "core/**"
