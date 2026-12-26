@@ -36,6 +36,46 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(result[0], 256, accuracy: 0.0001)
     }
 
+    func testMatchesGGMLReferenceForMixedScalesAndMins() throws {
+        var payload = Data(repeating: 0, count: 144)
+        payload[0] = 0x00
+        payload[1] = 0x40 // d = 2
+        payload[2] = 0x00
+        payload[3] = 0x38 // dmin = 0.5
+        for index in 0..<4 {
+            payload[4 + index] = UInt8(index + 2)
+            payload[8 + index] = UInt8(index + 1)
+        }
+        for index in 0..<32 {
+            payload[16 + index] = 0x32 // q0 = 2, q1 = 3
+            payload[48 + index] = 0x54 // q2 = 4, q3 = 5
+        }
+
+        let tensor = GGUFTensorDescriptor(
+            name: "q4k-reference",
+            dimensions: [256, 1],
+            ggmlType: 12,
+            offset: 0
+        )
+        let row = try FreedomQ4KMatrixVector.decodeRow(
+            tensor, from: payload, tensorDataStart: 0,
+            row: 0, rows: 1, columns: 256
+        )
+        // Fixed values from GGML dequantize_row_q4_K:
+        // d*scale*q - dmin*minimum for each 32-value subgroup.
+        XCTAssertEqual(Array(row[0..<32]), [Float](repeating: 7.5, count: 32))
+        XCTAssertEqual(Array(row[32..<64]), [Float](repeating: 17, count: 32))
+        XCTAssertEqual(Array(row[64..<96]), [Float](repeating: 30.5, count: 32))
+        XCTAssertEqual(Array(row[96..<128]), [Float](repeating: 48, count: 32))
+        XCTAssertEqual(Array(row[128..<256]), [Float](repeating: 0, count: 128))
+
+        let result = try FreedomQ4KMatrixVector.multiply(
+            tensor, from: payload, tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        )
+        XCTAssertEqual(result, [3296])
+    }
+
     func testRejectsNonBlockAlignedColumns() {
         let tensor = GGUFTensorDescriptor(
             name: "q4k",
