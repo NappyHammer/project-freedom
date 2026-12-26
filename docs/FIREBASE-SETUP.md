@@ -21,14 +21,9 @@ Firebase Authentication's email/password provider is available on Spark. Project
 
 ## 3. Configure the Project Freedom app
 
-Open the live app in Safari and go to **Approvals**. In **Secure account sign-in**, enter these values from the Firebase web-app config:
+The public Firebase web-app configuration for Project Freedom is bundled into both the PWA and native iOS app. Open the app's **Settings** view; it will connect to the configured Firebase project automatically. You no longer need to copy or type the project ID, web API key, app ID, or auth domain.
 
-- **Firebase project ID**: `projectId`
-- **Firebase web API key**: `apiKey`
-- **Firebase web app ID**: `appId`
-- **Firebase auth domain**: `authDomain`
-
-Tap **Save Firebase settings**, create an account, open the verification email, and verify it. Return to the app and sign in.
+Create an account if you do not already have one, open the verification email, and verify it. Then sign in. The PWA keeps its Firebase session in browser-managed local persistence; the native app keeps its refresh token in the iOS Keychain.
 
 The web API key is public client configuration, not a service-account secret. Never paste a Firebase service-account private key into the app, GitHub, or chat.
 
