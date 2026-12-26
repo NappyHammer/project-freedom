@@ -106,7 +106,9 @@
         target.host = (host.includes(":") ? "[" + host + "]" : host) + (location.port ? ":" + location.port : "");
         target.pathname = "/connect";
         target.search = "";
-        target.hash = "pair=" + result.sessionId + "." + result.code;
+        const certificateFingerprint = String(window.freedomCertificateFingerprint || "").toLowerCase().replace(/^sha256:/, "");
+        if (!/^[a-f0-9]{64}$/.test(certificateFingerprint)) throw new Error("The desktop certificate fingerprint is unavailable; update the desktop before pairing.");
+        target.hash = "pair=" + result.sessionId + "." + result.code + "." + certificateFingerprint;
         new QRCode(qrRoot, { text: target.toString(), width: 260, height: 260, colorDark: "#071321", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
         $("pairing-url").textContent = "Local desktop address: " + target.origin + "/connect";
         $("pairing-qr-help").textContent = "Scan with the iPhone camera. Both devices must be on the same reachable Wi-Fi network. Pairing details are in the URL fragment, are not sent in the page request, and expire with this one-time session.";

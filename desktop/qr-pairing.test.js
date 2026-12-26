@@ -15,11 +15,14 @@ test("desktop QR pairing is generated locally and carries only one-time session 
   assert.match(html, /src="\/qrcode\.js"/);
   assert.match(dashboard, /new QRCode\(qrRoot/);
   assert.match(dashboard, /target\.pathname = "\/connect"/);
-  assert.match(dashboard, /target\.hash = "pair=" \+ result\.sessionId \+ "\." \+ result\.code/);
+  assert.ok(dashboard.includes('target.hash = "pair=" + result.sessionId + "." + result.code + "." + certificateFingerprint;'));
   assert.match(dashboard, /freedomDesktopConnectAddresses/);
   assert.match(script, /history\.replaceState\(null,"",location\.pathname\+location\.search\)/);
   assert.match(script, /consumeQrPairingFragment/);
   assert.match(script, /verifyLocalDesktopTrust/);
+  assert.ok(script.includes("parts.length!==3"));
+  assert.ok(script.includes("expectedQrFingerprint=hex($(\"expected-fingerprint\").value)"));
+  assert.ok(script.includes("actual!==expectedQrFingerprint"));
   assert.match(script, /desktop-certificate\.cer/);
   assert.match(script, /desktop-trust\.mobileconfig/);
   assert.match(script, /markIdentityVerified/);
