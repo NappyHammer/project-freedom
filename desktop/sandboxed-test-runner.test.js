@@ -123,7 +123,7 @@ test("accepts ordinary uppercase filenames and rejects control characters", asyn
   assert.equal(result.ok, true);
   assert.deepEqual(captured.args, ["--test", "tests/Node.test.js"]);
   await assert.rejects(() => runWorkspaceVerification({
-    workspace, sandbox, files: ["tests/bad\\u0001.test.js"]
+    workspace, sandbox, files: ["tests/bad\u0001.test.js"]
   }), /safe JavaScript test/);
 });
 
