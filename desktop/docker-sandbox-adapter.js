@@ -56,7 +56,7 @@ function validateRequest(request) {
 
 function boundedCapture() {
   const chunks = [];
-  const marker = "\\n[container output truncated]";
+  const marker = "\n[container output truncated]";
   const markerBytes = Buffer.byteLength(marker);
   let bytes = 0;
   let truncated = false;
