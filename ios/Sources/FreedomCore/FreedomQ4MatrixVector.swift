@@ -48,12 +48,17 @@ public enum FreedomQ4MatrixVector {
         return value
     }
 
-    private static func value(
+    private struct BlockParameters {
+        let scale: Float
+        let minimum: Float
+        let quantOffset: Int
+    }
+
+    private static func blockParameters(
         _ data: Data,
         block: Int,
-        index: Int,
         type: UInt32
-    ) throws -> Float {
+    ) throws -> BlockParameters {
         let scale = try half(data, at: block)
         let minimum: Float
         let quantOffset: Int
@@ -64,10 +69,19 @@ public enum FreedomQ4MatrixVector {
             minimum = try half(data, at: block + 2)
             quantOffset = block + 4
         }
-        let packed = data[quantOffset + index % 16]
+        return BlockParameters(scale: scale, minimum: minimum, quantOffset: quantOffset)
+    }
+
+    private static func value(
+        _ data: Data,
+        parameters: BlockParameters,
+        index: Int,
+        type: UInt32
+    ) throws -> Float {
+        let packed = data[parameters.quantOffset + index % 16]
         let nibble = index < 16 ? Int(packed & 0x0f) : Int(packed >> 4)
         let quant = type == 2 ? Float(nibble - 8) : Float(nibble)
-        let result = scale * quant + minimum
+        let result = parameters.scale * quant + parameters.minimum
         guard result.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
         return result
     }
@@ -88,9 +102,10 @@ public enum FreedomQ4MatrixVector {
         var output = [Float](repeating: 0, count: columns)
         for blockInRow in 0..<payload.blocksPerRow {
             let base = payload.start + (row * payload.blocksPerRow + blockInRow) * payload.blockBytes
+            let parameters = try blockParameters(data, block: base, type: tensor.ggmlType)
             for index in 0..<blockElements {
                 output[blockInRow * blockElements + index] = try value(
-                    data, block: base, index: index, type: tensor.ggmlType
+                    data, parameters: parameters, index: index, type: tensor.ggmlType
                 )
             }
         }
@@ -116,10 +131,11 @@ public enum FreedomQ4MatrixVector {
             var sum: Float = 0
             for blockInRow in 0..<payload.blocksPerRow {
                 let base = payload.start + (row * payload.blocksPerRow + blockInRow) * payload.blockBytes
+                let parameters = try blockParameters(data, block: base, type: tensor.ggmlType)
                 let inputStart = blockInRow * blockElements
                 for index in 0..<blockElements {
                     sum += try value(
-                        data, block: base, index: index, type: tensor.ggmlType
+                        data, parameters: parameters, index: index, type: tensor.ggmlType
                     ) * input[inputStart + index]
                 }
             }
