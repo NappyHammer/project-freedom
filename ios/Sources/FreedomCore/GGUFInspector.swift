@@ -89,7 +89,7 @@ private enum GGUFValue {
     case integers([Int64])
 }
 
-private struct GGUFReader {
+fileprivate struct GGUFReader {
     private static let maximumArrayElements = 1_000_000
     private static let maximumTotalArrayElements = 2_000_000
 
