@@ -257,7 +257,7 @@ export function createDockerSandboxAdapter({
         "--stop-timeout=1",
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
         ...user,
-        "--mount", `type=bind,source=${workspaceRoot},target=/workspace`,
+        "--mount", `type=bind,source=${workspaceRoot},target=/workspace,readonly`,
         "--workdir=/workspace",
         "--env=HOME=/tmp",
         "--env=TMPDIR=/tmp",
