@@ -1084,7 +1084,7 @@ private struct ToolsHubView: View {
             } header: {
                 Text("On this iPhone")
             } footer: {
-                Text("Calendar and reminders stay on your device and use Apple's system permissions.")
+                Text("Photos are selected through Apple's system picker, imported files stay in Freedom's private on-device library, and calendar access uses Apple's system permissions.")
             }
 
             if authSession != nil {
@@ -1729,7 +1729,7 @@ private struct PhotosLibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Choose photos from your Apple photo library. Only the items you select are shared with Freedom.")
+                Text("Choose photos from your Apple photo library. Only the items you select are made available to Freedom on this device.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
