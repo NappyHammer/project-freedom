@@ -4,6 +4,7 @@ import path from "node:path";
 const required = [
   "desktop/start.js",
   "desktop/windows-sandbox.js",
+  "desktop/model-development-stages.js",
   "desktop/windows/launcher.cs",
   "desktop/freedom-runtime.js",
   "desktop/certificate-manager.js",

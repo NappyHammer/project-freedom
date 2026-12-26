@@ -68,6 +68,8 @@ const runtime = createFreedomDesktopRuntime({
   allowedOrigins: configuredOrigins,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
   sandbox: createWindowsSandboxAdapter(),
+  projectDirectory: process.env.FREEDOM_PROJECT_DIRECTORY || undefined,
+  independenceMode: process.env.FREEDOM_INDEPENDENCE_MODE === "1",
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
     model: process.env.FREEDOM_MODEL
