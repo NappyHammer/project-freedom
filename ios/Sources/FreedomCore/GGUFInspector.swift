@@ -45,6 +45,7 @@ public struct GGUFModelInspection: Equatable, Sendable {
     public let name: String?
     public let alignment: Int
     public let tokenizerModel: String?
+    public let chatTemplate: String?
     public let vocabularySize: Int?
     public let sentencePiece: GGUFSentencePieceVocabulary?
     public let llama: GGUFLlamaConfiguration?
@@ -233,6 +234,12 @@ public enum GGUFInspector {
         if case let .string(value)? = metadata["general.name"] { name = value } else { name = nil }
         let tokenizerModel: String?
         if case let .string(value)? = metadata["tokenizer.ggml.model"] { tokenizerModel = value } else { tokenizerModel = nil }
+        let chatTemplate: String?
+        if case let .string(value)? = metadata["tokenizer.chat_template"], !value.isEmpty {
+            chatTemplate = value
+        } else {
+            chatTemplate = nil
+        }
         let vocabularySize: Int?
         if case let .strings(tokens)? = metadata["tokenizer.ggml.tokens"] {
             guard tokens.count >= 2, tokens.allSatisfy({ !$0.isEmpty }) else {
@@ -395,6 +402,7 @@ public enum GGUFInspector {
             name: name,
             alignment: alignment,
             tokenizerModel: tokenizerModel,
+            chatTemplate: chatTemplate,
             vocabularySize: vocabularySize,
             sentencePiece: sentencePiece,
             llama: llama,

@@ -26,6 +26,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
     private let scores: [Float]
     private let tokenTypes: [Int]
     private let byteTokenIDs: [UInt8: Int]
+    private let specialTokenIDs: [String: Int]
     private let bosTokenID: Int?
     public let eosTokenID: Int?
     private let unknownTokenID: Int?
@@ -50,6 +51,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
 
         let trieRoot = Node()
         var bytes: [UInt8: Int] = [:]
+        var specialTokens: [String: Int] = [:]
         for id in vocabulary.tokens.indices {
             let type = vocabulary.tokenTypes[id]
             let token = vocabulary.tokens[id]
@@ -61,12 +63,17 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
                 }
                 continue
             }
+            if (type == 3 || type == 5), !token.isEmpty {
+                specialTokens[token] = min(specialTokens[token] ?? id, id)
+                continue
+            }
             if (type == 1 || type == 4), !token.isEmpty {
                 Self.insert(token, id: id, into: trieRoot)
             }
         }
         self.root = trieRoot
         self.byteTokenIDs = bytes
+        self.specialTokenIDs = specialTokens
     }
 
     private static func insert(_ token: String, id: Int, into root: Node) {
@@ -82,11 +89,75 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
         }
     }
 
-    /// Encodes normalized text into vocabulary IDs using scored unigram segmentation.
+    /// Encodes text into vocabulary IDs. Embedded special-token spellings are
+    /// emitted as their dedicated IDs; ordinary text uses scored unigram segmentation.
     public func encode(_ text: String) throws -> [Int] {
+        guard !text.isEmpty else { throw GGUFSentencePieceError.invalidInput }
+        if specialTokenIDs.keys.contains(where: { text.contains($0) }) {
+            return try encodeFormattedPrompt(text)
+        }
+        let encoded = try encodeText(text, addDummyPrefix: true, addBOS: true)
+        guard !encoded.isEmpty else { throw GGUFSentencePieceError.invalidInput }
+        return encoded
+    }
+
+    /// Encodes a rendered chat prompt while preserving special-token boundaries.
+    public func encodeFormattedPrompt(_ text: String) throws -> [Int] {
+        guard !text.isEmpty else { throw GGUFSentencePieceError.invalidInput }
+        let orderedSpecialTokens = specialTokenIDs.keys.sorted {
+            $0.unicodeScalars.count > $1.unicodeScalars.count
+        }
+        var output: [Int] = []
+        var cursor = text.startIndex
+        var segmentStart = cursor
+
+        while cursor < text.endIndex {
+            let remainder = text[cursor...]
+            if let special = orderedSpecialTokens.first(where: { remainder.hasPrefix($0) }) {
+                if segmentStart < cursor {
+                    output.append(contentsOf: try encodeText(
+                        String(text[segmentStart..<cursor]),
+                        addDummyPrefix: false,
+                        addBOS: false
+                    ))
+                }
+                if let tokenID = specialTokenIDs[special] {
+                    output.append(tokenID)
+                }
+                cursor = text.index(cursor, offsetBy: special.count)
+                segmentStart = cursor
+            } else {
+                cursor = text.index(after: cursor)
+            }
+        }
+        if segmentStart < text.endIndex {
+            output.append(contentsOf: try encodeText(
+                String(text[segmentStart..<text.endIndex]),
+                addDummyPrefix: false,
+                addBOS: false
+            ))
+        }
+        if addBosToken, let bosTokenID, output.first != bosTokenID {
+            output.insert(bosTokenID, at: 0)
+        }
+        guard !output.isEmpty else { throw GGUFSentencePieceError.invalidInput }
+        return output
+    }
+
+    private func encodeText(
+        _ text: String,
+        addDummyPrefix: Bool,
+        addBOS: Bool
+    ) throws -> [Int] {
         let words = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard !words.isEmpty else { throw GGUFSentencePieceError.invalidInput }
-        let normalized = "▁" + words.joined(separator: "▁")
+        guard !words.isEmpty else { return [] }
+        var normalized = words.joined(separator: "▁")
+        if addDummyPrefix || text.first?.isWhitespace == true {
+            normalized = "▁" + normalized
+        }
+        if text.last?.isWhitespace == true {
+            normalized += "▁"
+        }
         let scalars = normalized.unicodeScalars.map(\.value)
         var best = [Path?](repeating: nil, count: scalars.count + 1)
         best[0] = Path(score: 0, previous: -1, tokenIDs: [])
@@ -156,7 +227,7 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
             output.insert(contentsOf: path.tokenIDs, at: 0)
             cursor = path.previous
         }
-        if addBosToken, let bosTokenID {
+        if addBOS, addBosToken, let bosTokenID {
             output.insert(bosTokenID, at: 0)
         }
         return output
@@ -172,6 +243,10 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
             }
         }
         best[end] = candidate
+    }
+
+    public func specialTokenID(for spelling: String) -> Int? {
+        specialTokenIDs[spelling]
     }
 
     /// Decodes token IDs, including UTF-8 byte fallback, into user-visible text.

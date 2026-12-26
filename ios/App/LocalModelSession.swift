@@ -68,25 +68,10 @@ final class LocalModelSession: ObservableObject {
     /// Formats a bounded recent transcript for the currently loaded model.
     /// Model-specific GGUF chat-template rendering remains a separate capability.
     func generate(messages: [ChatMessage], maximumNewTokens: Int = 160) async throws -> String {
-        guard let activeModelInfo else { throw FreedomLocalInferenceError.modelNotLoaded }
-        let header = "You are Project Freedom, a helpful personal AI assistant. Be accurate, clear, and honest about limitations.\n\n"
-        let footer = "\nAssistant:"
-        var transcript = messages.suffix(12).map { message in
-            (message.role == .user ? "User: " : "Assistant: ") + message.text
+        guard let engine, activeModelID != nil else {
+            throw FreedomLocalInferenceError.modelNotLoaded
         }
-        let maximumBytes = min(activeModelInfo.contextLength * 16, 1_048_576)
-
-        func makePrompt() -> String {
-            header + transcript.joined(separator: "\n\n") + footer
-        }
-        while transcript.count > 1 && makePrompt().utf8.count > maximumBytes {
-            transcript.removeFirst()
-        }
-        let prompt = makePrompt()
-        guard prompt.utf8.count <= maximumBytes else {
-            throw FreedomLocalInferenceError.invalidGenerationLimit
-        }
-        return try await generate(prompt: prompt, maximumNewTokens: maximumNewTokens)
+        return try await engine.generate(messages: messages, maximumNewTokens: maximumNewTokens)
     }
 
     func inspectModel(_ manifest: LocalModelManifest) async throws -> GGUFModelInspection {

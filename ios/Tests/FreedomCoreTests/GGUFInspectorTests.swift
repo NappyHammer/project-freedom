@@ -52,7 +52,7 @@ private struct GGUFFixtureBuilder {
 final class GGUFInspectorTests: XCTestCase {
     private func fixture(architecture: String = "llama", omitKVHeads: Bool = false) -> Data {
         var builder = GGUFFixtureBuilder()
-        let metadataCount: UInt64 = omitKVHeads ? 17 : 18
+        let metadataCount: UInt64 = omitKVHeads ? 18 : 19
         builder.u32(0x46554747)
         builder.u32(3)
         builder.u64(1)
@@ -61,6 +61,7 @@ final class GGUFInspectorTests: XCTestCase {
         builder.integerMetadata("general.alignment", 32)
         builder.stringMetadata("general.name", "tiny-native-fixture")
         builder.stringMetadata("tokenizer.ggml.model", "llama")
+        builder.stringMetadata("tokenizer.chat_template", "<|im_start|>{{ messages }}<|im_end|>")
         builder.tokensMetadata()
         builder.scoresMetadata()
         builder.tokenTypesMetadata()
@@ -95,6 +96,7 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.architecture, "llama")
         XCTAssertEqual(result.name, "tiny-native-fixture")
         XCTAssertEqual(result.tokenizerModel, "llama")
+        XCTAssertEqual(result.chatTemplate, "<|im_start|>{{ messages }}<|im_end|>")
         XCTAssertEqual(result.vocabularySize, 4)
         XCTAssertEqual(result.sentencePiece?.tokens, ["<unk>", "<s>", "</s>", "▁hello"])
         XCTAssertEqual(result.sentencePiece?.scores, [-10, 0, 0, -0.5])
@@ -164,6 +166,46 @@ final class GGUFInspectorTests: XCTestCase {
         )
         XCTAssertEqual(tensor.dimensions, [4, 4])
         XCTAssertEqual(values, Array(repeating: 0, count: 16))
+    }
+
+
+    func testTokenizerRejectsWhitespaceOnlyInput() {
+        let inspection = try! GGUFInspector.inspect(data: fixture())
+        let tokenizer = try! GGUFSentencePieceTokenizer(inspection: inspection)
+        XCTAssertThrowsError(try tokenizer.encode("   ")) {
+            XCTAssertEqual($0 as? GGUFSentencePieceError, .invalidInput)
+        }
+    }
+
+    func testTokenizerEncodesEmbeddedSpecialTokensAsDedicatedIDs() throws {
+        let vocabulary = GGUFSentencePieceVocabulary(
+            tokens: ["<unk>", "<s>", "</s>", "▁hello", "<|im_start|>", "<|im_sep|>", "<|im_end|>", "user"],
+            scores: [-10, 0, 0, -0.5, 0, 0, 0, -0.1],
+            tokenTypes: [2, 3, 3, 1, 3, 3, 3, 1],
+            bosTokenId: 1,
+            eosTokenId: 2,
+            unknownTokenId: 0,
+            addBosToken: true
+        )
+        let inspection = GGUFModelInspection(
+            version: 3,
+            architecture: "llama",
+            name: "chat-token-fixture",
+            alignment: 32,
+            tokenizerModel: "llama",
+            chatTemplate: "<|im_start|>{{ messages }}<|im_end|>",
+            vocabularySize: vocabulary.tokens.count,
+            sentencePiece: vocabulary,
+            llama: nil,
+            tensorDataStart: 0,
+            tensors: []
+        )
+        let tokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
+        XCTAssertEqual(
+            try tokenizer.encode("<|im_start|>user<|im_sep|> hello<|im_end|>"),
+            [1, 4, 7, 5, 3, 6]
+        )
+        XCTAssertEqual(try tokenizer.decode([1, 4, 7, 5, 3, 6]), "user hello")
     }
 
     func testNativeSentencePieceTokenizerEncodesAndDecodesGGUFVocabulary() throws {
