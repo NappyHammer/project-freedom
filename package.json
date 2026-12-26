@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Project Freedom app and background-agent service",
   "scripts": {
-    "test": "node --check app.js && node --check sw.js && node --check model-worker.js && node --check desktop-connect.js && node --test backend/src/*.test.js desktop/*.test.js tests/*.test.js",
+    "test": "node --check app.js && node --check sw.js && node --check model-worker.js && node --check scripts/build-webllm.mjs && node --check scripts/webllm.rollup.config.mjs && node --check desktop-connect.js && node --test backend/src/*.test.js desktop/*.test.js tests/*.test.js",
     "worker:dev": "npx --yes wrangler@4 --config backend/wrangler.toml dev",
     "worker:deploy": "npx --yes wrangler@4 --config backend/wrangler.toml deploy",
     "desktop:start": "node desktop/start.js",
