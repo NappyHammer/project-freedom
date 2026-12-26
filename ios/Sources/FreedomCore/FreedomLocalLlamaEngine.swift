@@ -177,14 +177,18 @@ public actor FreedomLocalLlamaEngine {
 
         var generated: [Int] = []
         let eos = loadedEOS
-        for _ in 0..<maximumNewTokens {
+        for tokenIndex in 0..<maximumNewTokens {
             try Task.checkCancellation()
             guard let next = Self.greedyToken(from: logits) else {
                 throw FreedomTensorMathError.nonFiniteInput
             }
             if next == eos { break }
             generated.append(next)
-            guard let currentCache = cache,
+
+            // The final requested token needs no follow-up forward pass. Avoid
+            // spending KV-cache budget on logits the caller will never consume.
+            guard tokenIndex + 1 < maximumNewTokens,
+                  let currentCache = cache,
                   currentCache.position < transformer.configuration.contextLength else {
                 break
             }
