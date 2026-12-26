@@ -34,8 +34,8 @@ test("creates an isolated copy and leaves the selected project unchanged", async
     path: change.path, before: change.before, after: change.after
   })), [{
     path: "core/engine.js",
-    before: "export const value = 1;\\n",
-    after: "export const value = 2;\\n"
+    before: "export const value = 1;\n",
+    after: "export const value = 2;\n"
   }]);
   const fingerprint = await workspace.patchFingerprint();
   assert.match(fingerprint, /^[a-f0-9]{64}$/);

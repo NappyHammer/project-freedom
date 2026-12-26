@@ -37,6 +37,16 @@ test("requires complete path-aligned before/after review content", () => {
   })).eligibleForReview, false);
 });
 
+test("rejects review diffs that exceed the byte ceiling", () => {
+  assert.equal(evaluateImprovementProposal(proposal({
+    reviewChanges: [{
+      path: "core/task-planner.js",
+      before: "old",
+      after: "x".repeat(131073)
+    }]
+  })).eligibleForReview, false);
+});
+
 test("requires a supported category and a valid patch fingerprint", () => {
   assert.equal(evaluateImprovementProposal(proposal({ taskCategory: "unknown" })).eligibleForReview, false);
   assert.equal(evaluateImprovementProposal(proposal({ patchSha256: "not-a-hash" })).eligibleForReview, false);

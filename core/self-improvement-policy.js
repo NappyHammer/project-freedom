@@ -27,6 +27,10 @@ function safeRelativePath(value) {
   return parts.every(part => part && part !== "." && part !== "..");
 }
 
+function utf8Length(value) {
+  return new TextEncoder().encode(value).length;
+}
+
 function finiteScore(value) {
   return Number.isFinite(value) && value >= 0 && value <= 1;
 }
@@ -92,7 +96,8 @@ export function evaluateImprovementProposal(proposal = {}) {
         (file.deleted === true ? change.after !== null : change.after === null)) {
       return reject("Review diffs must align with each changed file and include its complete before/after content.");
     }
-    const bytes = (change.before?.length ?? 0) + (change.after?.length ?? 0);
+    const bytes = (change.before === null ? 0 : utf8Length(change.before)) +
+      (change.after === null ? 0 : utf8Length(change.after));
     if (bytes > 131072 || reviewBytes > 524288 - bytes) {
       return reject("The complete review diff exceeds the bounded review payload limit.");
     }

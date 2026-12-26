@@ -70,7 +70,7 @@ test("local model stages inspect, diagnose, propose, verify, and measure without
     assert.equal(result.proposal.changedFiles.length, 1);
     assert.equal(result.proposal.reviewChanges.length, 1);
     assert.equal(result.proposal.reviewChanges[0].path, "src/app.js");
-    assert.equal(result.proposal.reviewChanges[0].after, "export const answer = 42;\\n");
+    assert.equal(result.proposal.reviewChanges[0].after, "export const answer = 42;\n");
     assert.equal(generation, 2);
   } finally {
     await stages.cleanup();
