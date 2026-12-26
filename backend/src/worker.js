@@ -1840,13 +1840,14 @@ export default {
       catch { return respond(json({ error: "Image request must be valid JSON." }, 400)); }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           typeof body.prompt !== "string" || body.prompt.trim().length < 3 || body.prompt.length > 1500 ||
-          Object.keys(body).some(key => key !== "prompt")) {
-        return respond(json({ error: "Image request must contain only a prompt of 3–1,500 characters." }, 400));
+          body.allowHostedProvider !== true ||
+          Object.keys(body).some(key => !["prompt", "allowHostedProvider"].includes(key))) {
+        return respond(json({ error: "Image request must include a prompt of 3–1,500 characters and explicit hosted-provider opt-in." }, 400));
       }
       const limited = await stub.fetch(new Request("https://state/agent/image-rate-limit", { method: "POST" }));
       if (limited.status === 429) return respond(json(await limited.json(), 429));
       try {
-        const result = await generateAgentImage({ env, prompt: body.prompt });
+        const result = await generateAgentImage({ env, prompt: body.prompt, allowHostedProvider: body.allowHostedProvider });
         await stub.fetch(new Request("https://state/audit", {
           method: "POST",
           headers: { "content-type": "application/json" },
