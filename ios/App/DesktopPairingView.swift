@@ -3,12 +3,16 @@ import UIKit
 import FreedomCore
 
 struct DesktopPairingView: View {
+    var onDevicePaired: ((PairedDesktopDevice) -> Void)? = nil
     @State private var endpointText = ""
     @State private var sessionID = ""
     @State private var pairingCode = ""
     @State private var deviceName = UIDevice.current.name
     @State private var fingerprint: String?
     @State private var fingerprintConfirmed = false
+    @State private var qrFingerprint: String?
+    @State private var qrEndpointText = ""
+    @State private var isScanningQR = false
     @State private var inspectedEndpoint: URL?
     @State private var identityCheckID = UUID()
     @State private var devices: [PairedDesktopDevice] = []
@@ -22,6 +26,9 @@ struct DesktopPairingView: View {
     var body: some View {
         Form {
             Section("Connect to your desktop") {
+                Button { isScanningQR = true } label: {
+                    Label("Scan desktop QR code", systemImage: "qrcode.viewfinder")
+                }
                 TextField("https://desktop-address:port", text: $endpointText)
                     .disabled(isWorking)
                     .textInputAutocapitalization(.never)
@@ -43,13 +50,21 @@ struct DesktopPairingView: View {
                     Text(fingerprint)
                         .font(.system(.footnote, design: .monospaced))
                         .textSelection(.enabled)
-                    Text("This fingerprint was retrieved over an unverified connection. Compare every character with the fingerprint displayed locally by your desktop before trusting it.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Button(fingerprintConfirmed ? "Desktop identity verified" : "I compared and verified this fingerprint") {
-                        fingerprintConfirmed = true
+                    if qrEndpointText == endpointText, let qrFingerprint {
+                        Text("This certificate pin came from the desktop's locally generated QR code. Pairing is enabled only if the live HTTPS identity matches it.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Label(fingerprintConfirmed ? "QR certificate pin verified" : "Verifying QR certificate pin…", systemImage: fingerprintConfirmed ? "checkmark.shield.fill" : "hourglass")
+                            .foregroundStyle(fingerprintConfirmed ? .green : .secondary)
+                    } else {
+                        Text("This fingerprint was retrieved over an unverified connection. Compare every character with the fingerprint displayed locally by your desktop before trusting it.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(fingerprintConfirmed ? "Desktop identity verified" : "I compared and verified this fingerprint") {
+                            fingerprintConfirmed = true
+                        }
+                        .disabled(fingerprintConfirmed)
                     }
-                    .disabled(fingerprintConfirmed)
                     Button("Pair this iPhone") {
                         Task { await pairDesktop() }
                     }
@@ -90,15 +105,55 @@ struct DesktopPairingView: View {
                 }
             }
         }
+        .sheet(isPresented: $isScanningQR) {
+            QRCodeScannerView { scannedValue in
+                isScanningQR = false
+                applyScannedQR(scannedValue)
+            }
+            .ignoresSafeArea()
+            .overlay(alignment: .topTrailing) {
+                Button("Close") { isScanningQR = false }
+                    .font(.headline)
+                    .padding(18)
+                    .foregroundStyle(.white)
+            }
+            .presentationDetents([.large])
+        }
         .navigationTitle("Desktop pairing")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: endpointText) { _, _ in
+        .onChange(of: endpointText) { _, newValue in
+            guard newValue != qrEndpointText else { return }
             identityCheckID = UUID()
             inspectedEndpoint = nil
             fingerprint = nil
             fingerprintConfirmed = false
+            qrFingerprint = nil
+            qrEndpointText = ""
         }
         .task { await refreshDevices() }
+    }
+
+    @MainActor
+    private func applyScannedQR(_ value: String) {
+        guard let url = URL(string: value) else {
+            errorMessage = "The scanned code is not a valid Project Freedom desktop QR code."
+            return
+        }
+        do {
+            let payload = try DesktopPairingQRPayload(url: url)
+            qrEndpointText = payload.endpoint.absoluteString
+            qrFingerprint = payload.certificateSHA256
+            endpointText = payload.endpoint.absoluteString
+            sessionID = payload.sessionID
+            pairingCode = payload.code
+            fingerprint = nil
+            fingerprintConfirmed = false
+            inspectedEndpoint = nil
+            statusMessage = "QR details loaded. Checking the desktop certificate pin…"
+            Task { await inspectDesktop() }
+        } catch {
+            errorMessage = "This QR code is not a valid local Project Freedom pairing code: " + error.localizedDescription
+        }
     }
 
     private var endpointURL: URL? {
@@ -124,6 +179,15 @@ struct DesktopPairingView: View {
             guard identityCheckID == checkID, endpointURL == checkedEndpoint else { return }
             fingerprint = result
             inspectedEndpoint = checkedEndpoint
+            if qrEndpointText == endpointText, let qrFingerprint {
+                guard result == qrFingerprint else {
+                    fingerprintConfirmed = false
+                    errorMessage = "The live desktop certificate does not match the pin in the QR code. Do not pair; create a fresh QR code from the desktop."
+                    return
+                }
+                fingerprintConfirmed = true
+                statusMessage = "Desktop certificate pin verified against the scanned QR code."
+            }
         } catch {
             guard identityCheckID == checkID, endpointURL == checkedEndpoint else { return }
             fingerprint = nil
@@ -149,6 +213,7 @@ struct DesktopPairingView: View {
                 deviceName: deviceName
             )
             statusMessage = "Securely paired with " + device.name + "."
+            onDevicePaired?(device)
             pairingCode = ""
             sessionID = ""
             fingerprintConfirmed = false

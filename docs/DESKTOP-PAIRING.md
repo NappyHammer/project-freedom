@@ -7,6 +7,7 @@ The repository includes a Node.js desktop host, browser-based owner dashboard, H
 - For manual development launch: Node.js 22 or later and OpenSSL on PATH.
 - For the packaged Windows installer: no separate Node.js or OpenSSL installation is required; both runtimes are bundled.
 - iPhone and desktop on a mutually reachable network.
+- A compatible local OpenAI-compatible inference endpoint configured for the desktop runtime. The current adapter may use a separate local model process; Project Freedom-managed bundled inference is still under development.
 - An operating-system firewall rule allowing the desktop host if prompted.
 
 ## Start the desktop host
@@ -39,13 +40,15 @@ The owner token is held only in the active browser tab and is not saved to brows
 
 ## Pair an iPhone
 
-1. Unlock the desktop dashboard and choose **Create pairing code**.
-2. In Project Freedom on iPhone, open **Connect desktop** from the app menu.
-3. Enter the desktop's LAN HTTPS address, session ID, and one-time code.
-4. Tap **Inspect desktop identity**. Compare the full SHA-256 fingerprint shown on the iPhone with the value displayed by the desktop dashboard/startup output. Confirm the match only if every character matches.
-5. Tap **Pair this iPhone**. The iPhone submits a fresh random secret over the pinned HTTPS connection.
-6. Approve the pending request on the desktop and select only the permissions that device needs.
+1. Unlock the desktop dashboard and choose **Create pairing code**. The dashboard generates the QR code locally.
+2. In Project Freedom on iPhone, open **Connect desktop** from the app menu and tap **Scan desktop QR code**.
+3. Scan the QR displayed by Windows. The app fills the private-LAN HTTPS endpoint, one-time session ID, one-time code, and certificate SHA-256 pin automatically.
+4. The app reads the desktop's public identity endpoint and compares it with the fingerprint carried in the QR. Pairing remains disabled if they differ.
+5. Tap **Pair this iPhone**. The iPhone submits a fresh random secret over the certificate-pinned HTTPS connection.
+6. Approve the pending request on the desktop and select only the permissions that device needs, including `chat.use` and `models.list` for local chat.
 7. The iPhone claims its credential once and stores it in Keychain with `WhenUnlockedThisDeviceOnly` accessibility.
+
+The manual endpoint/session/code/fingerprint form remains available when scanning is unavailable. QR pairing accepts only private IPv4 desktop addresses; if the desktop cannot advertise one, use the manual fallback.
 
 The desktop stores only a digest of each device credential. Revoking a device in the dashboard immediately invalidates its token. Removing a device from iPhone deletes only its local Keychain item; revoke it in the dashboard as well when retiring or losing a device.
 
@@ -55,7 +58,7 @@ Supported scopes include `chat.use`, `models.list`, `capabilities.list`, `capabi
 
 ## Security boundaries and limitations
 
-- The fingerprint endpoint sends no secrets and is initially read without trusting the certificate. The user must independently compare the fingerprint against the trusted desktop display before pairing.
+- The fingerprint endpoint sends no secrets and is initially read without trusting the certificate. In QR mode, the scanned out-of-band pin is compared automatically; manual mode still requires the user to compare the fingerprint against the trusted desktop display.
 - After confirmation, the iPhone pins the leaf-certificate SHA-256 and evaluates the certificate for the requested endpoint before sending pairing secrets.
 - Pairing routes require HTTPS. No HTTP fallback is allowed.
 - Pairing sessions and pending requests are in memory and expire; restarting the desktop host invalidates in-progress pairings. Approved device records persist in the private data directory.

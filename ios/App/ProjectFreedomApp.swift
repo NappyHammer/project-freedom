@@ -19,10 +19,12 @@ private struct ConversationView: View {
     @State private var activeCloudConversationID = "default"
     @State private var pendingCloudConversationDeletion: AgentConversationSummary?
     @State private var localConversations: [LocalConversation] = []
+    @State private var pairedDesktops: [PairedDesktopDevice] = []
     @State private var selectedLocalConversationID: UUID?
     @State private var attachments: [TextFileAttachment] = []
     @State private var isImportingFiles = false
     private let localConversationStore = LocalConversationStore()
+    private let pairedDeviceStore = KeychainDeviceCredentialStore()
     @State private var authSession: FirebaseAuthSession?
     @State private var isLocalOnlyMode = false
     @State private var rawNonce = ""
@@ -92,7 +94,10 @@ private struct ConversationView: View {
                                 Label("Explore", systemImage: "square.grid.2x2")
                             }
                             NavigationLink {
-                                DesktopPairingView()
+                                DesktopPairingView { device in
+                                    pairedDesktops.removeAll { $0.id == device.id }
+                                    pairedDesktops.insert(device, at: 0)
+                                }
                             } label: {
                                 Label("Connect desktop", systemImage: "desktopcomputer")
                             }
@@ -186,7 +191,7 @@ private struct ConversationView: View {
         VStack(spacing: 20) {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(.tint)
             Text("Your personal AI assistant").font(.title2.bold())
-            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using PocketPal on this device. Cloud connection details can be entered in Settings.")
+            Text("Sign in with Apple for optional hosted features, or continue without an account and connect to your own Project Freedom desktop for local AI. No outside AI provider is required.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             SignInWithAppleButton(.signIn) { request in
                 guard let nonce = try? Self.makeNonce() else {
@@ -202,7 +207,7 @@ private struct ConversationView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 52)
             .disabled(isWorking || firebaseClient == nil)
-            Button("Continue with local AI", action: enterLocalMode)
+            Button("Continue with local desktop", action: enterLocalMode)
                 .buttonStyle(.bordered)
                 .disabled(isWorking)
             if firebaseClient == nil {
@@ -222,6 +227,7 @@ private struct ConversationView: View {
             defer { endWorking() }
             do {
                 localConversations = try await localConversationStore.loadConversations()
+                pairedDesktops = (try? await pairedDeviceStore.list()) ?? []
                 if let first = localConversations.first {
                     selectedLocalConversationID = first.id
                     messages = first.messages
@@ -276,7 +282,14 @@ private struct ConversationView: View {
 
     private var conversation: some View {
         VStack(spacing: 0) {
-            if usePocketPalForChat {
+            if isLocalOnlyMode && !usePocketPalForChat {
+                Label("Local chat via your paired Project Freedom desktop", systemImage: "desktopcomputer")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+            } else if usePocketPalForChat {
                 Label("Local chat via PocketPal", systemImage: "iphone")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -760,9 +773,14 @@ private struct ConversationView: View {
             errorMessage = "The message and attachments exceed the 12,000-character message limit."
             return
         }
-        if !usePocketPalForChat {
-            guard accessMode.canUseCloudFeatures else {
-                errorMessage = "Local-only mode uses PocketPal. Open Settings to configure it, or sign in for cloud chat."
+        if isLocalOnlyMode && !usePocketPalForChat {
+            guard pairedDesktops.contains(where: { $0.scopes.contains("chat.use") }) else {
+                errorMessage = "Connect your Project Freedom desktop from the app menu first. Local chat runs on your own paired computer; no hosted AI or outside agent is used."
+                return
+            }
+        } else if !isLocalOnlyMode && !usePocketPalForChat {
+            guard accessMode.canUseCloudFeatures, authSession != nil else {
+                errorMessage = "Sign in is required for hosted chat. Choose local mode to use your paired Project Freedom desktop instead."
                 return
             }
             guard freedomClient != nil else {
@@ -779,11 +797,22 @@ private struct ConversationView: View {
             defer { endWorking() }
             var receivedReply = false
             do {
-                if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                if (usePocketPalForChat || isLocalOnlyMode), let conversationID = selectedLocalConversationID {
                     _ = try await localConversationStore.save(messages, for: conversationID)
                     localConversations = try await localConversationStore.loadConversations()
                 }
-                if usePocketPalForChat {
+                if isLocalOnlyMode && !usePocketPalForChat {
+                    guard let device = pairedDesktops.first(where: { $0.scopes.contains("chat.use") }) else {
+                        throw DesktopChatClientError.missingChatPermission
+                    }
+                    let response = try await DesktopChatClient().sendMessage(prompt, using: device)
+                    messages.append(ChatMessage(role: .assistant, text: response.text))
+                    receivedReply = true
+                    if let conversationID = selectedLocalConversationID {
+                        _ = try await localConversationStore.save(messages, for: conversationID)
+                        localConversations = try await localConversationStore.loadConversations()
+                    }
+                } else if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
                     let configuration = try PocketPalConfiguration(baseURL: url)
                     let keyStore = KeychainPocketPalAPIKeyStore()
@@ -797,7 +826,7 @@ private struct ConversationView: View {
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                     receivedReply = true
-                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                    if (usePocketPalForChat || isLocalOnlyMode), let conversationID = selectedLocalConversationID {
                         _ = try await localConversationStore.save(messages, for: conversationID)
                         localConversations = try await localConversationStore.loadConversations()
                     }
@@ -820,11 +849,12 @@ private struct ConversationView: View {
                     }
                     draft = text
                     attachments = pendingAttachments
-                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                    if (usePocketPalForChat || isLocalOnlyMode), let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
                     }
-                    errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+                    let failurePrefix = isLocalOnlyMode && !usePocketPalForChat ? "Local desktop request failed: " : (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ")
+                    errorMessage = failurePrefix + error.localizedDescription
                 }
             }
         }

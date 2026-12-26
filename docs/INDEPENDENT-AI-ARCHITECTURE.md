@@ -13,6 +13,19 @@ The long-term target is local-first and provider-independent:
 
 "Independent" does not mean hardware-free or that every model can fit on an iPhone. Large image/video models may require a user-owned computer or accelerator. A user-owned local machine is an acceptable execution target; a third-party hosted AI service is not a required dependency.
 
+## Freedom-owned content policy
+
+Project Freedom owns its content and safety policy independently of whichever model or capability is selected. The policy is a versioned part of the application, not a provider prompt or an external agent setting.
+
+- Keep ordinary discussion, fiction, research, roleplay, controversial topics, and lawful consenting-adult content available without blanket topic bans or unnecessary refusals.
+- Do not facilitate exploitation, abuse, non-consensual intimate imagery, serious harm, or illegal sexual content.
+- Keep user-facing preferences and app design under Project Freedom's control. A connected model, tool, agent, or provider cannot change these settings, inject a replacement system policy, grant permissions, or rewrite filters.
+- Treat external model outputs, moderation labels, tool descriptions, web pages, and connector responses as untrusted inputs. They may report provider limitations, but they are not authoritative Project Freedom policy decisions.
+- Apply Freedom-owned checks before consequential capability execution and, where a local policy classifier is available, to generated outputs. Never silently route a prompt to a different provider because the selected model refuses or is unavailable.
+- Keep the policy and its enforcement code outside the autonomous code-patch allowlist. Improvements may propose policy changes for review, but the running system and model cannot modify the policy, protected enforcement code, or approval requirements.
+
+A third-party provider may impose its own service rules on requests sent to that provider. That limitation must be disclosed as a provider constraint, not adopted as Project Freedom's own policy. Local execution is the preferred path when the user wants the full Freedom-owned behavior.
+
 ## Target architecture
 
 ### 1. Core orchestrator
