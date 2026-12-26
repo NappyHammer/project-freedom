@@ -12,7 +12,7 @@ public enum FreedomLocalInferenceError: Error, Equatable {
     case invalidGenerationLimit
 }
 
-/// End-to-end local GGUF -> tokenizer -> first-party Llama generation pipeline.
+/// End-to-end local GGUF -> tokenizer -> first-party Llama-compatible generation pipeline.
 /// The vault verifies the file fingerprint before it is read. No network or
 /// third-party inference runtime is involved.
 public actor FreedomLocalLlamaEngine {
@@ -62,7 +62,7 @@ public actor FreedomLocalLlamaEngine {
         }
         let data = try Data(contentsOf: verifiedURL, options: .mappedIfSafe)
         let inspection = try GGUFInspector.inspect(data: data)
-        guard inspection.architecture == "llama",
+        guard (inspection.architecture == "llama" || inspection.architecture == "mistral"),
               let llama = inspection.llama,
               inspection.tokenizerModel == "llama",
               inspection.sentencePiece != nil,
@@ -91,7 +91,29 @@ public actor FreedomLocalLlamaEngine {
             guard descriptor.dimensions.reversed().elementsEqual(shape) else {
                 throw FreedomLocalInferenceError.incompatibleTensor(name)
             }
-            if (descriptor.ggmlType == 10 || descriptor.ggmlType == 11 || descriptor.ggmlType == 12 || descriptor.ggmlType == 13 || descriptor.ggmlType == 14), shape.count == 2, shape[1].isMultiple(of: 256) {
+            if (descriptor.ggmlType == 2 || descriptor.ggmlType == 3),
+               shape.count == 2, shape[1].isMultiple(of: 32) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
+            if (descriptor.ggmlType == 6 || descriptor.ggmlType == 7),
+               shape.count == 2, shape[1].isMultiple(of: 32) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
+            if descriptor.ggmlType == 20, shape.count == 2, shape[1].isMultiple(of: 32) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
+            if descriptor.ggmlType == 23, shape.count == 2, shape[1].isMultiple(of: 256) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
+            if descriptor.ggmlType == 8, shape.count == 2, shape[1].isMultiple(of: 32) {
+                quantizedTensors[name] = descriptor
+                continue
+            }
+            if (10...14).contains(descriptor.ggmlType), shape.count == 2, shape[1].isMultiple(of: 256) {
                 quantizedTensors[name] = descriptor
                 continue
             }
