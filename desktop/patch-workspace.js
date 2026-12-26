@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 const SKIP = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".cache", ".turbo", "vendor", ".venv", "venv"]);
 const SECRET = /(?:^|[._-])(?:secrets?|credentials?|private|signing|certificates?)(?:[._-]|$)|(?:^|\/)(?:\.env(?:\..*)?|.*\.pem|.*\.key)$/i;
 const PROTECTED = [
+  /^scripts\/validate-self-improvement-patch\.js$/,
+  /^tests\/self-improvement-patch\.test\.js$/,
   /^\.github\//,
   /^backend\//,
   /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
@@ -13,7 +15,7 @@ const PROTECTED = [
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
   /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|agent-loop|verified-module)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|certificate-manager)(?:\.test)?\.js$/,
-  /^desktop\/(?:development-learning-store|freedom-runtime|model-development-stages|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
+  /^desktop\/(?:development-learning-store|docker-sandbox-adapter|freedom-runtime|model-development-stages|owned-gguf-model-adapter|owned-gguf-model-config|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
   /^desktop\/windows\//,
   /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
@@ -33,9 +35,13 @@ const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
 const EXISTING_TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[^.]+$/i;
 
 function validPath(value) {
-  return typeof value === "string" && value.length > 0 &&
-    !value.startsWith("/") && !value.includes("\\") && !value.includes("\0") &&
-    value.split("/").every(part => part && part !== "." && part !== "..");
+  if (typeof value !== "string" || !value || value.startsWith("/") ||
+      value.includes("\\") || value.includes("\0") || /[\u0000-\u001f]/.test(value)) return false;
+  return value.split("/").every(part =>
+    part && part !== "." && part !== ".." && !part.startsWith("-") &&
+    !part.includes(":") && !/[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
+  );
 }
 function protectedPath(value) {
   return PROTECTED.some(pattern => pattern.test(value)) || SECRET.test(value);

@@ -56,13 +56,15 @@ test("requires a supported category and a valid patch fingerprint", () => {
 test("rejects changes to protected security, workflow, dependency, and credential paths", () => {
   for (const path of [
     "core/permissions/grants.js",
+    "scripts/validate-self-improvement-patch.js",
+    "tests/self-improvement-patch.test.js",
     "core/self-improvement-policy.js",
     "core/security.js",
     ".github/workflows/release.yml",
     "package.json",
     "config/secrets.json",
     "core/development-cycle.js", "core/model-runtime.js",
-    "desktop/windows-sandbox.js", "desktop/sandboxed-test-runner.js",
+    "desktop/windows-sandbox.js", "desktop/docker-sandbox-adapter.js", "desktop/docker-sandbox-adapter.test.js", "desktop/owned-gguf-model-adapter.js", "desktop/owned-gguf-model-adapter.test.js", "desktop/owned-gguf-model-config.js", "desktop/owned-gguf-model-config.test.js", "desktop/sandboxed-test-runner.js",
     "desktop/model-development-stages.js", "desktop/model-development-stages.test.js",
     "desktop/runtime.js", "desktop/pairing-manager.js", "desktop/pairing-device-store.js",
     "desktop/freedom-runtime.js", "desktop/development-learning-store.js",
@@ -77,7 +79,12 @@ test("rejects changes to protected security, workflow, dependency, and credentia
 });
 
 test("rejects traversal and absolute paths", () => {
-  for (const path of ["../app.js", "/tmp/app.js", "core\\app.js"]) {
+  for (const path of [
+    "../app.js", "/tmp/app.js", "core\\app.js",
+    "core/engine.js:alternate-stream", "core/CON.js",
+    "core/trailing./engine.js", "core/trailing /engine.js",
+    "core/-option.js", "core/control\u0001.js"
+  ]) {
     assert.equal(evaluateImprovementProposal(proposal({
       changedFiles: [{ path, additions: 1, deletions: 0 }]
     })).eligibleForReview, false);
