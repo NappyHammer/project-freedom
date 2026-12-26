@@ -72,7 +72,13 @@ test("blocks traversal, secret paths, and protected project controls", async t =
     "desktop/patch-workspace.js", "desktop/freedom-runtime.js",
     "desktop/development-learning-store.js", "desktop/start.js",
     "desktop/windows/launcher.cs", "desktop/windows/installer.iss",
-    "core/development-cycle.js", "core/model-runtime.js"
+    "core/development-cycle.js", "core/model-runtime.js",
+    "Scripts/validate-self-improvement-patch.js",
+    "Tests/self-improvement-patch.test.js",
+    "Backend/src/worker.js",
+    "APP.js",
+    "IOS/App/ProjectFreedomApp.swift",
+    "Core/Security.js"
   ]) {
     await assert.rejects(() => workspace.writeFile(protectedPath, "no"), /Unsafe or protected/);
   }
