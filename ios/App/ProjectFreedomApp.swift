@@ -579,6 +579,7 @@ private struct ConversationView: View {
     private func importFiles(_ result: Result<[URL], Error>) {
         do {
             let urls = try result.get()
+            guard !hasPhotoAnalysis else { throw AttachmentModeError.separatePhotoAnalysis }
             guard attachments.count + urls.count <= TextFileAttachment.maximumFiles else {
                 throw TextFileAttachmentError.tooManyFiles
             }
@@ -642,6 +643,13 @@ private struct ConversationView: View {
         return try TextFileAttachment(name: outputName, data: Data(report.utf8))
     }
 
+    private enum AttachmentModeError: LocalizedError {
+        case separatePhotoAnalysis
+        var errorDescription: String? {
+            "Send on-device photo analysis separately from text-file attachments."
+        }
+    }
+
     private enum PDFImportError: LocalizedError {
         case fileTooLarge
         case invalidDocument
@@ -662,6 +670,7 @@ private struct ConversationView: View {
     private func importPhotos(_ items: [PhotosPickerItem]) async {
         defer { selectedPhotos = [] }
         do {
+            guard attachments.isEmpty else { throw AttachmentModeError.separatePhotoAnalysis }
             guard attachments.count + items.count <= TextFileAttachment.maximumFiles else {
                 throw TextFileAttachmentError.tooManyFiles
             }
