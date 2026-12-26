@@ -58,6 +58,10 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /accessibilityHint\("Opens your iPhone photo library/);
   assert.match(app, /import PDFKit/);
   assert.match(app, /private func extractPDFText/);
+  const photoImporter = app.slice(app.indexOf('private func importPhotos('), app.indexOf('private enum PhotoAnalysisError'));
+  assert.match(photoImporter, /beginWorking\(\)/);
+  assert.match(photoImporter, /Task\.detached\(priority: \.userInitiated\)/);
+  assert.match(photoImporter, /CGImageSourceCreateThumbnailAtIndex/);
   assert.match(app, /guard !hasPhotoAnalysis else \{ throw AttachmentModeError\.separatePhotoAnalysis \}/);
   assert.match(app, /guard attachments\.isEmpty else \{ throw AttachmentModeError\.separatePhotoAnalysis \}/);
   assert.match(app, /maximumPDFBytes = 5 \* 1024 \* 1024/);
