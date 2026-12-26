@@ -54,6 +54,7 @@ function validateCapability(capability) {
 export class CapabilityRegistry {
   #capabilities = new Map();
   #independenceMode = false;
+  #sealed = false;
 
   constructor({ independenceMode = false } = {}) {
     if (typeof independenceMode !== "boolean") {
@@ -63,6 +64,7 @@ export class CapabilityRegistry {
   }
 
   register(capability) {
+    if (this.#sealed) throw new Error("Capability registry is sealed.");
     validateCapability(capability);
     if (this.#capabilities.has(capability.id)) {
       throw new Error(`Capability already registered: ${capability.id}`);
@@ -72,6 +74,11 @@ export class CapabilityRegistry {
       tasks: Object.freeze([...capability.tasks]),
       permissions: Object.freeze([...new Set(capability.permissions)])
     }));
+    return this;
+  }
+
+  seal() {
+    this.#sealed = true;
     return this;
   }
 
