@@ -42,7 +42,7 @@ test("plans and executes only available granted capabilities, then summarizes ac
           }]
         }) };
       }
-      return { text: "The local task completed and returned the requested text." };
+      throw new Error("The agent must not make a second model call to summarize execution.");
     }
   };
   const memory = {
@@ -63,8 +63,8 @@ test("plans and executes only available granted capabilities, then summarizes ac
   assert.equal(result.status, "completed");
   assert.equal(result.execution.steps[0].status, "succeeded");
   assert.deepEqual(result.execution.steps[0].output, { echo: "hello freedom" });
-  assert.match(result.summary, /local task completed/i);
-  assert.equal(calls, 2);
+  assert.equal(result.summary, "Task completed. echo: succeeded");
+  assert.equal(calls, 1);
   assert.equal(memoryQueries, 1);
 });
 
