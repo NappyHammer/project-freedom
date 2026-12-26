@@ -68,3 +68,16 @@ The dependency update configuration, structured capability-upgrade planner, sche
 ## Protected self-improvement controls
 
 The patch workspace and deterministic proposal policy refuse autonomous edits to permission and capability enforcement, independence-mode runtime checks, the development-cycle policy, learning-store integrity, project inspection, patch-workspace isolation, sandbox execution, desktop startup wiring, installer/launcher controls, and their regression tests. These controls require a separate, human-led maintenance path; the autonomous improvement loop cannot weaken its own safety boundary.
+
+
+## Local autonomous development bootstrap
+
+The desktop can assemble a review-only model-backed development cycle when all of these are explicitly configured:
+
+- `FREEDOM_PROJECT_DIRECTORY` points to the project folder Freedom is allowed to inspect.
+- `FREEDOM_MODEL` names a model served by the loopback OpenAI-compatible endpoint (default `http://127.0.0.1:11434/v1`).
+- Windows Sandbox is installed and available, so baseline and candidate JavaScript tests run in the disposable, network-disabled VM.
+
+The model endpoint is an optional user-hosted local collaborator, not a hosted AI dependency. No model endpoint means no model-backed cycle. Setting `FREEDOM_INDEPENDENCE_MODE=1` enforces the strict Freedom-owned runtime policy; the current user-hosted adapter will then be unavailable until a Freedom-owned local model runtime is connected.
+
+The first implementation is deliberately limited to JavaScript source and tests. It verifies the baseline before asking the model for a narrow patch, keeps existing tests immutable, permits new regression tests, verifies the candidate in the OS sandbox, and returns a review-only proposal with a patch fingerprint. The current measurement is a non-regression check, not a performance-improvement claim. It never applies the patch automatically.

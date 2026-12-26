@@ -12,6 +12,7 @@ import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 import { createDevelopmentLearningStore } from "./development-learning-store.js";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 import { runDevelopmentCycle } from "../core/development-cycle.js";
+import { createModelDevelopmentStages } from "./model-development-stages.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -33,10 +34,14 @@ export function createFreedomDesktopRuntime({
   grantedPermissions = [],
   sandbox,
   developmentStages,
+  independenceMode = false,
   ...httpOptions
 } = {}) {
   if (typeof memoryDirectory !== "string" || !memoryDirectory.trim()) {
     throw new TypeError("A private workstation memory directory is required.");
+  }
+  if (typeof independenceMode !== "boolean") {
+    throw new TypeError("independenceMode must be boolean.");
   }
   if (!Array.isArray(grantedPermissions) ||
       grantedPermissions.some(permission => ![
@@ -259,9 +264,13 @@ export function createFreedomDesktopRuntime({
         const sandboxReady = sandbox &&
           ["container", "os-sandbox"].includes(sandbox.isolation) &&
           typeof sandbox.run === "function";
-        return stagesReady && sandboxReady
-          ? { available: true }
-          : { available: false, reason: "All five trusted stage adapters and an OS-level sandbox adapter are required." };
+        if (!stagesReady || !sandboxReady) {
+          return { available: false, reason: "All five stage adapters and an OS-level sandbox adapter are required." };
+        }
+        if (typeof developmentStages.checkAvailability === "function") {
+          return developmentStages.checkAvailability();
+        }
+        return { available: true };
       },
       async execute(input) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
@@ -273,9 +282,10 @@ export function createFreedomDesktopRuntime({
           ...developmentStages,
           verify: context => developmentStages.verify({ ...context, sandbox })
         };
-        const result = await runDevelopmentCycle({ task: input.task, stages });
-        if (result.status !== "reviewable") return result;
         try {
+          const result = await runDevelopmentCycle({ task: input.task, stages });
+          if (result.status !== "reviewable") return result;
+          try {
           const record = await learning.append({
             taskCategory: result.proposal.taskCategory,
             patchSha256: result.proposal.patchSha256,
@@ -308,6 +318,11 @@ export function createFreedomDesktopRuntime({
               detail: "Local learning-record persistence failed; no reviewable proposal was returned."
             }]
           };
+          }
+        } finally {
+          if (typeof developmentStages.cleanup === "function") {
+            try { await developmentStages.cleanup(); } catch { /* cleanup failure never authorizes patch application */ }
+          }
         }
       },
       validateOutput(output) {
@@ -331,6 +346,11 @@ export function createFreedomDesktopRuntime({
       model,
       ...(modelTimeoutMs === undefined ? {} : { timeoutMs: modelTimeoutMs })
     }));
+  }
+  if (!developmentStages && projectDirectory && model !== undefined && sandbox) {
+    developmentStages = createModelDevelopmentStages({
+      models, projectDirectory, sandbox, independenceMode
+    });
   }
 
   const server = createDesktopRuntime({

@@ -10,7 +10,7 @@ function safeRelativePath(value) {
       /[\\u0000-\\u001f]/.test(value)) return false;
   return value.split("/").every(part =>
     part && part !== "." && part !== ".." &&
-    !part.includes(":") && !/[. ]$/.test(part) &&
+    !part.includes(":") && !part.startsWith("-") && !/[. ]$/.test(part) &&
     !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
   );
 }

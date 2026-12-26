@@ -41,6 +41,15 @@ test("uses a fixed Node test command and disables network access", async () => {
   assert.equal(captured.executable.endsWith("node") || captured.executable.endsWith("node.exe"), true);
 });
 
+test("rejects option-like paths before passing arguments to Node", async () => {
+  const sandbox = { isolation: "container", async run() {
+    throw new Error("must not be called");
+  } };
+  await assert.rejects(() => runWorkspaceVerification({
+    workspace, sandbox, profile: "node-check", files: ["--inspect.js"]
+  }), /safe JavaScript/);
+});
+
 test("rejects arbitrary commands, traversal paths, and unsafe test paths", async () => {
   const sandbox = { isolation: "container", async run() {
     throw new Error("must not be called");
