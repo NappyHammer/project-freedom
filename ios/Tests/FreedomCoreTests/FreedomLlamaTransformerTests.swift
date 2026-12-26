@@ -151,7 +151,10 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             "blk.0.ffn_down.weight": [Float](repeating: 0, count: 16)
         ]
         let model = try FreedomLlamaTransformer(configuration: config, weights: weights)
-        let cache = FreedomLlamaKVCache(layerCount: 1)
+        let cache = FreedomLlamaKVCache(
+            position: 0,
+            layers: [FreedomLlamaLayerCache(keys: [], values: [])]
+        )
         _ = try model.forward(tokenID: 1, position: 0, cache: cache)
         _ = try model.forward(tokenID: 1, position: 1, cache: cache)
         let afterHistory = try model.forward(tokenID: 0, position: 2, cache: cache).logits
