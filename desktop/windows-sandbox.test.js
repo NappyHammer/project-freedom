@@ -9,13 +9,13 @@ test("Windows sandbox configuration disables networking and host integrations", 
     runnerHostPath: "C:\\Freedom & Work\\runner",
     outputHostPath: "C:\\Freedom & Work\\output"
   });
-  assert.match(configuration, /<Networking>Disable<\\/Networking>/);
-  assert.match(configuration, /<ClipboardRedirection>Disable<\\/ClipboardRedirection>/);
-  assert.match(configuration, /<ProtectedClient>Enable<\\/ProtectedClient>/);
-  assert.match(configuration, /<MemoryInMB>2048<\\/MemoryInMB>/);
+  assert.match(configuration, /<Networking>Disable<\/Networking>/);
+  assert.match(configuration, /<ClipboardRedirection>Disable<\/ClipboardRedirection>/);
+  assert.match(configuration, /<ProtectedClient>Enable<\/ProtectedClient>/);
+  assert.match(configuration, /<MemoryInMB>2048<\/MemoryInMB>/);
   assert.match(configuration, /Freedom &amp; Work/);
-  assert.equal((configuration.match(/<ReadOnly>true<\\/ReadOnly>/g) || []).length, 3);
-  assert.equal((configuration.match(/<ReadOnly>false<\\/ReadOnly>/g) || []).length, 1);
+  assert.equal((configuration.match(/<ReadOnly>true<\/ReadOnly>/g) || []).length, 3);
+  assert.equal((configuration.match(/<ReadOnly>false<\/ReadOnly>/g) || []).length, 1);
 });
 
 test("Windows sandbox adapter is unavailable off Windows or without required executables", () => {

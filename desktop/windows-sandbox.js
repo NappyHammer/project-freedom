@@ -106,7 +106,7 @@ export function createWindowsSandboxAdapter({
   spawnProcess = spawn
 } = {}) {
   if (platform !== "win32" || !exists(sandboxExecutable) || !exists(nodeExecutable) ||
-      path.basename(nodeExecutable).toLowerCase() !== "node.exe") return null;
+      path.win32.basename(nodeExecutable).toLowerCase() !== "node.exe") return null;
   return Object.freeze({
     isolation: "os-sandbox",
     async checkAvailability() {
