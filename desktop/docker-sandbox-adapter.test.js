@@ -51,6 +51,18 @@ test("runs the fixed verification command in a locked-down, networkless containe
   t.after(() => workspace.close());
   const fake = successfulSpawn();
   const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const direct = await sandbox.run({
+    executable: process.execPath,
+    args: ["--test", "tests/engine.test.js"],
+    cwd: workspace.root,
+    filesystemScope: workspace.root,
+    writablePaths: [workspace.root],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 120_000,
+    maxOutputBytes: 64 * 1024
+  });
+  assert.equal(direct.exitCode, 0);
   const result = await runWorkspaceVerification({
     workspace,
     sandbox,
@@ -73,7 +85,8 @@ test("runs the fixed verification command in a locked-down, networkless containe
     "tests/engine.test.js"
   ]) assert.ok(call.args.includes(flag), "missing Docker isolation flag: " + flag);
   assert.ok(call.args.includes("--mount"));
-  assert.ok(call.args.some(value => value.startsWith("type=bind,source=" + workspace.root)));
+  const canonicalRoot = await fs.realpath(workspace.root);
+  assert.ok(call.args.includes("type=bind,source=" + canonicalRoot + ",target=/workspace"));
   assert.equal(call.args.includes("--privileged"), false);
   assert.equal(call.args.some(value => value.includes("docker.sock")), false);
 });
