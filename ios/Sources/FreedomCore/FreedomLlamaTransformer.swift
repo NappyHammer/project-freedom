@@ -91,17 +91,10 @@ public final class FreedomLlamaLayerCache: @unchecked Sendable {
         return storedValues.count
     }
 
-    fileprivate func keyValue(at index: Int) -> Float {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return storedKeys[index]
-    }
-
-    fileprivate func valueValue(at index: Int) -> Float {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return storedValues[index]
-    }
+    // Forward holds the parent cache lock for the full read/append transaction;
+    // no writer can mutate these arrays while attention reads individual values.
+    fileprivate func keyValue(at index: Int) -> Float { storedKeys[index] }
+    fileprivate func valueValue(at index: Int) -> Float { storedValues[index] }
 }
 
 public final class FreedomLlamaKVCache: @unchecked Sendable {
