@@ -55,6 +55,21 @@ test("continues to another permitted local adapter when one is unavailable", asy
   assert.equal(result.adapterId, "home.llamacpp");
 });
 
+test("bounds adapter availability checks and records timeout diagnostics", async () => {
+  const registry = new ModelRuntimeRegistry().register({
+    id: "local.unresponsive", execution: "local", tasks: ["chat"],
+    async checkAvailability(_context, options) {
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+      });
+    },
+    async generate() { return { text: "should not run" }; }
+  });
+  const result = await registry.resolve({ task: "chat", availabilityTimeoutMs: 10 });
+  assert.equal(result.available, false);
+  assert.match(result.diagnostics[0].reason, /timed out/i);
+});
+
 test("does not switch from local to user-hosted execution unless explicitly requested", async () => {
   const registry = new ModelRuntimeRegistry()
     .register(adapter("local.freedom", "local", false))

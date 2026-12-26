@@ -70,7 +70,8 @@ export class ModelRuntimeRegistry {
     allowHosted = false,
     preferredExecution = ["local"],
     context = {},
-    independenceMode = false
+    independenceMode = false,
+    availabilityTimeoutMs = 10_000
   } = {}) {
     if (typeof task !== "string" || !task.trim()) {
       throw new TypeError("A model task is required.");
@@ -78,6 +79,10 @@ export class ModelRuntimeRegistry {
     if (!Array.isArray(preferredExecution) ||
         preferredExecution.some(kind => !EXECUTION_KINDS.has(kind))) {
       throw new TypeError("preferredExecution contains an unsupported execution kind.");
+    }
+    if (!Number.isInteger(availabilityTimeoutMs) ||
+        availabilityTimeoutMs < 1 || availabilityTimeoutMs > 60_000) {
+      throw new TypeError("Availability timeout must be between 1 and 60,000 milliseconds.");
     }
 
     const order = [...new Set(preferredExecution)];
@@ -94,12 +99,34 @@ export class ModelRuntimeRegistry {
           continue;
         }
         let readiness;
+        const availabilityController = new AbortController();
+        let availabilityError;
+        const availabilityDeadline = new Promise((_, reject) => {
+          availabilityController.signal.addEventListener("abort", () => {
+            availabilityError = availabilityController.signal.reason instanceof Error
+              ? availabilityController.signal.reason
+              : new Error("Adapter availability check timed out.");
+            reject(availabilityError);
+          }, { once: true });
+        });
+        const availabilityTimer = setTimeout(() => {
+          const error = new Error("Adapter availability check timed out.");
+          error.name = "TimeoutError";
+          availabilityController.abort(error);
+        }, availabilityTimeoutMs);
         try {
-          readiness = await adapter.checkAvailability(context);
+          readiness = await Promise.race([
+            Promise.resolve().then(() =>
+              adapter.checkAvailability(context, { signal: availabilityController.signal })
+            ),
+            availabilityDeadline
+          ]);
         } catch (error) {
           diagnostics.push({ adapterId: adapter.id, available: false,
             reason: error instanceof Error ? error.message : "Availability check failed." });
           continue;
+        } finally {
+          clearTimeout(availabilityTimer);
         }
         if (readiness === true || readiness?.available === true) {
           return {
@@ -159,7 +186,8 @@ export class ModelRuntimeRegistry {
       allowHosted: options.allowHosted === true,
       preferredExecution: options.preferredExecution || ["local"],
       context: options.context || {},
-      independenceMode: options.independenceMode === true
+      independenceMode: options.independenceMode === true,
+      availabilityTimeoutMs: options.availabilityTimeoutMs ?? 10_000
     });
     if (options.signal?.aborted) {
       const cancelled = new Error("Model generation was cancelled.");
