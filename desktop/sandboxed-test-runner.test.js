@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
-const workspace = { root: "/tmp/freedom-workspace", async listChanges() { return []; } };
+const workspace = {
+  root: "/tmp/freedom-workspace",
+  async listChanges() { return []; },
+  async readFile() { return "fixture"; }
+};
 
 test("refuses to run tests without a verified OS sandbox adapter", async () => {
   const result = await runWorkspaceVerification({
