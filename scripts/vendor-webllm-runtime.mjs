@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
 const runtimePath = new URL("../vendor/webllm-runtime.js", import.meta.url);
+const licensePath = new URL("../vendor/WEBLLM-LICENSE.txt", import.meta.url);
 let source = await readFile(runtimePath, "utf8");
+const license = await readFile(licensePath, "utf8");
+if (!license.includes("Apache License")) throw new Error("The upstream WebLLM Apache-2.0 license file is missing or invalid.");
 source = source.replace(/\n?\/\/# sourceMappingURL=.*$/m, "");
 
 const specifiers = [
@@ -30,6 +33,8 @@ const manifest = {
   version: "0.2.89",
   upstreamCommit: "df83db6cb05bd78daf0cb1afd8c5da550c4a7c6e",
   file: "webllm-runtime.js",
+  license: "Apache-2.0",
+  licenseFile: "WEBLLM-LICENSE.txt",
   sha256: createHash("sha256").update(bytes).digest("hex"),
   bytes: bytes.length
 };
