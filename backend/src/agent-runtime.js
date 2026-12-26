@@ -78,7 +78,7 @@ const TOOL_DEFINITIONS = [
     type: "function",
     function: {
       name: "submit_code_patch",
-      description: "Save a bounded unified Git diff as a reviewable code candidate. It is not executed, merged, or deployed. Protected authentication, secrets, safety enforcement, Worker routing, CI and deployment files are excluded.",
+      description: "Save a documentation-only unified Git diff as a reviewable candidate. The hosted assistant may update README.md or docs/ only; it cannot change application source, UI, model runtime, content filters, safety policy, tests, authentication, permissions, Worker routing, CI, or deployment.",
       parameters: {
         type: "object",
         properties: { title: { type: "string", minLength: 1, maxLength: 100 }, summary: { type: "string", minLength: 1, maxLength: 500 }, patch: { type: "string", minLength: 1, maxLength: 50000 } },
@@ -476,13 +476,12 @@ async function executeTool(name, args, stub, userMessage, allowTaskCreation, env
     }
     const headers = [...patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)];
     if (!headers.length || /^deleted file mode |^GIT binary patch|^new file mode 120000|^old file mode 120000|^rename (?:from|to) /m.test(patch)) {
-      throw new Error("Only standard text diffs without deletions, binaries, symlinks, or renames are accepted.");
+      throw new Error("Only standard text documentation diffs without deletions, binaries, symlinks, or renames are accepted.");
     }
     const paths = [];
     for (const match of headers) {
       const path = match[2];
-      const allowed = ["app.js", "index.html", "styles.css", "model-worker.js", "README.md"].includes(path) ||
-        path.startsWith("docs/") || path.startsWith("tests/") || /^backend\/src\/[^/]+\.test\.js$/.test(path);
+      const allowed = path === "README.md" || path.startsWith("docs/");
       if (match[1] !== match[2] || !allowed || !/^[A-Za-z0-9._/-]+$/.test(path) || path.split("/").some(part => !part || part === "." || part === "..") ||
           /(?:auth|secret|credential|worker(?:\.test)?\.js|wrangler|package\.json|safety|policy)/i.test(path)) {
         throw new Error("Candidate contains a protected or unsupported path: " + path);
