@@ -50,6 +50,17 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   const workspace = await createIsolatedPatchWorkspace(project);
   t.after(() => workspace.close());
   await assert.rejects(() => workspace.writeFile("../escape.js", "no"), /Unsafe or protected/);
+  for (const unsafePath of [
+    "core/engine.js:alternate-stream",
+    "core/CON.js",
+    "core/trailing./engine.js",
+    "core/trailing /engine.js",
+    "core/-option.js",
+    "core/control\\u0001.js"
+  ]) {
+    await assert.rejects(() => workspace.writeFile(unsafePath, "no"), /Unsafe or protected/);
+    await assert.rejects(() => workspace.readFile(unsafePath), /Unsafe or protected/);
+  }
   await assert.rejects(() => workspace.writeFile("core/self-improvement-policy.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("core/security.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
