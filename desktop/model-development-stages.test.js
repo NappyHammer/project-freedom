@@ -238,3 +238,88 @@ test("redacts credentials and private keys from inspected source excerpts", asyn
     await stages.cleanup();
   }
 });
+
+test("native Swift tasks use the pinned offline Swift profile and produce review-only changes", async t => {
+  const projectDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-swift-cycle-"));
+  t.after(() => fs.rm(projectDirectory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(projectDirectory, "ios", "Sources", "FreedomCore"), { recursive: true });
+  await fs.mkdir(path.join(projectDirectory, "ios", "Tests", "FreedomCoreTests"), { recursive: true });
+  const manifest = `// swift-tools-version: 6.1
+import PackageDescription
+let package = Package(
+  name: "FreedomCore",
+  products: [.library(name: "FreedomCore", targets: ["FreedomCore"])],
+  targets: [
+    .target(name: "FreedomCore", path: "Sources/FreedomCore"),
+    .testTarget(name: "FreedomCoreTests", dependencies: ["FreedomCore"], path: "Tests/FreedomCoreTests")
+  ]
+)
+`;
+  const originalSource = "public struct Tokenizer { public init() {} }\n";
+  await fs.writeFile(path.join(projectDirectory, "ios", "Package.swift"), manifest);
+  await fs.writeFile(path.join(projectDirectory, "ios", "Sources", "FreedomCore", "Tokenizer.swift"), originalSource);
+  await fs.writeFile(path.join(projectDirectory, "ios", "Tests", "FreedomCoreTests", "TokenizerTests.swift"),
+    "import XCTest\nfinal class TokenizerTests: XCTestCase { func testBaseline() {} }\n");
+
+  let generation = 0;
+  const prompts = [];
+  const requests = [];
+  const swiftSandbox = {
+    isolation: "container",
+    profiles: ["swift-test"],
+    async checkAvailability({ profile }) {
+      assert.equal(profile, "swift-test");
+      return { available: true };
+    },
+    async run(request) {
+      requests.push(request);
+      assert.equal(request.executable, "swift");
+      assert.deepEqual(request.args, [
+        "test", "--package-path", "ios",
+        "--disable-automatic-resolution", "--scratch-path", "/build"
+      ]);
+      assert.equal(request.networkAccess, false);
+      assert.deepEqual(request.writablePaths, []);
+      return { exitCode: 0, timedOut: false, stdout: "Swift tests passed", stderr: "" };
+    }
+  };
+  const stages = createModelDevelopmentStages({
+    models: {
+      async resolve() { return { available: true }; },
+      async generate(request) {
+        prompts.push(request.prompt);
+        generation += 1;
+        if (generation === 1) return { text: JSON.stringify({
+          objective: "Improve the Swift tokenizer reliability",
+          rationale: "A bounded tokenizer change can be verified by the offline Swift package suite.",
+          taskCategory: "reliability"
+        }) };
+        return { text: JSON.stringify({ changes: [
+          { path: "ios/Sources/FreedomCore/Tokenizer.swift", content: "public struct Tokenizer { public init() {} public let version = 2 }\\n" },
+          { path: "ios/Tests/FreedomCoreTests/TokenizerRegressionTests.swift", content: "import XCTest\\nfinal class TokenizerRegressionTests: XCTestCase { func testVersion() {} }\\n" }
+        ] }) };
+      }
+    },
+    projectDirectory,
+    sandbox: swiftSandbox,
+    independenceMode: false
+  });
+  try {
+    const result = await runDevelopmentCycle({
+      task: "Improve the native Swift iOS tokenizer reliability",
+      stages
+    });
+    assert.equal(result.status, "reviewable");
+    assert.equal(result.applyAuthorized, false);
+    assert.equal(result.proposal.changedFiles.length, 2);
+    assert.equal(result.proposal.reviewChanges.length, 2);
+    assert.equal(result.verification.tests[0].name, "Swift package test suite");
+    assert.equal(requests.length, 2);
+    assert.match(prompts[0], /Tokenizer\\.swift/);
+    assert.match(prompts[1], /\\.swift and \\.md only/);
+    assert.equal(await fs.readFile(path.join(projectDirectory, "ios", "Sources", "FreedomCore", "Tokenizer.swift"), "utf8"), originalSource);
+    await assert.rejects(fs.stat(path.join(projectDirectory, "ios", "Tests", "FreedomCoreTests", "TokenizerRegressionTests.swift")));
+  } finally {
+    await stages.cleanup();
+  }
+});
