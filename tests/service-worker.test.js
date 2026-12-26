@@ -87,6 +87,9 @@ test("install precaches the current shell and activates only after all assets ar
   const cache = harness.cacheStore.get(CACHE_NAME);
   assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
   assert.ok(cache.precachedFiles.includes("./app.js?v=" + APP_VERSION));
+  assert.ok(cache.precachedFiles.includes("./webllm.bundle.js"));
+  assert.ok(cache.precachedFiles.includes("./model-worker.bundle.js"));
+  assert.ok(cache.precachedFiles.includes("./webllm-bundle-manifest.json"));
   for (const file of cache.precachedFiles) {
     if (file === "./") continue;
     const relative = file.replace(/^\.\//, "").split("?")[0];
