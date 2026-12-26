@@ -171,3 +171,6 @@ The dashboard lists paired devices and can revoke their credentials. Removing a 
 - Pending sessions and requests are held in memory and are lost if the desktop host restarts. Persistent approved device records remain in the private data directory.
 - The desktop host is a Node.js service and browser dashboard, not yet a native packaged desktop installer or background service. The host must be started by the user, and firewall permission may be needed.
 - Physical iPhone-to-PC acceptance testing still requires an actual workstation and iPhone on a reachable network. Simulator build success is not physical-device validation.
+
+
+The WebLLM JavaScript runtime is built from a pinned upstream commit and hosted with the application; see [`docs/WEBLLM-RUNTIME-BUNDLE.md`](docs/WEBLLM-RUNTIME-BUNDLE.md). Model weights and model-specific libraries still require a first download unless cached.
