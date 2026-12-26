@@ -418,4 +418,34 @@ final class FreedomLlamaTransformerTests: XCTestCase {
     }
 
 
+
+    func testEnforcesKVCacheByteBudgetBeforeMutatingCache() throws {
+        let model = try FreedomLlamaTransformer(
+            configuration: configuration(contextLength: 4),
+            weights: weights(),
+            maximumKVCacheBytes: 16
+        )
+        let first = try model.forward(tokenID: 0, position: 0)
+        XCTAssertEqual(first.cache.position, 1)
+        XCTAssertEqual(first.cache.layers[0].keys.count, 2)
+
+        XCTAssertThrowsError(try model.forward(
+            tokenID: 1, position: 1, cache: first.cache
+        )) { error in
+            XCTAssertEqual(error as? FreedomLlamaError, .resourceLimit)
+        }
+        XCTAssertEqual(first.cache.position, 1)
+        XCTAssertEqual(first.cache.layers[0].keys.count, 2)
+        XCTAssertEqual(first.cache.layers[0].values.count, 2)
+    }
+
+    func testRejectsNonPositiveKVCacheBudget() throws {
+        XCTAssertThrowsError(try FreedomLlamaTransformer(
+            configuration: configuration(),
+            weights: weights(),
+            maximumKVCacheBytes: 0
+        )) { error in
+            XCTAssertEqual(error as? FreedomLlamaError, .resourceLimit)
+        }
+    }
 }

@@ -137,18 +137,21 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
     private let quantizedData: Data?
     private let tensorDataStart: Int
     private let matrixExecutor: (any FreedomMatrixMultiplying)?
+    private let maximumKVCacheBytes: Int
 
     public init(
         configuration: FreedomLlamaConfiguration,
         weights: [String: [Float]],
         maximumWeightElements: Int = 64 * 1024 * 1024,
+        maximumKVCacheBytes: Int = 512 * 1024 * 1024,
         matrixExecutor: (any FreedomMatrixMultiplying)? = nil,
         quantizedTensors: [String: GGUFTensorDescriptor] = [:],
         quantizedData: Data? = nil,
         tensorDataStart: Int = 0
     ) throws {
-        guard maximumWeightElements > 0 else { throw FreedomLlamaError.resourceLimit }
+        guard maximumWeightElements > 0, maximumKVCacheBytes > 0 else { throw FreedomLlamaError.resourceLimit }
         self.configuration = configuration
+        self.maximumKVCacheBytes = maximumKVCacheBytes
         self.matrixExecutor = matrixExecutor
         self.quantizedData = quantizedData
         self.tensorDataStart = tensorDataStart
@@ -299,6 +302,13 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
             )
         }
         let kvWidth = c.kvHeads * c.headDimension
+        let (layerKVWidth, layerOverflow) = c.layerCount.multipliedReportingOverflow(by: kvWidth)
+        let (bothKVWidth, bothOverflow) = layerKVWidth.multipliedReportingOverflow(by: 2)
+        let (bytesPerToken, byteOverflow) = bothKVWidth.multipliedReportingOverflow(by: MemoryLayout<Float>.stride)
+        guard !layerOverflow, !bothOverflow, !byteOverflow, bytesPerToken > 0,
+              position < maximumKVCacheBytes / bytesPerToken else {
+            throw FreedomLlamaError.resourceLimit
+        }
         let qWidth = c.attentionHeads * c.headDimension
         let nextCache = cache ?? FreedomLlamaKVCache(
             position: 0,

@@ -28,19 +28,22 @@ public actor FreedomLocalLlamaEngine {
 
     private let maximumModelBytes: Int
     private let maximumDecodedElements: Int
+    private let maximumKVCacheBytes: Int
     private var transformer: FreedomLlamaTransformer?
     private var tokenizer: GGUFSentencePieceTokenizer?
     private var loadedModelInfo: ModelInfo?
 
     public init(
         maximumModelBytes: Int = 4 * 1024 * 1024 * 1024,
-        maximumDecodedElements: Int = 64 * 1024 * 1024
+        maximumDecodedElements: Int = 64 * 1024 * 1024,
+        maximumKVCacheBytes: Int = 512 * 1024 * 1024
     ) throws {
-        guard maximumModelBytes > 0, maximumDecodedElements > 0 else {
+        guard maximumModelBytes > 0, maximumDecodedElements > 0, maximumKVCacheBytes > 0 else {
             throw FreedomLocalInferenceError.decodedWeightsExceedBudget
         }
         self.maximumModelBytes = maximumModelBytes
         self.maximumDecodedElements = maximumDecodedElements
+        self.maximumKVCacheBytes = maximumKVCacheBytes
     }
 
     public var modelInfo: ModelInfo? { loadedModelInfo }
@@ -118,6 +121,7 @@ public actor FreedomLocalLlamaEngine {
             configuration: config,
             weights: weights,
             maximumWeightElements: maximumDecodedElements,
+            maximumKVCacheBytes: maximumKVCacheBytes,
             matrixExecutor: matrixExecutor,
             quantizedTensors: quantizedTensors,
             quantizedData: data,
