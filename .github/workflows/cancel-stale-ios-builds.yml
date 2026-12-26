@@ -20,7 +20,7 @@ jobs:
   cancel-stale-ios-builds:
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel superseded queued iOS builds for open same-repository PRs
+      - name: Cancel stale iOS builds for same-repository PR branches
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
