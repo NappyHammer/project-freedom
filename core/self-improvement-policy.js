@@ -25,10 +25,13 @@ const PROTECTED_PATHS = [
 ];
 
 function safeRelativePath(value) {
-  if (typeof value !== "string" || !value.trim()) return false;
-  if (value.startsWith("/") || value.includes("\\") || value.includes("\0")) return false;
-  const parts = value.split("/");
-  return parts.every(part => part && part !== "." && part !== "..");
+  if (typeof value !== "string" || !value.trim() || value.startsWith("/") ||
+      value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
+  return value.split("/").every(part =>
+    part && part !== "." && part !== ".." && !part.startsWith("-") &&
+    !part.includes(":") && !/[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+  );
 }
 
 function utf8Length(value) {
