@@ -34,7 +34,7 @@ function validateFiles(files, kind) {
 }
 
 /**
- * Runs a fixed Node.js test/check profile through a caller-supplied OS sandbox.
+ * Runs fixed Node.js and Swift package profiles through a caller-supplied OS sandbox.
  * There is deliberately no unsandboxed child_process fallback.
  */
 export async function runWorkspaceVerification({
@@ -62,22 +62,56 @@ export async function runWorkspaceVerification({
   }
   if (signal?.aborted) return { ok: false, status: "cancelled", reason: "Verification was cancelled." };
 
+  let executable;
   let args;
   if (profile === "node-test") {
+    executable = process.execPath;
     args = ["--test", ...validateFiles(files, "test")];
   } else if (profile === "node-check") {
     const checked = validateFiles(files, "source");
     if (checked.length !== 1) throw new TypeError("node-check accepts exactly one source file per run.");
+    executable = process.execPath;
     args = ["--check", checked[0]];
+  } else if (profile === "swift-test") {
+    if (files !== undefined && (!Array.isArray(files) || files.length !== 0)) {
+      throw new TypeError("swift-test does not accept arbitrary file arguments.");
+    }
+    if (typeof workspace.readFile !== "function") {
+      throw new TypeError("Swift verification requires the isolated workspace reader.");
+    }
+    try {
+      const manifest = await workspace.readFile("ios/Package.swift");
+      if (typeof manifest !== "string") throw new Error("manifest missing");
+    } catch {
+      throw new TypeError("Swift verification requires ios/Package.swift in the isolated workspace.");
+    }
+    executable = "swift";
+    args = ["test", "--package-path", "ios", "--disable-automatic-resolution", "--scratch-path", "/build"];
   } else {
     throw new TypeError("Unsupported verification profile.");
   }
 
   await workspace.listChanges();
-  for (const file of args.slice(1)) await workspace.readFile(file);
+  if (profile !== "swift-test") {
+    for (const file of args.slice(1)) await workspace.readFile(file);
+  }
+  if (typeof sandbox.checkAvailability === "function") {
+    try {
+      const status = await sandbox.checkAvailability({ profile });
+      if (status?.available !== true) {
+        return {
+          ok: false,
+          status: "unavailable",
+          reason: typeof status?.reason === "string" ? status.reason.slice(0, 240) : "The requested sandbox profile is not available."
+        };
+      }
+    } catch {
+      return { ok: false, status: "unavailable", reason: "The requested sandbox profile could not be checked." };
+    }
+  }
 
   const request = Object.freeze({
-    executable: process.execPath,
+    executable,
     args,
     cwd: workspace.root,
     filesystemScope: workspace.root,
