@@ -51,13 +51,14 @@ export function validateSelfImprovementPatch(patch) {
       pathParts.every(part => part && part !== "." && part !== ".." &&
         !part.startsWith("-") && !part.includes(":") && !/[. ]$/.test(part) &&
         !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part));
+    const normalizedPath = path.toLowerCase();
     if (!safePath ||
-        !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)) || ALLOWED_TEST.test(path))) {
+        !(ALLOWED_EXACT.has(normalizedPath) || ALLOWED_PREFIXES.some(prefix => normalizedPath.startsWith(prefix)) || ALLOWED_TEST.test(normalizedPath))) {
       return { ok: false, error: `Path is outside the self-improvement allowlist: ${path}` };
     }
-    if (path === "tests/self-improvement-patch.test.js" ||
-        /^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker(?:\.test)?|access-auth(?:\.test)?|firebase-auth(?:\.test)?|github-actions-auth(?:\.test)?|action-policy(?:\.test)?|secret-vault(?:\.test)?)\.js)/.test(path) ||
-        /(?:^|\/)[^/]*(?:auth|secret|credential|worker|wrangler|safety|policy)[^/]*(?:\/|$)/i.test(path)) {
+    if (normalizedPath === "tests/self-improvement-patch.test.js" ||
+        /^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker(?:\.test)?|access-auth(?:\.test)?|firebase-auth(?:\.test)?|github-actions-auth(?:\.test)?|action-policy(?:\.test)?|secret-vault(?:\.test)?)\.js)/.test(normalizedPath) ||
+        /(?:^|\/)[^/]*(?:auth|secret|credential|worker|wrangler|safety|policy)[^/]*(?:\/|$)/.test(normalizedPath)) {
       return { ok: false, error: `Protected project configuration cannot be changed: ${path}` };
     }
     paths.push(path);
