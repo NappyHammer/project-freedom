@@ -1,11 +1,9 @@
 name: Cancel stale native iOS builds
 
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-build.yml"
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
 
 permissions:
   actions: write
@@ -13,47 +11,55 @@ permissions:
 
 jobs:
   cancel-stale-ios-builds:
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel superseded queued iOS builds for this PR only
+      - name: Cancel superseded queued iOS builds for open same-repository PRs
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
-            const pullRequest = context.payload.pull_request;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const branch = pullRequest.head.ref;
-            const currentHeadSha = pullRequest.head.sha;
-            const { data } = await github.rest.actions.listWorkflowRunsForRepo({
+            const { data: pullRequests } = await github.rest.pulls.list({
               owner,
               repo,
-              branch,
+              state: "open",
               per_page: 100
             });
-            const staleRuns = data.workflow_runs.filter(run =>
-              run.name === "Native iOS build" &&
-              run.head_branch === branch &&
-              run.head_sha !== currentHeadSha &&
-              ["queued", "pending", "waiting", "requested"].includes(run.status)
-            );
 
-            for (const run of staleRuns) {
-              const latest = await github.rest.actions.getWorkflowRun({
+            for (const pullRequest of pullRequests) {
+              if (pullRequest.head.repo?.full_name !== `${owner}/${repo}`) continue;
+              const branch = pullRequest.head.ref;
+              const currentHeadSha = pullRequest.head.sha;
+              const { data } = await github.rest.actions.listWorkflowRunsForRepo({
                 owner,
                 repo,
-                run_id: run.id
+                branch,
+                per_page: 100
               });
-              if (
-                latest.data.head_sha === currentHeadSha ||
-                !["queued", "pending", "waiting", "requested"].includes(latest.data.status)
-              ) {
-                continue;
+              const staleRuns = data.workflow_runs.filter(run =>
+                run.name === "Native iOS build" &&
+                run.head_branch === branch &&
+                run.head_sha !== currentHeadSha &&
+                ["queued", "pending", "waiting", "requested"].includes(run.status)
+              );
+
+              for (const run of staleRuns) {
+                const latest = await github.rest.actions.getWorkflowRun({
+                  owner,
+                  repo,
+                  run_id: run.id
+                });
+                if (
+                  latest.data.head_sha === currentHeadSha ||
+                  !["queued", "pending", "waiting", "requested"].includes(latest.data.status)
+                ) {
+                  continue;
+                }
+                await github.rest.actions.cancelWorkflowRun({
+                  owner,
+                  repo,
+                  run_id: run.id
+                });
+                core.info(`Cancelled superseded native iOS build ${run.id} for ${run.head_sha} on ${branch}.`);
               }
-              await github.rest.actions.cancelWorkflowRun({
-                owner,
-                repo,
-                run_id: run.id
-              });
-              core.info(`Cancelled superseded native iOS build ${run.id} for ${run.head_sha}.`);
             }
