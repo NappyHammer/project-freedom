@@ -2,12 +2,11 @@
 
 This configures identity only. It does not deploy the Cloudflare Worker or connect Memoh.
 
-## 1. Create a Firebase project without billing
+## 1. Use the existing Firebase project or configure your own fork
 
-1. Open https://console.firebase.google.com/ and create a project.
-2. Keep the project on the **Spark (no-cost)** plan.
-3. Do not add a billing account, payment card, or upgrade to Blaze.
-4. In Project settings, add a **Web app** and copy its web configuration.
+The standard Project Freedom build is already configured for its existing Firebase project. Users of the published app do not need to create a project or paste configuration values.
+
+If you are deploying your own fork, create or select a Firebase project in the Firebase Console, keep it on the **Spark (no-cost)** plan, do not add billing or upgrade to Blaze, and register a **Web app**. Update `firebase-config.js` and the native `ios/project.yml` build settings with that project's public client configuration. Keep the Worker `FIREBASE_PROJECT_ID` and allowlist variables aligned with the same project.
 
 Firebase Authentication's email/password provider is available on Spark. Project Freedom's PWA currently uses email/password; the separate native iOS app uses Sign in with Apple. Do not choose phone/SMS authentication.
 
@@ -21,7 +20,7 @@ Firebase Authentication's email/password provider is available on Spark. Project
 
 ## 3. Configure the Project Freedom app
 
-The public Firebase web-app configuration for Project Freedom is bundled into both the PWA and native iOS app. Open the app's **Settings** view; it will connect to the configured Firebase project automatically. You no longer need to copy or type the project ID, web API key, app ID, or auth domain.
+The public Firebase web-app configuration for the standard Project Freedom build is bundled into both the PWA and native iOS app. Open the app's **Settings** view; it connects to the configured Firebase project automatically. You do not need to copy or type the project ID, web API key, app ID, or auth domain. A self-hosted fork must update the two client configuration locations described above.
 
 Create an account if you do not already have one, open the verification email, and verify it. Then sign in. The PWA keeps its Firebase session in browser-managed local persistence; the native app keeps its refresh token in the iOS Keychain.
 

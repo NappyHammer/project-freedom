@@ -10,6 +10,7 @@ const html = await readFile(new URL("index.html", root), "utf8");
 const css = await readFile(new URL("styles.css", root), "utf8");
 const sw = await readFile(new URL("sw.js", root), "utf8");
 const workerSource = await readFile(new URL("model-worker.js", root), "utf8");
+const verifiedModule = await readFile(new URL("core/verified-module.js", root), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
 
 test("Memoh connection pins authenticated requests to the original HTTPS origin", () => {
@@ -91,7 +92,9 @@ test("Memoh background task updates are rendered in the conversation", () => {
 });
 
 test("local AI loads a pinned WebLLM release and a catalogued Qwen model ID", () => {
-  assert.match(app, /@mlc-ai\/web-llm@0\.2\.89/);
+  assert.ok(verifiedModule.includes("version: \"0.2.89\""));
+  assert.match(verifiedModule, /upstreamCommit: "[a-f0-9]{40}"/);
+  assert.match(app, /loadVerifiedWebLLM/);
   assert.match(app, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
 });
 

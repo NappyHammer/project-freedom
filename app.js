@@ -1095,10 +1095,6 @@ const freedomAuditList = document.querySelector("#freedom-audit-list");
 const freedomDeleteTaskData = document.querySelector("#freedom-delete-task-data");
 const freedomExportData = document.querySelector("#freedom-export-data");
 
-const firebaseProjectIdInput = document.querySelector("#firebase-project-id");
-const firebaseApiKeyInput = document.querySelector("#firebase-api-key");
-const firebaseAppIdInput = document.querySelector("#firebase-app-id");
-const firebaseAuthDomainInput = document.querySelector("#firebase-auth-domain");
 const firebaseEmailInput = document.querySelector("#firebase-email");
 const firebasePasswordInput = document.querySelector("#firebase-password");
 const firebaseAuthStatus = document.querySelector("#firebase-auth-status");
@@ -1109,18 +1105,12 @@ let freedomFirebaseReady = false;
 let freedomFirebaseInitPromise = null;
 
 function firebaseConfigFromInputs() {
-  const config = {
-    ...bundledFirebaseConfig,
-    ...(firebaseProjectIdInput?.value.trim() ? { projectId: firebaseProjectIdInput.value.trim() } : {}),
-    ...(firebaseApiKeyInput?.value.trim() ? { apiKey: firebaseApiKeyInput.value.trim() } : {}),
-    ...(firebaseAppIdInput?.value.trim() ? { appId: firebaseAppIdInput.value.trim() } : {}),
-    ...(firebaseAuthDomainInput?.value.trim() ? { authDomain: firebaseAuthDomainInput.value.trim() } : {})
-  };
+  const config = bundledFirebaseConfig;
   if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId) ||
-      !/^AIza[\w-]{20,}$/.test(config.apiKey) ||
-      !/^\d+:\w+:web:[\w-]+$/i.test(config.appId) ||
+      !/^AIza[\\w-]{20,}$/.test(config.apiKey) ||
+      !/^\\d+:\\w+:web:[\\w-]+$/i.test(config.appId) ||
       !/^[a-z0-9.-]+$/.test(config.authDomain)) {
-    throw new Error("Enter the Firebase project ID, public web API key, web app ID, and auth domain from Project settings.");
+    throw new Error("The bundled Firebase client configuration is invalid.");
   }
   return config;
 }
@@ -1133,7 +1123,6 @@ async function initializeFreedomFirebase() {
     let config;
     try {
       config = firebaseConfigFromInputs();
-      localStorage.setItem("freedom-firebase-config", JSON.stringify(config));
     } catch (error) {
       freedomFirebaseInitPromise = null;
       throw error;
@@ -1183,30 +1172,10 @@ async function initializeFreedomFirebase() {
   catch (error) { freedomFirebaseInitPromise = null; freedomFirebaseReady = false; throw error; }
 }
 function restoreFirebaseConfig() {
-  try {
-    // The bundled project configuration is authoritative; old per-device values
-    // must not silently point this install at a different Firebase project.
-    const config = bundledFirebaseConfig;
-    firebaseProjectIdInput.value = config.projectId || "";
-    firebaseApiKeyInput.value = config.apiKey || "";
-    firebaseAppIdInput.value = config.appId || "";
-    firebaseAuthDomainInput.value = config.authDomain || "";
-    initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
-  } catch (error) {
-    showFirebaseAuthStatus("Firebase configuration could not be loaded: " + (error.message || String(error)));
-  }
+  // The bundled public client configuration is authoritative for this build.
+  initializeFreedomFirebase().catch(error => showFirebaseAuthStatus(error.message || String(error)));
 }
-document.querySelector("#firebase-configure")?.addEventListener("click", async () => {
-  const button = document.querySelector("#firebase-configure");
-  button.disabled = true;
-  showFirebaseAuthStatus("Checking Firebase settings and connecting…");
-  try {
-    await initializeFreedomFirebase();
-    showFirebaseAuthStatus("Firebase settings saved. Create an account or sign in.");
-  } catch (error) {
-    showFirebaseAuthStatus("Firebase setup failed: " + (error.message || String(error)));
-  } finally { button.disabled = false; }
-});
+restoreFirebaseConfig();
 document.querySelector("#firebase-signin")?.addEventListener("click", async () => {
   try {
     const auth = await initializeFreedomFirebase();
@@ -2295,8 +2264,27 @@ function renderFreedomTasks(tasks) {
       });
       card.append(approve);
     }
+    const canManuallyRetry = task.status === "failed" ||
+      (task.status === "approved_waiting_for_executor" && Boolean(task.lastError));
+    if (canManuallyRetry) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary";
+      retry.textContent = "Retry task";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        try {
+          await freedomWorkerRequest("/tasks/" + encodeURIComponent(task.id) + "/retry", { method: "POST" });
+          await loadFreedomTasks();
+        } catch (error) {
+          freedomTaskStatus.textContent = error.message || String(error);
+          retry.disabled = false;
+        }
+      });
+      card.append(retry);
+    }
     const leaseExpired = task.status === "running" && Number.isFinite(Date.parse(task.leaseExpiresAt || "")) && Date.parse(task.leaseExpiresAt) <= Date.now();
-    if (task.status === "approved_waiting_for_executor" || leaseExpired) {
+    if ((task.status === "approved_waiting_for_executor" && !task.lastError) || leaseExpired) {
       const run = document.createElement("button");
       run.type = "button";
       run.textContent = engine ? "Run locally on this iPhone" : "Load local AI to run";
