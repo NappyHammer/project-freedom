@@ -260,7 +260,7 @@
         "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
         "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
         "Notification-driven background actions and broad native device control are not implemented.",
-        "The native Photos & PDFs screen performs Vision image classification/OCR and PDFKit embedded-text extraction entirely on-device; it enforces 20 MB media limits, a 100-page PDF limit, and a 100,000-character extraction limit. It does not upload or attach media to cloud chat. Scanned-PDF OCR is not included."
+        "The native Photos & PDFs screen performs Vision image classification/OCR and PDFKit embedded-text extraction entirely on-device; scanned PDFs use Vision OCR on at most 25 pages. It enforces 20 MB media limits, a 100-page PDF limit, and a 100,000-character extraction limit. It does not upload or attach media to cloud chat."
       ]
     },
     {
