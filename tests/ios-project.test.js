@@ -149,7 +149,7 @@ test('native photo and PDF tools process bounded media locally without network c
   assert.match(media, /import PDFKit/);
   assert.match(media, /maximumPhotoBytes = 20 \* 1024 \* 1024/);
   assert.match(media, /FileRepresentation\(importedContentType: \.image\)/);
-  assert.match(media, /fileSize > 0, fileSize <= LocalMediaAnalyzer\.maximumPhotoBytes[\s\S]*?Data\(contentsOf: received\.file/);
+  assert.match(media, /fileSize > 0, fileSize <= Int64\(LocalMediaAnalyzer\.maximumPhotoBytes\)[\s\S]*?Data\(contentsOf: received\.file/);
   assert.doesNotMatch(media, /loadTransferable\(type: Data\.self\)/);
   assert.match(media, /CGImageSourceCreateThumbnailAtIndex/);
   assert.match(media, /kCGImageSourceThumbnailMaxPixelSize: maximumPhotoDimension/);
