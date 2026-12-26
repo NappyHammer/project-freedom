@@ -38,9 +38,11 @@
         "app.js",
         "model-worker.js",
         "core/verified-module.js",
-        "vendor/webllm-runtime.js",
-        "vendor/webllm-runtime.json",
-        ".github/workflows/vendor-webllm-runtime.yml"
+        "scripts/build-webllm-runtime.mjs",
+        "scripts/vendor-webllm-runtime.mjs",
+        "scripts/verify-webllm-runtime.mjs",
+        ".github/workflows/test.yml",
+        ".github/workflows/pages.yml"
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
