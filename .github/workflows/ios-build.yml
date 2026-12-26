@@ -17,9 +17,9 @@ permissions:
   contents: read
 
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
-# Keep one active and one latest pending validation per PR; do not cancel an in-progress Apple-platform build.
+# New runs in this group still supersede older runs for the same pull request.
 concurrency:
-  group: native-ios-v6-${{ github.event.pull_request.number || github.ref }}
+  group: native-ios-v8-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -31,7 +31,7 @@ jobs:
     container: swift:6.1.2
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run Swift package tests
         run: swift test --package-path ios
 
@@ -43,7 +43,7 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install XcodeGen
         timeout-minutes: 5
         run: |
