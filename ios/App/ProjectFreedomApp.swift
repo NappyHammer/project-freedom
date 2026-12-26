@@ -705,17 +705,22 @@ private struct ConversationView: View {
                       jpegData.count <= 1_500_000 else {
                     throw TextFileAttachmentError.fileTooLarge("Selected photo")
                 }
-                let classification = VNClassifyImageRequest()
-                let textRecognition = VNRecognizeTextRequest()
-                textRecognition.recognitionLevel = .accurate
-                textRecognition.usesLanguageCorrection = true
-                try VNImageRequestHandler(data: jpegData).perform([classification, textRecognition])
-                let labels = (classification.results ?? []).prefix(6).map {
-                    "\($0.identifier) (\(Int($0.confidence * 100))% confidence)"
-                }
-                let visibleText = (textRecognition.results ?? [])
-                    .compactMap { $0.topCandidates(1).first?.string }
-                    .joined(separator: "\n")
+                let analysis = try await Task.detached(priority: .userInitiated) {
+                    let classification = VNClassifyImageRequest()
+                    let textRecognition = VNRecognizeTextRequest()
+                    textRecognition.recognitionLevel = .accurate
+                    textRecognition.usesLanguageCorrection = true
+                    try VNImageRequestHandler(data: jpegData).perform([classification, textRecognition])
+                    let labels = (classification.results ?? []).prefix(6).map {
+                        "\($0.identifier) (\(Int($0.confidence * 100))% confidence)"
+                    }
+                    let visibleText = (textRecognition.results ?? [])
+                        .compactMap { $0.topCandidates(1).first?.string }
+                        .joined(separator: "\n")
+                    return (labels, visibleText)
+                }.value
+                let labels = analysis.0
+                let visibleText = analysis.1
                 guard !labels.isEmpty || !visibleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw PhotoAnalysisError.noUsefulContent
                 }
