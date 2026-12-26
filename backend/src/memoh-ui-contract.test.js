@@ -90,8 +90,10 @@ test("Memoh background task updates are rendered in the conversation", () => {
   assert.match(app, /background\.output_tail \|\| background\.tail \|\| background\.chunk/);
 });
 
-test("local AI loads a pinned WebLLM release and a catalogued Qwen model ID", () => {
-  assert.match(app, /@mlc-ai\/web-llm@0\.2\.89/);
+test("local AI loads a pinned same-origin WebLLM runtime and a catalogued Qwen model ID", () => {
+  assert.match(app, /await import\("\.\/webllm\.bundle\.js"\)/);
+  assert.match(workerSource, /from "@mlc-ai\/web-llm"/);
+  assert.ok(packageJson.scripts["build:webllm"]);
   assert.match(app, /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/);
 });
 
@@ -218,10 +220,10 @@ test("Memoh Apps link uses the configured server origin", () => {
 
 test("on-device inference runs in a module worker rather than blocking the chat UI", () => {
   assert.match(app, /CreateWebWorkerMLCEngine/);
-  assert.match(app, /new Worker\("\.\/model-worker\.js",\{type:"module"/);
+  assert.match(app, /new Worker\("\.\/model-worker\.bundle\.js",\{type:"module"/);
   assert.match(app, /modelWorker\.terminate\(\)/);
   assert.match(workerSource, /WebWorkerMLCEngineHandler/);
-  assert.match(sw, /\.\/model-worker\.js/);
+  assert.match(sw, /\.\/model-worker\.bundle\.js/);
 });
 
 
