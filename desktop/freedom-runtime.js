@@ -445,6 +445,9 @@ export function createFreedomDesktopRuntime({
     }
   });
 
+  models.seal();
+  capabilities.seal();
+
   const server = createDesktopRuntime({
     modelRuntime: models,
     capabilityRegistry: capabilities,
