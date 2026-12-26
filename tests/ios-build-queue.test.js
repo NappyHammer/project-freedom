@@ -2,15 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("stale native iOS build cleanup only cancels superseded non-running PR builds", async () => {
+test("scheduled native iOS build cleanup only cancels superseded non-running PR builds", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cancel-stale-ios-builds.yml", import.meta.url), "utf8");
-  assert.match(workflow, /pull_request:/);
-  assert.match(workflow, /synchronize/);
+  assert.match(workflow, /schedule:/);
+  assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /actions:\s+write/);
   assert.match(workflow, /pull-requests:\s+read/);
+  assert.match(workflow, /state: "open"/);
+  assert.match(workflow, /head\.repo\?\.full_name !==/);
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /\["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /getWorkflowRun/);
   assert.match(workflow, /cancelWorkflowRun/);
-  assert.match(workflow, /head\.repo\.full_name == github\.repository/);
 });
