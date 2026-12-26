@@ -167,6 +167,10 @@ export class ModelRuntimeRegistry {
         request.prompt.length > 1_000_000) {
       throw new TypeError("A model request requires a task and a prompt between 1 and 1,000,000 characters.");
     }
+    const maxOutputTokens = options.maxOutputTokens ?? 2048;
+    if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 8192) {
+      throw new TypeError("Model output token limit must be between 1 and 8,192.");
+    }
     const timeoutMs = options.timeoutMs ?? 120_000;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000) {
       throw new TypeError("Model timeout must be between 1 and 600,000 milliseconds.");
@@ -221,7 +225,7 @@ export class ModelRuntimeRegistry {
       controller.abort(error);
     }, timeoutMs);
     const generation = Promise.resolve().then(() =>
-      selection.adapter.generate(request, { ...options, signal: controller.signal })
+      selection.adapter.generate(request, { ...options, maxOutputTokens, signal: controller.signal })
     );
     try {
       const result = await Promise.race([generation, deadline]);

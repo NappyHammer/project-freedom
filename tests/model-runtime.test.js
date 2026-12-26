@@ -131,6 +131,23 @@ test("rejects oversized prompts and invalid model deadlines", async () => {
   );
 });
 
+test("enforces a bounded model output token budget", async () => {
+  const registry = new ModelRuntimeRegistry().register(adapter("local.webgpu", "local"));
+  await assert.rejects(
+    registry.generate({ task: "chat", prompt: "hello" }, { maxOutputTokens: 0 }),
+    /output token limit/
+  );
+  await assert.rejects(
+    registry.generate({ task: "chat", prompt: "hello" }, { maxOutputTokens: 8193 }),
+    /output token limit/
+  );
+  const result = await registry.generate(
+    { task: "chat", prompt: "hello" },
+    { maxOutputTokens: 128 }
+  );
+  assert.equal(result.text, "hello");
+});
+
 test("validates adapter contracts and model outputs", async () => {
   const registry = new ModelRuntimeRegistry();
   assert.throws(() => registry.register({ id: "bad", execution: "local", tasks: [] }), /supported tasks/);
