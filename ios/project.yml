@@ -30,7 +30,7 @@ targets:
         FREEDOM_APP_ORIGIN: https://nappyhammer.github.io
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Project Freedom connects to your PocketPal local AI server when you choose a local network endpoint.
+        NSLocalNetworkUsageDescription: Project Freedom connects to your own local Project Freedom desktop or an explicitly selected local AI endpoint.\n        NSCameraUsageDescription: Project Freedom uses the camera only when you choose to scan your own desktop pairing QR code.
         NSCalendarsFullAccessUsageDescription: Project Freedom reads your upcoming events and adds events only when you ask it to.
         NSRemindersFullAccessUsageDescription: Project Freedom reads your reminders and adds or completes reminders only when you ask it to.
     dependencies:
