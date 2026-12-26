@@ -64,7 +64,12 @@ export async function loadVerifiedWebLLM({
     throw error;
   }
 
-  // The service worker serves this same-origin URL cache-first after the
-  // verified fetch, so the module loader executes the bytes just checked.
-  return importer(RUNTIME_URL.href);
+  // Import the exact bytes that passed verification. The service worker
+  // separately caches the same-origin source URL for subsequent offline loads.
+  const moduleURL = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }));
+  try {
+    return await importer(moduleURL);
+  } finally {
+    URL.revokeObjectURL(moduleURL);
+  }
 }
