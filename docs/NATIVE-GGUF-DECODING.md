@@ -7,7 +7,7 @@ Project Freedom's native Swift decoder converts selected GGUF tensors into bound
 | GGML type | Encoding | Block size | Elements per block |
 |---:|---|---:|---:|
 | 0 | F32 | 4 bytes | 1 |
-| 1 | F16 | 2 bytes | 1 |
+| 1 | F16 | 2 bytes | 1 |\n| 30 | BF16 | 2 bytes | 1 |
 | 2 | Q4_0 | 18 bytes | 32 |
 | 3 | Q4_1 | 20 bytes | 32 |
 | 6 | Q5_0 | 22 bytes | 32 |
@@ -20,7 +20,7 @@ Project Freedom's native Swift decoder converts selected GGUF tensors into bound
 | 13 | Q5_K | 176 bytes | 256 |
 | 14 | Q6_K | 210 bytes | 256 |
 
-All multibyte values are read little-endian. Quantized blocks are expanded in GGUF element order by the general decoder. Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, IQ4_NL, IQ4_XS, Q2_K, Q3_K, Q4_K, Q5_K, and Q6_K also have direct CPU matrix-vector and single-row embedding kernels that read compressed blocks in place. They validate block alignment, row bounds, payload bounds, and finite values; the matrix path uses bounded scratch/output storage rather than expanding the full matrix, and the embedding path decodes only the selected row. Q4_0/Q5_0 use signed centered values; Q4_1/Q5_1 apply their per-block minimum; Q5 formats combine packed four-bit values with a high-bit plane; Q8_0 uses signed 8-bit values; IQ4_NL maps each four-bit index through GGML's fixed nonlinear 16-entry lookup table; IQ4_XS applies eight packed six-bit sub-block scales to the same lookup values.
+All multibyte values are read little-endian. BF16 tensors are converted by restoring their 16 stored high bits into the IEEE Float32 bit pattern. Quantized blocks are expanded in GGUF element order by the general decoder. Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, IQ4_NL, IQ4_XS, Q2_K, Q3_K, Q4_K, Q5_K, and Q6_K also have direct CPU matrix-vector and single-row embedding kernels that read compressed blocks in place. They validate block alignment, row bounds, payload bounds, and finite values; the matrix path uses bounded scratch/output storage rather than expanding the full matrix, and the embedding path decodes only the selected row. Q4_0/Q5_0 use signed centered values; Q4_1/Q5_1 apply their per-block minimum; Q5 formats combine packed four-bit values with a high-bit plane; Q8_0 uses signed 8-bit values; IQ4_NL maps each four-bit index through GGML's fixed nonlinear 16-entry lookup table; IQ4_XS applies eight packed six-bit sub-block scales to the same lookup values.
 
 ## Safety and limits
 
