@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import Vision
 import PDFKit
@@ -8,6 +9,7 @@ private enum LocalMediaAnalyzer {
     static let maximumPhotoBytes = 20 * 1024 * 1024
     static let maximumPDFBytes = 20 * 1024 * 1024
     static let maximumPDFPages = 100
+    static let maximumOCRPages = 25
     static let maximumExtractedCharacters = 100_000
 
     static func analyzeImage(_ data: Data) throws -> String {
@@ -57,20 +59,47 @@ private enum LocalMediaAnalyzer {
 
         var sections: [String] = []
         var characterCount = 0
+        var ocrPageCount = 0
+        var skippedScannedPages = false
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
-            let pageText = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let embeddedText = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let pageText: String
+            if !embeddedText.isEmpty {
+                pageText = embeddedText
+            } else {
+                guard ocrPageCount < maximumOCRPages else {
+                    skippedScannedPages = true
+                    continue
+                }
+                guard let cgImage = page.thumbnail(
+                    of: CGSize(width: 1600, height: 1600),
+                    for: .mediaBox
+                ).cgImage else { continue }
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
+                try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+                pageText = (request.results ?? [])
+                    .compactMap { $0.topCandidates(1).first?.string }
+                    .joined(separator: "\n")
+                ocrPageCount += 1
+            }
             guard !pageText.isEmpty else { continue }
             let remaining = maximumExtractedCharacters - characterCount
             if remaining <= 0 { break }
             let boundedText = String(pageText.prefix(remaining))
-            sections.append("Page \(index + 1)\n\(boundedText)")
+            let source = embeddedText.isEmpty ? "Scanned page \(index + 1) — OCR processed on this iPhone" : "Page \(index + 1)"
+            sections.append(source + "\n" + boundedText)
             characterCount += boundedText.count
             if characterCount >= maximumExtractedCharacters { break }
         }
 
+        if skippedScannedPages {
+            sections.append("Note: the local scanned-page OCR limit of \(maximumOCRPages) pages was reached; remaining scanned pages were not processed.")
+        }
         guard !sections.isEmpty else { throw LocalMediaError.noPDFText }
-        return "PDF text — extracted on this iPhone. The document was not uploaded.\n\n" +
+        return "PDF text — extracted with PDFKit and on-device Vision. The document was not uploaded.\n\n" +
             sections.joined(separator: "\n\n")
     }
 }
@@ -89,7 +118,7 @@ private enum LocalMediaError: LocalizedError {
         case .invalidPDF:
             return "This PDF is invalid, password-protected, empty, or exceeds the 100-page limit."
         case .noPDFText:
-            return "No embedded text was found. Scanned-PDF OCR is not included in this version."
+            return "No readable embedded text or scanned-page text was found within the local OCR limit."
         case .unavailablePhoto:
             return "The selected photo could not be loaded."
         case .accessDenied:
