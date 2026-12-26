@@ -20,31 +20,6 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Double
-    public let rmsNormEpsilon: Double
-
-    public init(
-        layerCount: Int,
-        contextLength: Int,
-        hiddenSize: Int,
-        intermediateSize: Int,
-        attentionHeads: Int,
-        kvHeads: Int,
-        headDimension: Int,
-        vocabularySize: Int,
-        ropeTheta: Double,
-        rmsNormEpsilon: Double = 1e-5
-    ) {
-        self.layerCount = layerCount
-        self.contextLength = contextLength
-        self.hiddenSize = hiddenSize
-        self.intermediateSize = intermediateSize
-        self.attentionHeads = attentionHeads
-        self.kvHeads = kvHeads
-        self.headDimension = headDimension
-        self.vocabularySize = vocabularySize
-        self.ropeTheta = ropeTheta
-        self.rmsNormEpsilon = rmsNormEpsilon
-    }
 }
 
 public struct GGUFSentencePieceVocabulary: Equatable, Sendable {
@@ -70,6 +45,7 @@ public struct GGUFModelInspection: Equatable, Sendable {
     public let name: String?
     public let alignment: Int
     public let tokenizerModel: String?
+    public let chatTemplate: String?
     public let vocabularySize: Int?
     public let sentencePiece: GGUFSentencePieceVocabulary?
     public let llama: GGUFLlamaConfiguration?
@@ -258,6 +234,12 @@ public enum GGUFInspector {
         if case let .string(value)? = metadata["general.name"] { name = value } else { name = nil }
         let tokenizerModel: String?
         if case let .string(value)? = metadata["tokenizer.ggml.model"] { tokenizerModel = value } else { tokenizerModel = nil }
+        let chatTemplate: String?
+        if case let .string(value)? = metadata["tokenizer.chat_template"], !value.isEmpty {
+            chatTemplate = value
+        } else {
+            chatTemplate = nil
+        }
         let vocabularySize: Int?
         if case let .strings(tokens)? = metadata["tokenizer.ggml.tokens"] {
             guard tokens.count >= 2, tokens.allSatisfy({ !$0.isEmpty }) else {
@@ -393,12 +375,7 @@ public enum GGUFInspector {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 let ropeTheta = try numericValue(metadata["llama.rope.freq_base"]) ?? 10_000
-                let rmsNormEpsilon = try numericValue(
-                    metadata["llama.attention.layer_norm_rms_epsilon"]
-                ) ?? 1e-5
-                guard ropeTheta.isFinite, ropeTheta > 0,
-                      rmsNormEpsilon.isFinite, rmsNormEpsilon > 0,
-                      rmsNormEpsilon <= Double(Float.greatestFiniteMagnitude) else {
+                guard ropeTheta.isFinite, ropeTheta > 0 else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 llama = GGUFLlamaConfiguration(
@@ -410,8 +387,7 @@ public enum GGUFInspector {
                     kvHeads: kvHeads,
                     headDimension: hiddenSize / attentionHeads,
                     vocabularySize: vocabularySize,
-                    ropeTheta: ropeTheta,
-                    rmsNormEpsilon: rmsNormEpsilon
+                    ropeTheta: ropeTheta
                 )
             } else {
                 llama = nil
@@ -426,6 +402,7 @@ public enum GGUFInspector {
             name: name,
             alignment: alignment,
             tokenizerModel: tokenizerModel,
+            chatTemplate: chatTemplate,
             vocabularySize: vocabularySize,
             sentencePiece: sentencePiece,
             llama: llama,
