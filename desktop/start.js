@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
+import { lstat, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
 import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
+import { ensurePrivateDirectory } from "./private-directory.js";
 
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
 if (process.platform === "win32" && existsSync(bundledOpenSSL)) {
@@ -16,8 +17,7 @@ if (process.platform === "win32" && existsSync(bundledOpenSSL)) {
 }
 
 const dataDirectory = path.join(homedir(), ".project-freedom");
-await mkdir(dataDirectory, { recursive: true, mode: 0o700 });
-await chmod(dataDirectory, 0o700);
+await ensurePrivateDirectory(dataDirectory);
 
 async function loadOwnerToken() {
   const file = path.join(dataDirectory, "owner-token");
