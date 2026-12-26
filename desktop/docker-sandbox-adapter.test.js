@@ -117,7 +117,7 @@ test("runs the fixed verification command in a locked-down, networkless containe
 
   assert.equal(result.status, "passed");
   assert.equal(result.ok, true);
-  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls.length, 3);
   const call = fake.calls[0];
   assert.equal(call.executable, "docker");
   assert.equal(call.options.shell, false);
@@ -173,7 +173,7 @@ test("reports cancellation from the container process without a pass", async t =
     const child = new EventEmitter();
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
-    if (args[0] === "rm") {
+    if (args[0] === "rm" || args[0] === "image") {
       queueMicrotask(() => {
         child.stdout.end();
         child.stderr.end();
