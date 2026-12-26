@@ -6,7 +6,7 @@ on:
       - "ios/**"
       - ".github/workflows/swift-core.yml"
   push:
-    branches: [main]
+    branches: [main, feature/native-inference-complete]
     paths:
       - "ios/**"
       - ".github/workflows/swift-core.yml"
