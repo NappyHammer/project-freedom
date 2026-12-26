@@ -4,7 +4,7 @@ import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
 const CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
-const EXTENSIONS = new Set([".js"]);
+const EXTENSIONS = new Set([".js", ".swift"]);
 function isTestFile(value) {
   return value.split("/").some(part => ["test", "tests", "__tests__", "spec"].includes(part)) ||
     value.endsWith(".test.js") || value.endsWith(".spec.js");
@@ -64,7 +64,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       return model.available ? { available: true, reason: "Local model and sandbox are ready." } : { available: false, reason: model.reason };
     },
 
-    async inspect({ signal } = {}) {
+    async inspect({ task, signal } = {}) {
       throwIfCancelled(signal);
       if (session) return { ok: false, reason: "A development workspace is already active." };
       const inventory = await inspectProject(projectDirectory);
@@ -72,33 +72,69 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       const workspace = await createIsolatedPatchWorkspace(projectDirectory);
       try {
         throwIfCancelled(signal);
-        const candidates = inventory.files.filter(file => file.extension === ".js" && isTestFile(file.path));
-        const tests = [];
-        for (const file of candidates) {
-          throwIfCancelled(signal);
-          try { await workspace.readFile(file.path); tests.push(file.path); } catch {}
-          if (tests.length >= 80) break;
-        }
-        let profile = "node-test";
-        let verificationFiles = tests;
-        if (!tests.length) {
-          profile = "node-check";
-          for (const file of inventory.files.filter(item => EXTENSIONS.has(item.extension) && !isTestFile(item.path))) {
-            throwIfCancelled(signal);
-            try { await workspace.readFile(file.path); verificationFiles = [file.path]; break; } catch {}
-          }
-          if (!verificationFiles.length) {
+        const wantsSwift = /\\b(?:swift|ios|iphone|native)\\b/i.test(String(task || ""));
+        let profile;
+        let verificationFiles = [];
+        let sourceExtension;
+        if (wantsSwift) {
+          try {
+            await workspace.readFile("ios/Package.swift");
+          } catch {
             await workspace.close();
-            return { ok: false, reason: "No readable JavaScript source or tests are available." };
+            return { ok: false, reason: "Swift development requires an immutable ios/Package.swift manifest." };
           }
+          const swiftSources = inventory.files.filter(file =>
+            file.extension === ".swift" && !isTestFile(file.path)
+          );
+          let readableSwiftSources = 0;
+          for (const file of swiftSources) {
+            throwIfCancelled(signal);
+            try { await workspace.readFile(file.path); readableSwiftSources += 1; } catch {}
+            if (readableSwiftSources >= 80) break;
+          }
+          if (!readableSwiftSources) {
+            await workspace.close();
+            return { ok: false, reason: "No readable Swift source files are available for the requested native task." };
+          }
+          profile = "swift-test";
+          sourceExtension = ".swift";
+        } else {
+          const candidates = inventory.files.filter(file => file.extension === ".js" && isTestFile(file.path));
+          const tests = [];
+          for (const file of candidates) {
+            throwIfCancelled(signal);
+            try { await workspace.readFile(file.path); tests.push(file.path); } catch {}
+            if (tests.length >= 80) break;
+          }
+          profile = "node-test";
+          verificationFiles = tests;
+          if (!tests.length) {
+            profile = "node-check";
+            for (const file of inventory.files.filter(item => item.extension === ".js" && !isTestFile(item.path))) {
+              throwIfCancelled(signal);
+              try { await workspace.readFile(file.path); verificationFiles = [file.path]; break; } catch {}
+            }
+            if (!verificationFiles.length) {
+              await workspace.close();
+              return { ok: false, reason: "No readable JavaScript source or tests are available." };
+            }
+          }
+          sourceExtension = ".js";
         }
-        const baseline = await runWorkspaceVerification({ workspace, sandbox, profile, files: verificationFiles, timeoutMs: 120000, signal });
+        const baseline = await runWorkspaceVerification({
+          workspace, sandbox, profile,
+          files: profile === "swift-test" ? [] : verificationFiles,
+          timeoutMs: 120000, signal
+        });
         if (!baseline.ok) {
           await workspace.close();
-          return { ok: false, reason: "Baseline verification failed; no patch will be proposed." };
+          const reason = profile === "swift-test" && baseline.status === "unavailable"
+            ? "A pinned offline Swift sandbox image is required for native verification."
+            : "Baseline verification failed; no patch will be proposed.";
+          return { ok: false, reason };
         }
         const sourceExcerpts = [];
-        for (const file of inventory.files.filter(item => EXTENSIONS.has(item.extension) && !isTestFile(item.path) && item.bytes <= 131072)) {
+        for (const file of inventory.files.filter(item => item.extension === sourceExtension && !isTestFile(item.path) && item.bytes <= 131072)) {
           throwIfCancelled(signal);
           if (sourceExcerpts.length >= 4) break;
           try {
@@ -110,7 +146,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
           await workspace.close();
           return { ok: false, reason: "No readable source files are available for diagnosis." };
         }
-        session = { workspace, profile, verificationFiles };
+        session = { workspace, profile, verificationFiles, sourceExtension };
         return {
           ok: true,
           workspaceId: workspace.id,
@@ -154,7 +190,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       const prompt = [
         "Propose the smallest complete patch for the diagnosis.",
         "Return raw JSON with a changes array. Each change must contain a relative path and complete new file content.",
-        "Return 1-12 changes. Allowed extensions: .js and .md only.",
+        "Return 1-12 changes. Allowed extensions: " + (session.profile === "swift-test" ? ".swift and .md only." : ".js and .md only."),
         "Do not modify existing tests. Add new regression tests instead. Do not edit security, permissions, workflows, dependencies, sandbox, or learning-store controls.",
         "Do not add dependencies, execute commands, access the network, or include credentials.",
         "User task: " + String(task || "").slice(0, 2000),
@@ -166,7 +202,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       for (const change of data.changes) {
         throwIfCancelled(signal);
         if (!change || typeof change.path !== "string" || typeof change.content !== "string" ||
-            ![".js", ".md"].includes(path.extname(change.path).toLowerCase()) ||
+            !(session.profile === "swift-test" ? [".swift", ".md"] : [".js", ".md"]).includes(path.extname(change.path).toLowerCase()) ||
             change.path.split("/").some(part => !part || part.startsWith("-"))) {
           return { ok: false, reason: "The model returned an invalid file change." };
         }
@@ -209,24 +245,33 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       throwIfCancelled(signal);
       if (!session || inspect?.workspaceId !== session.workspace.id) return { ok: false, reason: "Workspace is no longer active." };
       const changes = await session.workspace.listChanges();
-      const newTests = changes.filter(change => isTestFile(change.path)).map(change => change.path);
       const runner = activeSandbox || sandbox;
       const tests = [];
-      if (session.profile === "node-test" || newTests.length) {
-        const files = [...new Set([...(session.profile === "node-test" ? session.verificationFiles : []), ...newTests])].slice(0, 100);
-        const result = await runWorkspaceVerification({ workspace: session.workspace, sandbox: runner, profile: "node-test", files, timeoutMs: 180000, signal });
-        if (!result.ok) return { ok: false, reason: "Candidate Node tests failed in the OS sandbox." };
-        tests.push({ name: "Node test suite (" + files.length + " files)", status: "passed" });
-      }
-      if (session.profile === "node-check") {
-        const changed = changes.filter(change => EXTENSIONS.has(path.extname(change.path).toLowerCase()) && !isTestFile(change.path)).map(change => change.path);
-        const files = [...new Set(changed.length ? changed : session.verificationFiles)];
-        for (const file of files) {
-          throwIfCancelled(signal);
-          const result = await runWorkspaceVerification({ workspace: session.workspace, sandbox: runner, profile: "node-check", files: [file], timeoutMs: 60000, signal });
-          if (!result.ok) return { ok: false, reason: "Candidate JavaScript syntax verification failed in the OS sandbox." };
+      if (session.profile === "swift-test") {
+        const result = await runWorkspaceVerification({
+          workspace: session.workspace, sandbox: runner, profile: "swift-test",
+          files: [], timeoutMs: 180000, signal
+        });
+        if (!result.ok) return { ok: false, reason: "Candidate Swift package tests failed in the offline OS sandbox." };
+        tests.push({ name: "Swift package test suite", status: "passed" });
+      } else {
+        const newTests = changes.filter(change => isTestFile(change.path)).map(change => change.path);
+        if (session.profile === "node-test" || newTests.length) {
+          const files = [...new Set([...(session.profile === "node-test" ? session.verificationFiles : []), ...newTests])].slice(0, 100);
+          const result = await runWorkspaceVerification({ workspace: session.workspace, sandbox: runner, profile: "node-test", files, timeoutMs: 180000, signal });
+          if (!result.ok) return { ok: false, reason: "Candidate Node tests failed in the OS sandbox." };
+          tests.push({ name: "Node test suite (" + files.length + " files)", status: "passed" });
         }
-        tests.push({ name: "Node syntax checks (" + files.length + " files)", status: "passed" });
+        if (session.profile === "node-check") {
+          const changed = changes.filter(change => path.extname(change.path).toLowerCase() === ".js" && !isTestFile(change.path)).map(change => change.path);
+          const files = [...new Set(changed.length ? changed : session.verificationFiles)];
+          for (const file of files) {
+            throwIfCancelled(signal);
+            const result = await runWorkspaceVerification({ workspace: session.workspace, sandbox: runner, profile: "node-check", files: [file], timeoutMs: 60000, signal });
+            if (!result.ok) return { ok: false, reason: "Candidate JavaScript syntax verification failed in the OS sandbox." };
+          }
+          tests.push({ name: "Node syntax checks (" + files.length + " files)", status: "passed" });
+        }
       }
       return tests.length
         ? { ok: true, tests, evidence: "Candidate verification passed; existing tests remained unchanged." }
