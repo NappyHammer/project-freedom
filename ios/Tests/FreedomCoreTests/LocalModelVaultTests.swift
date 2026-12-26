@@ -136,6 +136,12 @@ final class LocalModelVaultTests: XCTestCase {
             XCTAssertEqual(error as? LocalModelVaultError, .fileTooLarge)
         }
         do {
+            _ = try await constrainedVault.modelFileURL(for: manifest)
+            XCTFail("Resolving a model URL must not bypass the vault's configured file-size budget.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .fileTooLarge)
+        }
+        do {
             _ = try await constrainedVault.readModelData(for: manifest, maximumBytes: 1024)
             XCTFail("A per-read override must not exceed the vault's configured file-size budget.")
         } catch {
