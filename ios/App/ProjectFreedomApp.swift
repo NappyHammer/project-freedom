@@ -1944,8 +1944,11 @@ private struct FilesLibraryView: View {
         switch result {
         case .success(let urls):
             importFiles(urls)
-        case .failure:
-            errorMessage = "The file selection was cancelled or could not be opened."
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.code != NSUserCancelledError {
+                errorMessage = "The selected files could not be opened."
+            }
         }
     }
 
@@ -1957,6 +1960,7 @@ private struct FilesLibraryView: View {
         }
         var totalBytes = files.reduce(Int64(0)) { $0 + $1.size }
         var importedCount = 0
+        var skippedCount = 0
         for source in urls {
             let accessed = source.startAccessingSecurityScopedResource()
             defer {
@@ -1965,10 +1969,16 @@ private struct FilesLibraryView: View {
             do {
                 let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                 guard values.isRegularFile == true, values.isSymbolicLink != true,
-                      let fileSize = values.fileSize else { continue }
+                      let fileSize = values.fileSize else {
+                    skippedCount += 1
+                    continue
+                }
                 let size = Int64(fileSize)
                 guard size > 0, size <= maximumFileBytes,
-                      totalBytes <= maximumTotalBytes - size else { continue }
+                      totalBytes <= maximumTotalBytes - size else {
+                    skippedCount += 1
+                    continue
+                }
                 try FileManager.default.createDirectory(at: libraryDirectory, withIntermediateDirectories: true)
                 let originalName = source.lastPathComponent
                 var destination = libraryDirectory.appendingPathComponent(originalName)
@@ -1976,19 +1986,22 @@ private struct FilesLibraryView: View {
                     let stem = source.deletingPathExtension().lastPathComponent
                     let suffix = source.pathExtension.isEmpty ? "" : "." + source.pathExtension
                     destination = libraryDirectory.appendingPathComponent(
-                        stem + "-" + UUID().uuidString.prefix(8) + suffix
+                        stem + "-" + String(UUID().uuidString.prefix(8)) + suffix
                     )
                 }
                 try FileManager.default.copyItem(at: source, to: destination)
                 totalBytes += size
                 importedCount += 1
             } catch {
+                skippedCount += 1
                 continue
             }
         }
         loadFiles()
         if importedCount == 0 && !urls.isEmpty {
             errorMessage = "No files were imported. Files must be regular files, no larger than 25 MB each, and fit within the 100 MB library limit."
+        } else if skippedCount > 0 {
+            errorMessage = "Some files were skipped because they were unsupported, unreadable, or exceeded the library size limits."
         }
     }
 
