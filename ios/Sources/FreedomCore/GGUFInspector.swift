@@ -94,8 +94,16 @@ private enum GGUFValue {
 }
 
 fileprivate struct GGUFReader {
+    private static let maximumArrayElements = 1_000_000
+    private static let maximumTotalArrayElements = 2_000_000
+
     let data: Data
     var offset = 0
+    private var metadataArrayElementCount = 0
+
+    fileprivate init(data: Data) {
+        self.data = data
+    }
 
     mutating func require(_ count: Int) throws {
         guard count >= 0, offset >= 0, count <= data.count - offset else {
@@ -174,9 +182,12 @@ fileprivate struct GGUFReader {
         guard type == 9 else { return try readScalar(type) }
         let elementType = try readUInt32()
         let count = try readUInt64()
-        guard count <= 10_000_000, elementType != 9 else {
+        guard count <= UInt64(Self.maximumArrayElements),
+              count <= UInt64(Self.maximumTotalArrayElements - metadataArrayElementCount),
+              elementType != 9 else {
             throw GGUFInspectionError.invalidMetadata
         }
+        metadataArrayElementCount += Int(count)
         if elementType == 8 {
             var values: [String] = []
             values.reserveCapacity(Int(count))
