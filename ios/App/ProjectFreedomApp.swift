@@ -668,7 +668,11 @@ private struct ConversationView: View {
 
     @MainActor
     private func importPhotos(_ items: [PhotosPickerItem]) async {
-        defer { selectedPhotos = [] }
+        beginWorking()
+        defer {
+            selectedPhotos = []
+            endWorking()
+        }
         do {
             guard attachments.isEmpty else { throw AttachmentModeError.separatePhotoAnalysis }
             guard attachments.count + items.count <= TextFileAttachment.maximumFiles else {
