@@ -1,10 +1,10 @@
-const CACHE="project-freedom-shell-v100";
+const CACHE="project-freedom-shell-v101";
 const FILES=[
-  "./", "./index.html", "./styles.css?v=100", "./app.js?v=100", "./unified-intent.js",
+  "./", "./index.html", "./styles.css?v=100", "./app.js?v=101", "./unified-intent.js",
   "./file-attachments.js", "./pocketpal-provider.js", "./core/model-runtime.js", "./core/model-lifecycle.js",
   "./core/capability-registry.js", "./core/task-orchestrator.js", "./core/memory-store.js",
   "./core/browser-capabilities.js", "./core/session-epoch.js", "./core/legacy-memory.js", "./core/serial-queue.js", "./manifest.webmanifest",
-  "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./model-worker.js"
+  "./icon.svg", "./apple-touch-icon.png", "./icon-192.png", "./webllm.bundle.js", "./model-worker.bundle.js", "./webllm-bundle-manifest.json"
 ];
 const SHELL_PATHS=new Set(FILES.map(file=>new URL(file,self.location.href).pathname));
 const APP_SCOPE_PATH=new URL(self.registration.scope).pathname;
