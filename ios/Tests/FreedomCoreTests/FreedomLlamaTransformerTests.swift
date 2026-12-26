@@ -448,4 +448,30 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             XCTAssertEqual(error as? FreedomLlamaError, .resourceLimit)
         }
     }
+
+    func testCacheSnapshotsRemainSafeWhileForwardAppends() throws {
+        let model = try FreedomLlamaTransformer(
+            configuration: configuration(contextLength: 8),
+            weights: weights()
+        )
+        let first = try model.forward(tokenID: 0, position: 0)
+        let cache = first.cache
+        let readers = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        for _ in 0..<8 {
+            readers.enter()
+            queue.async {
+                for _ in 0..<100 {
+                    _ = cache.position
+                    _ = cache.layers[0].keys
+                    _ = cache.layers[0].values
+                }
+                readers.leave()
+            }
+        }
+        _ = try model.forward(tokenID: 1, position: 1, cache: cache)
+        XCTAssertEqual(readers.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(cache.position, 2)
+        XCTAssertEqual(cache.layers[0].keys.count, 4)
+    }
 }

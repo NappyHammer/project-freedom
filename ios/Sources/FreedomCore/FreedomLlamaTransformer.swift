@@ -50,43 +50,87 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
 }
 
 public final class FreedomLlamaLayerCache: @unchecked Sendable {
-    public private(set) var keys: [Float]
-    public private(set) var values: [Float]
+    private let stateLock = NSLock()
+    private var storedKeys: [Float]
+    private var storedValues: [Float]
+
+    /// Snapshot copies are synchronized with cache appends.
+    public var keys: [Float] {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedKeys
+    }
+
+    public var values: [Float] {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedValues
+    }
 
     public init(keys: [Float], values: [Float]) {
-        self.keys = keys
-        self.values = values
+        self.storedKeys = keys
+        self.storedValues = values
     }
 
     fileprivate func append(key: [Float], value: [Float]) {
-        keys.append(contentsOf: key)
-        values.append(contentsOf: value)
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        storedKeys.append(contentsOf: key)
+        storedValues.append(contentsOf: value)
     }
 
-    fileprivate func keyValue(at index: Int) -> Float { keys[index] }
-    fileprivate func valueValue(at index: Int) -> Float { values[index] }
+    fileprivate var keyCount: Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedKeys.count
+    }
+
+    fileprivate var valueCount: Int {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedValues.count
+    }
+
+    fileprivate func keyValue(at index: Int) -> Float {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedKeys[index]
+    }
+
+    fileprivate func valueValue(at index: Int) -> Float {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return storedValues[index]
+    }
 }
 
 public final class FreedomLlamaKVCache: @unchecked Sendable {
     private let forwardLock = NSLock()
+    private var storedPosition: Int
 
     /// Number of tokens already processed; also the next position to execute.
-    public private(set) var position: Int
+    public var position: Int {
+        forwardLock.lock()
+        defer { forwardLock.unlock() }
+        return storedPosition
+    }
+
     public let layers: [FreedomLlamaLayerCache]
 
     public init(position: Int, layers: [FreedomLlamaLayerCache]) {
-        self.position = position
+        self.storedPosition = position
         self.layers = layers
     }
 
     fileprivate func lockForForward() { forwardLock.lock() }
     fileprivate func unlockAfterForward() { forwardLock.unlock() }
+    fileprivate var positionWhileLocked: Int { storedPosition }
 
     fileprivate func append(_ entries: [(key: [Float], value: [Float])]) {
         for (index, entry) in entries.enumerated() {
             layers[index].append(key: entry.key, value: entry.value)
         }
-        position += 1
+        storedPosition += 1
     }
 }
 
@@ -258,7 +302,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         cache?.lockForForward()
         defer { cache?.unlockAfterForward() }
         if let cache {
-            guard cache.position == position, cache.layers.count == c.layerCount else {
+            guard cache.positionWhileLocked == position, cache.layers.count == c.layerCount else {
                 throw FreedomLlamaError.invalidCache
             }
         } else if position != 0 {
@@ -322,8 +366,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         for index in 0..<c.layerCount {
             let layer = layers[index]
             let prior = nextCache.layers[index]
-            guard prior.keys.count == position * kvWidth,
-                  prior.values.count == position * kvWidth else {
+            guard prior.keyCount == position * kvWidth,
+                  prior.valueCount == position * kvWidth else {
                 throw FreedomLlamaError.invalidCache
             }
 
