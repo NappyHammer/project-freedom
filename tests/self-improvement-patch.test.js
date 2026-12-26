@@ -18,7 +18,7 @@ test("rejects protected application and model-runtime entry points including cas
 });
 
 test("rejects Windows path separators that could alias paths on Windows", () => {
-  for (const path of ["docs\\\\..\\\\backend\\\\src\\\\worker.js", "tests\\\\..\\\\scripts\\\\validate-self-improvement-patch.js"]) {
+  for (const path of ["docs\\..\\backend\\src\\worker.js", "tests\\..\\scripts\\validate-self-improvement-patch.js"]) {
     assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
   }
 });
