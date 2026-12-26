@@ -61,11 +61,18 @@ const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https
   .split(",").map(value => value.trim()).filter(Boolean);
 const projectDirectory = process.env.FREEDOM_PROJECT_DIRECTORY?.trim();
 const sandboxImage = process.env.FREEDOM_SANDBOX_IMAGE_ID?.trim();
-if (sandboxImage && !projectDirectory) {
-  throw new Error("FREEDOM_SANDBOX_IMAGE_ID requires an explicitly selected FREEDOM_PROJECT_DIRECTORY.");
+const swiftSandboxImage = process.env.FREEDOM_SWIFT_SANDBOX_IMAGE_ID?.trim();
+if ((sandboxImage || swiftSandboxImage) && !projectDirectory) {
+  throw new Error("Sandbox image configuration requires an explicitly selected FREEDOM_PROJECT_DIRECTORY.");
+}
+if (swiftSandboxImage && !sandboxImage) {
+  throw new Error("FREEDOM_SWIFT_SANDBOX_IMAGE_ID also requires FREEDOM_SANDBOX_IMAGE_ID.");
 }
 const sandbox = sandboxImage
-  ? createDockerSandboxAdapter({ image: sandboxImage })
+  ? createDockerSandboxAdapter({
+      image: sandboxImage,
+      ...(swiftSandboxImage ? { swiftImage: swiftSandboxImage } : {})
+    })
   : undefined;
 
 const runtime = createFreedomDesktopRuntime({

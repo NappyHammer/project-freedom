@@ -55,8 +55,9 @@ test("requires an immutable local image ID or digest", () => {
 test("accepts only the fixed Swift package test command", async t => {
   const workspace = await makeWorkspace();
   t.after(() => workspace.close());
+  const swiftImage = "sha256:" + "c".repeat(64);
   const fake = successfulSpawn();
-  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const sandbox = createDockerSandboxAdapter({ image, swiftImage, spawnProcess: fake.spawnProcess });
   const result = await sandbox.run({
     executable: "swift",
     args: ["test", "--package-path", "ios"],
@@ -71,11 +72,32 @@ test("accepts only the fixed Swift package test command", async t => {
   assert.equal(result.exitCode, 0);
   const call = fake.calls[0];
   assert.ok(call.args.includes("--network=none"));
+  assert.ok(call.args.includes(swiftImage));
   assert.ok(call.args.includes("swift"));
   assert.ok(call.args.includes("test"));
   assert.ok(call.args.includes("--package-path"));
   assert.ok(call.args.includes("ios"));
   assert.ok(call.args.includes("--env=PATH=/usr/local/swift/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
+});
+
+test("requires a separate pinned image for Swift verification", async () => {
+  const nodeOnlyFake = successfulSpawn();
+  const nodeOnly = createDockerSandboxAdapter({ image, spawnProcess: nodeOnlyFake.spawnProcess });
+  const unavailable = await nodeOnly.checkAvailability({ profile: "swift-test" });
+  assert.equal(unavailable.available, false);
+  assert.match(unavailable.reason, /Swift sandbox image is not configured/);
+  assert.equal(nodeOnlyFake.calls.length, 0);
+
+  const swiftImage = "sha256:" + "d".repeat(64);
+  const swiftFake = successfulSpawn();
+  const withSwift = createDockerSandboxAdapter({
+    image, swiftImage, spawnProcess: swiftFake.spawnProcess
+  });
+  assert.deepEqual(
+    await withSwift.checkAvailability({ profile: "swift-test" }),
+    { available: true }
+  );
+  assert.deepEqual(swiftFake.calls[0].args, ["image", "inspect", swiftImage]);
 });
 
 test("checks only the pinned local image and never pulls it", async () => {

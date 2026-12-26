@@ -201,6 +201,7 @@ function runProcess(spawnProcess, executable, args, options) {
  */
 export function createDockerSandboxAdapter({
   image,
+  swiftImage,
   dockerExecutable = "docker",
   spawnProcess = spawn,
   memoryLimit = "1g",
@@ -208,7 +209,10 @@ export function createDockerSandboxAdapter({
   pidsLimit = 128
 } = {}) {
   if (!validImage(image)) {
-    throw new TypeError("A pinned immutable sha256 image ID or repository digest is required.");
+    throw new TypeError("A pinned immutable Node sandbox image ID or repository digest is required.");
+  }
+  if (swiftImage !== undefined && !validImage(swiftImage)) {
+    throw new TypeError("The Swift sandbox image must also be pinned by immutable sha256 ID or digest.");
   }
   if (typeof dockerExecutable !== "string" || !dockerExecutable.trim() ||
       typeof spawnProcess !== "function") {
@@ -221,12 +225,20 @@ export function createDockerSandboxAdapter({
   return Object.freeze({
     isolation: "container",
     image,
-    async checkAvailability() {
+    swiftImage,
+    async checkAvailability({ profile } = {}) {
+      const selectedImage = profile === "swift-test" ? swiftImage : image;
+      if (!selectedImage) {
+        return {
+          available: false,
+          reason: "A pinned Swift sandbox image is not configured for this profile."
+        };
+      }
       try {
         const result = await runProcess(
           spawnProcess,
           dockerExecutable,
-          ["image", "inspect", image],
+          ["image", "inspect", selectedImage],
           { timeoutMs: 10_000 }
         );
         if (result.exitCode === 0 && !result.timedOut) return { available: true };
@@ -238,6 +250,10 @@ export function createDockerSandboxAdapter({
     },
     async run(request) {
       const { executable, commandArgs } = validateRequest(request);
+      const containerImage = executable === "swift" ? swiftImage : image;
+      if (!containerImage) {
+        throw new TypeError("A pinned Swift sandbox image is required for swift-test.");
+      }
       if (request.signal?.aborted) {
         return { exitCode: 130, timedOut: false, cancelled: true, stdout: "", stderr: "" };
       }
@@ -277,7 +293,7 @@ export function createDockerSandboxAdapter({
         "--env=HOME=/tmp",
         "--env=TMPDIR=/tmp",
         "--env=PATH=/usr/local/swift/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-        image,
+        containerImage,
         executable,
         ...commandArgs
       ];
