@@ -111,6 +111,22 @@ test("rejects arbitrary commands, traversal paths, and unsafe test paths", async
   }), /safe JavaScript test/);
 });
 
+test("accepts ordinary uppercase filenames and rejects control characters", async () => {
+  let captured;
+  const sandbox = { isolation: "container", async run(request) {
+    captured = request;
+    return { exitCode: 0, timedOut: false, stdout: "ok", stderr: "" };
+  } };
+  const result = await runWorkspaceVerification({
+    workspace, sandbox, files: ["tests/Node.test.js"]
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(captured.args, ["--test", "tests/Node.test.js"]);
+  await assert.rejects(() => runWorkspaceVerification({
+    workspace, sandbox, files: ["tests/bad\\u0001.test.js"]
+  }), /safe JavaScript test/);
+});
+
 test("rejects option-like paths before passing arguments to Node", async () => {
   const sandbox = { isolation: "container", async run() {
     throw new Error("must not be called");
