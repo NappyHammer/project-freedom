@@ -9,6 +9,11 @@ function proposal(overrides = {}) {
     patchSha256: "a".repeat(64),
     evidence: "The versioned planning benchmark reproduced 8 failures across 40 tasks.",
     changedFiles: [{ path: "core/task-planner.js", additions: 24, deletions: 6 }],
+    reviewChanges: [{
+      path: "core/task-planner.js",
+      before: "export const plan = () => oldPlan();\\n",
+      after: "export const plan = () => improvedPlan();\\n"
+    }],
     tests: [{ name: "planning regression suite", status: "passed" }],
     metrics: { kind: "benchmark", baseline: 0.72, candidate: 0.78 },
     ...overrides
@@ -20,6 +25,16 @@ test("eligible improvement is reviewable but never self-authorizes application",
   assert.equal(result.eligibleForReview, true);
   assert.equal(result.applyAuthorized, false);
   assert.equal(result.summary.candidateMetric, 0.78);
+});
+
+test("requires complete path-aligned before/after review content", () => {
+  assert.equal(evaluateImprovementProposal(proposal({ reviewChanges: [] })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({
+    reviewChanges: [{ path: "different.js", before: "old", after: "new" }]
+  })).eligibleForReview, false);
+  assert.equal(evaluateImprovementProposal(proposal({
+    reviewChanges: [{ path: "core/task-planner.js", before: null, after: "new" }]
+  })).eligibleForReview, false);
 });
 
 test("requires a supported category and a valid patch fingerprint", () => {

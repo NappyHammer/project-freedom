@@ -11,7 +11,10 @@ function adapters(overrides = {}) {
       objective: "Improve multi-step planning reliability.",
       taskCategory: "reliability",
       patchSha256: "b".repeat(64),
-      changedFiles: [{ path: "core/planner.js", additions: 12, deletions: 3 }]
+      changedFiles: [{ path: "core/planner.js", additions: 12, deletions: 3 }],
+      reviewChanges: [{
+        path: "core/planner.js", before: "old plan\\n", after: "new plan\\n"
+      }]
     } }; },
     verify: async () => { calls.push("verify"); return { ok: true, tests: [{ name: "planner regression suite", status: "passed" }] }; },
     measure: async () => { calls.push("measure"); return { ok: true, metrics: { kind: "benchmark", baseline: 0.7, candidate: 0.8 } }; },

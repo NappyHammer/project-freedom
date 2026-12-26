@@ -22,6 +22,8 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
+const MAX_REVIEW_FILE_BYTES = 128 * 1024;
+const MAX_REVIEW_TOTAL_BYTES = 512 * 1024;
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
 const EXISTING_TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[^.]+$/i;
@@ -239,6 +241,27 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
     }));
     return digest(JSON.stringify(canonical));
   }
+  async function getReviewChanges() {
+    assertOpen();
+    const changes = await listChanges();
+    const review = [];
+    let totalBytes = 0;
+    for (const change of changes) {
+      const before = await findOriginal(change.path);
+      const after = change.deleted ? null : await readFile(change.path);
+      const fileBytes = Buffer.byteLength(before ?? "", "utf8") + Buffer.byteLength(after ?? "", "utf8");
+      if (fileBytes > MAX_REVIEW_FILE_BYTES || totalBytes > MAX_REVIEW_TOTAL_BYTES - fileBytes) {
+        throw new Error("The complete review diff exceeds the bounded review payload limit.");
+      }
+      totalBytes += fileBytes;
+      review.push({
+        path: change.path, before, after,
+        created: change.created === true, deleted: change.deleted === true,
+        beforeHash: change.beforeHash ?? null, afterHash: change.afterHash ?? null
+      });
+    }
+    return review;
+  }
   async function findOriginal(relative) {
     if (!baseline.has(relative)) return null;
     // The immutable source snapshot is represented by its digest; recover the
@@ -259,6 +282,7 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
     async writeFile(relative, content) { return writeFile(relative, content); },
     async listChanges() { return listChanges(); },
     async patchFingerprint() { return patchFingerprint(); },
+    async getReviewChanges() { return getReviewChanges(); },
     async close() {
       if (closed) return;
       closed = true;

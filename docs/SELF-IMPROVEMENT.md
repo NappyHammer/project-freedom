@@ -101,3 +101,8 @@ The desktop exposes `agent.task.run` only when the caller has the `agent.tasks.r
 Memory search is lexical and bounded. It is used only when the caller also has `memory.notes.read`; the agent does not silently persist a new memory summary. The task runner returns the structured step results alongside a generated summary, so the actual statuses remain auditable.
 
 For the desktop owner, permissions remain disabled by default. To explicitly grant them in the launch environment, set `FREEDOM_GRANTED_PERMISSIONS` to a comma-separated list such as `agent.tasks.run,memory.notes.read`. A paired device must separately receive the `capabilities.run` scope and the individual capability permissions it is allowed to use. No permission is automatically granted by enabling the agent.
+
+
+## Reviewable patch contents
+
+A successful cycle now returns bounded before/after contents for every changed file, alongside its SHA-256 fingerprint and line-count metadata. Existing source is redacted before being returned, and a proposed after-image containing credential-like material is rejected rather than hidden behind redaction. The review payload is capped at 128 KiB per file and 512 KiB total. Learning records retain only structured outcome metadata and hashes, never source contents or diffs.

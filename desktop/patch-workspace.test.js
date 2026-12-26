@@ -29,6 +29,14 @@ test("creates an isolated copy and leaves the selected project unchanged", async
   }, { path: "core/engine.js", additions: 1, deletions: 1, created: false });
   assert.match(changes[0].beforeHash, /^[a-f0-9]{64}$/);
   assert.match(changes[0].afterHash, /^[a-f0-9]{64}$/);
+  const reviewChanges = await workspace.getReviewChanges();
+  assert.deepEqual(reviewChanges.map(change => ({
+    path: change.path, before: change.before, after: change.after
+  })), [{
+    path: "core/engine.js",
+    before: "export const value = 1;\\n",
+    after: "export const value = 2;\\n"
+  }]);
   const fingerprint = await workspace.patchFingerprint();
   assert.match(fingerprint, /^[a-f0-9]{64}$/);
   assert.equal(await workspace.patchFingerprint(), fingerprint);

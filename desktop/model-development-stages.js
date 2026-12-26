@@ -174,11 +174,24 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       }
       const changedFiles = await session.workspace.listChanges();
       if (!changedFiles.length) return { ok: false, reason: "The proposed patch produced no changes." };
+      const rawReviewChanges = await session.workspace.getReviewChanges();
+      const reviewChanges = [];
+      for (const change of rawReviewChanges) {
+        throwIfCancelled(signal);
+        if (change.after !== null && redact(change.after) !== change.after) {
+          return { ok: false, reason: "The proposed patch contains credential-like content and cannot be safely exposed for review." };
+        }
+        reviewChanges.push({
+          ...change,
+          before: change.before === null ? null : redact(change.before)
+        });
+      }
       return { ok: true, proposal: {
         objective: diagnose.objective,
         taskCategory: diagnose.taskCategory,
         patchSha256: await session.workspace.patchFingerprint(),
-        changedFiles
+        changedFiles,
+        reviewChanges
       }};
     },
 

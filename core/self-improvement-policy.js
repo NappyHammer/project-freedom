@@ -77,6 +77,28 @@ export function evaluateImprovementProposal(proposal = {}) {
     return reject(`The proposal exceeds the ${MAX_CHANGED_LINES}-line review limit.`);
   }
 
+  if (!Array.isArray(proposal.reviewChanges) ||
+      proposal.reviewChanges.length !== proposal.changedFiles.length) {
+    return reject("A complete before/after review diff is required for every changed file.");
+  }
+  let reviewBytes = 0;
+  for (let index = 0; index < proposal.reviewChanges.length; index += 1) {
+    const change = proposal.reviewChanges[index];
+    const file = proposal.changedFiles[index];
+    if (!change || change.path !== file.path ||
+        (change.before !== null && typeof change.before !== "string") ||
+        (change.after !== null && typeof change.after !== "string") ||
+        (file.created === true ? change.before !== null : change.before === null) ||
+        (file.deleted === true ? change.after !== null : change.after === null)) {
+      return reject("Review diffs must align with each changed file and include its complete before/after content.");
+    }
+    const bytes = (change.before?.length ?? 0) + (change.after?.length ?? 0);
+    if (bytes > 131072 || reviewBytes > 524288 - bytes) {
+      return reject("The complete review diff exceeds the bounded review payload limit.");
+    }
+    reviewBytes += bytes;
+  }
+
   if (!Array.isArray(proposal.tests) || proposal.tests.length < 1 ||
       proposal.tests.some(test => !test || typeof test.name !== "string" ||
         !test.name.trim() || test.status !== "passed")) {
