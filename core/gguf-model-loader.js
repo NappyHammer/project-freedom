@@ -145,7 +145,12 @@ export function inspectGGUFModel({
     "tokenizer.ggml.add_eos_token",
     "llama.block_count", "llama.context_length", "llama.embedding_length",
     "llama.feed_forward_length", "llama.attention.head_count",
-    "llama.attention.head_count_kv", "llama.rope.freq_base"
+    "llama.attention.head_count_kv", "llama.rope.freq_base",
+    "llama.attention.sliding_window",
+    "mistral.block_count", "mistral.context_length", "mistral.embedding_length",
+    "mistral.feed_forward_length", "mistral.attention.head_count",
+    "mistral.attention.head_count_kv", "mistral.rope.freq_base",
+    "mistral.attention.sliding_window"
   ]);
   for (let i = 0; i < metadataCount; i += 1) {
     const key = reader.string();
@@ -234,33 +239,39 @@ export function inspectGGUFModel({
   }
 
   let modelConfig = null;
-  if (architecture === "llama") {
+  if (architecture === "llama" || architecture === "mistral") {
+    const prefix = architecture;
     const required = [
-      "llama.block_count", "llama.context_length", "llama.embedding_length",
-      "llama.feed_forward_length", "llama.attention.head_count",
-      "llama.attention.head_count_kv"
+      `${prefix}.block_count`, `${prefix}.context_length`, `${prefix}.embedding_length`,
+      `${prefix}.feed_forward_length`, `${prefix}.attention.head_count`,
+      `${prefix}.attention.head_count_kv`
     ];
+    if (architecture === "mistral") required.push(`${prefix}.attention.sliding_window`);
     const present = required.filter(key => metadata[key] !== undefined);
     if (present.length !== 0 && present.length !== required.length) {
-      throw new TypeError("GGUF Llama architecture metadata is incomplete.");
+      throw new TypeError(`GGUF ${architecture} architecture metadata is incomplete.`);
     }
     if (present.length === required.length) {
       const [layerCount, contextLength, hiddenSize, intermediateSize,
-        attentionHeads, kvHeads] = required.map(key => metadata[key]);
-      const ropeTheta = metadata["llama.rope.freq_base"] ?? 10000;
-      if (required.some(key => !Number.isSafeInteger(metadata[key]) || metadata[key] < 1) ||
+        attentionHeads, kvHeads] = required.slice(0, 6).map(key => metadata[key]);
+      const ropeTheta = metadata[`${prefix}.rope.freq_base`] ?? 10000;
+      const slidingWindow = metadata[`${prefix}.attention.sliding_window`] ?? null;
+      if (required.slice(0, 6).some(key => !Number.isSafeInteger(metadata[key]) || metadata[key] < 1) ||
           !Number.isInteger(hiddenSize / attentionHeads) ||
           hiddenSize % attentionHeads !== 0 || (hiddenSize / attentionHeads) % 2 !== 0 ||
           attentionHeads % kvHeads !== 0 || !Number.isFinite(ropeTheta) || ropeTheta <= 0 ||
+          (slidingWindow !== null && (!Number.isSafeInteger(slidingWindow) ||
+            slidingWindow < 1 || slidingWindow > contextLength)) ||
           !Array.isArray(vocab)) {
-        throw new TypeError("GGUF Llama architecture dimensions or vocabulary are invalid.");
+        throw new TypeError(`GGUF ${architecture} architecture dimensions or vocabulary are invalid.`);
       }
       modelConfig = Object.freeze({
-        architecture: "llama", layerCount, contextLength, hiddenSize,
+        architecture, layerCount, contextLength, hiddenSize,
         intermediateSize, attentionHeads, kvHeads,
         headDim: hiddenSize / attentionHeads,
         vocabSize: vocab.length,
-        ropeTheta
+        ropeTheta,
+        slidingWindow
       });
     }
   }

@@ -35,6 +35,24 @@ test("registers a first-party local GGUF engine and generates in strict independ
   assert.equal((await adapter.checkAvailability()).available, false);
 });
 
+test("loads a local Mistral GGUF through the desktop adapter", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-owned-mistral-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const modelPath = path.join(root, "tiny-mistral.gguf");
+  await fs.writeFile(modelPath, buildTinyLlamaGGUF({ architecture: "mistral", slidingWindow: 64 }));
+  const adapter = await createNodeOwnedGGUFModelAdapter({
+    modelPath, licenseId: "test-fixture-only",
+    maxModelBytes: 1024 * 1024, maxDecodedElements: 1024,
+    maxGenerationTokens: 8, defaultOutputTokens: 1
+  });
+  const result = await adapter.generate({ task: "text.generate", prompt: "hi" }, {
+    maxOutputTokens: 1, temperature: 0, repetitionPenalty: 1
+  });
+  assert.equal(result.text, "hi");
+  assert.equal(result.model, "tiny-mistral");
+  await adapter.dispose();
+});
+
 test("requires a license record and rejects non-GGUF files", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-owned-gguf-invalid-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

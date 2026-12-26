@@ -84,4 +84,19 @@ test("extracts and validates the SentencePiece vocabulary and Llama transformer 
   assert.equal(result.modelConfig.hiddenSize, 4);
   assert.equal(result.modelConfig.vocabSize, 4);
   assert.equal(result.modelConfig.headDim, 2);
+  assert.equal(result.modelConfig.slidingWindow, null);
+});
+
+test("extracts Mistral configuration and its required sliding-window attention bound", () => {
+  const bytes = buildTinyLlamaGGUF({ architecture: "mistral", slidingWindow: 64 });
+  const result = inspectGGUFModel({ bytes, actualSha256: hash, expectedSha256: hash });
+  assert.equal(result.architecture, "mistral");
+  assert.equal(result.modelConfig.architecture, "mistral");
+  assert.equal(result.modelConfig.slidingWindow, 64);
+  assert.equal(result.modelConfig.contextLength, 128);
+});
+
+test("rejects incomplete Mistral metadata rather than silently using full attention", () => {
+  const bytes = buildTinyLlamaGGUF({ architecture: "mistral" });
+  assert.throws(() => inspectGGUFModel({ bytes, actualSha256: hash, expectedSha256: hash }), /mistral architecture metadata is incomplete/);
 });

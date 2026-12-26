@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { createTensor } from "../core/tensor-ops.js";
 import { createLlamaTransformer } from "../core/llama-transformer.js";
 
-function tinyModel() {
+function tinyModel(overrides = {}) {
   const config = {
     hiddenSize: 4, layerCount: 1, attentionHeads: 2, kvHeads: 1,
-    headDim: 2, intermediateSize: 4, vocabSize: 6, contextLength: 2, ropeTheta: 10000
+    headDim: 2, intermediateSize: 4, vocabSize: 6, contextLength: 2, ropeTheta: 10000,
+    ...overrides
   };
   const weights = {};
   const put = (name, shape, seed = 0.02) => {
@@ -63,6 +64,25 @@ test("rejects inconsistent dimensions, missing weights, invalid tokens and cache
   assert.throws(() => model.forward({ tokenId: 9, position: 0 }), /token ID/);
   assert.throws(() => model.forward({ tokenId: 1, position: 1 }), /KV cache/);
   assert.throws(() => model.forward({ tokenId: 1, position: 2 }), /token ID or position/);
+});
+
+test("Mistral sliding-window attention excludes keys older than the configured window", () => {
+  const { config, weights } = tinyModel();
+  const full = createLlamaTransformer({ config, weights });
+  const sliding = createLlamaTransformer({ config: { ...config, slidingWindow: 1 }, weights });
+  const fullFirst = full.forward({ tokenId: 1, position: 0 });
+  const slidingFirst = sliding.forward({ tokenId: 1, position: 0 });
+  const fullSecond = full.forward({ tokenId: 3, position: 1, cache: fullFirst.cache });
+  const slidingSecond = sliding.forward({ tokenId: 3, position: 1, cache: slidingFirst.cache });
+  assert.notDeepEqual([...slidingSecond.logits.data], [...fullSecond.logits.data]);
+  assert.equal(slidingSecond.cache.layers[0].keys.length, 4);
+});
+
+test("rejects a sliding window larger than the configured context", () => {
+  const { config, weights } = tinyModel();
+  assert.throws(() => createLlamaTransformer({
+    config: { ...config, slidingWindow: config.contextLength + 1 }, weights
+  }), /sliding window/);
 });
 
 test("copies caller weights so later external mutation cannot change the model", () => {

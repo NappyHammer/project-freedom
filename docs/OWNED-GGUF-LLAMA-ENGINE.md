@@ -1,13 +1,13 @@
-# End-to-end first-party GGUF Llama generation
+# End-to-end first-party GGUF Llama and Mistral generation
 
 The new `createOwnedGGUFLlamaEngine` connects these Project Freedom-owned components:
 
-1. GGUF v3 metadata and tensor-index inspection.
+1. GGUF v3 metadata and tensor-index inspection for Llama and Mistral architectures.
 2. SHA-256 comparison against the supplied model manifest.
 3. F32, F16, Q4_0, Q4_K, and Q5_K tensor decoding.
 4. GGUF-to-model tensor dimension mapping for the supported Llama tensor names.
 5. Freedom-owned SentencePiece tokenization.
-6. The first-party Llama transformer and KV cache.
+6. The first-party Llama-family transformer and KV cache, including Mistral's metadata-defined sliding-window attention.
 7. The owned autoregressive controller, including sampling, cancellation checks, stop tokens, and text decoding.
 
 ## Local platform boundary
@@ -16,7 +16,7 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 
 ## Deliberate limits
 
-- Only GGUF v3, the Llama architecture, the GGUF SentencePiece `llama` tokenizer metadata, and tensor types F32, F16, Q4_0, Q4_K, and Q5_K are supported.
+- Only GGUF v3, the Llama and Mistral architectures, the GGUF SentencePiece `llama` tokenizer metadata, and tensor types F32, F16, Q4_0, Q4_K, and Q5_K are supported. Mistral models must declare a valid `mistral.attention.sliding_window`; the runtime rejects incomplete Mistral metadata instead of silently using full-context attention.
 - Unsupported tensor encodings, missing required weights, mismatched dimensions, invalid digests, and incomplete metadata fail closed. Mixed model quantization labels such as `Q4_K_M` are not a guarantee of full support: every tensor in the file must use one of the explicitly supported GGML tensor types.
 - The correctness-first CPU path defaults to a 512 MiB model-file limit and 32 million decoded Float32 weight elements (about 128 MiB before transformer-owned copies). These limits are intentionally conservative and configurable.
 - This initial adapter requires all listed Llama weights, including `output.weight`; tied-embedding variants that omit it are not yet supported.
@@ -24,7 +24,7 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 - The CPU transformer is a reference implementation, not a performant mobile inference engine. Real model compatibility, numerical conformance, throughput, peak memory, and device-specific limits still need testing with legally obtained model files.
 - The caller must review and record the model's actual license. The manifest's `licenseId` is an auditable identifier, not an automated license verifier.
 
-The regression suite includes a generated tiny GGUF fixture that exercises the real parser, digest gate, decoder, tokenizer, transformer, KV cache, and generation controller end to end. It does not claim that arbitrary third-party GGUF models are already runnable.
+The regression suite includes generated tiny Llama and Mistral GGUF fixtures that exercise the real parser, digest gate, decoder, tokenizer, transformer, sliding-window attention, KV cache, and generation controller end to end. It does not claim that arbitrary third-party GGUF models are already runnable.
 
 
 ## Desktop model-runtime adapter
