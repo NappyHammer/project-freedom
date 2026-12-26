@@ -128,6 +128,13 @@ final class LocalModelVaultTests: XCTestCase {
         let storedURL = try await vault.modelFileURL(for: manifest)
         let verifiedSnapshot = try await vault.readModelData(for: manifest)
         XCTAssertEqual(verifiedSnapshot, Data([0x47, 0x47, 0x55, 0x46, 1, 2, 3, 4]))
+        let constrainedVault = try LocalModelVault(rootURL: root, maximumFileBytes: 4)
+        do {
+            _ = try await constrainedVault.readModelData(for: manifest)
+            XCTFail("The vault's own file-size budget must apply even when the caller omits a per-read limit.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .fileTooLarge)
+        }
         do {
             _ = try await vault.readModelData(for: manifest, maximumBytes: 4)
             XCTFail("Expected the verified read size limit to be enforced.")
