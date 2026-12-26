@@ -60,7 +60,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /private func extractPDFText/);
   assert.match(app, /maximumPDFBytes = 5 \* 1024 \* 1024/);
   assert.match(app, /maximumPDFPages = 25/);
-  assert.match(app, /scanned-image OCR is not supported/);
+  assert.match(app, /[Ss]canned-image OCR is not supported/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
   assert.match(app, /guard !text\.isEmpty \|\| !attachments\.isEmpty else \{ return \}/);
   const sendMessage = app.slice(app.indexOf('private func sendMessage()'), app.indexOf('private func ensureFreshSession()'));
