@@ -143,6 +143,14 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(ownedLlamaEngineSource, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(ownedLlamaEngineSource, /tokenizer\.encode\(prompt\)/);
   assert.match(ownedLlamaEngineSource, /Self\.greedyToken\(from: logits\)/);
+  const localSessionSource = await read('ios/App/LocalModelSession.swift');
+  assert.match(localSessionSource, /FreedomLocalModelMemoryBudget\.recommended/);
+  assert.match(localSessionSource, /maximumDecodedElements: budget\.maximumDecodedElements/);
+  const memoryBudgetSource = await read('ios/Sources/FreedomCore/FreedomLocalModelMemoryBudget.swift');
+  assert.match(memoryBudgetSource, /physicalMemory/);
+  const chatTemplateSource = await read('ios/Sources/FreedomCore/FreedomLlamaChatTemplate.swift');
+  assert.match(chatTemplateSource, /case \.llama3/);
+  assert.match(chatTemplateSource, /case \.mistral/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
