@@ -123,7 +123,7 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.llama?.attentionHeads, 2)
         XCTAssertEqual(result.llama?.kvHeads, 1)
         XCTAssertEqual(result.llama?.headDimension, 2)
-        XCTAssertEqual(result.llama?.rmsNormEpsilon, 1e-5)
+        XCTAssertEqual(result.llama?.rmsNormEpsilon ?? 0, 1e-5, accuracy: 1e-12)
         XCTAssertEqual(result.tensors, [
             GGUFTensorDescriptor(
                 name: "token_embd.weight",
@@ -138,7 +138,7 @@ final class GGUFInspectorTests: XCTestCase {
         let result = try GGUFInspector.inspect(
             data: fixture(architecture: "mistral", rmsNormEpsilon: 1e-6)
         )
-        XCTAssertEqual(result.llama?.rmsNormEpsilon, 1e-6)
+        XCTAssertEqual(result.llama?.rmsNormEpsilon ?? 0, 1e-6, accuracy: 1e-12)
     }
 
     func testRejectsNonPositiveRMSNormEpsilon() {
