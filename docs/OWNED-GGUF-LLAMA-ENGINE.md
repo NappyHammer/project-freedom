@@ -18,7 +18,7 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 
 ## Deliberate limits
 
-- Only GGUF v3, the Llama and Mistral architectures, the GGUF SentencePiece `llama` tokenizer metadata, and tensor types F32, F16, Q4_0, Q4_K, and Q5_K are supported. Mistral models must declare a valid `mistral.attention.sliding_window`; the runtime rejects incomplete Mistral metadata instead of silently using full-context attention.
+- Only GGUF v3, the Llama and Mistral architectures, the GGUF SentencePiece `llama` tokenizer metadata, and tensor types F32, F16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, and Q5_K are supported. Mistral models must declare a valid `mistral.attention.sliding_window`; the runtime rejects incomplete Mistral metadata instead of silently using full-context attention.
 - Unsupported tensor encodings, missing required weights, mismatched dimensions, invalid digests, and incomplete metadata fail closed. Mixed model quantization labels such as `Q4_K_M` are not a guarantee of full support: every tensor in the file must use one of the explicitly supported GGML tensor types.
 - The correctness-first CPU path defaults to a 512 MiB model-file limit and 32 million decoded Float32 weight elements (about 128 MiB before transformer-owned copies). These limits are intentionally conservative and configurable.
 - Tied-embedding GGUF files may omit `output.weight`; the engine then reuses the validated `token_embd.weight` matrix. If a separate output matrix is present, its shape and memory cost are checked independently.
