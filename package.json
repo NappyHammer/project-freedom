@@ -8,7 +8,8 @@
     "worker:dev": "npx --yes wrangler@4 --config backend/wrangler.toml dev",
     "worker:deploy": "npx --yes wrangler@4 --config backend/wrangler.toml deploy",
     "desktop:start": "node desktop/start.js",
-    "desktop:package:windows": "node desktop/windows/package-check.js"
+    "desktop:package:windows": "node desktop/windows/package-check.js",
+    "build:webllm": "node scripts/build-webllm.mjs"
   },
   "engines": {
     "node": ">=22"
