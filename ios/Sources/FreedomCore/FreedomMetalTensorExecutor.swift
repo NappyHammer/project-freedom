@@ -8,6 +8,7 @@ public enum FreedomMetalError: Error, Equatable {
     case shaderCompilationFailed
     case matrixDimensionsInvalid
     case tensorDataInvalid
+    case invalidCacheBudget
     case bufferAllocationFailed
     case commandExecutionFailed(String)
 }
@@ -34,9 +35,8 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
     private var q5kBufferBytes = 0
     private var q6kBuffers: [String: MTLBuffer] = [:]
     private var q6kBufferBytes = 0
-    private static let maximumCachedQ4KBytes = 512 * 1024 * 1024
-    private static let maximumCachedQ5KBytes = 512 * 1024 * 1024
-    private static let maximumCachedQ6KBytes = 512 * 1024 * 1024
+    private static let defaultMaximumCachedTensorBytes = 512 * 1024 * 1024
+    private let maximumCachedTensorBytes: Int
 
     private static let shader = """
     #include <metal_stdlib>
@@ -221,8 +221,13 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
 
     public init(
         device: MTLDevice? = MTLCreateSystemDefaultDevice(),
-        q4kCacheNamespace: String? = nil
+        q4kCacheNamespace: String? = nil,
+        maximumCachedTensorBytes: Int = 512 * 1024 * 1024
     ) throws {
+        guard maximumCachedTensorBytes > 0,
+              maximumCachedTensorBytes <= Self.defaultMaximumCachedTensorBytes else {
+            throw FreedomMetalError.invalidCacheBudget
+        }
         guard let device else { throw FreedomMetalError.noCompatibleDevice }
         guard let queue = device.makeCommandQueue() else {
             throw FreedomMetalError.commandQueueUnavailable
@@ -260,6 +265,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         self.device = device
         self.queue = queue
         self.q4kCacheNamespace = q4kCacheNamespace
+        self.maximumCachedTensorBytes = maximumCachedTensorBytes
     }
 
 
@@ -301,7 +307,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         q4kBufferLock.lock()
         let cached = q4kBuffers[key]
         if cached == nil {
-            guard payloadBytes <= Self.maximumCachedQ4KBytes - q4kBufferBytes - q5kBufferBytes - q6kBufferBytes else {
+            guard payloadBytes <= maximumCachedTensorBytes - q4kBufferBytes - q5kBufferBytes - q6kBufferBytes else {
                 q4kBufferLock.unlock()
                 return nil
             }
@@ -415,7 +421,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         q4kBufferLock.lock()
         let cached = q5kBuffers[key]
         if cached == nil {
-            guard payloadBytes <= Self.maximumCachedQ5KBytes - q5kBufferBytes - q4kBufferBytes - q6kBufferBytes else {
+            guard payloadBytes <= maximumCachedTensorBytes - q5kBufferBytes - q4kBufferBytes - q6kBufferBytes else {
                 q4kBufferLock.unlock()
                 return nil
             }
@@ -528,7 +534,7 @@ public final class FreedomMetalTensorExecutor: FreedomMatrixMultiplying, Freedom
         let cached = q6kBuffers[key]
         if cached == nil {
             let cachedBytes = q4kBufferBytes + q5kBufferBytes + q6kBufferBytes
-            guard payloadBytes <= Self.maximumCachedQ6KBytes - cachedBytes else {
+            guard payloadBytes <= maximumCachedTensorBytes - cachedBytes else {
                 q4kBufferLock.unlock()
                 return nil
             }

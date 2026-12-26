@@ -54,7 +54,8 @@ final class LocalModelSession: ObservableObject {
             target = try FreedomLocalLlamaEngine(
                 maximumModelBytes: Int(budget.maximumModelBytes),
                 maximumDecodedElements: budget.maximumDecodedElements,
-                maximumKVCacheBytes: budget.maximumKVCacheBytes
+                maximumKVCacheBytes: budget.maximumKVCacheBytes,
+                maximumMetalCacheBytes: budget.maximumMetalCacheBytes
             )
         }
 

@@ -29,6 +29,7 @@ public actor FreedomLocalLlamaEngine {
     private let maximumModelBytes: Int
     private let maximumDecodedElements: Int
     private let maximumKVCacheBytes: Int
+    private let maximumMetalCacheBytes: Int
     private var transformer: FreedomLlamaTransformer?
     private var tokenizer: GGUFSentencePieceTokenizer?
     private var loadedModelInfo: ModelInfo?
@@ -37,14 +38,17 @@ public actor FreedomLocalLlamaEngine {
     public init(
         maximumModelBytes: Int = 4 * 1024 * 1024 * 1024,
         maximumDecodedElements: Int = 64 * 1024 * 1024,
-        maximumKVCacheBytes: Int = 512 * 1024 * 1024
+        maximumKVCacheBytes: Int = 512 * 1024 * 1024,
+        maximumMetalCacheBytes: Int = 512 * 1024 * 1024
     ) throws {
-        guard maximumModelBytes > 0, maximumDecodedElements > 0, maximumKVCacheBytes > 0 else {
+        guard maximumModelBytes > 0, maximumDecodedElements > 0,
+              maximumKVCacheBytes > 0, maximumMetalCacheBytes > 0 else {
             throw FreedomLocalInferenceError.decodedWeightsExceedBudget
         }
         self.maximumModelBytes = maximumModelBytes
         self.maximumDecodedElements = maximumDecodedElements
         self.maximumKVCacheBytes = maximumKVCacheBytes
+        self.maximumMetalCacheBytes = maximumMetalCacheBytes
     }
 
     public var modelInfo: ModelInfo? { loadedModelInfo }
@@ -117,7 +121,10 @@ public actor FreedomLocalLlamaEngine {
 
         let nextTokenizer = try GGUFSentencePieceTokenizer(inspection: inspection)
         #if canImport(Metal)
-        let matrixExecutor: (any FreedomMatrixMultiplying)? = try? FreedomMetalTensorExecutor(q4kCacheNamespace: manifest.sha256)
+        let matrixExecutor: (any FreedomMatrixMultiplying)? = try? FreedomMetalTensorExecutor(
+            q4kCacheNamespace: manifest.sha256,
+            maximumCachedTensorBytes: maximumMetalCacheBytes
+        )
         #else
         let matrixExecutor: (any FreedomMatrixMultiplying)? = nil
         #endif

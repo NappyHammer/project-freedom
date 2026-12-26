@@ -9,6 +9,7 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         XCTAssertEqual(budget.maximumModelBytes, 1536 * 1024 * 1024)
         XCTAssertEqual(budget.maximumDecodedElements, 12_582_912)
         XCTAssertEqual(budget.maximumKVCacheBytes, 96 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumMetalCacheBytes, 192 * 1024 * 1024)
     }
 
     func testBudgetsIncreaseWithMemoryButRespectCaps() {
@@ -23,6 +24,7 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         XCTAssertEqual(eight.maximumModelBytes, 2 * 1024 * 1024 * 1024)
         XCTAssertEqual(eight.maximumDecodedElements, 16 * 1024 * 1024)
         XCTAssertEqual(eight.maximumKVCacheBytes, 128 * 1024 * 1024)
+        XCTAssertEqual(eight.maximumMetalCacheBytes, 256 * 1024 * 1024)
     }
 
     func testExtremelyLargeMemoryReportCannotOverflowTheBudgets() {
@@ -30,6 +32,7 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         XCTAssertEqual(budget.maximumModelBytes, 2 * 1024 * 1024 * 1024)
         XCTAssertEqual(budget.maximumDecodedElements, 16 * 1024 * 1024)
         XCTAssertEqual(budget.maximumKVCacheBytes, 256 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumMetalCacheBytes, 256 * 1024 * 1024)
     }
 
     func testZeroMemoryMetadataUsesSafeMinimums() {
@@ -37,5 +40,6 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         XCTAssertEqual(budget.maximumModelBytes, 512 * 1024 * 1024)
         XCTAssertEqual(budget.maximumDecodedElements, 2 * 1024 * 1024)
         XCTAssertEqual(budget.maximumKVCacheBytes, 64 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumMetalCacheBytes, 64 * 1024 * 1024)
     }
 }
