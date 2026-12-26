@@ -86,9 +86,10 @@ final class LocalModelSession: ObservableObject {
     func inspectModel(_ manifest: LocalModelManifest) async throws -> GGUFModelInspection {
         try await prepare()
         guard let vault else { throw LocalModelVaultError.invalidStoredModel }
-        let verifiedURL = try await vault.modelFileURL(for: manifest)
+        // Inspect the same fingerprint-verified snapshot that the vault read.
+        let data = try await vault.readModelData(for: manifest)
         return try await Task.detached(priority: .utility) {
-            try GGUFInspector.inspect(fileURL: verifiedURL)
+            try GGUFInspector.inspect(data: data)
         }.value
     }
 
