@@ -154,6 +154,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         case float32([Float])
         case q4_0(GGUFTensorDescriptor)
         case q4_1(GGUFTensorDescriptor)
+        case q5_0(GGUFTensorDescriptor)
+        case q5_1(GGUFTensorDescriptor)
         case q8(GGUFTensorDescriptor)
         case q2k(GGUFTensorDescriptor)
         case q3k(GGUFTensorDescriptor)
@@ -268,6 +270,12 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                   quantizedData != nil,
                   shape.count == 2 else {
                 throw FreedomLlamaError.missingWeight(name)
+            }
+            if descriptor.ggmlType == 6, shape[1].isMultiple(of: 32) {
+                return .q5_0(descriptor)
+            }
+            if descriptor.ggmlType == 7, shape[1].isMultiple(of: 32) {
+                return .q5_1(descriptor)
             }
             if descriptor.ggmlType == 2, shape[1].isMultiple(of: 32) {
                 return .q4_0(descriptor)
