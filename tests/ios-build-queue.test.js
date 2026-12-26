@@ -21,7 +21,7 @@ test("scheduled cleanup cancels superseded and closed PR builds without interrup
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /latest\.data\.head_sha === currentHeadSha/);
   assert.match(workflow, /state !== "closed"/);
-  assert.match(workflow, /queuedStatuses/);
+  assert.match(workflow, /\\[\"queued\", \"pending\", \"waiting\", \"requested\"\\]/);
   assert.match(workflow, /forceCancelWorkflowRun/);
 });
 
