@@ -286,3 +286,10 @@ test("native iOS app bundles the same public Firebase project configuration", as
   assert.match(swift, /forInfoDictionaryKey: "FIREBASE_API_KEY"/);
   assert.match(swift, /Firebase is configured automatically for project/);
 });
+
+test("main thread and model worker use only the verified local WebLLM bundle", () => {
+  assert.match(app, /loadVerifiedWebLLM/);
+  assert.match(modelWorker, /loadVerifiedWebLLM/);
+  assert.doesNotMatch(app, /https:\/\/esm\.run\/@mlc-ai\/web-llm/);
+  assert.doesNotMatch(modelWorker, /https:\/\/esm\.run\/@mlc-ai\/web-llm/);
+});

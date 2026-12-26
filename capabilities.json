@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T03:35:29.654Z",
+  "updatedAt": "2026-12-26T03:38:45.965Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -42,11 +42,63 @@
         "scripts/vendor-webllm-runtime.mjs",
         "scripts/verify-webllm-runtime.mjs",
         ".github/workflows/test.yml",
-        ".github/workflows/pages.yml"
+        ".github/workflows/pages.yml",
+        "vendor/webllm-runtime.js",
+        "vendor/webllm-runtime.json"
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
         "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets. After those files are cached, offline startup depends on browser storage availability and GPU support."
+      ]
+    },
+    {
+      "id": "desktop-autonomous-development",
+      "name": "Desktop local-model development and verification cycle",
+      "status": "limited",
+      "runtime": "A Project Freedom-owned local model inspects an explicitly selected project, proposes bounded changes in a disposable workspace, and runs fixed verification profiles through an explicitly configured OS-level sandbox.",
+      "providers": [
+        "Project Freedom-owned local GGUF inference",
+        "Docker Engine with preloaded immutable images",
+        "Windows Sandbox",
+        "Node.js and optional Swift toolchain"
+      ],
+      "evidence": [
+        "desktop/model-development-stages.js",
+        "desktop/patch-workspace.js",
+        "desktop/sandboxed-test-runner.js",
+        "desktop/docker-sandbox-adapter.js",
+        "desktop/windows-sandbox.js",
+        "docs/DOCKER-VERIFICATION-SANDBOX.md",
+        "docs/SELF-IMPROVEMENT.md"
+      ],
+      "limits": [
+        "Requires an explicitly selected project directory, configured local model, and separately granted development permissions.",
+        "macOS/Linux verification remains unavailable until the operator configures a preloaded immutable Docker image; Windows Sandbox is available only on supported Windows systems.",
+        "Docker verification has no network access, does not pull images, mounts only the disposable workspace read-only, and uses fixed Node.js or optional Swift profiles.",
+        "The source project is not modified by the cycle. Proposals and test results remain reviewable; the cycle does not merge or deploy.",
+        "Performance-category proposals are blocked until a reproducible benchmark adapter is available."
+      ]
+    },
+    {
+      "id": "desktop-local-inference",
+      "name": "Desktop local GGUF text inference",
+      "status": "limited",
+      "runtime": "Project Freedom-owned Node.js GGUF Llama engine using an explicitly selected local model file.",
+      "providers": [
+        "Project Freedom GGUF parser and tensor engine"
+      ],
+      "evidence": [
+        "desktop/owned-gguf-model-adapter.js",
+        "desktop/owned-gguf-model-config.js",
+        "core/owned-gguf-llama-engine.js",
+        "core/owned-inference-engine.js",
+        "docs/OWNED-GGUF-LLAMA-ENGINE.md"
+      ],
+      "limits": [
+        "Requires an explicit absolute local GGUF model path and a recorded license identifier; model files are not downloaded automatically.",
+        "Conservative defaults cap the model file at 512 MiB, decoded elements at 32 million, context at 4096 tokens, and generation at 1024 tokens; larger overrides remain bounded.",
+        "Supports a limited Llama-compatible text-inference path; it is not a general vision, audio, or multimodal engine.",
+        "Local inference has no mandatory hosted-model fallback; performance depends on the desktop CPU and available memory."
       ]
     },
     {
@@ -228,39 +280,6 @@
       ]
     },
     {
-      "id": "native-iphone-actions",
-      "name": "Native iPhone app and device actions",
-      "status": "limited",
-      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, on-device PhotosPicker and Apple Vision photo classification/text recognition, bounded PDFKit text extraction, private Files library, and bounded text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
-      "providers": [
-        "SwiftUI",
-        "Apple Sign In via Firebase Authentication",
-        "Freedom Worker API",
-        "PocketPal OpenAI-compatible local API",
-        "EventKit",
-        "Apple App Intents"
-      ],
-      "evidence": [
-        "ios/App/ProjectFreedomApp.swift",
-        "ios/Sources/FreedomCore/FreedomAPIClient.swift",
-        "ios/Sources/FreedomCore/FreedomAccessMode.swift",
-        "ios/Sources/FreedomCore/LocalConversationStore.swift",
-        "docs/NATIVE-IOS-ROADMAP.md",
-        "ios/App/LocalCalendarView.swift",
-        "ios/App/ProjectFreedomIntents.swift"
-      ],
-      "limits": [
-        "Previous hosted macOS CI generated the Xcode project and compiled the unsigned iOS Simulator target; the current Photos/Files/PDF changes are awaiting a fresh simulator build.",
-        "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
-        "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
-        "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
-        "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
-        "Notification-driven background actions and broad native device control are not implemented.",
-        "Photo analysis uses Apple Vision classification and text recognition on-device; it is not a general-purpose vision-language model.",
-        "PDF chat attachments extract selectable text locally and are limited to 5 MB and 25 pages; scanned-image OCR is not supported."
-      ]
-    },
-    {
       "id": "ios-local-gguf-inference",
       "name": "Native iOS local GGUF inference",
       "status": "limited",
@@ -288,6 +307,37 @@
         "Supported architectures, tensor types, and Metal kernels remain a bounded subset of GGUF; unsupported metadata or quantization types fail closed.",
         "Model-file, decoded-weight, context, and KV-cache limits are derived from physical device RAM and are hard safety ceilings, not guarantees that every model below the cap will fit.",
         "No physical-iPhone acceptance test has yet certified generation speed, thermal behavior, or peak memory on real devices."
+      ]
+    },
+    {
+      "id": "native-iphone-actions",
+      "name": "Native iPhone app and device actions",
+      "status": "limited",
+      "runtime": "Native SwiftUI iOS app with Sign in with Apple via Firebase, authenticated cloud chat/history, background text tasks, action proposal/approval UI, image generation, bounded read-only text-file import, cloud account export/deletion, Memoh connector management and streaming agent chat, optional on-device PocketPal local chat, and an EventKit-backed local Calendar & Reminders tab., Siri/Shortcuts App Intents for reminder creation and one-hour Calendar event creation",
+      "providers": [
+        "SwiftUI",
+        "Apple Sign In via Firebase Authentication",
+        "Freedom Worker API",
+        "PocketPal OpenAI-compatible local API",
+        "EventKit",
+        "Apple App Intents"
+      ],
+      "evidence": [
+        "ios/App/ProjectFreedomApp.swift",
+        "ios/Sources/FreedomCore/FreedomAPIClient.swift",
+        "ios/Sources/FreedomCore/FreedomAccessMode.swift",
+        "ios/Sources/FreedomCore/LocalConversationStore.swift",
+        "docs/NATIVE-IOS-ROADMAP.md",
+        "ios/App/LocalCalendarView.swift",
+        "ios/App/ProjectFreedomIntents.swift"
+      ],
+      "limits": [
+        "Hosted macOS CI has successfully generated the Xcode project and compiled the unsigned iOS Simulator target; Linux Swift core tests and the browser/backend regression suite also pass.",
+        "No physical-iPhone acceptance test, signed installable package, TestFlight build, or App Store distribution has been completed.",
+        "Cloud features require Apple/Firebase provider configuration, server-side allowlisting, and a reachable deployed Worker; Memoh features additionally require a separately configured Memoh server/account and connected services.",
+        "Calendar and Reminders data is accessed locally through EventKit; the native screen supports listing, adding, and completing items only after explicit iOS permission and direct user interaction.",
+        "Siri/Shortcuts reminder and one-hour calendar-event creation intents are merged and passed the unsigned iOS Simulator build; physical-device discovery, permissions, and confirmation flows still require acceptance testing.",
+        "Notification-driven background actions and broad native device control are not implemented."
       ]
     },
     {
@@ -349,13 +399,10 @@
       "id": "text-file-attachments",
       "name": "Text and code file attachments in unified chat",
       "status": "limited",
-      "runtime": "The browser PWA reads bounded text files locally and includes their contents in an authenticated cloud-agent message only when the user sends it. The native iOS app additionally extracts bounded PDF text locally and attaches on-device Apple Vision photo-analysis reports.",
+      "runtime": "Browser File API reads bounded text files locally and includes their contents in an authenticated cloud-agent message only when the user sends it.",
       "providers": [
         "Browser File API",
-        "Cloudflare Workers AI",
-        "PDFKit",
-        "Apple Vision",
-        "PhotosPicker and iOS Files"
+        "Cloudflare Workers AI"
       ],
       "evidence": [
         "index.html",
@@ -363,14 +410,12 @@
         "file-attachments.js",
         "backend/src/worker.js",
         "backend/src/agent-runtime.js",
-        "tests/file-attachments.test.js",
-        "ios/App/ProjectFreedomApp.swift"
+        "tests/file-attachments.test.js"
       ],
       "limits": [
-        "The browser PWA supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content. Native iOS additionally supports selectable PDF text extraction and on-device photo classification/text recognition, but not scanned-PDF OCR or general visual reasoning.",
+        "Supports text, markdown, CSV, JSON, YAML, XML, logs, and common code/config text files; it does not extract PDF or image content.",
         "Maximum four files, 200 KB each, and 6,000 combined text characters; the cloud-agent message limit is 12,000 characters.",
-        "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys.",
-        "Native PDF extraction is limited to 5 MB and 25 pages; photo analysis downsamples images before local Vision processing."
+        "Selected contents are sent to the signed-in cloud agent and saved in private chat history when sent; do not attach passwords, API keys, or private keys."
       ]
     }
   ]
