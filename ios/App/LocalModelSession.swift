@@ -10,6 +10,7 @@ final class LocalModelSession: ObservableObject {
     @Published private(set) var activeModelID: String?
     @Published private(set) var activeModelInfo: FreedomLocalLlamaEngine.ModelInfo?
     @Published private(set) var isPrepared = false
+    @Published private(set) var memoryBudget: FreedomLocalModelMemoryBudget?
 
     private var vault: LocalModelVault?
     private var engine: FreedomLocalLlamaEngine?
@@ -17,8 +18,12 @@ final class LocalModelSession: ObservableObject {
     var isReady: Bool { engine != nil && activeModelID != nil }
 
     func prepare() async throws {
+        let budget = memoryBudget ?? FreedomLocalModelMemoryBudget.recommended(
+            physicalMemory: ProcessInfo.processInfo.physicalMemory
+        )
+        memoryBudget = budget
         if vault == nil {
-            vault = try LocalModelVault()
+            vault = try LocalModelVault(maximumFileBytes: budget.maximumModelBytes)
         }
         guard let vault else { throw LocalModelVaultError.invalidStoredModel }
         models = try await vault.listModels()
@@ -42,7 +47,15 @@ final class LocalModelSession: ObservableObject {
         if let engine {
             target = engine
         } else {
-            target = try FreedomLocalLlamaEngine()
+            let budget = memoryBudget ?? FreedomLocalModelMemoryBudget.recommended(
+                physicalMemory: ProcessInfo.processInfo.physicalMemory
+            )
+            memoryBudget = budget
+            target = try FreedomLocalLlamaEngine(
+                maximumModelBytes: Int(budget.maximumModelBytes),
+                maximumDecodedElements: budget.maximumDecodedElements,
+                maximumKVCacheBytes: budget.maximumKVCacheBytes
+            )
         }
 
         // FreedomLocalLlamaEngine builds and validates the replacement before
