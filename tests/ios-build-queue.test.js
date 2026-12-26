@@ -37,7 +37,7 @@ test("native iOS workflow clears stale queued runs before allocating a simulator
   assert.match(workflow, /run\.id !== context\.runId/);
   assert.match(workflow, /isClosedOnly \|\| run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /latest\.data\.head_sha === currentHeadSha/);
-  assert.match(workflow, /minimumStaleAgeMs = 5 \* 60 \* 1000/);
+  assert.match(workflow, /minimumStaleAgeMs = 0/);
   assert.match(workflow, /openPullRequests\.some/);
   assert.match(workflow, /queuedStatuses = \["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /forceCancelWorkflowRun/);
