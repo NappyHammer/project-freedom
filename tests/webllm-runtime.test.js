@@ -53,7 +53,7 @@ test("runtime module is imported only after its local bundle passes integrity ve
     importer: async url => { imported.push(url); return { url }; }
   });
   assert.equal(imported.length, 1);
-  assert.match(imported[0], /vendor\/webllm-runtime\.js$/);
+  assert.match(imported[0], /^blob:/);
   assert.equal(loaded.url, imported[0]);
 });
 
