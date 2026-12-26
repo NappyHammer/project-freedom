@@ -116,7 +116,7 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.llama?.attentionHeads, 2)
         XCTAssertEqual(result.llama?.kvHeads, 1)
         XCTAssertEqual(result.llama?.headDimension, 2)
-        XCTAssertEqual(result.llama?.rmsNormEpsilon, 0.00001)
+        XCTAssertEqual(result.llama?.rmsNormEpsilon ?? 0, 0.00001, accuracy: 1e-10)
         XCTAssertEqual(result.tensors, [
             GGUFTensorDescriptor(
                 name: "token_embd.weight",
