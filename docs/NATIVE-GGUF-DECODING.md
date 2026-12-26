@@ -39,3 +39,10 @@ The engine checks the decoded-weight element budget before allocating each tenso
 ## Current limitations
 
 This is not yet a complete GGUF implementation. IQ4_NL and IQ4_XS are supported; other IQ formats and quantization types remain unsupported, so some popular quantized GGUF releases will not load yet. The native SentencePiece implementation currently targets the GGUF `llama` tokenizer family and intentionally fails closed for other tokenizer families; full production normalization parity, broader byte fallback coverage, and model-specific special-token behavior still need validation. The transformer currently supports the listed Llama tensor layout and greedy decoding only. Metal currently accelerates Float32 matrix projections and has direct Q4_K, Q5_K, and Q6_K matrix-vector kernels; attention, normalization, activation, and KV-cache operations still use the native CPU reference path. Metal numerical parity has not yet been validated on an Apple GPU in CI, and sustained physical-iPhone performance/thermal tests remain outstanding. End-to-end output parity against a known reference implementation is required before calling this production-ready.
+
+
+## Architecture coverage
+
+The first-party transformer accepts Llama GGUF models and the compatible Mistral tensor layout. Mistral metadata is read from the `mistral.*` namespace, and its optional `mistral.attention.sliding_window` setting limits attention to the most recent configured positions. The KV cache remains bounded separately by the engine's byte budget.
+
+This does not imply support for every model architecture or every Mistral-family variation. The current Mistral path expects the Llama-compatible SentencePiece tokenizer and tensor naming/layout; other tokenizer families, rope-scaling variants, and architectures still require dedicated implementations.
