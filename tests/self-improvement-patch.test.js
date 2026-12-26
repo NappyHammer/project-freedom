@@ -17,6 +17,12 @@ test("rejects protected application and model-runtime entry points including cas
   }
 });
 
+test("rejects Windows path separators that could alias paths on Windows", () => {
+  for (const path of ["docs\\\\..\\\\backend\\\\src\\\\worker.js", "tests\\\\..\\\\scripts\\\\validate-self-improvement-patch.js"]) {
+    assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
+  }
+});
+
 test("rejects changes to authentication, worker, and deployment configuration", () => {
   for (const path of ["backend/src/worker.js", "backend/src/access-auth.js", "backend/src/firebase-auth.js", "backend/src/worker.test.js", "backend/src/auth.test.js", "backend/src/github-actions-auth.test.js", "backend/src/secret-vault.test.js", "tests/safety-policy.test.js", "backend/wrangler.toml", ".github/workflows/test.yml", "package.json"]) {
     assert.equal(validateSelfImprovementPatch(diff(path)).ok, false, path);
