@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { X509Certificate } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -168,6 +168,7 @@ test("local OpenAI-compatible adapter speaks the local chat-completions contract
       const parsed = JSON.parse(body);
       assert.equal(parsed.model, "tiny-local");
       assert.equal(parsed.messages[0].content, "hello");
+      assert.equal(parsed.max_tokens, 128);
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({
         model: "tiny-local",
@@ -185,7 +186,11 @@ test("local OpenAI-compatible adapter speaks the local chat-completions contract
       model: "tiny-local"
     });
     assert.equal((await adapter.checkAvailability()).available, true);
-    const result = await adapter.generate({ prompt: "hello" });
+    await assert.rejects(
+      adapter.generate({ prompt: "hello" }, { maxOutputTokens: 8193 }),
+      /output token limit/
+    );
+    const result = await adapter.generate({ prompt: "hello" }, { maxOutputTokens: 128 });
     assert.equal(result.text, "hello from local inference");
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
@@ -424,4 +429,135 @@ test("paired-device capability scopes flow into readiness and task permission ch
   assert.ok(!observed[0].includes("memory.notes.write"));
   assert.ok(taskContext.grantedPermissions.includes("memory.notes.read"));
   assert.ok(!taskContext.grantedPermissions.includes("memory.notes.write"));
+});
+
+
+test("client disconnect cancels in-flight local model generation", async () => {
+  let modelSignal;
+  let observedAbort = false;
+  const modelRuntime = {
+    list: () => [],
+    async generate(_request, options) {
+      modelSignal = options.signal;
+      return new Promise((resolve, reject) => {
+        const cancel = () => {
+          observedAbort = true;
+          const error = new Error("cancelled");
+          error.name = "AbortError";
+          reject(error);
+        };
+        if (modelSignal.aborted) cancel();
+        else modelSignal.addEventListener("abort", cancel, { once: true });
+      });
+    }
+  };
+  await withRuntime({ modelRuntime }, async ({ runtime, base }) => {
+    const clientRequest = httpRequest(base + "/v1/chat", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${runtime.token}`,
+        "content-type": "application/json"
+      }
+    });
+    const responsePromise = new Promise((resolve, reject) => {
+      clientRequest.once("response", resolve);
+      clientRequest.once("error", reject);
+    });
+    clientRequest.end(JSON.stringify({ prompt: "a request that will be cancelled" }));
+    const deadline = Date.now() + 3000;
+    while (!modelSignal && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.ok(modelSignal, "model runtime did not receive the request");
+    clientRequest.destroy();
+    await assert.rejects(responsePromise);
+    const abortDeadline = Date.now() + 3000;
+    while (!observedAbort && Date.now() < abortDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(observedAbort, true);
+  });
+});
+
+test("client disconnect cancels an in-flight orchestrated task", async () => {
+  let taskSignal;
+  let observedAbort = false;
+  const capabilityRegistry = { list: () => [], async check() { return { available: true }; } };
+  const taskOrchestrator = {
+    async run({ signal }) {
+      taskSignal = signal;
+      return new Promise((resolve, reject) => {
+        const cancel = () => {
+          observedAbort = true;
+          const error = new Error("cancelled");
+          error.name = "AbortError";
+          reject(error);
+        };
+        if (signal.aborted) cancel();
+        else signal.addEventListener("abort", cancel, { once: true });
+      });
+    }
+  };
+  await withRuntime({ capabilityRegistry, taskOrchestrator }, async ({ runtime, base }) => {
+    const clientRequest = httpRequest(base + "/v1/tasks", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${runtime.token}`,
+        "content-type": "application/json"
+      }
+    });
+    const responsePromise = new Promise((resolve, reject) => {
+      clientRequest.once("response", resolve);
+      clientRequest.once("error", reject);
+    });
+    clientRequest.end(JSON.stringify({ plan: [{
+      id: "cancel", capabilityId: "test.long-running", task: "test.run"
+    }] }));
+    const deadline = Date.now() + 3000;
+    while (!taskSignal && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.ok(taskSignal, "task orchestrator did not receive the request");
+    clientRequest.destroy();
+    await assert.rejects(responsePromise);
+    const abortDeadline = Date.now() + 3000;
+    while (!observedAbort && Date.now() < abortDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(observedAbort, true);
+  });
+});
+
+
+test("strict independence mode lists and invokes only Freedom-owned local model adapters", async () => {
+  const modelRuntime = {
+    calls: [],
+    list: () => [
+      { id: "freedom.local", execution: "local", owner: "project-freedom", tasks: ["text.generate"] },
+      { id: "optional.loopback", execution: "user-hosted", owner: "third-party", tasks: ["text.generate"] }
+    ],
+    async generate(request, options) {
+      this.calls.push({ request, options });
+      return { text: "Freedom local response", model: "freedom.local", execution: "local", adapterId: "freedom.local" };
+    }
+  };
+  await withRuntime({ modelRuntime, independenceMode: true }, async ({ runtime, base }) => {
+    const modelsResponse = await fetch(base + "/v1/models", {
+      headers: { authorization: `Bearer ${runtime.token}` }
+    });
+    assert.equal(modelsResponse.status, 200);
+    assert.deepEqual((await modelsResponse.json()).models.map(model => model.id), ["freedom.local"]);
+    const chatResponse = await fetch(base + "/v1/chat", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${runtime.token}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ prompt: "work offline" })
+    });
+    assert.equal(chatResponse.status, 200);
+    assert.equal((await chatResponse.json()).text, "Freedom local response");
+    assert.equal(modelRuntime.calls[0].options.independenceMode, true);
+    assert.equal(modelRuntime.calls[0].options.allowHosted, false);
+  });
 });

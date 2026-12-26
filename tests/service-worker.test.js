@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const source = await readFile(new URL("../sw.js", import.meta.url), "utf8");
 const CACHE_NAME = source.match(/const CACHE=["\']([^"\']+)["\']/)?.[1];
-const APP_VERSION = source.match(/app\.js\?v=(\d+)/)?.[1];
+const APP_VERSION = source.match(/["']\.\/app\.js\?v=(\d+)["']/)?.[1];
 
 function response(body, ok = true) {
   return { body, ok, clone() { return response(body, ok); } };
@@ -86,9 +86,17 @@ test("install precaches the current shell and activates only after all assets ar
   assert.equal(harness.skippedWaiting, true);
   const cache = harness.cacheStore.get(CACHE_NAME);
   assert.ok(cache.precachedFiles.includes("./core/session-epoch.js"));
+  assert.ok(cache.precachedFiles.includes("./core/verified-module.js"));
+  assert.ok(cache.precachedFiles.includes("./vendor/webllm-runtime.json"));
+  assert.ok(!cache.precachedFiles.includes("./vendor/webllm-runtime.js"), "large runtime bundle is cached lazily on first model load");
   assert.ok(cache.precachedFiles.includes("./app.js?v=" + APP_VERSION));
-  assert.ok(cache.precachedFiles.includes("./firebase-config.js"));
+  for (const file of cache.precachedFiles) {
+    if (file === "./") continue;
+    const relative = file.replace(/^\.\//, "").split("?")[0];
+    await readFile(new URL("../" + relative, import.meta.url));
+  }
   assert.ok(cache.precachedFiles.includes("./core/model-lifecycle.js"));
+  assert.ok(cache.precachedFiles.includes("./firebase-config.js"));
 });
 
 test("activation removes only obsolete Project Freedom shell caches", async () => {
@@ -173,4 +181,19 @@ test("same-origin navigations outside the registered app scope are not intercept
   });
   assert.ok(inScope, "app deep links should retain the offline shell fallback");
   await inScope;
+});
+
+test("vendored WebLLM runtime is cached on first load and served cache-first thereafter", async () => {
+  let networkCalls = 0;
+  const network = response("verified runtime bytes");
+  const harness = createHarness({
+    initialCacheNames: [CACHE_NAME],
+    fetchImpl: async () => { networkCalls++; return network; }
+  });
+  const request = { method: "GET", url: "https://freedom.test/vendor/webllm-runtime.js" };
+  assert.strictEqual(await triggerFetch(harness, request), network);
+  const cached = harness.cacheStore.get(CACHE_NAME).entries.get(request.url);
+  assert.ok(cached);
+  assert.strictEqual(await triggerFetch(harness, request), cached);
+  assert.equal(networkCalls, 1);
 });

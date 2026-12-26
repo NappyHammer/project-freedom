@@ -26,6 +26,7 @@ function isLoopback(host) {
 }
 
 function json(response, status, value, origin) {
+  if (response.destroyed || response.writableEnded) return;
   const headers = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -40,6 +41,31 @@ function json(response, status, value, origin) {
   }
   response.writeHead(status, headers);
   response.end(JSON.stringify(value));
+}
+
+function createRequestCancellation(request, response) {
+  const controller = new AbortController();
+  const abort = () => {
+    if (!response.writableEnded && !controller.signal.aborted) {
+      controller.abort(new Error("The requesting client disconnected."));
+    }
+  };
+  const socket = request.socket;
+  const onRequestAborted = () => abort();
+  const onResponseClose = () => abort();
+  const onSocketClose = () => abort();
+  request.once("aborted", onRequestAborted);
+  response.once("close", onResponseClose);
+  socket?.once("close", onSocketClose);
+  if (request.aborted || response.destroyed || socket?.destroyed) abort();
+  return {
+    signal: controller.signal,
+    dispose() {
+      request.off("aborted", onRequestAborted);
+      response.off("close", onResponseClose);
+      socket?.off("close", onSocketClose);
+    }
+  };
 }
 
 function readJson(request) {
@@ -122,6 +148,10 @@ export function createOpenAICompatibleLocalAdapter({
       }
     },
     async generate(request, options = {}) {
+      const maxOutputTokens = options.maxOutputTokens ?? 2048;
+      if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 8192) {
+        throw new TypeError("Local model output token limit must be between 1 and 8,192.");
+      }
       const controller = new AbortController();
       const abort = () => controller.abort(options.signal?.reason);
       options.signal?.addEventListener("abort", abort, { once: true });
@@ -133,6 +163,7 @@ export function createOpenAICompatibleLocalAdapter({
           body: JSON.stringify({
             model,
             messages: [{ role: "user", content: request.prompt }],
+            max_tokens: maxOutputTokens,
             stream: false
           }),
           signal: controller.signal
@@ -156,6 +187,7 @@ export function createDesktopRuntime({
   taskOrchestrator,
   pairingManager,
   grantedPermissions = [],
+  independenceMode = false,
   host = "127.0.0.1",
   port = 0,
   token,
@@ -164,6 +196,7 @@ export function createDesktopRuntime({
   tlsOptions,
   maxConcurrentRequests = 4
 } = {}) {
+  if (typeof independenceMode !== "boolean") throw new TypeError("independenceMode must be boolean.");
   if (!modelRuntime || typeof modelRuntime.generate !== "function" ||
       typeof modelRuntime.list !== "function") {
     throw new TypeError("Desktop runtime requires a configured model runtime registry.");
@@ -406,7 +439,10 @@ export function createDesktopRuntime({
       } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing decision failed." }, corsOrigin); }
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
-      return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
+      const models = modelRuntime.list().filter(model =>
+        !independenceMode || (model.execution === "local" && model.owner === "project-freedom")
+      );
+      return json(response, 200, { models }, corsOrigin);
     }
     if (request.method === "GET" && url.pathname === "/v1/capabilities") {
       if (!capabilityRegistry) return json(response, 404, { error: "Capability registry is not configured." }, corsOrigin);
@@ -420,6 +456,7 @@ export function createDesktopRuntime({
       if (!taskOrchestrator) return json(response, 404, { error: "Task orchestrator is not configured." }, corsOrigin);
       if (active >= maxConcurrentRequests) return json(response, 429, { error: "Desktop runtime is at its concurrent request limit." }, corsOrigin);
       active++;
+      const cancellation = createRequestCancellation(request, response);
       try {
         const body = await readJson(request);
         if (!body || typeof body !== "object" || Array.isArray(body) ||
@@ -429,13 +466,15 @@ export function createDesktopRuntime({
         }
         const result = await taskOrchestrator.run({
           plan: body.plan,
-          context: { grantedPermissions: requestGrantedPermissions }
+          context: { grantedPermissions: requestGrantedPermissions },
+          signal: cancellation.signal
         });
         return json(response, 200, result, corsOrigin);
       } catch (error) {
         const status = Number.isInteger(error?.status) ? error.status : 400;
         return json(response, status, { error: error instanceof Error ? error.message : "Task request failed." }, corsOrigin);
       } finally {
+        cancellation.dispose();
         active--;
       }
     }
@@ -444,6 +483,7 @@ export function createDesktopRuntime({
         return json(response, 429, { error: "Desktop runtime is at its concurrent request limit." }, corsOrigin);
       }
       active++;
+      const cancellation = createRequestCancellation(request, response);
       try {
         const body = await readJson(request);
         if (!body || typeof body !== "object" || Array.isArray(body) ||
@@ -457,7 +497,9 @@ export function createDesktopRuntime({
           prompt: body.prompt
         }, {
           allowHosted: false,
-          preferredExecution: ["local", "user-hosted"]
+          preferredExecution: ["local", "user-hosted"],
+          independenceMode,
+          signal: cancellation.signal
         });
         return json(response, 200, {
           text: result.text,
@@ -469,6 +511,7 @@ export function createDesktopRuntime({
         const status = Number.isInteger(error?.status) ? error.status : 503;
         return json(response, status, { error: status < 500 ? error.message : "Local model inference failed." }, corsOrigin);
       } finally {
+        cancellation.dispose();
         active--;
       }
     }
