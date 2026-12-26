@@ -125,3 +125,37 @@ test("rejects workspace parents inside the selected project", async t => {
     /cannot be inside the selected project/
   );
 });
+
+test("does not copy or expose authentication, Worker, deployment, or capability controls", async t => {
+  const project = await fixture(t);
+  const protectedFiles = [
+    "backend/src/worker.js",
+    "backend/src/firebase-auth.js",
+    "backend/wrangler.toml",
+    "firebase-config.js",
+    "capabilities.json",
+    "app.js",
+    "sw.js",
+    "model-worker.js",
+    "core/agent-loop.js",
+    "core/verified-module.js",
+    "ios/Sources/FreedomCore/FirebaseAuthentication.swift",
+    "ios/Sources/FreedomCore/FreedomAPIClient.swift",
+    "ios/App/ProjectFreedomApp.swift",
+    "ios/App/ProjectFreedom.entitlements",
+    "desktop/certificate-manager.js",
+    ".github/dependabot.yml"
+  ];
+  for (const relative of protectedFiles) {
+    const target = path.join(project, relative);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, "protected control");
+  }
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  for (const relative of protectedFiles) {
+    await assert.rejects(() => workspace.readFile(relative), /Unsafe or protected/);
+    await assert.rejects(() => workspace.writeFile(relative, "modified"), /Unsafe or protected/);
+  }
+  assert.deepEqual(await workspace.listChanges(), []);
+});
