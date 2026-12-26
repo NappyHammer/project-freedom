@@ -1,7 +1,11 @@
 const WEBLLM_RELEASE = Object.freeze({
   package: "@mlc-ai/web-llm",
   version: "0.2.89",
-  upstreamCommit: "df83db6cb05bd78daf0cb1afd8c5da550c4a7c6e"
+  upstreamCommit: "df83db6cb05bd78daf0cb1afd8c5da550c4a7c6e",
+  // This digest is compiled into the trusted loader, not accepted from the
+  // adjacent manifest as its own trust anchor.
+  sha256: "af270d7e38c242e27107748a29151d14ea336d0068805d7ebe2d6d01d25c9134",
+  bytes: 6822275
 });
 
 const MANIFEST_URL = new URL("../vendor/webllm-runtime.json", import.meta.url);
@@ -19,8 +23,9 @@ export async function verifyRuntimeBytes(bytes, manifest, cryptoProvider = globa
       manifest.version !== WEBLLM_RELEASE.version ||
       manifest.upstreamCommit !== WEBLLM_RELEASE.upstreamCommit ||
       manifest.file !== "webllm-runtime.js" ||
-      !/^[a-f0-9]{64}$/.test(manifest.sha256 || "") ||
-      !Number.isSafeInteger(manifest.bytes) || manifest.bytes !== bytes.byteLength) {
+      manifest.sha256 !== WEBLLM_RELEASE.sha256 ||
+      manifest.bytes !== WEBLLM_RELEASE.bytes ||
+      bytes.byteLength !== WEBLLM_RELEASE.bytes) {
     throw new Error("WebLLM runtime manifest does not match the pinned upstream release.");
   }
 
