@@ -124,6 +124,7 @@ function consumeQrPairingFragment(){
  }
  $("endpoint").value=location.origin;
  $("endpoint").readOnly=true;
+ $("manual-trust").hidden=true;
  $("session").value=parts[0];
  $("session").readOnly=true;
  $("code").value=parts[1];
