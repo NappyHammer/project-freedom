@@ -593,13 +593,15 @@ private struct ConversationView: View {
                 guard let size = values.fileSize else {
                     throw TextFileAttachmentError.invalidText(url.lastPathComponent)
                 }
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
                 if url.pathExtension.lowercased() == "pdf" {
+                    guard size <= 5 * 1024 * 1024 else { throw PDFImportError.fileTooLarge }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
                     imported.append(try extractPDFText(data, sourceName: url.lastPathComponent))
                 } else {
                     guard size <= TextFileAttachment.maximumFileBytes else {
                         throw TextFileAttachmentError.fileTooLarge(url.lastPathComponent)
                     }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
                     imported.append(try TextFileAttachment(name: url.lastPathComponent, data: data))
                 }
             }
