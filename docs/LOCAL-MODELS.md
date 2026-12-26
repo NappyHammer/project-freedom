@@ -52,3 +52,13 @@ For a manual development launch, set the same variables and run `npm run desktop
 5. Stop the model server and retry. The host should report that the local model is unavailable without switching to a hosted provider.
 
 Do not publish the desktop owner token, paired-device credentials, or local model server control credentials in logs or screenshots.
+
+
+## First-party desktop GGUF inference
+
+The desktop host can register Freedom's own local Llama engine by setting:
+
+- `FREEDOM_GGUF_MODEL_PATH`: absolute path to a user-supplied GGUF file.
+- `FREEDOM_GGUF_LICENSE_ID`: a license identifier recorded by the user. This is metadata, not a license verifier.
+
+Optional resource limits are `FREEDOM_GGUF_MAX_MODEL_BYTES` (default 512 MiB) and `FREEDOM_GGUF_MAX_DECODED_ELEMENTS` (default 32 million). The model is fingerprinted at registration and fingerprint-checked again when weights are loaded. It is loaded lazily on first generation, runs as a Project Freedom-owned local adapter, and is eligible in strict independence mode. The user-hosted loopback adapter remains optional and is never a silent fallback in independence mode.

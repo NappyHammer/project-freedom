@@ -25,3 +25,8 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 - The caller must review and record the model's actual license. The manifest's `licenseId` is an auditable identifier, not an automated license verifier.
 
 The regression suite includes a generated tiny GGUF fixture that exercises the real parser, digest gate, decoder, tokenizer, transformer, KV cache, and generation controller end to end. It does not claim that arbitrary third-party GGUF models are already runnable.
+
+
+## Desktop model-runtime adapter
+
+`desktop/owned-gguf-model-adapter.js` connects the tested first-party engine to the provider-neutral model registry. It reads only the explicitly configured local GGUF file, requires a user-supplied license record, verifies SHA-256, serializes generation, and disposes the engine during desktop shutdown. No hosted model endpoint is required.

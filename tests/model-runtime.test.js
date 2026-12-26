@@ -109,3 +109,17 @@ test("adapter ownership metadata is validated and defaults to third-party", () =
     /Unsupported adapter owner/
   );
 });
+
+
+test("disposes registered local model resources during runtime shutdown", async () => {
+  let disposed = 0;
+  const registry = new ModelRuntimeRegistry().register({
+    ...adapter("local.disposable", "local"),
+    owner: "project-freedom",
+    async dispose() { disposed += 1; }
+  });
+  const result = await registry.disposeAll();
+  assert.equal(disposed, 1);
+  assert.equal(result.disposed, 1);
+  assert.deepEqual(result.failures, []);
+});

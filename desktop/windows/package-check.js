@@ -7,6 +7,7 @@ const required = [
   "desktop/freedom-runtime.js",
   "desktop/certificate-manager.js",
   "desktop/runtime.js",
+  "desktop/owned-gguf-model-adapter.js",
   "desktop/dashboard.html",
   "desktop/dashboard.js",
   "desktop/dashboard.css",

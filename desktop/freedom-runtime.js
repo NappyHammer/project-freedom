@@ -27,6 +27,7 @@ export function createFreedomDesktopRuntime({
   modelEndpoint = "http://127.0.0.1:11434/v1",
   model,
   modelTimeoutMs,
+  ownedModelAdapter,
   projectDirectory,
   grantedPermissions = [],
   ...httpOptions
@@ -207,6 +208,7 @@ export function createFreedomDesktopRuntime({
     maxConcurrency: 2
   });
   const models = new ModelRuntimeRegistry();
+  if (ownedModelAdapter !== undefined) models.register(ownedModelAdapter);
   if (model !== undefined) {
     models.register(createOpenAICompatibleLocalAdapter({
       endpoint: modelEndpoint,
@@ -228,6 +230,7 @@ export function createFreedomDesktopRuntime({
     ...server,
     async close() {
       await server.close();
+      await models.disposeAll();
       for (const workspaceId of [...patchWorkspaces.keys()]) {
         await closePatchWorkspace(workspaceId);
       }
