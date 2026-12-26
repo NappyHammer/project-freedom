@@ -21,6 +21,30 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let vocabularySize: Int
     public let ropeTheta: Double
     public let rmsNormEpsilon: Double
+
+    public init(
+        layerCount: Int,
+        contextLength: Int,
+        hiddenSize: Int,
+        intermediateSize: Int,
+        attentionHeads: Int,
+        kvHeads: Int,
+        headDimension: Int,
+        vocabularySize: Int,
+        ropeTheta: Double,
+        rmsNormEpsilon: Double = 1e-5
+    ) {
+        self.layerCount = layerCount
+        self.contextLength = contextLength
+        self.hiddenSize = hiddenSize
+        self.intermediateSize = intermediateSize
+        self.attentionHeads = attentionHeads
+        self.kvHeads = kvHeads
+        self.headDimension = headDimension
+        self.vocabularySize = vocabularySize
+        self.ropeTheta = ropeTheta
+        self.rmsNormEpsilon = rmsNormEpsilon
+    }
 }
 
 public struct GGUFSentencePieceVocabulary: Equatable, Sendable {
