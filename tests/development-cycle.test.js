@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runDevelopmentCycle } from "../core/development-cycle.js";
+
+function adapters(overrides = {}) {
+  const calls = [];
+  const stages = {
+    inspect: async () => { calls.push("inspect"); return { ok: true, evidence: "Baseline benchmark reproduced 4 planning failures across 20 tasks.", baseline: 0.7 }; },
+    diagnose: async () => { calls.push("diagnose"); return { ok: true, objective: "Improve multi-step planning reliability.", rationale: "Failures cluster around dependency ordering." }; },
+    propose: async () => { calls.push("propose"); return { ok: true, proposal: { objective: "Improve multi-step planning reliability.", changedFiles: [{ path: "core/planner.js", additions: 12, deletions: 3 }] } }; },
+    verify: async () => { calls.push("verify"); return { ok: true, tests: [{ name: "planner regression suite", status: "passed" }] }; },
+    measure: async () => { calls.push("measure"); return { ok: true, metrics: { baseline: 0.7, candidate: 0.8 } }; },
+    ...overrides
+  };
+  return { stages, calls };
+}
+
+test("runs the complete cycle and produces a review-only proposal", async () => {
+  const { stages, calls } = adapters();
+  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  assert.equal(result.status, "reviewable");
+  assert.equal(result.applyAuthorized, false);
+  assert.deepEqual(calls, ["inspect", "diagnose", "propose", "verify", "measure"]);
+  assert.equal(result.audit.length, 6);
+});
+
+test("stops immediately when a stage does not pass", async () => {
+  const { stages, calls } = adapters({
+    verify: async () => { calls.push("verify"); return { ok: false, reason: "Regression test failed." }; }
+  });
+  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.stage, "verify");
+  assert.deepEqual(calls, ["inspect", "diagnose", "propose", "verify"]);
+});
+
+test("blocks a measured regression", async () => {
+  const { stages } = adapters({
+    measure: async () => ({ ok: true, metrics: { baseline: 0.8, candidate: 0.7 } })
+  });
+  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.stage, "policy");
+  assert.equal(result.audit.at(-1).status, "rejected");
+});
+
+test("does not preserve adapter-supplied failure details in audit", async () => {
+  const { stages } = adapters({
+    verify: async () => ({ ok: false, reason: "private token must not enter audit" })
+  });
+  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  assert.equal(result.status, "blocked");
+  assert.equal(JSON.stringify(result.audit).includes("private token"), false);
+});
+test("does not preserve exception details from stage adapters", async () => {
+  const { stages } = adapters({
+    propose: async () => { throw new Error("private token must not enter audit"); }
+  });
+  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  assert.equal(result.status, "blocked");
+  assert.equal(JSON.stringify(result.audit).includes("private token"), false);
+});
+
+test("requires all five stage adapters and a concrete task", async () => {
+  await assert.rejects(runDevelopmentCycle({ task: "short", stages: {} }), /concrete development task/);
+  await assert.rejects(runDevelopmentCycle({ task: "Improve planning reliability", stages: {} }), /Missing development-cycle stage/);
+});

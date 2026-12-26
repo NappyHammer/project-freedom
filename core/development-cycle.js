@@ -1,0 +1,87 @@
+import { evaluateImprovementProposal } from "./self-improvement-policy.js";
+
+const STAGES = ["inspect", "diagnose", "propose", "verify", "measure"];
+
+/**
+ * Runs one bounded development-improvement cycle.
+ *
+ * Stage implementations are injected by the owning runtime. This controller
+ * does not execute generated code, write repository files, authorize changes,
+ * merge pull requests, or deploy. Its only successful terminal state is a
+ * reviewable proposal backed by verification and baseline measurements.
+ */
+export async function runDevelopmentCycle({ task, stages } = {}) {
+  if (typeof task !== "string" || task.trim().length < 8) {
+    throw new TypeError("A concrete development task is required.");
+  }
+  if (!stages || typeof stages !== "object") {
+    throw new TypeError("Development-cycle stage adapters are required.");
+  }
+  for (const name of STAGES) {
+    if (typeof stages[name] !== "function") {
+      throw new TypeError(`Missing development-cycle stage: ${name}`);
+    }
+  }
+
+  const audit = [];
+  const outputs = {};
+  const record = (stage, status, detail) => {
+    audit.push({ stage, status, detail });
+  };
+
+  for (const stage of STAGES) {
+    let result;
+    try {
+      const context = { task, audit: audit.map(entry => ({ ...entry })), ...outputs };
+      result = await stages[stage](context);
+    } catch {
+      record(stage, "failed", "Stage adapter threw an error; sensitive error details were not retained.");
+      return { status: "blocked", stage, reason: "A development-cycle stage failed.", audit };
+    }
+
+    if (!result || result.ok !== true) {
+      record(stage, "blocked", "Stage did not return an explicit successful result.");
+      return { status: "blocked", stage, reason: "A required stage did not pass.", audit };
+    }
+    outputs[stage] = result;
+    record(stage, "passed", "Stage completed.");
+  }
+
+  const candidate = outputs.propose.proposal;
+  const inspection = outputs.inspect;
+  const verification = outputs.verify;
+  const measurement = outputs.measure;
+  const decision = evaluateImprovementProposal({
+    objective: candidate?.objective || outputs.diagnose.objective,
+    evidence: inspection.evidence,
+    changedFiles: candidate?.changedFiles,
+    tests: verification.tests,
+    metrics: measurement.metrics
+  });
+
+  if (!decision.eligibleForReview) {
+    record("policy", "rejected", decision.reason);
+    return {
+      status: "blocked",
+      stage: "policy",
+      reason: decision.reason,
+      audit
+    };
+  }
+
+  record("policy", "passed", "Proposal is eligible for independent review; application remains unauthorized.");
+  return {
+    status: "reviewable",
+    applyAuthorized: false,
+    proposal: {
+      objective: candidate.objective || outputs.diagnose.objective,
+      rationale: outputs.diagnose.rationale || "",
+      evidence: inspection.evidence,
+      changedFiles: candidate.changedFiles,
+      tests: verification.tests,
+      metrics: measurement.metrics
+    },
+    decision,
+    audit
+  };
+}
