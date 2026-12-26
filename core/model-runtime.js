@@ -65,6 +65,26 @@ export class ModelRuntimeRegistry {
     }));
   }
 
+  async disposeAll() {
+    const results = await Promise.all([...this.#adapters.values()].map(async adapter => {
+      if (typeof adapter.dispose !== "function") return { adapterId: adapter.id, disposed: false };
+      try {
+        await adapter.dispose();
+        return { adapterId: adapter.id, disposed: true };
+      } catch (error) {
+        return {
+          adapterId: adapter.id,
+          disposed: false,
+          reason: error instanceof Error ? error.message : "Adapter disposal failed."
+        };
+      }
+    }));
+    return {
+      disposed: results.filter(result => result.disposed).length,
+      failures: results.filter(result => !result.disposed && result.reason)
+    };
+  }
+
   async resolve({
     task,
     allowHosted = false,

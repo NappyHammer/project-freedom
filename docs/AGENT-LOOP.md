@@ -10,3 +10,6 @@ The desktop `agent.task.run` capability is a bounded planning-and-execution laye
 - No arbitrary shell, network, direct file access, patch application, merge, or deployment is available through the planner. Development changes remain review-only and use the existing isolated workspace and sandbox controls.
 
 Desktop-owner permissions default to empty. Set `FREEDOM_GRANTED_PERMISSIONS` to a comma-separated list to grant specific permissions. Paired devices must be explicitly approved for `capabilities.run`, `agent.tasks.run`, and each underlying capability permission they may use.
+
+
+Strict independence mode filters both model adapters and task capabilities to Project Freedom-owned local implementations. Third-party capabilities are excluded even if their permissions were granted for ordinary mode.

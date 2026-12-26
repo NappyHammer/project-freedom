@@ -65,7 +65,7 @@ export function createFreedomDesktopRuntime({
     adapter: createNodeFileMemoryAdapter(memoryDirectory),
     namespace: "freedom.notes"
   });
-  const capabilities = new CapabilityRegistry();
+  const capabilities = new CapabilityRegistry({ independenceMode });
 
   const patchWorkspaces = new Map();
   const PATCH_WORKSPACE_TTL_MS = 30 * 60 * 1000;
@@ -89,6 +89,7 @@ export function createFreedomDesktopRuntime({
     id: "memory.notes.read",
     version: "1.0.0",
     execution: "local",
+    owner: "project-freedom",
     tasks: ["memory.read"],
     permissions: ["memory.notes.read"],
     description: "Read one note from private workstation memory.",
@@ -108,6 +109,7 @@ export function createFreedomDesktopRuntime({
     id: "memory.notes.write",
     version: "1.0.0",
     execution: "local",
+    owner: "project-freedom",
     tasks: ["memory.write"],
     permissions: ["memory.notes.write"],
     description: "Write one JSON note to private workstation memory.",
@@ -401,6 +403,7 @@ export function createFreedomDesktopRuntime({
     id: "agent.task.run",
     version: "1.0.0",
     execution: "local",
+    owner: "project-freedom",
     tasks: ["agent.run"],
     permissions: ["agent.tasks.run"],
     description: "Plan and execute a bounded multi-step task using only currently available, permission-granted Project Freedom capabilities.",
@@ -441,6 +444,7 @@ export function createFreedomDesktopRuntime({
     taskOrchestrator: orchestrator,
     pairingManager: pairing,
     grantedPermissions: [...new Set(grantedPermissions)],
+    independenceMode,
     ...httpOptions
   });
 
@@ -448,6 +452,7 @@ export function createFreedomDesktopRuntime({
     ...server,
     async close() {
       await server.close();
+      await models.disposeAll();
       for (const workspaceId of [...patchWorkspaces.keys()]) {
         await closePatchWorkspace(workspaceId);
       }

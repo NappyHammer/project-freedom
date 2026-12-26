@@ -74,6 +74,8 @@ export async function runAgentTask({
   const availableCapabilities = [];
   for (const capability of capabilities.list()) {
     if (capability.id === "agent.task.run") continue;
+    if (independenceMode &&
+        (capability.execution !== "local" || capability.owner !== "project-freedom")) continue;
     if (!capability.permissions.every(permission => permissionSet.has(permission))) continue;
     const tasks = [];
     for (const taskName of capability.tasks) {
@@ -87,6 +89,8 @@ export async function runAgentTask({
     if (tasks.length) {
       availableCapabilities.push({
         id: capability.id,
+        execution: capability.execution,
+        owner: capability.owner,
         description: capability.description,
         tasks,
         permissions: capability.permissions,

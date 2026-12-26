@@ -187,6 +187,7 @@ export function createDesktopRuntime({
   taskOrchestrator,
   pairingManager,
   grantedPermissions = [],
+  independenceMode = false,
   host = "127.0.0.1",
   port = 0,
   token,
@@ -195,6 +196,7 @@ export function createDesktopRuntime({
   tlsOptions,
   maxConcurrentRequests = 4
 } = {}) {
+  if (typeof independenceMode !== "boolean") throw new TypeError("independenceMode must be boolean.");
   if (!modelRuntime || typeof modelRuntime.generate !== "function" ||
       typeof modelRuntime.list !== "function") {
     throw new TypeError("Desktop runtime requires a configured model runtime registry.");
@@ -437,7 +439,10 @@ export function createDesktopRuntime({
       } catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Pairing decision failed." }, corsOrigin); }
     }
     if (request.method === "GET" && url.pathname === "/v1/models") {
-      return json(response, 200, { models: modelRuntime.list() }, corsOrigin);
+      const models = modelRuntime.list().filter(model =>
+        !independenceMode || (model.execution === "local" && model.owner === "project-freedom")
+      );
+      return json(response, 200, { models }, corsOrigin);
     }
     if (request.method === "GET" && url.pathname === "/v1/capabilities") {
       if (!capabilityRegistry) return json(response, 404, { error: "Capability registry is not configured." }, corsOrigin);
@@ -493,6 +498,7 @@ export function createDesktopRuntime({
         }, {
           allowHosted: false,
           preferredExecution: ["local", "user-hosted"],
+          independenceMode,
           signal: cancellation.signal
         });
         return json(response, 200, {

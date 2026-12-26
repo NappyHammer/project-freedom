@@ -167,3 +167,24 @@ test("lists bounded input hints for model-assisted capability planning", () => {
     async execute() { return {}; }
   }), /input hint/);
 });
+
+
+test("strict independence mode rejects third-party and non-local capabilities", async () => {
+  const registry = new CapabilityRegistry({ independenceMode: true });
+  registry.register({
+    id: "plugin.local", version: "1.0.0", execution: "local", owner: "third-party",
+    tasks: ["run"], permissions: [],
+    async checkAvailability() { return { available: true }; },
+    async execute() { return {}; }
+  });
+  registry.register({
+    id: "freedom.local", version: "1.0.0", execution: "local", owner: "project-freedom",
+    tasks: ["run"], permissions: [],
+    async checkAvailability() { return { available: true }; },
+    async execute() { return {}; }
+  });
+  assert.equal((await registry.check({ id: "plugin.local", task: "run" })).available, false);
+  assert.match((await registry.check({ id: "plugin.local", task: "run" })).reason, /Strict independence/);
+  assert.equal((await registry.check({ id: "freedom.local", task: "run" })).available, true);
+  assert.equal(registry.list().find(item => item.id === "freedom.local").owner, "project-freedom");
+});

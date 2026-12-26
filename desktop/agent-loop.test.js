@@ -8,6 +8,7 @@ function registerEcho(registry, { id = "test.echo", permission = "test.echo", ex
     id,
     version: "1.0.0",
     execution: "local",
+    owner: "project-freedom",
     tasks: ["test.echo"],
     permissions: [permission],
     description: "Return a bounded test result.",
@@ -148,4 +149,27 @@ test("does not search memory unless the caller grants memory-read permission", a
   });
   assert.equal(result.status, "completed");
   assert.equal(searched, false);
+});
+
+
+test("strict independence mode excludes third-party capability adapters", async () => {
+  const capabilities = new CapabilityRegistry();
+  capabilities.register({
+    id: "plugin.remote",
+    version: "1.0.0",
+    execution: "local",
+    owner: "third-party",
+    tasks: ["plugin.run"],
+    permissions: ["plugin.run"],
+    description: "A third-party plugin.",
+    async checkAvailability() { return { available: true }; },
+    async execute() { throw new Error("must not execute"); }
+  });
+  await assert.rejects(() => runAgentTask({
+    task: "Run a plugin task",
+    models: { async generate() { throw new Error("planner must not be called"); } },
+    capabilities,
+    grantedPermissions: ["plugin.run"],
+    independenceMode: true
+  }), /No registered capabilities/);
 });

@@ -527,3 +527,37 @@ test("client disconnect cancels an in-flight orchestrated task", async () => {
     assert.equal(observedAbort, true);
   });
 });
+
+
+test("strict independence mode lists and invokes only Freedom-owned local model adapters", async () => {
+  const modelRuntime = {
+    calls: [],
+    list: () => [
+      { id: "freedom.local", execution: "local", owner: "project-freedom", tasks: ["text.generate"] },
+      { id: "optional.loopback", execution: "user-hosted", owner: "third-party", tasks: ["text.generate"] }
+    ],
+    async generate(request, options) {
+      this.calls.push({ request, options });
+      return { text: "Freedom local response", model: "freedom.local", execution: "local", adapterId: "freedom.local" };
+    }
+  };
+  await withRuntime({ modelRuntime, independenceMode: true }, async ({ runtime, base }) => {
+    const modelsResponse = await fetch(base + "/v1/models", {
+      headers: { authorization: `Bearer ${runtime.token}` }
+    });
+    assert.equal(modelsResponse.status, 200);
+    assert.deepEqual((await modelsResponse.json()).models.map(model => model.id), ["freedom.local"]);
+    const chatResponse = await fetch(base + "/v1/chat", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${runtime.token}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ prompt: "work offline" })
+    });
+    assert.equal(chatResponse.status, 200);
+    assert.equal((await chatResponse.json()).text, "Freedom local response");
+    assert.equal(modelRuntime.calls[0].options.independenceMode, true);
+    assert.equal(modelRuntime.calls[0].options.allowHosted, false);
+  });
+});

@@ -34,6 +34,10 @@ function validateCapability(capability) {
       typeof capability.execute !== "function") {
     throw new TypeError(`Capability ${capability.id} must implement checkAvailability and execute.`);
   }
+  if (capability.owner !== undefined &&
+      !["project-freedom", "third-party"].includes(capability.owner)) {
+    throw new TypeError(`Capability ${capability.id} has an invalid owner.`);
+  }
   if (capability.inputHint !== undefined &&
       (typeof capability.inputHint !== "string" || capability.inputHint.length > 1200)) {
     throw new TypeError(`Capability ${capability.id} has an invalid input hint.`);
@@ -49,6 +53,14 @@ function validateCapability(capability) {
  */
 export class CapabilityRegistry {
   #capabilities = new Map();
+  #independenceMode = false;
+
+  constructor({ independenceMode = false } = {}) {
+    if (typeof independenceMode !== "boolean") {
+      throw new TypeError("CapabilityRegistry independenceMode must be boolean.");
+    }
+    this.#independenceMode = independenceMode;
+  }
 
   register(capability) {
     validateCapability(capability);
@@ -68,6 +80,7 @@ export class CapabilityRegistry {
       id: capability.id,
       version: capability.version,
       execution: capability.execution,
+      owner: capability.owner || "third-party",
       tasks: [...capability.tasks],
       permissions: [...capability.permissions],
       description: typeof capability.description === "string" ? capability.description : "",
@@ -85,6 +98,14 @@ export class CapabilityRegistry {
     const missingPermissions = capability.permissions.filter(permission => !granted.has(permission));
     if (missingPermissions.length) {
       return { available: false, reason: "Required permissions have not been granted.", missingPermissions, capabilityId: id };
+    }
+    if (this.#independenceMode &&
+        (capability.execution !== "local" || (capability.owner || "third-party") !== "project-freedom")) {
+      return {
+        available: false,
+        reason: "Strict independence mode permits only Project Freedom-owned local capabilities.",
+        capabilityId: id
+      };
     }
     try {
       const readiness = await capability.checkAvailability(context);
