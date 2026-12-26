@@ -162,3 +162,18 @@ test("does not copy or expose authentication, Worker, deployment, or capability 
   }
   assert.deepEqual(await workspace.listChanges(), []);
 });
+
+test("keeps the Swift package manifest readable for offline verification but immutable", async t => {
+  const project = await fixture(t);
+  const manifest = "// swift-tools-version: 6.1\nimport PackageDescription\nlet package = Package(name: \"FreedomCore\")\n";
+  await fs.mkdir(path.join(project, "ios"), { recursive: true });
+  await fs.writeFile(path.join(project, "ios", "Package.swift"), manifest);
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  assert.equal(await workspace.readFile("ios/Package.swift"), manifest);
+  await assert.rejects(
+    () => workspace.writeFile("ios/Package.swift", manifest + "// altered\n"),
+    /Unsafe or protected/
+  );
+  assert.deepEqual(await workspace.listChanges(), []);
+});
