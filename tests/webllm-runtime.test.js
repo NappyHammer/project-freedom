@@ -49,7 +49,7 @@ test("runtime module is imported only after its local bundle passes integrity ve
     importer: async url => { imported.push(url); return { url }; }
   });
   assert.equal(imported.length, 1);
-  assert.match(imported[0], /vendor\/webllm-runtime\.js$/);
+  assert.match(imported[0], /^blob:/);
   assert.equal(loaded.url, imported[0]);
 });
 
@@ -59,7 +59,7 @@ test("runtime loader refuses to import a tampered bundle", async () => {
   const imported = [];
   const fetchImpl = async url => url.pathname.endsWith(".json")
     ? new Response(JSON.stringify(manifest), { status: 200 })
-    : new Response("tampered bytes", { status: 200 });
+    : new Response("trusfed bytes", { status: 200 });
   await assert.rejects(loadVerifiedWebLLM({
     fetchImpl,
     cryptoProvider: webcrypto,
