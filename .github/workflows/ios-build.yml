@@ -19,7 +19,7 @@ permissions:
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
 # Keep one active and one latest pending validation per pull request; never cancel an in-progress Apple-platform build.
 concurrency:
-  group: native-ios-v14-${{ github.event.pull_request.number || github.ref }}
+  group: native-ios-v15-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -48,7 +48,6 @@ jobs:
               if (data.length < 100) break;
             }
 
-            const minimumStaleAgeMs = 5 * 60 * 1000;
             const queuedStatuses = ["queued", "pending", "waiting", "requested"];
             for (const pullRequest of pullRequests) {
               if (pullRequest.head.repo?.full_name !== `${owner}/${repo}`) continue;
@@ -61,7 +60,6 @@ jobs:
                 run.head_branch === branch &&
                 run.id !== context.runId &&
                 (pullRequest.state === "closed" || run.head_sha !== pullRequest.head.sha) &&
-                Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
                 queuedStatuses.includes(run.status)
               );
 
@@ -76,7 +74,6 @@ jobs:
                 if (
                   latest.data.id === context.runId ||
                   (!isClosed && !isStale) ||
-                  Date.now() - Date.parse(latest.data.created_at) < minimumStaleAgeMs ||
                   !queuedStatuses.includes(latest.data.status)
                 ) continue;
                 try {
