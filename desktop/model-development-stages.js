@@ -38,7 +38,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
   async function generate(prompt, signal, label) {
     const result = await models.generate(
       { task: "text.generate", prompt },
-      { preferredExecution: ["local", "user-hosted"], independenceMode, signal }
+      { preferredExecution: ["local", "user-hosted"], independenceMode, maxOutputTokens: 1024, signal }
     );
     return parseObject(result?.text, label);
   }
@@ -86,10 +86,10 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         }
         const sourceExcerpts = [];
         for (const file of inventory.files.filter(item => EXTENSIONS.has(item.extension) && !isTestFile(item.path) && item.bytes <= 131072)) {
-          if (sourceExcerpts.length >= 8) break;
+          if (sourceExcerpts.length >= 4) break;
           try {
             const source = await workspace.readFile(file.path);
-            sourceExcerpts.push({ path: file.path, content: redact(source.slice(0, 4000)) });
+            sourceExcerpts.push({ path: file.path, content: redact(source.slice(0, 1500)) });
           } catch {}
         }
         if (!sourceExcerpts.length) {

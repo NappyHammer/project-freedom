@@ -41,6 +41,7 @@ test("local model stages inspect, diagnose, propose, verify, and measure without
       assert.equal(request.task, "text.generate");
       assert.deepEqual(options.preferredExecution, ["local", "user-hosted"]);
       assert.equal(options.independenceMode, false);
+      assert.equal(options.maxOutputTokens, 1024);
       generation += 1;
       if (generation === 1) return { text: JSON.stringify({
         objective: "Improve the application module reliability",
