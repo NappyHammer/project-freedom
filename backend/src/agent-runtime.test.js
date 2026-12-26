@@ -316,7 +316,7 @@ test("image model configuration rejects malformed or non-Cloudflare identifiers"
   for (const invalid of ["https://example.test/model", "provider/model", "@cf/../unsafe", "x".repeat(161)]) {
     await assert.rejects(() => generateAgentImage({
       env: { FREEDOM_IMAGE_MODEL_ID: invalid, AI: { async run() { throw new Error("must not run"); } } },
-      prompt: "A peaceful mountain landscape"
+      prompt: "A peaceful mountain landscape", allowHostedProvider: true
     }), /FREEDOM_IMAGE_MODEL_ID/);
   }
 });
