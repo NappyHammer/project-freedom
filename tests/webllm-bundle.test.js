@@ -24,5 +24,6 @@ test("same-origin WebLLM bundles match their generated SHA-256 manifest", async 
 test("application and worker do not import the WebLLM runtime from a CDN", () => {
   assert.match(app, /import\(["']\.\/webllm\.bundle\.js["']\)/);
   assert.match(worker, /from ["']@mlc-ai\/web-llm["']/);
+  assert.ok(app.includes('new Worker("./model-worker.bundle.js"'));
   assert.doesNotMatch(app + worker, /https:\/\/(?:esm\.run|cdn\.jsdelivr\.net)\/@mlc-ai\/web-llm/);
 });
