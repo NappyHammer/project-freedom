@@ -3,6 +3,11 @@ name: Deploy Project Freedom to GitHub Pages
 on:
   # Publishing the public PWA is a production deployment. Keep it explicit.
   workflow_dispatch:
+  # A deliberately changed marker file is the only push-based deploy trigger.
+  push:
+    branches: [main]
+    paths:
+      - .github/deploy-pages.trigger
 
 permissions:
   contents: read
