@@ -138,6 +138,8 @@ public struct FreedomLlamaOutput: Sendable {
 public final class FreedomLlamaTransformer: @unchecked Sendable {
     private enum MatrixWeights {
         case float32([Float])
+        case q4_0(GGUFTensorDescriptor)
+        case q4_1(GGUFTensorDescriptor)
         case q8(GGUFTensorDescriptor)
         case q4k(GGUFTensorDescriptor)
         case q5k(GGUFTensorDescriptor)
@@ -148,6 +150,8 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
     private enum EmbeddingWeights {
         case float32([Float])
+        case q4_0(GGUFTensorDescriptor)
+        case q4_1(GGUFTensorDescriptor)
         case q8(GGUFTensorDescriptor)
         case q2k(GGUFTensorDescriptor)
         case q3k(GGUFTensorDescriptor)
