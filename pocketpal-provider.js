@@ -53,7 +53,7 @@ async function requestJson(url, options, fetchImpl, timeoutMs = REQUEST_TIMEOUT_
     if (controller?.signal.aborted) {
       throw new Error("PocketPal took too long to respond. Check that its model is loaded and retry with a shorter prompt.");
     }
-    throw new Error("Could not reach PocketPal. Check that its Local API server is running, the URL is correct, and Allow web apps is enabled.");
+    throw new Error("Could not reach PocketPal. Check that its Local API server is running, the URL is correct, and Allow web apps is enabled. On iPhone Safari/PWA, browser security may block HTTPS-to-HTTP loopback access; try the native iOS app or Freedom's built-in WebGPU local model.");
   } finally {
     if (timeout !== null) clearTimeout(timeout);
     externalSignal?.removeEventListener("abort", abortFromCaller);
