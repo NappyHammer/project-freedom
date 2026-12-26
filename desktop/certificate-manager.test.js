@@ -28,13 +28,12 @@ test("managed desktop certificate is generated privately, covers local hosts, an
 });
 
 test("certificate manager refuses a symlinked certificate directory", async t => {
-  if (process.platform === "win32") return t.skip("Windows symlink creation may require elevated privileges or Developer Mode.");
   const root = await mkdtemp(path.join(tmpdir(), "freedom-cert-link-"));
   const target = path.join(root, "target");
   const link = path.join(root, "certificates");
   try {
     await mkdir(target);
-    await symlink(target, link, "dir");
+    await symlink(target, link, process.platform === "win32" ? "junction" : "dir");
     await assert.rejects(
       ensureDesktopCertificate({ directory: link }),
       /Certificate directory must be a real directory/
