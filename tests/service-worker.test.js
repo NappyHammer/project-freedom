@@ -90,6 +90,7 @@ test("install precaches the current shell and activates only after all assets ar
   assert.ok(cache.precachedFiles.includes("./vendor/webllm-runtime.json"));
   assert.ok(!cache.precachedFiles.includes("./vendor/webllm-runtime.js"), "large runtime bundle is cached lazily on first model load");
   assert.ok(cache.precachedFiles.includes("./app.js?v=" + APP_VERSION));
+  assert.ok(cache.precachedFiles.includes("./firebase-config.js"));
   for (const file of cache.precachedFiles) {
     if (file === "./") continue;
     const relative = file.replace(/^\.\//, "").split("?")[0];
