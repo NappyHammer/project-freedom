@@ -85,6 +85,25 @@ test("passes cancellation to adapters and enforces a generation deadline", async
   );
 });
 
+test("honors cancellation that arrives while adapter availability is being checked", async () => {
+  const controller = new AbortController();
+  const registry = new ModelRuntimeRegistry().register({
+    id: "local.delayed", execution: "local", tasks: ["chat"],
+    async checkAvailability() {
+      controller.abort();
+      return true;
+    },
+    async generate() { throw new Error("Generation should not start after cancellation."); }
+  });
+  await assert.rejects(
+    registry.generate(
+      { task: "chat", prompt: "hello" },
+      { signal: controller.signal }
+    ),
+    error => error.name === "AbortError"
+  );
+});
+
 test("rejects oversized prompts and invalid model deadlines", async () => {
   const registry = new ModelRuntimeRegistry().register(adapter("local.ready", "local"));
   await assert.rejects(

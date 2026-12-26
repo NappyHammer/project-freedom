@@ -161,6 +161,11 @@ export class ModelRuntimeRegistry {
       context: options.context || {},
       independenceMode: options.independenceMode === true
     });
+    if (options.signal?.aborted) {
+      const cancelled = new Error("Model generation was cancelled.");
+      cancelled.name = "AbortError";
+      throw cancelled;
+    }
     if (!selection.available) {
       const error = new Error(selection.reason);
       error.code = "MODEL_RUNTIME_UNAVAILABLE";
@@ -169,18 +174,7 @@ export class ModelRuntimeRegistry {
     }
 
     const controller = new AbortController();
-    const parentSignal = options.signal;
-    const abortFromParent = () => controller.abort(parentSignal.reason);
-    parentSignal?.addEventListener("abort", abortFromParent, { once: true });
-    const timeout = setTimeout(() => {
-      const error = new Error("Model generation timed out.");
-      error.name = "TimeoutError";
-      controller.abort(error);
-    }, timeoutMs);
     let timeoutError;
-    const generation = Promise.resolve().then(() =>
-      selection.adapter.generate(request, { ...options, signal: controller.signal })
-    );
     const deadline = new Promise((_, reject) => {
       controller.signal.addEventListener("abort", () => {
         timeoutError = controller.signal.reason instanceof Error
@@ -189,6 +183,18 @@ export class ModelRuntimeRegistry {
         reject(timeoutError);
       }, { once: true });
     });
+    const parentSignal = options.signal;
+    const abortFromParent = () => controller.abort(parentSignal.reason);
+    parentSignal?.addEventListener("abort", abortFromParent, { once: true });
+    if (parentSignal?.aborted) abortFromParent();
+    const timeout = setTimeout(() => {
+      const error = new Error("Model generation timed out.");
+      error.name = "TimeoutError";
+      controller.abort(error);
+    }, timeoutMs);
+    const generation = Promise.resolve().then(() =>
+      selection.adapter.generate(request, { ...options, signal: controller.signal })
+    );
     try {
       const result = await Promise.race([generation, deadline]);
       if (!result || typeof result.text !== "string" || result.text.length > 1_000_000 ||
