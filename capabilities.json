@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T03:26:00Z",
+  "updatedAt": "2026-12-26T05:13:00.000Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -390,9 +390,9 @@
     },
     {
       "id": "ios-local-gguf-inference",
-      "name": "Native on-device GGUF Llama/Mistral inference",
+      "name": "Native on-device GGUF Llama inference",
       "status": "limited",
-      "runtime": "Project Freedom-owned Swift GGUF v3 inspector, Llama-compatible Llama/Mistral transformer, template-aware chat renderer, SentencePiece tokenizer, hardware-aware memory budgets, CPU tensor math, optional Apple Metal quantized matrix-vector kernels, and native iOS Local Models/chat UI",
+      "runtime": "Project Freedom-owned Swift GGUF v3 Llama inspector, bounded tensor decoder, SentencePiece tokenizer, plain-text local chat session, hardware-aware memory budgets, CPU tensor math, optional Apple Metal quantized matrix-vector kernels, and native iOS Local Models/chat UI",
       "providers": [
         "Project Freedom native Swift GGUF/Llama engine",
         "Apple Metal (optional accelerator)"
@@ -416,8 +416,8 @@
         "Model files are imported by the user; no model weights are bundled. Initial model import requires local storage and sufficient free space.",
         "Peak memory, sustained generation speed, battery use, and thermal behavior vary by device and have not yet passed physical-iPhone acceptance testing.",
         "Apple Metal acceleration is optional and device-dependent; the CPU path remains the fallback.",
-        "The local chat prompt currently uses a bounded plain-text User/Assistant transcript. Model-specific GGUF chat-template rendering is not yet implemented.",
-        "This native iOS engine is separate from the browser WebLLM route and is not yet integrated as a desktop runtime."
+        "The local chat prompt currently uses a bounded plain-text User/Assistant transcript; model-specific GGUF chat-template rendering is not yet implemented.",
+        "The native iOS model vault and Metal path are separate from the desktop's bounded CPU GGUF reference runtime."
       ]
     }
   ]
