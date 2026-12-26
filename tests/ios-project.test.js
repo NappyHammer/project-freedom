@@ -131,6 +131,23 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(clearLocal, /if isLocalOnlyMode \|\| usePocketPalForChat/);
 });
 
+test('native photo and PDF tools process bounded media locally without network clients', async () => {
+  const app = await read('ios/App/ProjectFreedomApp.swift');
+  const media = await read('ios/App/LocalMediaView.swift');
+  assert.match(app, /NavigationLink\s*\{\s*LocalMediaView\(\)/);
+  assert.match(media, /import PhotosUI/);
+  assert.match(media, /import Vision/);
+  assert.match(media, /import PDFKit/);
+  assert.match(media, /maximumPhotoBytes = 20 \* 1024 \* 1024/);
+  assert.match(media, /maximumPDFBytes = 20 \* 1024 \* 1024/);
+  assert.match(media, /maximumPDFPages = 100/);
+  assert.match(media, /VNRecognizeTextRequest/);
+  assert.match(media, /VNClassifyImageRequest/);
+  assert.match(media, /PDFDocument\(data: data\)/);
+  assert.match(media, /never uploaded or sent to an AI provider/);
+  assert.doesNotMatch(media, /URLSession|URLRequest|URLComponents|https?:\/\//);
+});
+
 test('active iOS sessions clear terminally invalid refresh credentials before returning to sign-in', async () => {
   const app = await read('ios/App/ProjectFreedomApp.swift');
   const refresh = app.slice(app.indexOf('private func ensureFreshSession()'), app.indexOf('private func signOut()'));
