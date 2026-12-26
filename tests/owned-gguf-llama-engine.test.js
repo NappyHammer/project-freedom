@@ -6,10 +6,13 @@ import { buildTinyLlamaGGUF } from "./fixtures/tiny-llama-gguf.js";
 const digest = "c".repeat(64);
 
 function setup(overrides = {}) {
-  const bytes = buildTinyLlamaGGUF();
+  const architecture = overrides.architecture ?? "llama";
+  const bytes = buildTinyLlamaGGUF({
+    architecture, slidingWindow: architecture === "mistral" ? 64 : null
+  });
   const manifest = {
-    modelId: "tiny-llama",
-    architecture: "llama",
+    modelId: `tiny-${architecture}`,
+    architecture,
     tokenizerId: "llama-sentencepiece",
     licenseId: "test-fixture-only",
     weightsSha256: digest,
@@ -46,6 +49,19 @@ test("loads a local GGUF and generates a response using only first-party compone
   await engine.unload();
   assert.equal(engine.loaded, false);
   assert.equal(engine.backendInfo, null);
+});
+
+test("loads a first-party Mistral GGUF and applies its sliding-window configuration", async () => {
+  const { engine } = setup({ architecture: "mistral" });
+  const loaded = await engine.load();
+  assert.equal(loaded.loaded, true);
+  assert.equal(engine.backendInfo.architecture, "mistral");
+  assert.equal(engine.model.architecture, "mistral");
+  const result = await engine.generate("hi", {
+    maxTokens: 1, temperature: 0, repetitionPenalty: 1
+  });
+  assert.deepEqual(result.tokenIds, [3]);
+  await engine.unload();
 });
 
 test("rejects a model whose bytes do not match the manifest fingerprint", async () => {
