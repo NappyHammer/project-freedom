@@ -356,7 +356,7 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         for limit in [0, 513] {
             do {
                 _ = try await engine.generate(prompt: "hello", maximumNewTokens: limit)
-                XCTFail("Invalid generation limit \\(limit) must be rejected.")
+                XCTFail("Invalid generation limit \(limit) must be rejected.")
             } catch {
                 XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
             }
