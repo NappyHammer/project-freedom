@@ -1,4 +1,6 @@
-# End-to-end first-party GGUF Llama and Mistral generation
+# End-to-end first-party GGUF Llama and Mistral sliding-window attention also retains only the active window in its KV cache, rather than allowing cache memory to grow with the full context. Llama full-attention cache remains bounded by the configured context-token limit.
+
+Mistral generation
 
 The new `createOwnedGGUFLlamaEngine` connects these Project Freedom-owned components:
 
