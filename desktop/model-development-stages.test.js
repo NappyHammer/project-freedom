@@ -295,7 +295,7 @@ let package = Package(
           taskCategory: "reliability"
         }) };
         return { text: JSON.stringify({ changes: [
-          { path: "ios/Sources/FreedomCore/Tokenizer.swift", content: "public struct Tokenizer { public init() {} public let version = 2 }\\n" },
+          { path: "ios/Sources/FreedomCore/Tokenizer.swift", content: "public struct Tokenizer {\\n  public init() {}\\n  public let version = 2\\n}\\n" },
           { path: "ios/Tests/FreedomCoreTests/TokenizerRegressionTests.swift", content: "import XCTest\\nfinal class TokenizerRegressionTests: XCTestCase { func testVersion() {} }\\n" }
         ] }) };
       }
@@ -313,7 +313,7 @@ let package = Package(
     assert.equal(result.applyAuthorized, false);
     assert.equal(result.proposal.changedFiles.length, 2);
     assert.equal(result.proposal.reviewChanges.length, 2);
-    assert.equal(result.verification.tests[0].name, "Swift package test suite");
+    assert.equal(result.proposal.tests[0].name, "Swift package test suite");
     assert.equal(requests.length, 2);
     assert.match(prompts[0], /Tokenizer\\.swift/);
     assert.match(prompts[1], /\\.swift and \\.md only/);
