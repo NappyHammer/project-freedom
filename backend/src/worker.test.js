@@ -2562,6 +2562,41 @@ test("Firebase-authenticated PWA requests are isolated by verified user identity
     assert.equal(ownApproval.response.status, 200);
     const bobTasksAfter = await call(env, "/tasks", { token: bobToken, origin: env.FREEDOM_APP_ORIGIN });
     assert.deepEqual(bobTasksAfter.data.tasks.map(task => task.id), [bobTaskId]);
+
+    const aliceHistorySaved = await call(env, "/agent/history", {
+      method: "POST", token: aliceToken, origin: env.FREEDOM_APP_ORIGIN,
+      body: {
+        conversationId: "alice-private-thread",
+        messages: [{ role: "user", content: "Alice private conversation history." }]
+      }
+    });
+    assert.equal(aliceHistorySaved.response.status, 200);
+    const aliceHistory = await call(env, "/agent/history?conversationId=alice-private-thread", {
+      token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    const bobHistory = await call(env, "/agent/history?conversationId=alice-private-thread", {
+      token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(aliceHistory.data.messages[0].content, "Alice private conversation history.");
+    assert.deepEqual(bobHistory.data.messages, []);
+
+    const aliceConversations = await call(env, "/agent/conversations", {
+      token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    const bobConversations = await call(env, "/agent/conversations", {
+      token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.deepEqual(aliceConversations.data.conversations.map(item => item.id), ["alice-private-thread"]);
+    assert.deepEqual(bobConversations.data.conversations, []);
+
+    const crossUserDelete = await call(env, "/agent/conversations/alice-private-thread", {
+      method: "DELETE", token: bobToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(crossUserDelete.response.status, 404);
+    const aliceHistoryAfterDelete = await call(env, "/agent/history?conversationId=alice-private-thread", {
+      token: aliceToken, origin: env.FREEDOM_APP_ORIGIN
+    });
+    assert.equal(aliceHistoryAfterDelete.data.messages[0].content, "Alice private conversation history.");
   } finally {
     globalThis.fetch = originalFetch;
   }
