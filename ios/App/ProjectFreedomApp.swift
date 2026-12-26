@@ -933,6 +933,12 @@ private struct ToolsHubView: View {
                 } label: {
                     Label("Calendar & Reminders", systemImage: "calendar")
                 }
+
+                NavigationLink {
+                    LocalMediaView()
+                } label: {
+                    Label("Photos & PDFs", systemImage: "doc.text.viewfinder")
+                }
             } header: {
                 Text("On this iPhone")
             } footer: {
