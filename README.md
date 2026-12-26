@@ -47,7 +47,7 @@ The native source and core regression tests are in the repository, and hosted Gi
 
 See [the native iOS roadmap](docs/NATIVE-IOS-ROADMAP.md), [native API contract](docs/NATIVE-API-CONTRACT.md), and [iPhone test plan](docs/IOS-TEST-PLAN.md).
 
-The native iOS app also includes a Project Freedom-owned GGUF v3 Llama inference path: model inspection, bounded tensor decoding, SentencePiece tokenization, CPU generation, and optional Metal acceleration. Import a compatible GGUF model in **Local Models** to use it. This is an early, device-dependent implementation; physical-iPhone memory, thermal, sustained-generation, and real-model numerical acceptance remain outstanding. The iOS engine currently uses a bounded plain-text transcript rather than model-specific chat templates; the desktop runtime is a separate bounded CPU reference path. See [Native GGUF decoding](docs/NATIVE-GGUF-DECODING.md).
+The native iOS app also includes a Project Freedom-owned GGUF v3 inference path for Llama and compatible Mistral layouts, with a safe renderer for common Llama 3, ChatML, Gemma, and Mistral chat templates, RAM-aware resource guardrails, CPU inference, and optional Metal quantized matrix-vector kernels. Import a compatible GGUF model in **Local Models** to use it. This remains experimental: tokenizer/model-family coverage, Apple GPU parity, and physical-iPhone memory, thermal, and sustained-generation acceptance still require validation. See [Native GGUF decoding](docs/NATIVE-GGUF-DECODING.md) and [iOS memory budgets](docs/IOS-LOCAL-MODEL-MEMORY-BUDGETS.md).
 
 ## Free iPhone-only setup
 
