@@ -26,6 +26,11 @@ const PROTECTED_PATHS = [
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
 
+function matchesProtectedPath(pattern, value) {
+  const flags = pattern.flags.includes("i") ? pattern.flags : pattern.flags + "i";
+  return new RegExp(pattern.source, flags).test(value);
+}
+
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value.trim() || value.startsWith("/") ||
       value.includes("\\") || value.includes("\0") || /[\u0000-\u001f]/.test(value)) return false;
@@ -77,7 +82,7 @@ export function evaluateImprovementProposal(proposal = {}) {
     if (!file || !safeRelativePath(file.path)) {
       return reject("Every changed file must use a safe repository-relative path.");
     }
-    if (PROTECTED_PATHS.some(pattern => pattern.test(file.path.toLowerCase()))) {
+    if (PROTECTED_PATHS.some(pattern => matchesProtectedPath(pattern, file.path))) {
       return reject(`Protected project control cannot be self-modified: ${file.path}`);
     }
     if (!Number.isInteger(file.additions) || file.additions < 0 ||
