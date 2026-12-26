@@ -20,6 +20,31 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Double
+    public let rmsNormEpsilon: Double
+
+    public init(
+        layerCount: Int,
+        contextLength: Int,
+        hiddenSize: Int,
+        intermediateSize: Int,
+        attentionHeads: Int,
+        kvHeads: Int,
+        headDimension: Int,
+        vocabularySize: Int,
+        ropeTheta: Double,
+        rmsNormEpsilon: Double = 1e-5
+    ) {
+        self.layerCount = layerCount
+        self.contextLength = contextLength
+        self.hiddenSize = hiddenSize
+        self.intermediateSize = intermediateSize
+        self.attentionHeads = attentionHeads
+        self.kvHeads = kvHeads
+        self.headDimension = headDimension
+        self.vocabularySize = vocabularySize
+        self.ropeTheta = ropeTheta
+        self.rmsNormEpsilon = rmsNormEpsilon
+    }
 }
 
 public struct GGUFSentencePieceVocabulary: Equatable, Sendable {
@@ -375,7 +400,9 @@ public enum GGUFInspector {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 let ropeTheta = try numericValue(metadata["llama.rope.freq_base"]) ?? 10_000
-                guard ropeTheta.isFinite, ropeTheta > 0 else {
+                let rmsNormEpsilon = try numericValue(metadata["llama.attention.layer_norm_rms_epsilon"]) ?? 1e-5
+                guard ropeTheta.isFinite, ropeTheta > 0,
+                      rmsNormEpsilon.isFinite, rmsNormEpsilon > 0 else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 llama = GGUFLlamaConfiguration(
@@ -387,7 +414,8 @@ public enum GGUFInspector {
                     kvHeads: kvHeads,
                     headDimension: hiddenSize / attentionHeads,
                     vocabularySize: vocabularySize,
-                    ropeTheta: ropeTheta
+                    ropeTheta: ropeTheta,
+                    rmsNormEpsilon: rmsNormEpsilon
                 )
             } else {
                 llama = nil
