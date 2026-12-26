@@ -40,7 +40,7 @@ export function createOwnedGGUFModelAdapter({
   }
   return Object.freeze({
     id: "freedom.owned-gguf-llama",
-    provider: "Project Freedom-owned GGUF Llama engine",
+    provider: "Project Freedom-owned GGUF Llama/Mistral engine",
     owner: "project-freedom",
     execution: "local",
     networkAccess: false,
@@ -120,9 +120,9 @@ export async function createNodeOwnedGGUFModelAdapter({
     bytes: initialBytes, actualSha256: weightsSha256,
     expectedSha256: weightsSha256, maxFileBytes: maxModelBytes
   });
-  if (inspected.architecture !== "llama" || !inspected.modelConfig ||
-      !inspected.tokenizer || typeof inspected.tokenizer.model !== "string") {
-    throw new TypeError("The selected GGUF does not contain a supported Llama model and tokenizer.");
+  if (!["llama", "mistral"].includes(inspected.architecture) || !inspected.modelConfig ||
+      !inspected.tokenizer || inspected.tokenizer.model !== "llama") {
+    throw new TypeError("The selected GGUF does not contain a supported Llama-family model and SentencePiece tokenizer.");
   }
   const manifest = Object.freeze({
     modelId: "gguf-" + weightsSha256.slice(0, 16),
