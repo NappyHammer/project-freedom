@@ -24,6 +24,19 @@ final class DesktopPairingQRPayloadTests: XCTestCase {
         XCTAssertThrowsError(try DesktopPairingQRPayload(url: httpURL))
     }
 
+    func testAcceptsOnlyPrivateIPv4RangesForDesktopPairing() throws {
+        for host in ["10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.1.1"] {
+            let url = try XCTUnwrap(URL(string: "https://\(host):8765/connect#pair=\(session).\(code).\(fingerprint)"))
+            XCTAssertNoThrow(try DesktopPairingQRPayload(url: url), host)
+        }
+        for host in ["172.15.255.254", "172.32.0.1", "169.254.1.1", "127.0.0.1", "192.0.2.1"] {
+            let url = try XCTUnwrap(URL(string: "https://\(host):8765/connect#pair=\(session).\(code).\(fingerprint)"))
+            XCTAssertThrowsError(try DesktopPairingQRPayload(url: url), host) {
+                XCTAssertEqual($0 as? DesktopPairingQRPayloadError, .nonLocalAddress)
+            }
+        }
+    }
+
     func testRejectsWrongPathMissingPinAndMalformedPairingValues() throws {
         let wrongPath = try XCTUnwrap(URL(string: "https://192.168.1.20:8765/other#pair=\(session).\(code).\(fingerprint)"))
         XCTAssertThrowsError(try DesktopPairingQRPayload(url: wrongPath))
