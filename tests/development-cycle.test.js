@@ -64,3 +64,28 @@ test("requires all five stage adapters and a concrete task", async () => {
   await assert.rejects(runDevelopmentCycle({ task: "short", stages: {} }), /concrete development task/);
   await assert.rejects(runDevelopmentCycle({ task: "Improve planning reliability", stages: {} }), /Missing development-cycle stage/);
 });
+
+test("propagates cancellation through the cycle and stops before later stages", async () => {
+  const controller = new AbortController();
+  const { stages, calls } = adapters({
+    diagnose: async ({ signal }) => {
+      calls.push("diagnose");
+      assert.equal(signal, controller.signal);
+      controller.abort();
+      return {
+        ok: true,
+        objective: "Improve multi-step planning reliability.",
+        rationale: "Cancellation is requested while diagnosis is running."
+      };
+    }
+  });
+  const result = await runDevelopmentCycle({
+    task: "Improve multi-step planning reliability",
+    stages,
+    signal: controller.signal
+  });
+  assert.equal(result.status, "cancelled");
+  assert.equal(result.stage, "diagnose");
+  assert.equal(result.applyAuthorized, false);
+  assert.deepEqual(calls, ["inspect", "diagnose"]);
+});

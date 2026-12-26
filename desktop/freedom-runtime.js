@@ -157,7 +157,7 @@ export function createFreedomDesktopRuntime({
       permissions: ["development.patch"],
       description: "Create and edit bounded disposable patch workspaces without modifying the selected project.",
       async checkAvailability() { return { available: true }; },
-      async execute(input) {
+      async execute(input, { signal } = {}) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
             typeof input.operation !== "string") {
           throw new TypeError("A patch workspace operation is required.");
@@ -283,7 +283,7 @@ export function createFreedomDesktopRuntime({
           verify: context => developmentStages.verify({ ...context, sandbox })
         };
         try {
-          const result = await runDevelopmentCycle({ task: input.task, stages });
+          const result = await runDevelopmentCycle({ task: input.task, stages, signal });
           if (result.status !== "reviewable") return result;
           try {
           const record = await learning.append({
@@ -330,6 +330,7 @@ export function createFreedomDesktopRuntime({
       validateOutput(output) {
         return !!output && (
           output.status === "blocked" ||
+          output.status === "cancelled" ||
           (output.status === "reviewable" && output.applyAuthorized === false)
         );
       }

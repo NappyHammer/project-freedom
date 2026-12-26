@@ -9,6 +9,12 @@ function isTestFile(value) {
   return value.split("/").some(part => ["test", "tests", "__tests__", "spec"].includes(part)) ||
     value.endsWith(".test.js") || value.endsWith(".spec.js");
 }
+function throwIfCancelled(signal) {
+  if (!signal?.aborted) return;
+  const error = new Error("Development cycle was cancelled.");
+  error.name = "AbortError";
+  throw error;
+}
 function parseObject(value, label) {
   if (typeof value !== "string" || !value.trim() || value.length > 262144) throw new TypeError(label + " output is invalid.");
   const result = JSON.parse(value.trim());
@@ -36,10 +42,12 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
     if (current) await current.workspace.close();
   }
   async function generate(prompt, signal, label) {
+    throwIfCancelled(signal);
     const result = await models.generate(
       { task: "text.generate", prompt },
       { preferredExecution: ["local", "user-hosted"], independenceMode, maxOutputTokens: 1024, signal }
     );
+    throwIfCancelled(signal);
     return parseObject(result?.text, label);
   }
 
@@ -57,13 +65,17 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
     },
 
     async inspect({ signal } = {}) {
+      throwIfCancelled(signal);
       if (session) return { ok: false, reason: "A development workspace is already active." };
       const inventory = await inspectProject(projectDirectory);
+      throwIfCancelled(signal);
       const workspace = await createIsolatedPatchWorkspace(projectDirectory);
       try {
+        throwIfCancelled(signal);
         const candidates = inventory.files.filter(file => file.extension === ".js" && isTestFile(file.path));
         const tests = [];
         for (const file of candidates) {
+          throwIfCancelled(signal);
           try { await workspace.readFile(file.path); tests.push(file.path); } catch {}
           if (tests.length >= 80) break;
         }
@@ -72,6 +84,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         if (!tests.length) {
           profile = "node-check";
           for (const file of inventory.files.filter(item => EXTENSIONS.has(item.extension) && !isTestFile(item.path))) {
+            throwIfCancelled(signal);
             try { await workspace.readFile(file.path); verificationFiles = [file.path]; break; } catch {}
           }
           if (!verificationFiles.length) {
@@ -86,6 +99,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         }
         const sourceExcerpts = [];
         for (const file of inventory.files.filter(item => EXTENSIONS.has(item.extension) && !isTestFile(item.path) && item.bytes <= 131072)) {
+          throwIfCancelled(signal);
           if (sourceExcerpts.length >= 4) break;
           try {
             const source = await workspace.readFile(file.path);
@@ -112,6 +126,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
     },
 
     async diagnose({ task, inspect, signal } = {}) {
+      throwIfCancelled(signal);
       if (!session || inspect?.workspaceId !== session.workspace.id) return { ok: false, reason: "Workspace is no longer active." };
       const prompt = [
         "Diagnose one narrow, testable improvement.",
@@ -134,6 +149,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
     },
 
     async propose({ task, inspect, diagnose, signal } = {}) {
+      throwIfCancelled(signal);
       if (!session || inspect?.workspaceId !== session.workspace.id) return { ok: false, reason: "Workspace is no longer active." };
       const prompt = [
         "Propose the smallest complete patch for the diagnosis.",
@@ -148,6 +164,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       const data = await generate(prompt, signal, "Patch proposal");
       if (!Array.isArray(data.changes) || data.changes.length < 1 || data.changes.length > 12) return { ok: false, reason: "The model must return between 1 and 12 file changes." };
       for (const change of data.changes) {
+        throwIfCancelled(signal);
         if (!change || typeof change.path !== "string" || typeof change.content !== "string" ||
             ![".js", ".md"].includes(path.extname(change.path).toLowerCase()) ||
             change.path.split("/").some(part => !part || part.startsWith("-"))) {
@@ -166,6 +183,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
     },
 
     async verify({ inspect, sandbox: activeSandbox, signal } = {}) {
+      throwIfCancelled(signal);
       if (!session || inspect?.workspaceId !== session.workspace.id) return { ok: false, reason: "Workspace is no longer active." };
       const changes = await session.workspace.listChanges();
       const newTests = changes.filter(change => isTestFile(change.path)).map(change => change.path);
@@ -181,6 +199,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         const changed = changes.filter(change => EXTENSIONS.has(path.extname(change.path).toLowerCase()) && !isTestFile(change.path)).map(change => change.path);
         const files = [...new Set(changed.length ? changed : session.verificationFiles)];
         for (const file of files) {
+          throwIfCancelled(signal);
           const result = await runWorkspaceVerification({ workspace: session.workspace, sandbox: runner, profile: "node-check", files: [file], timeoutMs: 60000, signal });
           if (!result.ok) return { ok: false, reason: "Candidate JavaScript syntax verification failed in the OS sandbox." };
         }
@@ -191,7 +210,8 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
         : { ok: false, reason: "No candidate verification checks were available." };
     },
 
-    async measure({ inspect, verify } = {}) {
+    async measure({ inspect, verify, signal } = {}) {
+      throwIfCancelled(signal);
       if (!session || inspect?.workspaceId !== session.workspace.id || verify?.ok !== true) return { ok: false, reason: "Passing candidate verification is required." };
       return {
         ok: true,

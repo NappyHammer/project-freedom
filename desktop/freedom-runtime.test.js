@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
@@ -520,5 +521,71 @@ test("development cycle stays unavailable when its sandbox or trusted stages are
     assert.ok(capability);
     assert.equal(capability.available, false);
     assert.match(capability.reason, /five trusted stage adapters and an OS-level sandbox/i);
+  });
+});
+
+test("client disconnect cancels a running self-improvement stage", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-cycle-cancel-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(path.join(project, "tests"));
+  await writeFile(path.join(project, "tests", "sample.test.js"), "test('sample', () => {});");
+
+  let stageSignal;
+  let observedAbort = false;
+  const developmentStages = {
+    async checkAvailability() { return { available: true }; },
+    async inspect({ signal }) {
+      stageSignal = signal;
+      return new Promise((resolve, reject) => {
+        const cancel = () => {
+          observedAbort = true;
+          const error = new Error("cancelled");
+          error.name = "AbortError";
+          reject(error);
+        };
+        if (signal.aborted) cancel();
+        else signal.addEventListener("abort", cancel, { once: true });
+      });
+    },
+    async diagnose() { throw new Error("Must not reach diagnosis after cancellation."); },
+    async propose() { throw new Error("Must not reach proposal after cancellation."); },
+    async verify() { throw new Error("Must not reach verification after cancellation."); },
+    async measure() { throw new Error("Must not reach measurement after cancellation."); },
+    async cleanup() {}
+  };
+  await withRuntime({
+    projectDirectory: project,
+    developmentStages,
+    sandbox: { isolation: "os-sandbox", async run() {
+      return { exitCode: 0, timedOut: false, stdout: "", stderr: "" };
+    } },
+    grantedPermissions: ["development.cycle"]
+  }, async ({ runtime, base }) => {
+    const clientRequest = httpRequest(base + "/v1/tasks", {
+      method: "POST",
+      headers: auth(runtime)
+    });
+    const responsePromise = new Promise((resolve, reject) => {
+      clientRequest.once("response", resolve);
+      clientRequest.once("error", reject);
+    });
+    clientRequest.end(JSON.stringify({ plan: [{
+      id: "cycle",
+      capabilityId: "development.improvement.cycle",
+      task: "development.cycle.run",
+      input: { task: "Improve the reliability of the project runtime" }
+    }] }));
+    const deadline = Date.now() + 3000;
+    while (!stageSignal && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.ok(stageSignal, "development stage did not receive a cancellation signal");
+    clientRequest.destroy();
+    await assert.rejects(responsePromise);
+    const abortDeadline = Date.now() + 3000;
+    while (!observedAbort && Date.now() < abortDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(observedAbort, true);
   });
 });

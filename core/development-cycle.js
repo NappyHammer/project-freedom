@@ -10,7 +10,7 @@ const STAGES = ["inspect", "diagnose", "propose", "verify", "measure"];
  * merge pull requests, or deploy. Its only successful terminal state is a
  * reviewable proposal backed by verification and baseline measurements.
  */
-export async function runDevelopmentCycle({ task, stages } = {}) {
+export async function runDevelopmentCycle({ task, stages, signal } = {}) {
   if (typeof task !== "string" || task.trim().length < 8) {
     throw new TypeError("A concrete development task is required.");
   }
@@ -29,16 +29,30 @@ export async function runDevelopmentCycle({ task, stages } = {}) {
     audit.push({ stage, status, detail });
   };
 
+  const cancelled = stage => {
+    record(stage, "cancelled", "The development cycle was cancelled; no proposal was returned.");
+    return {
+      status: "cancelled",
+      stage,
+      reason: "Development cycle was cancelled.",
+      applyAuthorized: false,
+      audit
+    };
+  };
+
   for (const stage of STAGES) {
+    if (signal?.aborted) return cancelled(stage);
     let result;
     try {
-      const context = { task, audit: audit.map(entry => ({ ...entry })), ...outputs };
+      const context = { task, signal, audit: audit.map(entry => ({ ...entry })), ...outputs };
       result = await stages[stage](context);
-    } catch {
+    } catch (error) {
+      if (signal?.aborted || error?.name === "AbortError") return cancelled(stage);
       record(stage, "failed", "Stage adapter threw an error; sensitive error details were not retained.");
       return { status: "blocked", stage, reason: "A development-cycle stage failed.", audit };
     }
 
+    if (signal?.aborted) return cancelled(stage);
     if (!result || result.ok !== true) {
       record(stage, "blocked", typeof result?.reason === "string"
         ? result.reason.slice(0, 240)
