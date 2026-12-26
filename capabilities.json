@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T03:34:08.897Z",
+  "updatedAt": "2026-12-26T03:35:29.654Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -46,8 +46,7 @@
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
-        "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets. After those files are cached, offline startup depends on browser storage availability and GPU support.",
-        "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets; after those files are cached, offline inference depends on browser storage and WebGPU support."
+        "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets. After those files are cached, offline startup depends on browser storage availability and GPU support."
       ]
     },
     {
