@@ -94,7 +94,10 @@ private struct ConversationView: View {
                                 Label("Explore", systemImage: "square.grid.2x2")
                             }
                             NavigationLink {
-                                DesktopPairingView()
+                                DesktopPairingView { device in
+                                    pairedDesktops.removeAll { $0.id == device.id }
+                                    pairedDesktops.insert(device, at: 0)
+                                }
                             } label: {
                                 Label("Connect desktop", systemImage: "desktopcomputer")
                             }
@@ -764,9 +767,7 @@ private struct ConversationView: View {
             return
         }
         if isLocalOnlyMode && !usePocketPalForChat {
-            let devices = (try? await pairedDeviceStore.list()) ?? pairedDesktops
-            pairedDesktops = devices
-            guard devices.contains(where: { $0.scopes.contains("chat.use") }) else {
+            guard pairedDesktops.contains(where: { $0.scopes.contains("chat.use") }) else {
                 errorMessage = "Connect your Project Freedom desktop from the app menu first. Local chat runs on your own paired computer; no hosted AI or outside agent is used."
                 return
             }
