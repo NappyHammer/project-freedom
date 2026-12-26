@@ -1,6 +1,10 @@
 name: Cancel stale native iOS builds
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cancel-stale-ios-builds.yml"
   workflow_run:
     workflows: ["Native iOS build"]
     types: [completed]
