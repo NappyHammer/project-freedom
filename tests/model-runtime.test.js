@@ -144,7 +144,11 @@ test("independence mode rejects third-party local and user-hosted runtimes", asy
   const registry = new ModelRuntimeRegistry()
     .register(adapter("local.webgpu", "local"))
     .register(adapter("home.llamacpp", "user-hosted"));
-  const result = await registry.resolve({ task: "chat", independenceMode: true });
+  const result = await registry.resolve({
+    task: "chat",
+    independenceMode: true,
+    preferredExecution: ["local", "user-hosted"]
+  });
   assert.equal(result.available, false);
   assert.match(result.reason, /Project Freedom-owned local model runtime/);
   assert.equal(result.diagnostics.length, 2);
