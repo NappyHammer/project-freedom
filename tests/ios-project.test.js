@@ -132,7 +132,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   const localPocketPalHistory = app.slice(app.indexOf('private func loadLocalChatHistoryIfNeeded()'), app.indexOf('private func loadHistory()'));
   assert.match(localPocketPalHistory, /localConversationStore\.loadConversations\(\)/);
   assert.match(localPocketPalHistory, /localConversationStore\.createConversation\(\)/);
-  assert.match(app, /if usePocketPalForChat, let conversationID = selectedLocalConversationID/);
+  assert.match(sendMessage, /else if usePocketPalForChat \\{/);
   assert.match(app, /if \(usePocketPalForChat \|\| useBuiltInLocalModel\),\s*let conversationID = selectedLocalConversationID/);
   assert.match(sendMessage, /let useBuiltInLocalModel = isLocalOnlyMode && !usePocketPalForChat/);
   assert.match(sendMessage, /localModelSession\.generate\(messages: messages\)/);
