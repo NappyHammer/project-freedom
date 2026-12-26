@@ -70,7 +70,7 @@ private struct TinyGGUFBuilder {
         integerMetadata("tokenizer.ggml.eos_token_id", 2)
         booleanMetadata("tokenizer.ggml.add_bos_token", true)
         integerMetadata("llama.block_count", 1)
-        integerMetadata("llama.context_length", 8)
+        integerMetadata("llama.context_length", contextLength)
         integerMetadata("llama.embedding_length", 4)
         integerMetadata("llama.feed_forward_length", 8)
         integerMetadata("llama.attention.head_count", 2)
@@ -97,7 +97,10 @@ private struct TinyGGUFBuilder {
 }
 
 final class FreedomLocalLlamaEngineTests: XCTestCase {
-    private func tinyModelData(includeOutput: Bool = true) -> Data {
+    private func tinyModelData(
+        contextLength: UInt32 = 8,
+        includeOutput: Bool = true
+    ) -> Data {
         var builder = TinyGGUFBuilder()
         builder.tensor("token_embd.weight", shape: [4, 4], values: [
             0, 0, 0, 0,
@@ -184,6 +187,39 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         )
         _ = try await engine.load(manifest: manifest, from: vault)
         let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 1)
+        XCTAssertEqual(generated, "hello")
+    }
+
+    func testPromptCanFillEntireContextWhenOneOutputTokenIsRequested() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData(contextLength: 8).write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 128
+        )
+        _ = try await engine.load(manifest: manifest, from: vault)
+
+        // BOS plus seven prompt tokens exactly fills the eight-token context.
+        // The next-token logits are already available; no ninth KV slot is needed.
+        let generated = try await engine.generate(
+            prompt: "hello hello hello hello hello hello hello",
+            maximumNewTokens: 1
+        )
         XCTAssertEqual(generated, "hello")
     }
 

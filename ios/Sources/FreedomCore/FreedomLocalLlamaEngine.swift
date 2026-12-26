@@ -180,7 +180,7 @@ public actor FreedomLocalLlamaEngine {
         }
         let promptTokens = try tokenizer.encode(prompt)
         guard !promptTokens.isEmpty,
-              promptTokens.count < transformer.configuration.contextLength else {
+              promptTokens.count <= transformer.configuration.contextLength else {
             throw FreedomLlamaError.invalidPosition
         }
 
