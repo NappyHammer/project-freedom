@@ -294,7 +294,7 @@ export function createFreedomDesktopRuntime({
           }
         }
         if (!stagesReady || !sandboxReady) {
-          return { available: false, reason: "All five trusted stage adapters and an available OS-level sandbox adapter are required." };
+          return { available: false, reason: "All five trusted stage adapters and an OS-level sandbox adapter are required, and the configured sandbox must be available." };
         }
         if (typeof developmentStages.checkAvailability === "function") {
           return developmentStages.checkAvailability();
