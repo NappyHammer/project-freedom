@@ -54,6 +54,10 @@ test("known incomplete capabilities are not labelled fully local or hosted", () 
   assert.equal(byId["autonomous-code-generation"].status, "limited");
   assert.equal(byId["email-calendar-files"].status, "planned");
   assert.equal(byId["native-iphone-actions"].status, "limited");
+  assert.ok(byId["native-iphone-actions"].evidence.includes("ios/App/LocalMediaView.swift"));
+  assert.match(byId["native-iphone-actions"].runtime, /Photos & PDFs/);
+  assert.match(byId["native-iphone-actions"].limits.join(" "), /20 MB.*100-page.*100,000-character/s);
+  assert.match(byId["text-file-attachments"].limits.join(" "), /native iOS app has a separate local-only Photos\/PDF screen/);
   assert.equal(byId["local-image-generation"].status, "optional");
 });
 
