@@ -3,12 +3,9 @@ import UniformTypeIdentifiers
 import FreedomCore
 
 struct LocalModelsView: View {
-    @State private var vault: LocalModelVault?
-    @State private var localEngine: FreedomLocalLlamaEngine?
-    @State private var activeModelID: String?
+    @ObservedObject var session: LocalModelSession
     @State private var localPrompt = ""
     @State private var localResponse: String?
-    @State private var models: [LocalModelManifest] = []
     @State private var modelDetails: [String: String] = [:]
     @State private var licenseIdentifier = ""
     @State private var isImporting = false
@@ -35,7 +32,7 @@ struct LocalModelsView: View {
                 } label: {
                     Label("Import GGUF model", systemImage: "square.and.arrow.down")
                 }
-                .disabled(isWorking || vault == nil ||
+                .disabled(isWorking ||
                           licenseIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
                 Text("Import")
@@ -44,14 +41,14 @@ struct LocalModelsView: View {
             }
 
             Section("On-device model files") {
-                if models.isEmpty {
+                if session.models.isEmpty {
                     ContentUnavailableView(
                         "No models imported",
                         systemImage: "shippingbox",
                         description: Text("Import a GGUF file to keep a verified local copy on this device.")
                     )
                 } else {
-                    ForEach(models, id: \.modelId) { model in
+                    ForEach(session.models, id: \.modelId) { model in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(model.fileName).font(.headline)
                             Text(ByteCountFormatter.string(fromByteCount: model.byteCount, countStyle: .file))
@@ -74,7 +71,7 @@ struct LocalModelsView: View {
                                 }
                                 .font(.caption)
                                 .disabled(isWorking)
-                                if activeModelID == model.modelId {
+                                if session.activeModelID == model.modelId {
                                     Button("Unload") {
                                         Task { await unloadModel() }
                                     }
@@ -93,7 +90,7 @@ struct LocalModelsView: View {
                                 }
                                 .font(.caption)
                             }
-                            if activeModelID == model.modelId {
+                            if session.activeModelID == model.modelId {
                                 VStack(alignment: .leading, spacing: 8) {
                                     TextField("Ask this on-device model", text: $localPrompt, axis: .vertical)
                                         .lineLimit(2...4)
@@ -181,9 +178,7 @@ struct LocalModelsView: View {
     @MainActor
     private func prepareVault() async {
         do {
-            let store = try LocalModelVault()
-            vault = store
-            models = try await store.listModels()
+            try await session.prepare()
         } catch {
             errorMessage = "Could not open local model storage: \(error.localizedDescription)"
         }
@@ -191,15 +186,14 @@ struct LocalModelsView: View {
 
     @MainActor
     private func importModel(from url: URL) async {
-        guard let vault, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         do {
-            let manifest = try await vault.importGGUF(
+            let manifest = try await session.importModel(
                 from: url,
                 licenseIdentifier: licenseIdentifier
             )
-            models = try await vault.listModels()
             licenseIdentifier = ""
             statusMessage = "Imported \(manifest.fileName). Its SHA-256 fingerprint was calculated locally."
         } catch {
@@ -209,54 +203,36 @@ struct LocalModelsView: View {
 
     @MainActor
     private func loadModel(_ model: LocalModelManifest) async {
-        guard let vault, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         do {
-            let engine: FreedomLocalLlamaEngine
-            if let existing = localEngine {
-                engine = existing
-            } else {
-                engine = try FreedomLocalLlamaEngine()
-            }
-            if let activeModelID, activeModelID != model.modelId {
-                await engine.unload()
-                self.activeModelID = nil
-                localResponse = nil
-            }
-            let info = try await engine.load(manifest: model, from: vault)
-            localEngine = engine
-            activeModelID = model.modelId
+            let info = try await session.loadModel(model)
             localResponse = nil
             modelDetails[model.modelId] = "Ready · \(info.tensorCount) tensors · \(info.decodedWeightElements) decoded weights · local inference"
             statusMessage = "Loaded \(model.fileName) for experimental on-device generation."
         } catch {
-            if let localEngine, !(await localEngine.isLoaded) {
-                activeModelID = nil
-            }
             errorMessage = "Could not load this model for local inference: \(error.localizedDescription)"
         }
     }
 
     @MainActor
     private func unloadModel() async {
-        guard let localEngine, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
-        await localEngine.unload()
-        self.localEngine = nil
-        activeModelID = nil
+        await session.unloadModel()
         localResponse = nil
         statusMessage = "The local model was unloaded and its inference state released."
     }
 
     @MainActor
     private func generateLocalResponse() async {
-        guard let localEngine, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         do {
-            localResponse = try await localEngine.generate(prompt: localPrompt, maximumNewTokens: 96)
+            localResponse = try await session.generate(prompt: localPrompt, maximumNewTokens: 96)
         } catch {
             errorMessage = "Local generation failed: \(error.localizedDescription)"
         }
@@ -264,14 +240,11 @@ struct LocalModelsView: View {
 
     @MainActor
     private func inspectModel(_ model: LocalModelManifest) async {
-        guard let vault, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         do {
-            let verifiedURL = try await vault.modelFileURL(for: model)
-            let inspection = try await Task.detached(priority: .utility) {
-                try GGUFInspector.inspect(fileURL: verifiedURL)
-            }.value
+            let inspection = try await session.inspectModel(model)
             if let llama = inspection.llama {
                 modelDetails[model.modelId] = "Llama · \(llama.layerCount) layers · \(llama.vocabularySize) tokens · \(llama.contextLength) context"
             } else {
@@ -284,18 +257,14 @@ struct LocalModelsView: View {
 
     @MainActor
     private func deleteModel(_ model: LocalModelManifest) async {
-        guard let vault, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         do {
-            try await vault.removeModel(model)
-            if activeModelID == model.modelId {
-                await localEngine?.unload()
-                localEngine = nil
-                activeModelID = nil
+            try await session.deleteModel(model)
+            if session.activeModelID != model.modelId {
                 localResponse = nil
             }
-            models = try await vault.listModels()
             statusMessage = "The app's local model copy was deleted."
         } catch {
             errorMessage = "Could not delete this model: \(error.localizedDescription)"
