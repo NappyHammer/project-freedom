@@ -96,7 +96,8 @@
       $("session-id").textContent=result.sessionId;$("pairing-code").textContent=result.code;
       $("session-expiry").textContent="Expires "+new Date(result.expiresAt).toLocaleTimeString()+". Use this code once.";
       const addresses = Array.isArray(window.freedomDesktopConnectAddresses) ? window.freedomDesktopConnectAddresses : [];
-      const host = addresses.find(value => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) || addresses[0];
+      const ipv4 = addresses.filter(value => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value));
+      const host = ipv4.find(value => /^192\.168\./.test(value) || /^10\./.test(value) || /^172\.(?:1[6-9]|2\d|3[01])\./.test(value)) || ipv4[0] || addresses[0];
       const qrRoot = $("pairing-qr");
       qrRoot.replaceChildren();
       $("pairing-url").textContent = "";
