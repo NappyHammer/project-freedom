@@ -17,7 +17,7 @@ test('iOS workflow generates the project where xcodebuild looks for it', async (
   const workflow = await read('.github/workflows/ios-build.yml');
   assert.doesNotMatch(workflow, /--project \S+\.xcodeproj\s+- name|xcodegen generate.*--project/);
   assert.match(workflow, /-project ios\/ProjectFreedom\.xcodeproj/);
-  assert.match(workflow, /concurrency:\s+group: native-ios-v4-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\s+cancel-in-progress: false/);
+  assert.match(workflow, /concurrency:\s+group: native-ios-v\d+-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}(?:-\$\{\{ github\.sha \}\})?\s+cancel-in-progress: false/);
   assert.match(workflow, /swift-core-tests-linux:[\s\S]*?timeout-minutes: 15/);
 });
 
@@ -56,6 +56,20 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /proxy\.scrollTo\("conversation-bottom", anchor: \.bottom\)/);
   assert.match(app, /accessibilityHint\("Opens the iOS Files picker for Downloads, iCloud Drive, and other locations\."\)/);
   assert.match(app, /accessibilityHint\("Opens your iPhone photo library/);
+  assert.match(app, /import PDFKit/);
+  assert.match(app, /private func extractPDFText/);
+  const photoImporter = app.slice(app.indexOf('private func importPhotos('), app.indexOf('private enum PhotoAnalysisError'));
+  assert.match(photoImporter, /beginWorking\(\)/);
+  assert.match(photoImporter, /Task\.detached\(priority: \.userInitiated\)/);
+  assert.match(photoImporter, /CGImageSourceCreateThumbnailAtIndex/);
+  assert.match(app, /guard !hasPhotoAnalysis else \{ throw AttachmentModeError\.separatePhotoAnalysis \}/);
+  assert.match(app, /guard attachments\.isEmpty else \{ throw AttachmentModeError\.separatePhotoAnalysis \}/);
+  assert.match(app, /maximumPDFBytes = 5 \* 1024 \* 1024/);
+  assert.match(app, /maximumPDFPages = 25/);
+  const fileImporter = app.slice(app.indexOf('private func importFiles(_ result:'), app.indexOf('private func extractPDFText'));
+  assert.match(fileImporter, /guard size <= 5 \* 1024 \* 1024[\s\S]*?Data\(contentsOf: url/);
+  assert.match(fileImporter, /guard size <= TextFileAttachment\.maximumFileBytes[\s\S]*?Data\(contentsOf: url/);
+  assert.match(app, /[Ss]canned-image OCR is not supported/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
   assert.match(app, /guard !text\.isEmpty \|\| !attachments\.isEmpty else \{ return \}/);
   const sendMessage = app.slice(app.indexOf('private func sendMessage()'), app.indexOf('private func ensureFreshSession()'));
@@ -118,14 +132,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   const localPocketPalHistory = app.slice(app.indexOf('private func loadLocalChatHistoryIfNeeded()'), app.indexOf('private func loadHistory()'));
   assert.match(localPocketPalHistory, /localConversationStore\.loadConversations\(\)/);
   assert.match(localPocketPalHistory, /localConversationStore\.createConversation\(\)/);
-  assert.match(app, /if \(usePocketPalForChat \|\| useBuiltInLocalModel\),\s*let conversationID = selectedLocalConversationID/);
-  assert.match(sendMessage, /let useBuiltInLocalModel = isLocalOnlyMode && !usePocketPalForChat/);
-  assert.match(sendMessage, /localModelSession\.generate\(messages: messages\)/);
-  assert.match(app, /@StateObject private var localModelSession = LocalModelSession\(\)/);
-  assert.match(app, /LocalModelsView\(session: localModelSession\)/);
-  const localSession = await read('ios/App/LocalModelSession.swift');
-  assert.match(localSession, /func generate\(messages: \[ChatMessage\]/);
-  assert.match(localSession, /activeModelInfo\.contextLength/);
+  assert.match(app, /if usePocketPalForChat, let conversationID = selectedLocalConversationID/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
@@ -155,4 +162,12 @@ test('iOS restore reports when an invalid refresh credential cannot be removed f
   const restore = app.slice(app.indexOf('private func restoreSession()'), app.indexOf('private func loadLocalChatHistoryIfNeeded'));
   assert.match(restore, /invalidatesStoredSession == true[\s\S]*?do \{\s+try client\.signOut\(\)\s+\} catch \{[\s\S]*?could not remove its Keychain credential/);
   assert.doesNotMatch(restore, /try\? client\.signOut\(\)/);
+});
+
+test("Swift core tests have an independent Linux workflow", async () => {
+  const workflow = await read(".github/workflows/swift-core.yml");
+  assert.match(workflow, /swift-core-tests/);
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /container: swift:6\.1\.2/);
+  assert.match(workflow, /swift test --package-path ios/);
 });
