@@ -13,11 +13,11 @@ function validImage(value) {
 
 function validRelativePath(value) {
   if (typeof value !== "string" || !value || value.startsWith("/") ||
-      value.includes("\\") || value.includes("\0") || /[\\u0000-\\u001f]/.test(value)) return false;
+      value.includes("\\") || value.includes("\0") || /[\u0000-\u001f]/.test(value)) return false;
   return value.split("/").every(part =>
     part && part !== "." && part !== ".." && !part.startsWith("-") && !part.includes(":") &&
     !/[. ]$/.test(part) &&
-    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
   );
 }
 
@@ -209,7 +209,7 @@ export function createDockerSandboxAdapter({
       const workspaceRoot = await fs.realpath(request.cwd);
       const canonicalStat = await fs.stat(workspaceRoot);
       if (!path.isAbsolute(workspaceRoot) || !canonicalStat.isDirectory() ||
-          workspaceRoot.includes(",") || /[\\r\\n]/.test(workspaceRoot)) {
+          workspaceRoot.includes(",") || /[\r\n]/.test(workspaceRoot)) {
         throw new TypeError("Sandbox workspace path cannot be safely mounted by Docker.");
       }
 
