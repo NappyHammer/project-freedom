@@ -258,7 +258,11 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
 
         self.embeddings = try loadEmbedding("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
         self.outputNorm = try load("output_norm.weight", shape: [c.hiddenSize])
-        self.output = try loadMatrix("output.weight", shape: [c.vocabularySize, c.hiddenSize])
+        if weights["output.weight"] != nil || quantizedTensors["output.weight"] != nil {
+            self.output = try loadMatrix("output.weight", shape: [c.vocabularySize, c.hiddenSize])
+        } else {
+            self.output = try loadMatrix("token_embd.weight", shape: [c.vocabularySize, c.hiddenSize])
+        }
 
         var prepared: [LayerWeights] = []
         prepared.reserveCapacity(c.layerCount)

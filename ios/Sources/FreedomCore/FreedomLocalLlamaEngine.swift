@@ -80,6 +80,11 @@ public actor FreedomLocalLlamaEngine {
 
         for (name, shape) in plan {
             guard let descriptor = descriptors[name] else {
+                // Tied Llama embeddings may omit output.weight; the transformer
+                // reuses token_embd.weight for the logits projection in that case.
+                if name == "output.weight", descriptors["token_embd.weight"] != nil {
+                    continue
+                }
                 throw FreedomLocalInferenceError.missingTensor(name)
             }
             guard descriptor.dimensions.reversed().elementsEqual(shape) else {

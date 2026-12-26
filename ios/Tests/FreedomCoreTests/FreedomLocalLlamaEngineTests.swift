@@ -97,7 +97,7 @@ private struct TinyGGUFBuilder {
 }
 
 final class FreedomLocalLlamaEngineTests: XCTestCase {
-    private func tinyModelData() -> Data {
+    private func tinyModelData(includeOutput: Bool = true) -> Data {
         var builder = TinyGGUFBuilder()
         builder.tensor("token_embd.weight", shape: [4, 4], values: [
             0, 0, 0, 0,
@@ -106,12 +106,14 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
             1, 0, 0, 0
         ])
         builder.tensor("output_norm.weight", shape: [4], values: [1, 1, 1, 1])
-        builder.tensor("output.weight", shape: [4, 4], values: [
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            1, 0, 0, 0
-        ])
+        if includeOutput {
+            builder.tensor("output.weight", shape: [4, 4], values: [
+                0, 0, 0, 0,
+                0, 0, 0, 0,
+                0, 0, 0, 0,
+                1, 0, 0, 0
+            ])
+        }
         builder.tensor("blk.0.attn_norm.weight", shape: [4], values: [1, 1, 1, 1])
         builder.tensor("blk.0.attn_q.weight", shape: [4, 4], values: Array(repeating: 0, count: 16))
         builder.tensor("blk.0.attn_k.weight", shape: [2, 4], values: Array(repeating: 0, count: 8))
@@ -124,6 +126,36 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         return builder.build()
     }
 
+
+
+    func testSupportsTiedEmbeddingOutputWhenOutputTensorIsAbsent() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData(includeOutput: false).write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        let info = try await engine.load(manifest: manifest, from: vault)
+        XCTAssertEqual(info.tensorCount, 11)
+        XCTAssertEqual(info.decodedWeightElements, 172)
+        let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 2)
+        XCTAssertEqual(generated, "hellohello")
+    }
 
     func testFinalRequestedTokenDoesNotRequireAnotherKVCacheSlot() async throws {
         let fileManager = FileManager.default
