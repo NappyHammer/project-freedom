@@ -61,6 +61,8 @@ test("registry explicitly preserves free-tier and provider limitations", () => {
   const text = JSON.stringify(registry).toLowerCase();
   assert.match(text, /free inference quota/);
   assert.match(text, /no paid fallback/);
-  assert.match(text, /provider content rules/);
+  assert.match(text, /provider-side moderation/);
+  assert.match(text, /disabled by default/);
+  assert.match(text, /not project freedom's own content policy/);
   assert.match(text, /not native continuous frame-by-frame ai video/);
 });

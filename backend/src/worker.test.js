@@ -1884,18 +1884,24 @@ test("Firebase-authenticated cloud agent chat stores private history per user", 
     assert.equal(chat.data.reply, "Hello from Project Freedom's cloud agent.");
     assert.equal(chat.data.model, "@cf/zai-org/glm-4.7-flash");
 
-    const image = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+    let hostedImageCalls = 0;
+    const originalAI = env.AI;
+    env.AI = { async run(...args) { hostedImageCalls++; return originalAI.run(...args); } };
+    const noOptIn = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+    assert.equal(noOptIn.response.status, 400);
+    assert.equal(hostedImageCalls, 0);
+    const image = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest", allowHostedProvider: true } });
     assert.equal(image.response.status, 200);
     assert.equal(image.data.model, "@cf/black-forest-labs/flux-1-schnell");
     assert.equal(image.data.dataUri, "data:image/jpeg;base64,aGVsbG8=");
     for (let index = 0; index < 4; index++) {
-      const additional = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+      const additional = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest", allowHostedProvider: true } });
       assert.equal(additional.response.status, 200);
     }
-    const rateLimited = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest" } });
+    const rateLimited = await call("/agent/image", { method: "POST", body: { prompt: "A red fox in a snowy forest", allowHostedProvider: true } });
     assert.equal(rateLimited.response.status, 429);
 
-    const invalidImage = await call("/agent/image", { method: "POST", body: { prompt: "x" } });
+    const invalidImage = await call("/agent/image", { method: "POST", body: { prompt: "x", allowHostedProvider: true } });
     assert.equal(invalidImage.response.status, 400);
 
     const history = await call("/agent/history");

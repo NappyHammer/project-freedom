@@ -1736,7 +1736,9 @@ const comfyEndpointInput = document.querySelector("#comfy-image-endpoint");
 const comfyCheckpointInput = document.querySelector("#comfy-image-checkpoint");
 const comfySaveButton = document.querySelector("#comfy-image-save");
 const comfyEnabledInput = document.querySelector("#comfy-image-enabled");
+const hostedImageEnabledInput = document.querySelector("#hosted-image-enabled");
 const COMFY_SETTINGS_KEY = "freedom-comfy-image-settings";
+const HOSTED_IMAGE_OPT_IN_KEY = "freedom-hosted-image-opt-in";
 
 function readComfySettings() {
   try {
@@ -1747,6 +1749,28 @@ function readComfySettings() {
       checkpoint: typeof saved.checkpoint === "string" ? saved.checkpoint : ""
     };
   } catch { return { enabled: false, endpoint: "", checkpoint: "" }; }
+}
+
+function readHostedImageOptIn() {
+  try { return localStorage.getItem(HOSTED_IMAGE_OPT_IN_KEY) === "true"; }
+  catch { return false; }
+}
+
+function saveHostedImageOptIn(enabled) {
+  try { localStorage.setItem(HOSTED_IMAGE_OPT_IN_KEY, enabled === true ? "true" : "false"); }
+  catch { throw new Error("This browser could not save the hosted-image opt-in setting."); }
+}
+
+async function generateProjectImage(prompt) {
+  const localSettings = readComfySettings();
+  if (localSettings.enabled) return generateWithComfy(prompt, localSettings);
+  if (readHostedImageOptIn()) {
+    return freedomWorkerRequest("/agent/image", {
+      method: "POST",
+      body: { prompt, allowHostedProvider: true }
+    });
+  }
+  throw new Error("No image backend is enabled. Project Freedom's integrated local image engine is still in development. Connect a local image engine or explicitly enable hosted Cloudflare FLUX below; no prompt was sent.");
 }
 
 function saveComfySettings() {
@@ -1824,6 +1848,18 @@ async function generateWithComfy(prompt, settings) {
 
 const initialComfySettings = readComfySettings();
 if (comfyEnabledInput) comfyEnabledInput.checked = initialComfySettings.enabled;
+if (hostedImageEnabledInput) hostedImageEnabledInput.checked = readHostedImageOptIn();
+hostedImageEnabledInput?.addEventListener("change", () => {
+  try {
+    saveHostedImageOptIn(hostedImageEnabledInput.checked);
+    if (imageGenerationStatus) imageGenerationStatus.textContent = hostedImageEnabledInput.checked
+      ? "Hosted Cloudflare image generation is enabled. Prompts are sent to Cloudflare and subject to its provider-side moderation."
+      : "Hosted image generation is disabled. No prompt will be sent to Cloudflare.";
+  } catch (error) {
+    hostedImageEnabledInput.checked = false;
+    if (imageGenerationStatus) imageGenerationStatus.textContent = error.message;
+  }
+});
 if (comfyEndpointInput) comfyEndpointInput.value = initialComfySettings.endpoint;
 if (comfyCheckpointInput) comfyCheckpointInput.value = initialComfySettings.checkpoint;
 comfySaveButton?.addEventListener("click", () => {
@@ -1845,10 +1881,7 @@ imageGenerationForm?.addEventListener("submit", async event => {
   if (imageGenerationButton) imageGenerationButton.disabled = true;
   if (imageGenerationStatus) imageGenerationStatus.textContent = "Generating your image… This can take a little while.";
   try {
-    const settings = readComfySettings();
-    const result = settings.enabled
-      ? await generateWithComfy(prompt, settings)
-      : await freedomWorkerRequest("/agent/image", { method: "POST", body: { prompt } });
+    const result = await generateProjectImage(prompt);
     if (!result || typeof result.dataUri !== "string" || !result.dataUri.startsWith("data:image/jpeg;base64,")) {
       throw new Error("The image service returned an invalid image.");
     }
@@ -1987,10 +2020,7 @@ videoGenerationForm?.addEventListener("submit", async event => {
       const contentDirection = matureMode ? " Mature non-explicit adult themes only: all characters are clearly adults, consensual romantic or sensual atmosphere, fully clothed or non-graphic presentation; no nudity or explicit sexual activity." : "";
       const scenePrompt = prompt + contentDirection + ". Create scene " + (index + 1) + " of " + sceneCount + ": " +
         sceneDirections[index] + ". Cinematic storyboard frame, coherent subject and visual style, no text, widescreen 16:9 composition.";
-      const result = await freedomWorkerRequest("/agent/image", {
-        method: "POST",
-        body: { prompt: scenePrompt.slice(0, 1500) }
-      });
+      const result = await generateProjectImage(scenePrompt.slice(0, 1500));
       if (!result || typeof result.dataUri !== "string" || !result.dataUri.startsWith("data:image/jpeg;base64,")) {
         throw new Error("The image service returned an invalid scene.");
       }

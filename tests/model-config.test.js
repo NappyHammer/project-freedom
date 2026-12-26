@@ -113,7 +113,9 @@ test("optional ComfyUI local image backend is configurable and uses its API", ()
   assert.match(app, /base \+ "\/history\/"/);
   assert.match(app, /base \+ "\/view\?"/);
   assert.match(app, /Use HTTPS for a remote ComfyUI server/);
-  assert.match(app, /settings\.enabled\s*\?\s*await generateWithComfy/);
+  assert.match(app, /if \(localSettings\.enabled\) return generateWithComfy/);
+  assert.match(app, /if \(readHostedImageOptIn\(\)\)/);
+  assert.match(app, /No image backend is enabled/);
 });
 
 test("unified assistant routes plain-language image, video, compilation, and research requests", async () => {

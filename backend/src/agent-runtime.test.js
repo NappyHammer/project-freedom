@@ -292,7 +292,7 @@ test("generates an image with the configured free-tier FLUX model", async () => 
       calledWith = { model, input };
       return { image: "aGVsbG8=" };
     } } },
-    prompt: "A red fox standing in a snowy forest"
+    prompt: "A red fox standing in a snowy forest", allowHostedProvider: true
   });
   assert.equal(calledWith.model, IMAGE_MODEL_ID);
   assert.deepEqual(calledWith.input, { prompt: "A red fox standing in a snowy forest", steps: 4 });
@@ -305,7 +305,7 @@ test("image generation uses the configured Cloudflare Workers AI model", async (
   let selected;
   const result = await generateAgentImage({
     env: { FREEDOM_IMAGE_MODEL_ID: "@cf/black-forest-labs/flux-1-schnell", AI: { async run(model) { selected = model; return { image: "aGVsbG8=" }; } } },
-    prompt: "A watercolor landscape at dawn"
+    prompt: "A watercolor landscape at dawn", allowHostedProvider: true
   });
   assert.equal(selected, "@cf/black-forest-labs/flux-1-schnell");
   assert.equal(result.model, selected);
@@ -316,17 +316,27 @@ test("image model configuration rejects malformed or non-Cloudflare identifiers"
   for (const invalid of ["https://example.test/model", "provider/model", "@cf/../unsafe", "x".repeat(161)]) {
     await assert.rejects(() => generateAgentImage({
       env: { FREEDOM_IMAGE_MODEL_ID: invalid, AI: { async run() { throw new Error("must not run"); } } },
-      prompt: "A peaceful mountain landscape"
+      prompt: "A peaceful mountain landscape", allowHostedProvider: true
     }), /FREEDOM_IMAGE_MODEL_ID/);
   }
 });
+test("hosted image generation fails closed without explicit opt-in", async () => {
+  const { generateAgentImage } = await import("./agent-runtime.js");
+  let called = false;
+  await assert.rejects(() => generateAgentImage({
+    env: { AI: { async run() { called = true; return { image: "aGVsbG8=" }; } } },
+    prompt: "A peaceful mountain landscape"
+  }), /explicit user opt-in/);
+  assert.equal(called, false);
+});
+
 test("image generation rejects invalid prompts, unavailable AI, and malformed images", async () => {
   const { generateAgentImage } = await import("./agent-runtime.js");
-  await assert.rejects(() => generateAgentImage({ env: {}, prompt: "A cat" }), /not enabled/);
-  await assert.rejects(() => generateAgentImage({ env: { AI: { run() {} } }, prompt: "x" }), /3–1,500/);
+  await assert.rejects(() => generateAgentImage({ env: {}, prompt: "A cat", allowHostedProvider: true }), /not enabled/);
+  await assert.rejects(() => generateAgentImage({ env: { AI: { run() {} } }, prompt: "x", allowHostedProvider: true }), /3–1,500/);
   await assert.rejects(() => generateAgentImage({
     env: { AI: { async run() { return { image: "not base64!" }; } } },
-    prompt: "A mountain at sunrise"
+    prompt: "A mountain at sunrise", allowHostedProvider: true
   }), /invalid or oversized/);
 });
 

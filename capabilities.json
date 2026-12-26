@@ -124,24 +124,31 @@
       "id": "image-generation",
       "name": "Prompt-based image generation",
       "status": "hosted",
-      "runtime": "Cloudflare Workers AI",
+      "runtime": "Optional hosted Cloudflare Workers AI image generation, disabled by default and available only after explicit UI opt-in plus per-request Worker authorization. A built-in Project Freedom local image engine is not yet implemented.",
       "providers": [
         "Cloudflare Workers AI image model"
       ],
       "evidence": [
         "backend/src/agent-runtime.js",
+        "backend/src/worker.js",
+        "app.js",
+        "index.html",
+        "tests/image-generation-opt-in.test.js",
         "README.md"
       ],
       "limits": [
-        "Requires backend sign-in and available free inference quota.",
-        "Model capability, license, and provider content rules still apply."
+        "Hosted image prompts are never sent to Cloudflare unless the user explicitly enables hosted image generation in this browser and the request includes the opt-in flag.",
+        "Cloudflare provider-side moderation and model restrictions apply to hosted requests; they are not Project Freedom's own content policy.",
+        "Hosted image generation requires per-user backend sign-in and available free inference quota; no paid fallback is activated.",
+        "The separate ComfyUI adapter is off by default and requires a user-installed local app and compatible checkpoint.",
+        "The integrated Project Freedom-owned local image generation engine remains under development."
       ]
     },
     {
       "id": "local-image-generation",
       "name": "User-hosted image generation",
       "status": "optional",
-      "runtime": "ComfyUI adapter",
+      "runtime": "Optional user-hosted ComfyUI adapter, off by default; this is a separate app and not the final integrated local engine.",
       "providers": [
         "User-installed ComfyUI",
         "User-selected compatible checkpoint"
@@ -153,14 +160,16 @@
       ],
       "limits": [
         "Requires a separately installed and reachable ComfyUI host and compatible model.",
-        "Device hardware, CORS, and network configuration affect availability."
+        "Must be explicitly enabled by the user; no requests are sent to ComfyUI by default.",
+        "Device hardware, CORS, and network configuration affect availability.",
+        "Project Freedom's own integrated local image engine is not yet implemented."
       ]
     },
     {
       "id": "scene-video",
       "name": "Scene-based video studio",
       "status": "limited",
-      "runtime": "Browser image animation and rendering",
+      "runtime": "Browser image animation and rendering with a user-explicitly-selected image backend; no image backend is contacted by default.",
       "providers": [
         "Project Freedom image generation",
         "Browser MediaRecorder"
@@ -171,7 +180,9 @@
         "README.md"
       ],
       "limits": [
-        "Creates short image-story videos with camera movement, not native continuous frame-by-frame AI video."
+        "Creates short image-story videos with camera movement, not native continuous frame-by-frame AI video.",
+        "Scene image generation requires an explicitly enabled local ComfyUI backend or explicitly opted-in hosted image backend.",
+        "Hosted Cloudflare image generation is off by default and uses provider-side moderation only when the user opts in."
       ]
     },
     {
