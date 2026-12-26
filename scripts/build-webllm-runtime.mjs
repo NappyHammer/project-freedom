@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,10 @@ try {
   execFileSync("git", ["-C", WORK_DIR, "checkout", "--detach", RELEASE_COMMIT], { stdio: "inherit" });
   const checkedOutCommit = execFileSync("git", ["-C", WORK_DIR, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (checkedOutCommit !== RELEASE_COMMIT) throw new Error("WebLLM checkout did not match the pinned commit.");
+  const upstreamPackage = JSON.parse(await readFile(join(WORK_DIR, "package.json"), "utf8"));
+  if (upstreamPackage.name !== "@mlc-ai/web-llm" || upstreamPackage.version !== "0.2.89") {
+    throw new Error("Pinned WebLLM source package name or version did not match the reviewed release.");
+  }
 
   const buildEnv = { ...process.env, HUSKY: "0" };
   execFileSync(npmCommand, ["ci"], { cwd: WORK_DIR, env: buildEnv, stdio: "inherit" });
