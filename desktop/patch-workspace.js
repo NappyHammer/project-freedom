@@ -24,6 +24,7 @@ const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
+const EXISTING_TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[^.]+$/i;
 
 function validPath(value) {
   return typeof value === "string" && value.length > 0 &&
@@ -152,6 +153,9 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
   async function writeFile(relative, content) {
     assertOpen();
     if (!validPath(relative) || protectedPath(relative)) throw new TypeError("Unsafe or protected patch path.");
+    if (baseline.has(relative) && EXISTING_TEST_FILE.test(relative)) {
+      throw new Error("Existing test files are read-only; add a new regression test instead.");
+    }
     if (typeof content !== "string" || Buffer.byteLength(content) > MAX_FILE_BYTES) {
       throw new TypeError("Patch content must be text no larger than 512 KiB.");
     }

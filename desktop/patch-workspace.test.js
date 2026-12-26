@@ -57,6 +57,21 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   }
 });
 
+test("keeps existing test files read-only while allowing new regression tests", async t => {
+  const project = await fixture(t);
+  await fs.mkdir(path.join(project, "tests"), { recursive: true });
+  await fs.writeFile(path.join(project, "tests", "existing.test.js"), "test('existing', () => {});\\n");
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  await assert.rejects(
+    () => workspace.writeFile("tests/existing.test.js", "test('weakened', () => {});\\n"),
+    /Existing test files are read-only/
+  );
+  await workspace.writeFile("tests/new-regression.test.js", "test('new', () => {});\\n");
+  const changes = await workspace.listChanges();
+  assert.deepEqual(changes.map(change => change.path), ["tests/new-regression.test.js"]);
+});
+
 test("enforces changed-file and changed-line limits", async t => {
   const project = await fixture(t);
   await fs.writeFile(path.join(project, "one.js"), "one\n");
