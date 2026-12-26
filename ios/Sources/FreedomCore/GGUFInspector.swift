@@ -20,6 +20,31 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Double
+    public let slidingWindow: Int?
+
+    public init(
+        layerCount: Int,
+        contextLength: Int,
+        hiddenSize: Int,
+        intermediateSize: Int,
+        attentionHeads: Int,
+        kvHeads: Int,
+        headDimension: Int,
+        vocabularySize: Int,
+        ropeTheta: Double,
+        slidingWindow: Int? = nil
+    ) {
+        self.layerCount = layerCount
+        self.contextLength = contextLength
+        self.hiddenSize = hiddenSize
+        self.intermediateSize = intermediateSize
+        self.attentionHeads = attentionHeads
+        self.kvHeads = kvHeads
+        self.headDimension = headDimension
+        self.vocabularySize = vocabularySize
+        self.ropeTheta = ropeTheta
+        self.slidingWindow = slidingWindow
+    }
 }
 
 public struct GGUFSentencePieceVocabulary: Equatable, Sendable {
@@ -344,11 +369,12 @@ public enum GGUFInspector {
         }
 
         let llama: GGUFLlamaConfiguration?
-        if architecture == "llama" {
+        if architecture == "llama" || architecture == "mistral" {
+            let prefix = architecture
             let keys = [
-                "llama.block_count", "llama.context_length", "llama.embedding_length",
-                "llama.feed_forward_length", "llama.attention.head_count",
-                "llama.attention.head_count_kv"
+                "\(prefix).block_count", "\(prefix).context_length", "\(prefix).embedding_length",
+                "\(prefix).feed_forward_length", "\(prefix).attention.head_count",
+                "\(prefix).attention.head_count_kv"
             ]
             let present = keys.filter { metadata[$0] != nil }
             if !present.isEmpty && present.count != keys.count {
@@ -367,7 +393,12 @@ public enum GGUFInspector {
                       (hiddenSize / attentionHeads) % 2 == 0 else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
-                let ropeTheta = try numericValue(metadata["llama.rope.freq_base"]) ?? 10_000
+                let ropeTheta = try numericValue(metadata["\(prefix).rope.freq_base"]) ?? 10_000
+                let slidingWindowKey = "\(prefix).attention.sliding_window"
+                let slidingWindow = try positiveInteger(metadata[slidingWindowKey])
+                if metadata[slidingWindowKey] != nil && slidingWindow == nil {
+                    throw GGUFInspectionError.incompleteLlamaConfiguration
+                }
                 guard ropeTheta.isFinite, ropeTheta > 0 else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
@@ -380,7 +411,8 @@ public enum GGUFInspector {
                     kvHeads: kvHeads,
                     headDimension: hiddenSize / attentionHeads,
                     vocabularySize: vocabularySize,
-                    ropeTheta: ropeTheta
+                    ropeTheta: ropeTheta,
+                    slidingWindow: slidingWindow
                 )
             } else {
                 llama = nil
