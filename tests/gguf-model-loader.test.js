@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { inspectGGUFModel } from "../core/gguf-model-loader.js";
+import { buildTinyLlamaGGUF } from "./fixtures/tiny-llama-gguf.js";
 
 const hash = "a".repeat(64);
 function fixture({ version = 3, alignment = 32, tensorOffset = 0, corruptMagic = false } = {}) {
@@ -63,4 +64,24 @@ test("accepts uppercase SHA-256 fingerprints and returns a frozen tensor index",
   assert.equal(Object.isFrozen(result.tensors), true);
   const badDigest = hash.toUpperCase();
   assert.equal(inspectGGUFModel({ bytes, actualSha256: badDigest, expectedSha256: badDigest }).weightsSha256, hash);
+});
+
+test("extracts and validates the SentencePiece vocabulary and Llama transformer configuration", () => {
+  const bytes = buildTinyLlamaGGUF();
+  const result = inspectGGUFModel({
+    bytes,
+    actualSha256: hash,
+    expectedSha256: hash
+  });
+  assert.equal(result.tokenizer.model, "llama");
+  assert.equal(result.tokenizer.tokens.length, 4);
+  assert.deepEqual(result.tokenizer.specialTokenIds, { unknown: 0, bos: 1, eos: 2 });
+  assert.equal(result.tokenizer.addBosToken, true);
+  assert.equal(result.tokenizer.addEosToken, false);
+  assert.equal(result.modelConfig.architecture, "llama");
+  assert.equal(result.modelConfig.layerCount, 1);
+  assert.equal(result.modelConfig.contextLength, 128);
+  assert.equal(result.modelConfig.hiddenSize, 4);
+  assert.equal(result.modelConfig.vocabSize, 4);
+  assert.equal(result.modelConfig.headDim, 2);
 });
