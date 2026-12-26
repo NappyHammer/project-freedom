@@ -45,12 +45,9 @@ final class LocalModelSession: ObservableObject {
             target = try FreedomLocalLlamaEngine()
         }
 
-        if let activeModelID, activeModelID != manifest.modelId {
-            await target.unload()
-            self.activeModelID = nil
-            activeModelInfo = nil
-        }
-
+        // FreedomLocalLlamaEngine builds and validates the replacement before
+        // swapping its active transformer. Keep the old session metadata until
+        // that load succeeds so a bad model never destroys a working session.
         let info = try await target.load(manifest: manifest, from: vault)
         engine = target
         activeModelID = manifest.modelId
