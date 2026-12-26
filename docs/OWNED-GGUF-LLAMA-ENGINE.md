@@ -30,3 +30,22 @@ The regression suite includes a generated tiny GGUF fixture that exercises the r
 ## Desktop model-runtime adapter
 
 `desktop/owned-gguf-model-adapter.js` connects the tested first-party engine to the provider-neutral model registry. It reads only the explicitly configured local GGUF file, requires a user-supplied license record, verifies SHA-256, serializes generation, and disposes the engine during desktop shutdown. No hosted model endpoint is required.
+
+## Desktop configuration
+
+The desktop host does not discover, download, or silently select a model. To enable the owned local adapter, configure both:
+
+- `FREEDOM_GGUF_MODEL_PATH`: an absolute path to a locally stored `.gguf` file.
+- `FREEDOM_GGUF_LICENSE_ID`: a short, reviewed license identifier recorded for that model.
+
+Optional bounded overrides:
+
+| Variable | Default | Accepted range |
+| --- | ---: | ---: |
+| `FREEDOM_GGUF_MAX_MODEL_BYTES` | 512 MiB | 1 KiB–2 GiB |
+| `FREEDOM_GGUF_MAX_DECODED_ELEMENTS` | 32 Mi | 1–128 Mi elements |
+| `FREEDOM_GGUF_MAX_CONTEXT_TOKENS` | 4096 | 16–32768 |
+| `FREEDOM_GGUF_MAX_GENERATION_TOKENS` | 1024 | 1–4096 |
+| `FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS` | 512 | 1–4096, no greater than the generation cap |
+
+Invalid, partial, relative-path, or out-of-range configuration stops startup rather than silently falling back to a hosted provider. The license identifier is an audit record supplied by the operator; it does not establish that a model's license permits a particular use.
