@@ -50,9 +50,9 @@ private struct GGUFFixtureBuilder {
 }
 
 final class GGUFInspectorTests: XCTestCase {
-    private func fixture(architecture: String = "llama", omitKVHeads: Bool = false) -> Data {
+    private func fixture(architecture: String = "llama", omitKVHeads: Bool = false, omitRmsNormEpsilon: Bool = false) -> Data {
         var builder = GGUFFixtureBuilder()
-        let metadataCount: UInt64 = omitKVHeads ? 19 : 20
+        let metadataCount: UInt64 = 20 - (omitKVHeads ? 1 : 0) - (omitRmsNormEpsilon ? 1 : 0)
         builder.u32(0x46554747)
         builder.u32(3)
         builder.u64(1)
@@ -78,7 +78,9 @@ final class GGUFInspectorTests: XCTestCase {
             builder.integerMetadata("llama.attention.head_count_kv", 1)
         }
         builder.floatMetadata("llama.rope.freq_base", 10000)
-        builder.floatMetadata("llama.attention.layer_norm_rms_epsilon", 0.00001)
+        if !omitRmsNormEpsilon {
+            builder.floatMetadata("llama.attention.layer_norm_rms_epsilon", 0.00001)
+        }
 
         builder.string("token_embd.weight")
         builder.u32(2)
@@ -123,6 +125,11 @@ final class GGUFInspectorTests: XCTestCase {
                 offset: 0
             )
         ])
+    }
+
+    func testDefaultsRmsNormEpsilonWhenMetadataIsMissing() throws {
+        let result = try GGUFInspector.inspect(data: fixture(omitRmsNormEpsilon: true))
+        XCTAssertEqual(result.llama?.rmsNormEpsilon, 1e-5)
     }
 
     func testRejectsInvalidMagicAndUnsupportedVersion() {
