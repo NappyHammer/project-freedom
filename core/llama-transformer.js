@@ -87,10 +87,16 @@ export function createLlamaTransformer({ config, weights } = {}) {
     intermediateSize, vocabSize, ropeTheta } = model;
   const kvWidth = kvHeads * headDim;
   const qWidth = attentionHeads * headDim;
+  const tokenEmbedding = cloneWeight(weights, "token_embd.weight", [vocabSize, hiddenSize]);
+  const outputWeight = weights instanceof Map ? weights.get("output.weight") : weights?.["output.weight"];
+  // Tied embeddings share one validated tensor; do not allocate a second copy.
+  const output = outputWeight
+    ? cloneWeight(weights, "output.weight", [vocabSize, hiddenSize])
+    : tokenEmbedding;
   const prepared = {
-    tokenEmbedding: cloneWeight(weights, "token_embd.weight", [vocabSize, hiddenSize]),
+    tokenEmbedding,
     outputNorm: cloneWeight(weights, "output_norm.weight", [hiddenSize]),
-    output: cloneWeight(weights, "output.weight", [vocabSize, hiddenSize], "token_embd.weight"),
+    output,
     layers: []
   };
 
