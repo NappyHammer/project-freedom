@@ -114,6 +114,18 @@ public actor LocalModelVault {
         self.encoder.dateEncodingStrategy = .iso8601
         self.decoder.dateDecodingStrategy = .iso8601
         try fileManager.createDirectory(at: self.rootURL, withIntermediateDirectories: true)
+        #if os(iOS) || os(macOS)
+        var directoryURL = self.rootURL
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try directoryURL.setResourceValues(resourceValues)
+        #endif
+        #if os(iOS)
+        try fileManager.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: self.rootURL.path
+        )
+        #endif
     }
 
     public func importGGUF(
