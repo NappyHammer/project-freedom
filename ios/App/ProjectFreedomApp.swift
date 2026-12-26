@@ -615,6 +615,8 @@ private struct ConversationView: View {
     }
 
     private func extractPDFText(_ data: Data, sourceName: String) throws -> TextFileAttachment {
+        // Extract selectable text only; never rasterize pages or upload source images.
+        // Scanned-image PDFs fail clearly until a bounded local OCR path is implemented.
         let maximumPDFBytes = 5 * 1024 * 1024
         let maximumPDFPages = 25
         let maximumExtractedCharacters = 5_000
