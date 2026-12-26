@@ -6,9 +6,9 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         let budget = FreedomLocalModelMemoryBudget.recommended(
             physicalMemory: 6 * 1024 * 1024 * 1024
         )
-        XCTAssertEqual(budget.maximumModelBytes, 2 * 1024 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumModelBytes, 1536 * 1024 * 1024)
         XCTAssertEqual(budget.maximumDecodedElements, 12_582_912)
-        XCTAssertEqual(budget.maximumKVCacheBytes, 192 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumKVCacheBytes, 96 * 1024 * 1024)
     }
 
     func testBudgetsIncreaseWithMemoryButRespectCaps() {
@@ -22,7 +22,7 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         XCTAssertLessThan(four.maximumKVCacheBytes, eight.maximumKVCacheBytes)
         XCTAssertEqual(eight.maximumModelBytes, 2 * 1024 * 1024 * 1024)
         XCTAssertEqual(eight.maximumDecodedElements, 16 * 1024 * 1024)
-        XCTAssertEqual(eight.maximumKVCacheBytes, 256 * 1024 * 1024)
+        XCTAssertEqual(eight.maximumKVCacheBytes, 128 * 1024 * 1024)
     }
 
     func testZeroMemoryMetadataUsesSafeMinimums() {

@@ -17,9 +17,9 @@ public struct FreedomLocalModelMemoryBudget: Equatable, Sendable {
         let minimumKV = 64 * mib
         let maximumKV = 256 * mib
 
-        let modelBytes = min(maximumModel, max(minimumModel, physicalMemory / 3))
+        let modelBytes = min(maximumModel, max(minimumModel, physicalMemory / 4))
         let decodedElements = min(maximumDecoded, max(minimumDecoded, physicalMemory / 512))
-        let kvBytes = min(maximumKV, max(minimumKV, physicalMemory / 32))
+        let kvBytes = min(maximumKV, max(minimumKV, physicalMemory / 64))
 
         return Self(
             maximumModelBytes: Int64(modelBytes),
