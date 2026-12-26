@@ -2316,7 +2316,7 @@ test("isolated code patch queue rejects protected paths and rate-limits each acc
   const makePatch = path => [
     `diff --git a/${path} b/${path}`, "--- /dev/null", `+++ b/${path}`, "@@ -0,0 +1 @@", "+content", ""
   ].join("\n");
-  for (const path of ["backend/src/worker.js", "backend/src/worker.test.js", "backend/src/auth.test.js", "tests/safety-policy.test.js"]) {
+  for (const path of ["app.js", "index.html", "styles.css", "model-worker.js", "tests/safety-policy.test.js", "backend/src/worker.js", "backend/src/worker.test.js", "backend/src/auth.test.js"]) {
     const bad = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Protected", summary: "Must fail.", patch: makePatch(path), paths: [path] })
