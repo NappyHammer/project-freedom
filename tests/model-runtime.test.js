@@ -46,10 +46,55 @@ test("continues to another permitted local adapter when one is unavailable", asy
   const registry = new ModelRuntimeRegistry()
     .register(adapter("local.webgpu", "local", false))
     .register(adapter("home.llamacpp", "user-hosted", true, "workstation response"));
-  const result = await registry.generate({ task: "chat", prompt: "hello" });
+  const result = await registry.generate(
+    { task: "chat", prompt: "hello" },
+    { preferredExecution: ["local", "user-hosted"] }
+  );
   assert.equal(result.text, "workstation response");
   assert.equal(result.execution, "user-hosted");
   assert.equal(result.adapterId, "home.llamacpp");
+});
+
+test("does not switch from local to user-hosted execution unless explicitly requested", async () => {
+  const registry = new ModelRuntimeRegistry()
+    .register(adapter("local.freedom", "local", false))
+    .register(adapter("home.runtime", "user-hosted", true));
+  const blocked = await registry.resolve({ task: "chat" });
+  assert.equal(blocked.available, false);
+  const explicit = await registry.resolve({
+    task: "chat",
+    preferredExecution: ["local", "user-hosted"]
+  });
+  assert.equal(explicit.available, true);
+  assert.equal(explicit.adapterId, "home.runtime");
+});
+
+test("passes cancellation to adapters and enforces a generation deadline", async () => {
+  const registry = new ModelRuntimeRegistry().register({
+    id: "local.hanging", execution: "local", owner: "project-freedom", tasks: ["chat"],
+    async checkAvailability() { return true; },
+    async generate(_request, options) {
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+      });
+    }
+  });
+  await assert.rejects(
+    registry.generate({ task: "chat", prompt: "hello" }, { timeoutMs: 10 }),
+    error => error.code === "MODEL_GENERATION_TIMEOUT"
+  );
+});
+
+test("rejects oversized prompts and invalid model deadlines", async () => {
+  const registry = new ModelRuntimeRegistry().register(adapter("local.ready", "local"));
+  await assert.rejects(
+    registry.generate({ task: "chat", prompt: "x".repeat(1_000_001) }),
+    /1,000,000 characters/
+  );
+  await assert.rejects(
+    registry.generate({ task: "chat", prompt: "hello" }, { timeoutMs: 0 }),
+    /timeout must be/
+  );
 });
 
 test("validates adapter contracts and model outputs", async () => {
