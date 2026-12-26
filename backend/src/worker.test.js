@@ -2253,10 +2253,10 @@ test("isolated code patch queue validates, leases once, and completes candidates
   const id = "123e4567-e89b-42d3-a456-426614174000";
   const ownerNamespace = "user-" + "a".repeat(64);
   const patch = [
-    "diff --git a/app.js b/app.js",
+    "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md",
     "index 1111111..2222222 100644",
-    "--- a/app.js",
-    "+++ b/app.js",
+    "--- a/docs/AUTONOMOUS-CODING.md",
+    "+++ b/docs/AUTONOMOUS-CODING.md",
     "@@ -1 +1 @@",
     "-const answer = 1;",
     "+const answer = 2;",
@@ -2264,7 +2264,7 @@ test("isolated code patch queue validates, leases once, and completes candidates
   ].join("\n");
   const enqueue = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id, ownerNamespace, title: "Test candidate", summary: "A safe test candidate.", patch, paths: ["app.js"] })
+    body: JSON.stringify({ id, ownerNamespace, title: "Test candidate", summary: "A safe test candidate.", patch, paths: ["docs/AUTONOMOUS-CODING.md"] })
   }));
   assert.equal(enqueue.status, 201);
   const claim = await queue.fetch(new Request("https://state/automation/code-patches/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runnerRunId: "run-123" }) }));
@@ -2295,7 +2295,7 @@ test("isolated code patch queue validates, leases once, and completes candidates
   const owner = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName(ownerNamespace));
   const privateCreate = await owner.fetch(new Request("https://state/code-patches", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ title: "Private status test", summary: "Check status links.", patch, paths: ["app.js"] })
+    body: JSON.stringify({ title: "Private status test", summary: "Check status links.", patch, paths: ["docs/AUTONOMOUS-CODING.md"] })
   }));
   const privateCandidate = await privateCreate.json();
   assert.equal(privateCreate.status, 201);
@@ -2316,7 +2316,7 @@ test("isolated code patch queue rejects protected paths and rate-limits each acc
   const makePatch = path => [
     `diff --git a/${path} b/${path}`, "--- /dev/null", `+++ b/${path}`, "@@ -0,0 +1 @@", "+content", ""
   ].join("\n");
-  for (const path of ["backend/src/worker.js", "backend/src/worker.test.js", "backend/src/auth.test.js", "tests/safety-policy.test.js"]) {
+  for (const path of ["app.js", "index.html", "styles.css", "model-worker.js", "tests/safety-policy.test.js", "backend/src/worker.js", "backend/src/worker.test.js", "backend/src/auth.test.js"]) {
     const bad = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Protected", summary: "Must fail.", patch: makePatch(path), paths: [path] })
@@ -2326,13 +2326,13 @@ test("isolated code patch queue rejects protected paths and rate-limits each acc
   for (let index = 0; index < 3; index++) {
     const response = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Allowed", summary: "Safe.", patch: makePatch("app.js"), paths: ["app.js"] })
+      body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Allowed", summary: "Safe.", patch: makePatch("docs/AUTONOMOUS-CODING.md"), paths: ["docs/AUTONOMOUS-CODING.md"] })
     }));
     assert.equal(response.status, 201);
   }
   const limited = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Rate limited", summary: "Safe.", patch: makePatch("app.js"), paths: ["app.js"] })
+    body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace, title: "Rate limited", summary: "Safe.", patch: makePatch("docs/AUTONOMOUS-CODING.md"), paths: ["docs/AUTONOMOUS-CODING.md"] })
   }));
   assert.equal(limited.status, 429);
 });
@@ -2364,11 +2364,11 @@ test("automation queue consumes each GitHub OIDC token identifier only once", as
 test("isolated candidate queue rejects multiline pull request titles", async () => {
   const env = environment();
   const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
-  const patch = ["diff --git a/app.js b/app.js", "index 1111111..2222222 100644", "--- a/app.js", "+++ b/app.js", "@@ -1 +1 @@", "-const answer = 1;", "+const answer = 2;", ""].join("\n");
+  const patch = ["diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md", "index 1111111..2222222 100644", "--- a/docs/AUTONOMOUS-CODING.md", "+++ b/docs/AUTONOMOUS-CODING.md", "@@ -1 +1 @@", "-const answer = 1;", "+const answer = 2;", ""].join("\n");
   const response = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace: "user-" + "c".repeat(64),
-      title: "Unsafe\nworkflow title", summary: "Safe summary.", patch, paths: ["app.js"] })
+      title: "Unsafe\nworkflow title", summary: "Safe summary.", patch, paths: ["docs/AUTONOMOUS-CODING.md"] })
   }));
   assert.equal(response.status, 400);
 });
@@ -2377,11 +2377,11 @@ test("isolated candidate queue rejects multiline pull request titles", async () 
 test("isolated candidate queue rejects mismatched diff file markers", async () => {
   const env = environment();
   const queue = env.FREEDOM_STATE.get(env.FREEDOM_STATE.idFromName("automation-code-patch-queue"));
-  const patch = ["diff --git a/app.js b/app.js", "index 1111111..2222222 100644", "--- a/backend/src/worker.js", "+++ b/backend/src/worker.js", "@@ -1 +1 @@", "-const answer = 1;", "+const answer = 2;", ""].join("\n");
+  const patch = ["diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md", "index 1111111..2222222 100644", "--- a/backend/src/worker.js", "+++ b/backend/src/worker.js", "@@ -1 +1 @@", "-const answer = 1;", "+const answer = 2;", ""].join("\n");
   const response = await queue.fetch(new Request("https://state/automation/code-patches/enqueue", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ id: crypto.randomUUID(), ownerNamespace: "user-" + "d".repeat(64),
-      title: "Redirected path", summary: "Must fail.", patch, paths: ["app.js"] })
+      title: "Redirected path", summary: "Must fail.", patch, paths: ["docs/AUTONOMOUS-CODING.md"] })
   }));
   assert.equal(response.status, 400);
 });

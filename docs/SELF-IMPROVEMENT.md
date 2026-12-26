@@ -22,6 +22,7 @@ Project Freedom should continuously research better AI models, open-source softw
 - Rank ideas by measured benefit, feasibility on existing free infrastructure, maintenance burden, and security risk. Avoid adding tools merely because they are new.
 - Dependency updates may be proposed automatically; they must pass CI before merge.
 - Never let a model change its own approval requirements, access controls, audit logging, secrets, billing limits, or safety rules.
+- Hosted models may propose README/docs changes only; they cannot author or modify application source, UI, model runtime, tests, content filters, or safety policy. Source-code self-improvement must run through Project Freedom's own local model and protected review workflow.
 - Never expose repository write tokens, Firebase credentials, Cloudflare secrets, or Memoh tokens to a model prompt or browser.
 - Never execute code from a model response directly in the production Worker.
 - No automatic paid service activation, subscription, or usage-based billing.
@@ -39,7 +40,8 @@ Project Freedom should continuously research better AI models, open-source softw
 - [x] Reduce cloud-agent latency and free inference consumption by bounding retained conversation context, tool-result payloads, and response-token budgets; independent tool calls continue to run concurrently.
 - [x] Add a model-powered capability-upgrade planner that stores typed, reviewable proposals (not executable shell commands).
 - [x] Add a scheduled background patrol every five minutes that runs regression tests and a Worker dry-run build, opening/updating an issue if checks fail.
-- [x] Add model-driven inspection of allowlisted repository source/test files and bounded unified-diff candidate generation.
+- [x] Add hosted-model read-only repository inspection and documentation-only bounded unified-diff candidate generation.
+- [ ] Add local-model source-code patch generation through the paired Project Freedom desktop runtime; hosted models must not modify app source, UI, inference, tests, content filters, or safety policy.
 - [x] Store generated candidates in a private per-user queue, audit candidate creation, and display/copy candidates in the app.
 - [x] Connect queued candidates to the isolated runner using GitHub OIDC, single-use token IDs, and a thirty-minute workflow-run-bound candidate lease; verify the live OIDC claim endpoint.
 - [ ] Complete a live end-to-end test using a real candidate created from an authenticated app session, through runner validation, PR creation, and status appearing in the app. The OIDC claim path itself has passed a live smoke check with an empty queue.

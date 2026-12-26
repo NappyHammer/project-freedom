@@ -1,15 +1,8 @@
 import fs from "node:fs";
 
 const MAX_PATCH_BYTES = 100_000;
-const ALLOWED_EXACT = new Set([
-  "app.js",
-  "index.html",
-  "styles.css",
-  "model-worker.js",
-  "README.md"
-]);
-const ALLOWED_PREFIXES = ["docs/", "tests/"];
-const ALLOWED_TEST = /^backend\/src\/[^/]+\.test\.js$/;
+const ALLOWED_EXACT = new Set(["README.md"]);
+const ALLOWED_PREFIXES = ["docs/"];
 
 export function validateSelfImprovementPatch(patch) {
   if (typeof patch !== "string" || !patch.trim()) {
@@ -48,7 +41,7 @@ export function validateSelfImprovementPatch(patch) {
     }
     const path = newPath === "/dev/null" ? oldPath : newPath;
     if (!path || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === "..") ||
-        !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)) || ALLOWED_TEST.test(path))) {
+        !(ALLOWED_EXACT.has(path) || ALLOWED_PREFIXES.some(prefix => path.startsWith(prefix)))) {
       return { ok: false, error: `Path is outside the self-improvement allowlist: ${path}` };
     }
     if (/^(?:package-lock\.json|package\.json|backend\/wrangler\.toml|\.github\/|backend\/src\/(?:worker(?:\.test)?|access-auth(?:\.test)?|firebase-auth(?:\.test)?|github-actions-auth(?:\.test)?|action-policy(?:\.test)?|secret-vault(?:\.test)?)\.js)/.test(path) ||
