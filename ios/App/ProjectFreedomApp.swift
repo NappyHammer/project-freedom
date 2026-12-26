@@ -1800,9 +1800,14 @@ private struct PhotosLibraryView: View {
         var loaded: [Thumbnail] = []
         for item in items.prefix(maximumSelection) {
             do {
-                guard let data = try await item.loadTransferable(type: Data.self),
-                      data.count <= maximumSourceBytes,
-                      let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    continue
+                }
+                guard data.count <= maximumSourceBytes else {
+                    errorMessage = "A selected photo exceeded the 50 MB preview limit."
+                    continue
+                }
+                guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
                     continue
                 }
                 let options: [CFString: Any] = [
@@ -1939,6 +1944,7 @@ private struct FilesLibraryView: View {
         }
     }
 
+    @MainActor
     @MainActor
     private func handleImport(_ result: Result<[URL], Error>) {
         switch result {
