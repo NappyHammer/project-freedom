@@ -1,4 +1,8 @@
-export function buildTinyLlamaGGUF() {
+export function buildTinyLlamaGGUF({ architecture = "llama", slidingWindow = null } = {}) {
+  if (!["llama", "mistral"].includes(architecture) ||
+      (slidingWindow !== null && (!Number.isInteger(slidingWindow) || slidingWindow < 1 || slidingWindow > 128))) {
+    throw new TypeError("Tiny GGUF fixture architecture or sliding window is invalid.");
+  }
   const bytes = [];
   const pushBytes = values => { for (const value of values) bytes.push(value); };
   const u8 = value => { bytes.push(value & 0xff); };
@@ -62,10 +66,10 @@ export function buildTinyLlamaGGUF() {
   }
   const totalDataBytes = Math.ceil(cursor / 32) * 32;
 
-  u32(0x46554747); u32(3); u64(weights.length); u64(19);
-  metadataString("general.architecture", "llama");
+  u32(0x46554747); u32(3); u64(weights.length); u64(slidingWindow === null ? 19 : 20);
+  metadataString("general.architecture", architecture);
   metadataU32("general.alignment", 32);
-  metadataString("general.name", "tiny-llama");
+  metadataString("general.name", `tiny-${architecture}`);
   metadataString("tokenizer.ggml.model", "llama");
   metadataArray("tokenizer.ggml.tokens", 8,
     ["<unk>", "<s>", "</s>", "▁hi"], string);
@@ -76,13 +80,14 @@ export function buildTinyLlamaGGUF() {
   metadataU32("tokenizer.ggml.eos_token_id", 2);
   metadataBool("tokenizer.ggml.add_bos_token", true);
   metadataBool("tokenizer.ggml.add_eos_token", false);
-  metadataU32("llama.block_count", 1);
-  metadataU32("llama.context_length", 128);
-  metadataU32("llama.embedding_length", 4);
-  metadataU32("llama.feed_forward_length", 4);
-  metadataU32("llama.attention.head_count", 2);
-  metadataU32("llama.attention.head_count_kv", 1);
-  string("llama.rope.freq_base"); u32(6); f32(10000);
+  metadataU32(`${architecture}.block_count`, 1);
+  metadataU32(`${architecture}.context_length`, 128);
+  metadataU32(`${architecture}.embedding_length`, 4);
+  metadataU32(`${architecture}.feed_forward_length`, 4);
+  metadataU32(`${architecture}.attention.head_count`, 2);
+  metadataU32(`${architecture}.attention.head_count_kv`, 1);
+  string(`${architecture}.rope.freq_base`); u32(6); f32(10000);
+  if (slidingWindow !== null) metadataU32(`${architecture}.attention.sliding_window`, slidingWindow);
 
   for (let i = 0; i < weights.length; i += 1) {
     const weight = weights[i];
