@@ -246,7 +246,7 @@ private struct ConversationView: View {
                     messages = []
                 }
             } catch {
-                errorMessage = "Could not restore local chat history: \(error.localizedDescription)"
+                errorMessage = "Could not initialize local mode: \(error.localizedDescription)"
             }
         }
     }
@@ -999,7 +999,8 @@ private struct ConversationView: View {
                     errorMessage = provider + " request failed: " + error.localizedDescription
                 }
             }
-        }    }
+        }
+    }
 
     @MainActor
     private func ensureFreshSession() async throws -> FirebaseAuthSession? {
