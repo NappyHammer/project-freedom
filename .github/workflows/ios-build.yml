@@ -16,8 +16,8 @@ on:
 permissions:
   contents: read
 
-# Each commit gets its own group so the cleanup job can start even when older runs are queued.
-# Only superseded queued runs are cancelled; in-progress Apple-platform builds are never interrupted.
+# Commit-scoped groups allow the latest revision to start immediately despite stale queued runs.
+# The cleanup job rechecks PR heads and only cancels queued builds, never active Apple-platform builds.
 concurrency:
   group: native-ios-v17-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: false
