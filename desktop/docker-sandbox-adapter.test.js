@@ -1,0 +1,170 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createDockerSandboxAdapter } from "./docker-sandbox-adapter.js";
+import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
+
+const image = "sha256:" + "a".repeat(64);
+
+async function makeWorkspace() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-docker-test-"));
+  return {
+    root,
+    async close() { await fs.rm(root, { recursive: true, force: true }); },
+    async listChanges() { return []; }
+  };
+}
+
+function successfulSpawn({ stdout = "tests passed", stderr = "", exitCode = 0 } = {}) {
+  const calls = [];
+  const spawnProcess = (executable, args, options) => {
+    calls.push({ executable, args, options });
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => true;
+    queueMicrotask(() => {
+      child.stdout.end(stdout);
+      child.stderr.end(stderr);
+      child.emit("close", exitCode, null);
+    });
+    return child;
+  };
+  return { calls, spawnProcess };
+}
+
+test("requires an immutable local image ID or digest", () => {
+  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine" }), /immutable sha256/);
+  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine@latest" }), /immutable sha256/);
+  assert.doesNotThrow(() => createDockerSandboxAdapter({ image }));
+  assert.doesNotThrow(() => createDockerSandboxAdapter({
+    image: "registry.example/freedom/node@sha256:" + "b".repeat(64)
+  }));
+});
+
+test("runs the fixed verification command in a locked-down, networkless container", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  const fake = successfulSpawn();
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const result = await runWorkspaceVerification({
+    workspace,
+    sandbox,
+    files: ["tests/engine.test.js"]
+  });
+
+  assert.equal(result.status, "passed");
+  assert.equal(result.ok, true);
+  assert.equal(fake.calls.length, 1);
+  const call = fake.calls[0];
+  assert.equal(call.executable, "docker");
+  assert.equal(call.options.shell, false);
+  assert.equal(call.options.stdio[0], "ignore");
+  for (const flag of [
+    "run", "--rm", "--pull=never", "--network=none", "--read-only",
+    "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+    "--pids-limit=128", "--memory=1g", "--memory-swap=1g", "--cpus=1",
+    "--stop-timeout=1", "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
+    "--workdir=/workspace", "--env=HOME=/tmp", image, "node", "--test",
+    "tests/engine.test.js"
+  ]) assert.ok(call.args.includes(flag), "missing Docker isolation flag: " + flag);
+  assert.ok(call.args.includes("--mount"));
+  assert.ok(call.args.some(value => value.startsWith("type=bind,source=" + workspace.root)));
+  assert.equal(call.args.includes("--privileged"), false);
+  assert.equal(call.args.some(value => value.includes("docker.sock")), false);
+});
+
+test("rejects network, extra writable paths, arbitrary commands and unsafe paths before spawning", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  const fake = successfulSpawn();
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const base = {
+    executable: process.execPath,
+    args: ["--test", "tests/engine.test.js"],
+    cwd: workspace.root,
+    filesystemScope: workspace.root,
+    writablePaths: [workspace.root],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 5_000,
+    maxOutputBytes: 64 * 1024
+  };
+  await assert.rejects(() => sandbox.run({ ...base, networkAccess: true }), /bounded, workspace-scoped/);
+  await assert.rejects(() => sandbox.run({ ...base, writablePaths: [workspace.root, os.tmpdir()] }), /bounded, workspace-scoped/);
+  await assert.rejects(() => sandbox.run({ ...base, args: ["--eval", "process.exit(0)"] }), /unsupported Node command/);
+  await assert.rejects(() => sandbox.run({ ...base, args: ["--test", "../outside.test.js"] }), /unsupported Node command/);
+  await assert.rejects(() => sandbox.run({ ...base, args: ["--test", "src/engine.js"] }), /unsupported Node command/);
+  assert.equal(fake.calls.length, 0);
+});
+
+test("reports cancellation from the container process without a pass", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  let child;
+  const spawnProcess = () => {
+    child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = signal => {
+      queueMicrotask(() => child.emit("close", null, signal));
+      return true;
+    };
+    return child;
+  };
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess });
+  const controller = new AbortController();
+  const pending = runWorkspaceVerification({
+    workspace,
+    sandbox,
+    files: ["tests/engine.test.js"],
+    signal: controller.signal
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  const result = await pending;
+  assert.equal(result.status, "cancelled");
+  assert.equal(result.ok, false);
+});
+
+test("bounds output from the container process", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  const fake = successfulSpawn({ stdout: "x".repeat(100_000) });
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const result = await runWorkspaceVerification({
+    workspace,
+    sandbox,
+    files: ["tests/engine.test.js"]
+  });
+  assert.ok(result.stdout.length < 66_000);
+  assert.match(result.stdout, /container output truncated/);
+});
+
+test("rejects symlink workspaces", async t => {
+  const workspace = await makeWorkspace();
+  const link = path.join(os.tmpdir(), "freedom-docker-link-" + Date.now());
+  await fs.symlink(workspace.root, link, "dir");
+  t.after(async () => {
+    await fs.rm(link, { force: true });
+    await workspace.close();
+  });
+  const fake = successfulSpawn();
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  await assert.rejects(() => sandbox.run({
+    executable: process.execPath,
+    args: ["--test", "tests/engine.test.js"],
+    cwd: link,
+    filesystemScope: link,
+    writablePaths: [link],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 5_000,
+    maxOutputBytes: 64 * 1024
+  }), /real directory/);
+  assert.equal(fake.calls.length, 0);
+});
