@@ -45,4 +45,6 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/ProjectFreedom.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
+        FIREBASE_API_KEY: "AIzaSyARTzV-Uyy6_BFClQQrjrx8LpdfXI2yDC8"
+        FREEDOM_API_BASE_URL: "https://project-freedom-agent.reaperexile30.workers.dev"
         SWIFT_STRICT_CONCURRENCY: targeted
