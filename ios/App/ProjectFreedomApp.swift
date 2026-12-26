@@ -235,6 +235,10 @@ private struct ConversationView: View {
             defer { endWorking() }
             do {
                 try await localModelSession.prepare()
+            } catch {
+                errorMessage = "Could not prepare local model storage: \(error.localizedDescription)"
+            }
+            do {
                 localConversations = try await localConversationStore.loadConversations()
                 if let first = localConversations.first {
                     selectedLocalConversationID = first.id
@@ -246,7 +250,7 @@ private struct ConversationView: View {
                     messages = []
                 }
             } catch {
-                errorMessage = "Could not initialize local mode: \(error.localizedDescription)"
+                errorMessage = "Could not restore local chat history: \(error.localizedDescription)"
             }
         }
     }
