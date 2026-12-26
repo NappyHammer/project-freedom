@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-test("scheduled native iOS build cleanup only cancels superseded non-running PR builds", async () => {
+test("scheduled native iOS build cleanup cancels superseded or closed PR builds without interrupting active jobs", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cancel-stale-ios-builds.yml", import.meta.url), "utf8");
   assert.match(workflow, /push:/);
   assert.match(workflow, /branches: \[main\]/);
@@ -14,13 +14,14 @@ test("scheduled native iOS build cleanup only cancels superseded non-running PR 
   assert.match(workflow, /concurrency:[\s\S]*?group: cancel-stale-ios-builds[\s\S]*?cancel-in-progress: true/);
   assert.match(workflow, /actions:\s+write/);
   assert.match(workflow, /pull-requests:\s+read/);
-  assert.match(workflow, /state: "open"/);
+  assert.match(workflow, /state: "all"/);
   assert.match(workflow, /head\.repo\?\.full_name !==/);
-  assert.match(workflow, /run\.head_sha !== currentHeadSha/);
+  assert.match(workflow, /pullRequest\.state === "closed" \|\| run\.head_sha !== currentHeadSha/);
   assert.match(workflow, /minimumStaleAgeMs = 5 \* 60 \* 1000/);
   assert.match(workflow, /Date\.now\(\) - Date\.parse\(run\.created_at\) >= minimumStaleAgeMs/);
   assert.match(workflow, /github\.rest\.pulls\.get/);
-  assert.match(workflow, /refreshedPullRequest\.data\.head\.sha !== currentHeadSha/);
+  assert.match(workflow, /currentPullRequest\.state === "closed"/);
+  assert.match(workflow, /latest\.data\.head_sha !== currentPullRequest\.head\.sha/);
   assert.match(workflow, /Date\.now\(\) - Date\.parse\(latest\.data\.created_at\) < minimumStaleAgeMs/);
   assert.match(workflow, /\["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /getWorkflowRun/);
