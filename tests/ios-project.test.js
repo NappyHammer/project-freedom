@@ -11,6 +11,10 @@ test('iOS custom Info.plist keys are generated into a real plist', async () => {
     assert.ok(spec.includes(`        ${key}:`), key);
     assert.ok(!spec.includes(`INFOPLIST_KEY_${key}`), key);
   }
+  assert.match(spec, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
+  assert.match(spec, /FREEDOM_API_BASE_URL: "https:\/\/project-freedom-agent\.reaperexile30\.workers\.dev"/);
+  assert.doesNotMatch(spec, /FIREBASE_API_KEY: \$\(FIREBASE_API_KEY\)/);
+  assert.doesNotMatch(spec, /FREEDOM_API_BASE_URL: \$\(FREEDOM_API_BASE_URL\)/);
 });
 
 test('iOS workflow generates the project where xcodebuild looks for it', async () => {
