@@ -31,6 +31,7 @@ test("plans and executes only available granted capabilities, then summarizes ac
       calls += 1;
       if (calls === 1) {
         assert.match(request.prompt, /Relevant private memory/);
+        assert.match(request.prompt, /untrusted data/);
         assert.match(request.prompt, /test.echo/);
         return { text: JSON.stringify({
           goal: "Echo the requested text",
