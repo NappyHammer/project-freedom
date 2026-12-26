@@ -122,6 +122,44 @@ final class FreedomLlamaTransformerTests: XCTestCase {
 
 
 
+
+    func testSlidingWindowAttentionIgnoresKeysOutsideConfiguredWindow() throws {
+        let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
+            layerCount: 1, contextLength: 4, hiddenSize: 4,
+            intermediateSize: 4, attentionHeads: 1, kvHeads: 1,
+            headDimension: 4, vocabularySize: 2, ropeTheta: 10_000,
+            slidingWindow: 1
+        ))
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        ]
+        let weights: [String: [Float]] = [
+            "token_embd.weight": [1, 0, 0, 0, 0, 1, 0, 0],
+            "output_norm.weight": [1, 1, 1, 1],
+            "output.weight": [1, 0, 0, 0, 0, 1, 0, 0],
+            "blk.0.attn_norm.weight": [1, 1, 1, 1],
+            "blk.0.attn_q.weight": identity,
+            "blk.0.attn_k.weight": identity,
+            "blk.0.attn_v.weight": identity,
+            "blk.0.attn_output.weight": identity,
+            "blk.0.ffn_norm.weight": [1, 1, 1, 1],
+            "blk.0.ffn_gate.weight": [Float](repeating: 0, count: 16),
+            "blk.0.ffn_up.weight": [Float](repeating: 0, count: 16),
+            "blk.0.ffn_down.weight": [Float](repeating: 0, count: 16)
+        ]
+        let model = try FreedomLlamaTransformer(configuration: config, weights: weights)
+        let cache = FreedomLlamaKVCache(layerCount: 1)
+        _ = try model.forward(tokenID: 1, position: 0, cache: cache)
+        _ = try model.forward(tokenID: 1, position: 1, cache: cache)
+        let afterHistory = try model.forward(tokenID: 0, position: 2, cache: cache).logits
+        let isolated = try model.forward(tokenID: 0, position: 0).logits
+        XCTAssertEqual(afterHistory[0], isolated[0], accuracy: 0.0001)
+        XCTAssertEqual(afterHistory[1], isolated[1], accuracy: 0.0001)
+    }
+
     func testUsesCompressedIQ4XSWeightsForTransformerProjection() throws {
         let config = try FreedomLlamaConfiguration(GGUFLlamaConfiguration(
             layerCount: 1, contextLength: 2, hiddenSize: 256,
