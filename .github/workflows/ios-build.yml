@@ -23,6 +23,74 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Clear old queued macOS builds before asking for a scarce simulator runner.
+  # Only closed-PR runs and superseded heads are cancelled; running/current builds are never interrupted.
+  cancel-stale-ios-builds:
+    name: Cancel superseded queued iOS builds
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            let pullRequests = [];
+            for (let page = 1; ; page += 1) {
+              const { data } = await github.rest.pulls.list({
+                owner, repo, state: "all", per_page: 100, page
+              });
+              pullRequests.push(...data);
+              if (data.length < 100) break;
+            }
+
+            const minimumStaleAgeMs = 5 * 60 * 1000;
+            const queuedStatuses = ["queued", "pending", "waiting", "requested"];
+            for (const pullRequest of pullRequests) {
+              if (pullRequest.head.repo?.full_name !== `${owner}/${repo}`) continue;
+              const branch = pullRequest.head.ref;
+              const { data } = await github.rest.actions.listWorkflowRunsForRepo({
+                owner, repo, branch, per_page: 100
+              });
+              const candidates = data.workflow_runs.filter(run =>
+                run.name === "Native iOS build" &&
+                run.head_branch === branch &&
+                run.id !== context.runId &&
+                (pullRequest.state === "closed" || run.head_sha !== pullRequest.head.sha) &&
+                Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
+                queuedStatuses.includes(run.status)
+              );
+
+              for (const run of candidates) {
+                const [latest, refreshedPullRequest] = await Promise.all([
+                  github.rest.actions.getWorkflowRun({ owner, repo, run_id: run.id }),
+                  github.rest.pulls.get({ owner, repo, pull_number: pullRequest.number })
+                ]);
+                const currentPullRequest = refreshedPullRequest.data;
+                const isClosed = currentPullRequest.state === "closed";
+                const isStale = latest.data.head_sha !== currentPullRequest.head.sha;
+                if (
+                  latest.data.id === context.runId ||
+                  (!isClosed && !isStale) ||
+                  Date.now() - Date.parse(latest.data.created_at) < minimumStaleAgeMs ||
+                  !queuedStatuses.includes(latest.data.status)
+                ) continue;
+                try {
+                  await github.rest.actions.forceCancelWorkflowRun({
+                    owner, repo, run_id: run.id
+                  });
+                  core.info(`Force-cancelled superseded/closed native iOS build ${run.id} for PR #${pullRequest.number}.`);
+                } catch (error) {
+                  if (![404, 409].includes(error.status)) throw error;
+                  core.info(`Skipped native iOS build ${run.id}; its state changed before cancellation.`);
+                }
+              }
+            }
+
   # FreedomCore is Foundation-only, so the same tests run on a Linux container.
   # This keeps the Swift core verified even when macOS runners are unavailable.
   swift-core-tests-linux:
@@ -37,6 +105,8 @@ jobs:
 
   ios-simulator-build:
     name: Unsigned iOS simulator build
+    needs: cancel-stale-ios-builds
+    if: ${{ always() && !cancelled() }}
     runs-on: macos-15
     timeout-minutes: 30
     env:
