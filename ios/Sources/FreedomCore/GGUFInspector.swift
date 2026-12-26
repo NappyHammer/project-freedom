@@ -97,6 +97,10 @@ private struct GGUFReader {
     var offset = 0
     private var metadataArrayElementCount = 0
 
+    init(data: Data) {
+        self.data = data
+    }
+
     mutating func require(_ count: Int) throws {
         guard count >= 0, offset >= 0, count <= data.count - offset else {
             throw GGUFInspectionError.truncatedFile
