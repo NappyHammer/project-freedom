@@ -10,6 +10,7 @@ final class LocalModelSession: ObservableObject {
     @Published private(set) var activeModelID: String?
     @Published private(set) var activeModelInfo: FreedomLocalLlamaEngine.ModelInfo?
     @Published private(set) var isPrepared = false
+    @Published private(set) var memoryBudget: FreedomLocalModelMemoryBudget?
 
     private var vault: LocalModelVault?
     private var engine: FreedomLocalLlamaEngine?
@@ -21,6 +22,11 @@ final class LocalModelSession: ObservableObject {
             vault = try LocalModelVault()
         }
         guard let vault else { throw LocalModelVaultError.invalidStoredModel }
+        if memoryBudget == nil {
+            memoryBudget = FreedomLocalModelMemoryBudget.recommended(
+                physicalMemory: ProcessInfo.processInfo.physicalMemory
+            )
+        }
         models = try await vault.listModels()
         isPrepared = true
     }
@@ -42,9 +48,10 @@ final class LocalModelSession: ObservableObject {
         if let engine {
             target = engine
         } else {
-            let budget = FreedomLocalModelMemoryBudget.recommended(
+            let budget = memoryBudget ?? FreedomLocalModelMemoryBudget.recommended(
                 physicalMemory: ProcessInfo.processInfo.physicalMemory
             )
+            memoryBudget = budget
             target = try FreedomLocalLlamaEngine(
                 maximumModelBytes: budget.maximumModelBytes,
                 maximumDecodedElements: budget.maximumDecodedElements,
