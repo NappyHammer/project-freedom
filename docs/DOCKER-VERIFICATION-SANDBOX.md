@@ -29,7 +29,7 @@ The operator must select a project directory and configure a locally available, 
    npm run desktop:start
    ```
 
-The image ID may also be supplied as `repository@sha256:<digest>`. Mutable tags such as `node:22-alpine` are rejected. If the image is not already present, Docker is invoked with `--pull=never` and verification fails rather than accessing the network.
+The image ID may also be supplied as `repository@sha256:<digest>`. Mutable tags such as `node:22-alpine` are rejected. Capability availability checks run `docker image inspect` against that exact local ID/digest. If the image is not already present, Docker is invoked with `--pull=never` and verification fails rather than accessing the network.
 
 Selecting a project directory enables the bounded inspect and disposable patch-workspace capabilities. Supplying the immutable sandbox image additionally enables the fixed verification capability, subject to the existing explicit `development.verify` permission. No development permission is granted automatically.
 

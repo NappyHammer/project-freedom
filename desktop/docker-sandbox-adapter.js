@@ -198,6 +198,21 @@ export function createDockerSandboxAdapter({
   return Object.freeze({
     isolation: "container",
     image,
+    async checkAvailability() {
+      try {
+        const result = await runProcess(
+          spawnProcess,
+          dockerExecutable,
+          ["image", "inspect", image],
+          { timeoutMs: 10_000 }
+        );
+        if (result.exitCode === 0 && !result.timedOut) return { available: true };
+      } catch {}
+      return {
+        available: false,
+        reason: "Docker is unavailable or the pinned image is not present locally. No image will be pulled."
+      };
+    },
     async run(request) {
       const { mode, files } = validateRequest(request);
       if (request.signal?.aborted) {

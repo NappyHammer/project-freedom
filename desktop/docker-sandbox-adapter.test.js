@@ -52,6 +52,20 @@ test("requires an immutable local image ID or digest", () => {
   }));
 });
 
+test("checks only the pinned local image and never pulls it", async () => {
+  const availableFake = successfulSpawn({ stdout: "image exists" });
+  const available = createDockerSandboxAdapter({ image, spawnProcess: availableFake.spawnProcess });
+  assert.deepEqual(await available.checkAvailability(), { available: true });
+  assert.deepEqual(availableFake.calls[0].args, ["image", "inspect", image]);
+
+  const missingFake = successfulSpawn({ exitCode: 1, stderr: "not found" });
+  const missing = createDockerSandboxAdapter({ image, spawnProcess: missingFake.spawnProcess });
+  const status = await missing.checkAvailability();
+  assert.equal(status.available, false);
+  assert.match(status.reason, /No image will be pulled/);
+  assert.deepEqual(missingFake.calls[0].args, ["image", "inspect", image]);
+});
+
 test("runs the fixed verification command in a locked-down, networkless container", async t => {
   const workspace = await makeWorkspace();
   t.after(() => workspace.close());
