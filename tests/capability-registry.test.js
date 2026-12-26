@@ -22,6 +22,7 @@ test("registers versioned capabilities and exposes metadata without executable f
     id: "documents.read",
     version: "1.0.0",
     execution: "local",
+    owner: "third-party",
     tasks: ["document.read"],
     permissions: [],
     description: "",
