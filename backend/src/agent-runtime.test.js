@@ -635,7 +635,7 @@ test("candidate submission is blocked unless both repository inspections succeed
 
 test("agent stores a bounded code patch candidate for isolated validation", async () => {
   const stub = mockStub();
-  const patch = "diff --git a/app.js b/app.js\nindex 1111111..2222222 100644\n--- a/app.js\n+++ b/app.js\n@@ -1 +1 @@\n-const answer = 1;\n+const answer = 2;\n";
+  const patch = "diff --git a/docs/AUTONOMOUS-CODING.md b/docs/AUTONOMOUS-CODING.md\nindex 1111111..2222222 100644\n--- a/docs/AUTONOMOUS-CODING.md\n+++ b/docs/AUTONOMOUS-CODING.md\n@@ -1 +1 @@\n-const answer = 1;\n+const answer = 2;\n";
   let calls = 0;
   await runAgentTurn({
     env: { AI: { async run() {
@@ -648,7 +648,7 @@ test("agent stores a bounded code patch candidate for isolated validation", asyn
     message: "Build a small code improvement for Project Freedom."
   });
   assert.equal(stub.codePatches.length, 1);
-  assert.equal(stub.codePatches[0].paths[0], "app.js");
+  assert.equal(stub.codePatches[0].paths[0], "docs/AUTONOMOUS-CODING.md");
   assert.equal(stub.codePatches[0].patch, patch);
 });
 
@@ -697,6 +697,25 @@ test("submitted code candidates enter the isolated OIDC validation queue", async
   assert.equal(queued[0].body.ownerNamespace, "user-" + "a".repeat(64));
   assert.equal(queued[0].body.title, "Queue test candidate");
   assert.deepEqual(queued[0].body.paths, ["docs/AUTONOMOUS-CODING.md"]);
+});
+
+test("hosted agent cannot submit application source or test changes", async () => {
+  for (const path of ["app.js", "index.html", "styles.css", "model-worker.js", "tests/safety-policy.test.js"]) {
+    const stub = mockStub();
+    const patch = `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`;
+    let calls = 0;
+    await runAgentTurn({
+      env: { AI: { async run() {
+        calls++;
+        return calls === 1
+          ? toolCall("submit_code_patch", { title: "Change app", summary: "Must be blocked.", patch })
+          : finalMessage("Application source changes are reserved for the local Freedom runtime.");
+      } } },
+      stub,
+      message: "Submit this candidate."
+    });
+    assert.equal(stub.codePatches.length, 0, path);
+  }
 });
 
 test("agent refuses code candidates that target protected security or infrastructure paths", async () => {
