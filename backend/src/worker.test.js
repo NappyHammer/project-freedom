@@ -1259,7 +1259,8 @@ test("execution fails closed if a task changes after the user approved it", asyn
   assert.equal(claim.response.status, 409);
   assert.match(claim.data.error, /approve it again/);
   const listed = await call(env, "/tasks");
-  assert.equal(listed.data.tasks[0].status, "approved_waiting_for_executor");
+  assert.equal(listed.data.tasks[0].status, "awaiting_approval");
+  assert.match(listed.data.tasks[0].lastError, /approve it again/);
 });
 
 test("approval digests remain server-side across task API responses", async () => {
