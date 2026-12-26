@@ -52,6 +52,11 @@ private struct GGUFFixtureBuilder {
         u32(9); u32(7); u64(UInt64(count))
         for _ in 0..<count { byte(0) }
     }
+    mutating func byteArrayMetadata(_ key: String, count: Int) {
+        string(key)
+        u32(9); u32(7); u64(UInt64(count))
+        for _ in 0..<count { byte(0) }
+    }
 }
 
 final class GGUFInspectorTests: XCTestCase {
@@ -209,6 +214,37 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertThrowsError(try GGUFInspector.inspect(
             data: fixture(architecture: "mistral", slidingWindow: 0)
         )) {
+            XCTAssertEqual($0 as? GGUFInspectionError, .invalidMetadata)
+        }
+    }
+
+    func testRejectsOversizedMetadataArrayBeforeAllocation() {
+        var builder = GGUFFixtureBuilder()
+        builder.u32(0x46554747)
+        builder.u32(3)
+        builder.u64(1)
+        builder.u64(1)
+        builder.string("test.oversized_array")
+        builder.u32(9)
+        builder.u32(6)
+        builder.u64(1_000_001)
+
+        XCTAssertThrowsError(try GGUFInspector.inspect(data: builder.data)) {
+            XCTAssertEqual($0 as? GGUFInspectionError, .invalidMetadata)
+        }
+    }
+
+    func testRejectsAggregateMetadataArrayElementsBeforeExceedingBudget() {
+        var builder = GGUFFixtureBuilder()
+        builder.u32(0x46554747)
+        builder.u32(3)
+        builder.u64(1)
+        builder.u64(3)
+        builder.byteArrayMetadata("test.first", count: 1_000_000)
+        builder.byteArrayMetadata("test.second", count: 1_000_000)
+        builder.byteArrayMetadata("test.third", count: 1)
+
+        XCTAssertThrowsError(try GGUFInspector.inspect(data: builder.data)) {
             XCTAssertEqual($0 as? GGUFInspectionError, .invalidMetadata)
         }
     }
