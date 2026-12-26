@@ -133,6 +133,15 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(localPocketPalHistory, /localConversationStore\.loadConversations\(\)/);
   assert.match(localPocketPalHistory, /localConversationStore\.createConversation\(\)/);
   assert.match(app, /if usePocketPalForChat, let conversationID = selectedLocalConversationID/);
+  assert.match(app, /if \(usePocketPalForChat \|\| useBuiltInLocalModel\),\s*let conversationID = selectedLocalConversationID/);
+  assert.match(sendMessage, /let useBuiltInLocalModel = isLocalOnlyMode && !usePocketPalForChat/);
+  assert.match(sendMessage, /localModelSession\.generate\(messages: messages\)/);
+  assert.match(app, /@StateObject private var localModelSession = LocalModelSession\(\)/);
+  assert.match(app, /LocalModelsView\(session: localModelSession\)/);
+  const localSession = await read('ios/App/LocalModelSession.swift');
+  const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
+  assert.match(localEngine, /FreedomLlamaChatTemplate\.render/);
+  assert.match(localEngine, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
@@ -165,6 +174,14 @@ test('iOS restore reports when an invalid refresh credential cannot be removed f
 });
 
 test("Swift core tests have an independent Linux workflow", async () => {
+  const workflow = await read(".github/workflows/swift-core.yml");
+  assert.match(workflow, /swift-core-tests/);
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /container: swift:6\.1\.2/);
+  assert.match(workflow, /swift test --package-path ios/);
+});
+
+test("native inference pull requests run independent Swift core tests", async () => {
   const workflow = await read(".github/workflows/swift-core.yml");
   assert.match(workflow, /swift-core-tests/);
   assert.match(workflow, /runs-on: ubuntu-latest/);
