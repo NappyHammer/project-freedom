@@ -353,3 +353,72 @@ test("desktop runtime exposes an append-only structured development learning rec
     assert.equal((await runtime.learning.list()).length, 1);
   });
 });
+
+
+test("workspace verification is permission-gated and refuses to execute without an OS sandbox", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-verify-project-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(path.join(project, "tests"));
+  await writeFile(path.join(project, "tests", "sample.test.js"), "test('sample', () => {});\n");
+
+  await withRuntime({
+    projectDirectory: project,
+    grantedPermissions: ["development.patch", "development.verify"]
+  }, async ({ runtime, base }) => {
+    const capabilities = (await (await fetch(base + "/v1/capabilities", {
+      headers: auth(runtime)
+    })).json()).capabilities;
+    const verifier = capabilities.find(item => item.id === "development.workspace.verify");
+    assert.ok(verifier);
+    assert.equal(verifier.available, false);
+    assert.match(verifier.reason, /sandbox adapter is not configured/i);
+  });
+});
+
+test("workspace verification invokes only the fixed command through the injected sandbox", async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), "freedom-verify-project-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(path.join(project, "tests"));
+  await writeFile(path.join(project, "tests", "sample.test.js"), "test('sample', () => {});\n");
+  let captured;
+
+  await withRuntime({
+    projectDirectory: project,
+    grantedPermissions: ["development.patch", "development.verify"],
+    sandbox: {
+      isolation: "os-sandbox",
+      async run(request) {
+        captured = request;
+        return { exitCode: 0, timedOut: false, stdout: "1 test passed", stderr: "" };
+      }
+    }
+  }, async ({ runtime, base }) => {
+    async function task(taskName, input) {
+      const response = await fetch(base + "/v1/tasks", {
+        method: "POST",
+        headers: auth(runtime),
+        body: JSON.stringify({ plan: [{
+          id: "workspace",
+          capabilityId: taskName === "create" ? "development.patch.workspace" : "development.workspace.verify",
+          task: taskName === "create" ? "development.workspace.create" : "development.workspace.verify",
+          input
+        }] })
+      });
+      return response.json();
+    }
+    const created = await task("create", { operation: "create" });
+    assert.equal(created.status, "completed");
+    const workspaceId = created.steps[0].output.workspaceId;
+    const verified = await task("verify", {
+      workspaceId,
+      profile: "node-test",
+      files: ["tests/sample.test.js"]
+    });
+    assert.equal(verified.status, "completed");
+    assert.equal(verified.steps[0].output.status, "passed");
+    assert.deepEqual(captured.args, ["--test", "tests/sample.test.js"]);
+    assert.equal(captured.networkAccess, false);
+    assert.deepEqual(captured.environment, {});
+    assert.deepEqual(captured.writablePaths, [captured.cwd]);
+  });
+});

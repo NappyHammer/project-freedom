@@ -10,6 +10,7 @@ import path from "node:path";
 import { inspectProject } from "./project-inspector.js";
 import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 import { createDevelopmentLearningStore } from "./development-learning-store.js";
+import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -29,6 +30,7 @@ export function createFreedomDesktopRuntime({
   modelTimeoutMs,
   projectDirectory,
   grantedPermissions = [],
+  sandbox,
   ...httpOptions
 } = {}) {
   if (typeof memoryDirectory !== "string" || !memoryDirectory.trim()) {
@@ -39,7 +41,8 @@ export function createFreedomDesktopRuntime({
         "memory.notes.read",
         "memory.notes.write",
         "development.inspect",
-        "development.patch"
+        "development.patch",
+        "development.verify"
       ].includes(permission))) {
     throw new TypeError("Only recognized memory permissions can be granted to this runtime.");
   }
@@ -198,6 +201,43 @@ export function createFreedomDesktopRuntime({
         throw new TypeError("Unsupported patch workspace operation.");
       },
       validateOutput(output) { return !!output && typeof output === "object"; }
+    });
+  }
+
+  if (projectDirectory !== undefined) {
+    capabilities.register({
+      id: "development.workspace.verify",
+      version: "1.0.0",
+      execution: "local",
+      tasks: ["development.workspace.verify"],
+      permissions: ["development.verify"],
+      description: "Run fixed JavaScript checks inside an explicitly supplied OS-level sandbox; never falls back to host execution.",
+      async checkAvailability() {
+        return sandbox && ["container", "os-sandbox"].includes(sandbox.isolation) &&
+          typeof sandbox.run === "function"
+          ? { available: true }
+          : { available: false, reason: "A verified OS-level sandbox adapter is not configured." };
+      },
+      async execute(input) {
+        if (!input || typeof input !== "object" || Array.isArray(input) ||
+            Object.keys(input).some(key => !["workspaceId", "profile", "files", "timeoutMs"].includes(key)) ||
+            typeof input.workspaceId !== "string" || !patchWorkspaces.has(input.workspaceId)) {
+          throw new TypeError("Verification requires an active patch workspace and supported options.");
+        }
+        const session = patchWorkspaces.get(input.workspaceId);
+        session.expiresAt = Date.now() + PATCH_WORKSPACE_TTL_MS;
+        return runWorkspaceVerification({
+          workspace: session.workspace,
+          sandbox,
+          profile: input.profile,
+          files: input.files,
+          timeoutMs: input.timeoutMs
+        });
+      },
+      validateOutput(output) {
+        return !!output && typeof output.ok === "boolean" &&
+          ["unavailable", "cancelled", "passed", "failed", "timed_out"].includes(output.status);
+      }
     });
   }
 
