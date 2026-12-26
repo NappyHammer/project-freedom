@@ -56,12 +56,14 @@ function validateRequest(request) {
 
 function boundedCapture() {
   const chunks = [];
+  const marker = "\\n[container output truncated]";
+  const markerBytes = Buffer.byteLength(marker);
   let bytes = 0;
   let truncated = false;
   return {
     push(chunk) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      const remaining = MAX_OUTPUT_BYTES - bytes;
+      const remaining = MAX_OUTPUT_BYTES - markerBytes - bytes;
       if (remaining <= 0) {
         truncated = true;
         return;
@@ -73,7 +75,7 @@ function boundedCapture() {
     },
     text() {
       return Buffer.concat(chunks).toString("utf8") +
-        (truncated ? "\n[container output truncated]" : "");
+        (truncated ? marker : "");
     }
   };
 }
