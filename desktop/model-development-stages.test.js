@@ -77,6 +77,42 @@ test("local model stages inspect, diagnose, propose, verify, and measure without
   }
 });
 
+test("rejects credential-like content in proposed review diffs", async t => {
+  const projectDirectory = await createProject(t);
+  let generation = 0;
+  const models = {
+    async resolve() { return { available: true }; },
+    async generate() {
+      generation += 1;
+      if (generation === 1) return { text: JSON.stringify({
+        objective: "Improve the application module reliability",
+        rationale: "The proposed code is intentionally rejected because it contains a credential.",
+        taskCategory: "reliability"
+      }) };
+      return { text: JSON.stringify({
+        changes: [{
+          path: "src/app.js",
+          content: 'export const apiKey = "ghp_abcdefghijklmnopqrstuvwxyz1234567890";\\n'
+        }]
+      }) };
+    }
+  };
+  const stages = createModelDevelopmentStages({
+    models, projectDirectory, sandbox: sandbox(), independenceMode: false
+  });
+  try {
+    const result = await runDevelopmentCycle({
+      task: "Improve reliability of the application module",
+      stages
+    });
+    assert.equal(result.status, "blocked");
+    assert.equal(result.stage, "propose");
+    assert.match(result.reason, /credential-like content/);
+  } finally {
+    await stages.cleanup();
+  }
+});
+
 test("strict independence mode does not silently use a user-hosted model adapter", async t => {
   const projectDirectory = await createProject(t);
   const models = {
