@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T05:13:00.000Z",
+  "updatedAt": "2026-12-26T05:17:42.937Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -83,7 +83,7 @@
       "id": "desktop-local-inference",
       "name": "Desktop local GGUF text inference",
       "status": "limited",
-      "runtime": "Project Freedom-owned Node.js GGUF Llama engine using an explicitly selected local model file.",
+      "runtime": "Project Freedom-owned Node.js GGUF Llama/Mistral engine using an explicitly selected local model file, with bounded sliding-window attention and first-party tensor decoding.",
       "providers": [
         "Project Freedom GGUF parser and tensor engine"
       ],
@@ -95,10 +95,11 @@
         "docs/OWNED-GGUF-LLAMA-ENGINE.md"
       ],
       "limits": [
-        "Requires an explicit absolute local GGUF model path and a recorded license identifier; model files are not downloaded automatically.",
-        "Conservative defaults cap the model file at 512 MiB, decoded elements at 32 million, context at 4096 tokens, and generation at 1024 tokens; larger overrides remain bounded.",
-        "Supports a limited Llama-compatible text-inference path; it is not a general vision, audio, or multimodal engine.",
-        "Local inference has no mandatory hosted-model fallback; performance depends on the desktop CPU and available memory."
+        "Requires an explicit absolute local GGUF model path and a recorded license identifier; model files are not downloaded automatically. The identifier is audit metadata, not an automated license approval.",
+        "Conservative defaults cap the model file at 512 MiB, decoded weights at 32 million elements, context at 4096 tokens, and generation at 1024 tokens; larger overrides remain bounded.",
+        "Supports a bounded Llama-compatible and Mistral-compatible text-inference subset with F32, F16, Q4_0, Q4_K, and Q5_K tensors. Unsupported architectures, tensor layouts, and quantization formats are rejected.",
+        "Tied-embedding models may omit output.weight; the validated token embedding matrix is reused. Mistral sliding-window KV cache retains only the active window.",
+        "This is not a general vision, audio, or multimodal engine. Local inference has no mandatory hosted-model fallback; performance depends on desktop CPU and available memory."
       ]
     },
     {
