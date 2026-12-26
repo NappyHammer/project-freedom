@@ -2,7 +2,7 @@
 
 A local-first, provider-independent personal AI platform with iPhone and desktop clients.
 
-The long-term architecture keeps the model runtime, orchestration, memory, and capability contracts independent of any one operating system. iPhone is an important client, not the owner of the core. A user-owned PC or workstation is the intended higher-capability execution host; hosted AI providers remain optional. The current repository still contains an iPhone-first prototype and browser-based local inference, so this describes the direction rather than claiming the desktop runtime is already implemented. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md), the binding [Project Freedom Independence Decision](docs/INDEPENDENCE-DECISION.md), and [Verified Self-Improvement](docs/SELF-IMPROVEMENT-ARCHITECTURE.md).
+The long-term architecture keeps the model runtime, orchestration, memory, and capability contracts independent of any one operating system. iPhone is an important client, not the owner of the core. A user-owned PC or workstation is the intended higher-capability execution host; hosted AI providers remain optional. The current repository still contains an iPhone-first prototype and browser-based local inference, so this describes the direction rather than claiming the desktop runtime is already implemented. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md).
 
 ## Current build
 - On-device chat using WebLLM 0.2.89, with SmolLM2 360M q4f16 (376 MB, requires shader-f16), a q4f32 compatibility fallback (580 MB, no shader-f16 requirement), and a stronger Qwen2.5 0.5B option (945 MB).
@@ -11,7 +11,7 @@ The long-term architecture keeps the model runtime, orchestration, memory, and c
 - Local inference does not require a hosted AI account or API key. The optional Memoh agent connection requires a Memoh account and a configured server.
 - Optional PocketPal AI integration lets the browser/PWA client use a model loaded in PocketPal through its OpenAI-compatible local API. The browser API key is tab-scoped and requests are non-streaming with a three-minute timeout; the native app has a separate Keychain-backed integration. See [`docs/POCKETPAL-SETUP.md`](docs/POCKETPAL-SETUP.md).
 - The selected model's catalogued GPU-memory requirement is approximately 376 MB, 580 MB, or 945 MB; initial weight downloads are separate.
-- The WebLLM JavaScript runtime is fetched from `esm.run` when the model is loaded. A fresh page load therefore still needs network access for the runtime code, even if model weights were previously downloaded; the app shell and local browser memory can work offline, but local inference is not yet a fully self-contained offline capability. The app checks that each selected model ID exists in WebLLM's bundled catalog before starting the worker. The smaller model is the default, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
+- The WebLLM JavaScript runtime is built from a pinned, GitHub-signature-verified upstream release and bundled as a same-origin asset. The app verifies the bundle's SHA-256 manifest before importing it, and the service worker caches the runtime on first model load. The first model load still needs network access to fetch the runtime bundle, model weights, and model-library assets; after those files are cached, offline inference depends on browser storage and WebGPU support. The app checks that each selected model ID exists in WebLLM's bundled catalog before starting the worker. The smaller model is the default, but it is less capable. Use Safari 26 or later on iOS 26, open the app in Safari rather than an in-app browser, and keep the page open on Wi-Fi. Actual adapter availability and memory headroom vary by device. Local chat streams responses, supports stopping generation, and lets the user unload the model to release GPU memory when finished.
 
 ## Independent core foundations
 
@@ -59,6 +59,8 @@ See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone check
 ## Automated tests
 
 Run `npm test` with Node.js 22 or newer to execute the background-agent API and browser UI contract regression tests. GitHub Actions also syntax-checks the browser app, service worker, and dedicated model worker on pushes and pull requests.
+
+Service-worker cache scope, offline fallback behavior, and the shell precache contract are documented in [`docs/SERVICE-WORKER.md`](docs/SERVICE-WORKER.md).
 
 ## Background agent foundation
 
