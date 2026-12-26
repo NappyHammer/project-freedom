@@ -156,9 +156,6 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
         if addDummyPrefix || normalizedText.first?.isWhitespace == true {
             normalized = "▁" + normalized
         }
-        if normalizedText.last?.isWhitespace == true {
-            normalized += "▁"
-        }
         let scalars = normalized.unicodeScalars.map(\.value)
         var best = [Path?](repeating: nil, count: scalars.count + 1)
         best[0] = Path(score: 0, previous: -1, tokenIDs: [])
