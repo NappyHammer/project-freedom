@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-26T02:11:56.634Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -30,19 +30,23 @@
       "id": "local-text-inference",
       "name": "On-device text inference",
       "status": "local",
-      "runtime": "WebLLM + WebGPU worker",
+      "runtime": "Project-controlled WebLLM 0.2.89 bundle + verified WebGPU worker",
       "providers": [
-        "WebLLM"
+        "WebLLM 0.2.89 (bundled from a signed upstream release)"
       ],
       "evidence": [
         "app.js",
         "model-worker.js",
-        "README.md"
+        "core/verified-module.js",
+        "scripts/build-webllm-runtime.mjs",
+        "scripts/vendor-webllm-runtime.mjs",
+        "scripts/verify-webllm-runtime.mjs",
+        ".github/workflows/test.yml",
+        ".github/workflows/pages.yml"
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
-        "Initial model weights must be downloaded.",
-        "The WebLLM JavaScript runtime is fetched from esm.run at model startup, so a fresh page load still needs network access for runtime code even when model weights were previously downloaded; local inference is not yet fully self-contained offline."
+        "Initial model weights and model libraries must be downloaded. After the runtime and model assets are cached, offline startup depends on browser storage availability and GPU support."
       ]
     },
     {
