@@ -16,6 +16,7 @@ struct ProjectFreedomApp: App {
 }
 
 private struct ConversationView: View {
+    @StateObject private var localModelSession = LocalModelSession()
     @State private var draft = ""
     @State private var messages: [ChatMessage] = []
     @State private var cloudConversations: [AgentConversationSummary] = []
@@ -88,7 +89,7 @@ private struct ConversationView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             NavigationLink {
-                                LocalModelsView()
+                                LocalModelsView(session: localModelSession)
                             } label: {
                                 Label("Local models", systemImage: "cpu")
                             }
@@ -198,7 +199,7 @@ private struct ConversationView: View {
         VStack(spacing: 20) {
             Image(systemName: "sparkles").font(.system(size: 48)).foregroundStyle(.tint)
             Text("Your personal AI assistant").font(.title2.bold())
-            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using PocketPal on this device. Cloud connection details can be entered in Settings.")
+            Text("Sign in with Apple for cloud chat and background tasks, or continue without an account using an imported on-device GGUF model or PocketPal. Cloud connection details can be entered in Settings.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             SignInWithAppleButton(.signIn) { request in
                 guard let nonce = try? Self.makeNonce() else {
@@ -233,6 +234,7 @@ private struct ConversationView: View {
         Task {
             defer { endWorking() }
             do {
+                try await localModelSession.prepare()
                 localConversations = try await localConversationStore.loadConversations()
                 if let first = localConversations.first {
                     selectedLocalConversationID = first.id
@@ -297,6 +299,18 @@ private struct ConversationView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
+            } else if isLocalOnlyMode {
+                Label(
+                    localModelSession.isReady
+                        ? "Local chat via Freedom's on-device model"
+                        : "Load a GGUF model in Local Models to enable offline chat",
+                    systemImage: "cpu"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
             }
 
             ScrollViewReader { proxy in
@@ -896,9 +910,14 @@ private struct ConversationView: View {
             }
             return
         }
-        if !usePocketPalForChat {
+        let useBuiltInLocalModel = isLocalOnlyMode && !usePocketPalForChat
+        if useBuiltInLocalModel && !localModelSession.isReady {
+            errorMessage = "Load a supported GGUF model from Local Models before starting offline chat."
+            return
+        }
+        if !usePocketPalForChat && !useBuiltInLocalModel {
             guard accessMode.canUseCloudFeatures else {
-                errorMessage = "Local-only mode uses PocketPal. Open Settings to configure it, or sign in for cloud chat."
+                errorMessage = "Choose a local model in Local Models or configure PocketPal before chatting without an account."
                 return
             }
             guard freedomClient != nil else {
@@ -917,11 +936,17 @@ private struct ConversationView: View {
             defer { endWorking() }
             var receivedReply = false
             do {
-                if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                if (usePocketPalForChat || useBuiltInLocalModel),
+                   let conversationID = selectedLocalConversationID {
                     _ = try await localConversationStore.save(messages, for: conversationID)
                     localConversations = try await localConversationStore.loadConversations()
                 }
-                if usePocketPalForChat {
+
+                if useBuiltInLocalModel {
+                    let response = try await localModelSession.generate(messages: messages)
+                    messages.append(ChatMessage(role: .assistant, text: response))
+                    receivedReply = true
+                } else if usePocketPalForChat {
                     guard let url = URL(string: pocketPalBaseURL) else { throw PocketPalError.invalidConfiguration }
                     let configuration = try PocketPalConfiguration(baseURL: url)
                     let keyStore = KeychainPocketPalAPIKeyStore()
@@ -935,19 +960,25 @@ private struct ConversationView: View {
                     )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                     receivedReply = true
-                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
-                        _ = try await localConversationStore.save(messages, for: conversationID)
-                        localConversations = try await localConversationStore.loadConversations()
-                    }
                 } else {
                     guard let freshSession = try await ensureFreshSession() else {
                         throw FirebaseAuthenticationError.noStoredSession
                     }
                     guard let client = freedomClient else { throw FreedomAPIError.invalidResponse }
-                    let response = try await client.sendMessage(prompt, firebaseIDToken: freshSession.idToken, conversationID: activeCloudConversationID)
+                    let response = try await client.sendMessage(
+                        prompt,
+                        firebaseIDToken: freshSession.idToken,
+                        conversationID: activeCloudConversationID
+                    )
                     messages.append(ChatMessage(role: .assistant, text: response.reply))
                     receivedReply = true
                     cloudConversations = try await client.loadConversations(firebaseIDToken: freshSession.idToken)
+                }
+
+                if (usePocketPalForChat || useBuiltInLocalModel),
+                   let conversationID = selectedLocalConversationID {
+                    _ = try await localConversationStore.save(messages, for: conversationID)
+                    localConversations = try await localConversationStore.loadConversations()
                 }
             } catch {
                 if receivedReply {
@@ -959,15 +990,16 @@ private struct ConversationView: View {
                     draft = text
                     attachments = pendingAttachments
                     hasPhotoAnalysis = pendingHasPhotoAnalysis
-                    if usePocketPalForChat, let conversationID = selectedLocalConversationID {
+                    if (usePocketPalForChat || useBuiltInLocalModel),
+                       let conversationID = selectedLocalConversationID {
                         _ = try? await localConversationStore.save(messages, for: conversationID)
                         localConversations = (try? await localConversationStore.loadConversations()) ?? localConversations
                     }
-                    errorMessage = (usePocketPalForChat ? "PocketPal request failed: " : "Message could not be sent: ") + error.localizedDescription
+                    let provider = useBuiltInLocalModel ? "On-device model" : (usePocketPalForChat ? "PocketPal" : "Cloud")
+                    errorMessage = provider + " request failed: " + error.localizedDescription
                 }
             }
-        }
-    }
+        }    }
 
     @MainActor
     private func ensureFreshSession() async throws -> FirebaseAuthSession? {
