@@ -28,9 +28,15 @@ function successfulSpawn({ stdout = "tests passed", stderr = "", exitCode = 0 } 
     child.stderr = new PassThrough();
     child.kill = () => true;
     queueMicrotask(() => {
+      let ended = 0;
+      const finish = () => {
+        ended += 1;
+        if (ended === 2) child.emit("close", exitCode, null);
+      };
+      child.stdout.once("end", finish);
+      child.stderr.once("end", finish);
       child.stdout.end(stdout);
       child.stderr.end(stderr);
-      child.emit("close", exitCode, null);
     });
     return child;
   };
@@ -71,7 +77,7 @@ test("runs the fixed verification command in a locked-down, networkless containe
 
   assert.equal(result.status, "passed");
   assert.equal(result.ok, true);
-  assert.equal(fake.calls.length, 1);
+  assert.equal(fake.calls.length, 2);
   const call = fake.calls[0];
   assert.equal(call.executable, "docker");
   assert.equal(call.options.shell, false);
