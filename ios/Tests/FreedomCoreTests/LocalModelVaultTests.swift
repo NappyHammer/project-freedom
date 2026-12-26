@@ -2,6 +2,17 @@ import XCTest
 @testable import FreedomCore
 
 final class LocalModelVaultTests: XCTestCase {
+    #if os(iOS) || os(macOS)
+    func testModelVaultDirectoryIsExcludedFromDeviceBackups() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try LocalModelVault(rootURL: root)
+        let values = try root.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+    }
+    #endif
+
     func testManifestRequiresDigestAndLicenseRecord() throws {
         XCTAssertThrowsError(try LocalModelManifest(
             modelId: "abc",
