@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/cancel-stale-ios-builds.yml"
   workflow_run:
-    workflows: ["Native iOS build"]
+    workflows: ["Native iOS build", "Test Project Freedom", "Windows desktop installer"]
     types: [completed]
   schedule:
     - cron: "0 * * * *"
@@ -29,7 +29,7 @@ jobs:
             const { data: pullRequests } = await github.rest.pulls.list({
               owner,
               repo,
-              state: "open",
+              state: "all",
               per_page: 100
             });
 
@@ -48,7 +48,7 @@ jobs:
               const staleRuns = data.workflow_runs.filter(run =>
                 run.name === "Native iOS build" &&
                 run.head_branch === branch &&
-                run.head_sha !== currentHeadSha &&
+                (pullRequest.state === "closed" || run.head_sha !== currentHeadSha) &&
                 Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
                 ["queued", "pending", "waiting", "requested"].includes(run.status)
               );
@@ -66,9 +66,10 @@ jobs:
                     pull_number: pullRequest.number
                   })
                 ]);
+                const isClosedPullRequest = refreshedPullRequest.data.state === "closed";
                 if (
                   refreshedPullRequest.data.head.sha !== currentHeadSha ||
-                  latest.data.head_sha === currentHeadSha ||
+                  (!isClosedPullRequest && latest.data.head_sha === currentHeadSha) ||
                   Date.now() - Date.parse(latest.data.created_at) < minimumStaleAgeMs ||
                   !["queued", "pending", "waiting", "requested"].includes(latest.data.status)
                 ) {
