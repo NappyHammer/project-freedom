@@ -24,10 +24,73 @@ function halfToFloat(bits) {
   return sign * Math.pow(2, exponent - 15) * (1 + fraction / 1024);
 }
 
+
+function decodeQ4K(view, start, count) {
+  const output = new Float32Array(count);
+  for (let block = 0; block < count / 256; block += 1) {
+    const base = start + block * 144;
+    const d = halfToFloat(view.getUint16(base, true));
+    const dmin = halfToFloat(view.getUint16(base + 2, true));
+    if (!Number.isFinite(d) || !Number.isFinite(dmin)) throw new TypeError("Q4_K block scales must be finite.");
+    const scales = Array.from({ length: 12 }, (_, index) => view.getUint8(base + 4 + index));
+    const scaleAndMinimum = index => index < 4
+      ? [scales[index] & 0x3f, scales[index + 4] & 0x3f]
+      : [(scales[index + 4] & 0x0f) | ((scales[index - 4] >> 6) << 4),
+         (scales[index + 4] >> 4) | ((scales[index] >> 6) << 4)];
+    const quantStart = base + 16, outputStart = block * 256;
+    for (let group = 0; group < 4; group += 1) {
+      const [scale0, minimum0] = scaleAndMinimum(group * 2);
+      const [scale1, minimum1] = scaleAndMinimum(group * 2 + 1);
+      for (let index = 0; index < 32; index += 1) {
+        const packed = view.getUint8(quantStart + group * 32 + index);
+        output[outputStart + group * 64 + index] = d * scale0 * (packed & 0x0f) - dmin * minimum0;
+        output[outputStart + group * 64 + index + 32] = d * scale1 * (packed >> 4) - dmin * minimum1;
+      }
+    }
+  }
+  for (const value of output) if (!Number.isFinite(value)) throw new TypeError("Decoded Q4_K tensor contains a non-finite value.");
+  return output;
+}
+
+function decodeQ5K(view, start, count) {
+  const output = new Float32Array(count);
+  for (let block = 0; block < count / 256; block += 1) {
+    const base = start + block * 176;
+    const d = halfToFloat(view.getUint16(base, true));
+    const dmin = halfToFloat(view.getUint16(base + 2, true));
+    if (!Number.isFinite(d) || !Number.isFinite(dmin)) throw new TypeError("Q5_K block scales must be finite.");
+    const scales = Array.from({ length: 12 }, (_, index) => view.getUint8(base + 4 + index));
+    const scaleAndMinimum = index => index < 4
+      ? [scales[index] & 0x3f, scales[index + 4] & 0x3f]
+      : [(scales[index + 4] & 0x0f) | ((scales[index - 4] >> 6) << 4),
+         (scales[index + 4] >> 4) | ((scales[index] >> 6) << 4)];
+    const highBitsStart = base + 16, quantStart = base + 48, outputStart = block * 256;
+    for (let group = 0; group < 4; group += 1) {
+      const [scale0, minimum0] = scaleAndMinimum(group * 2);
+      const [scale1, minimum1] = scaleAndMinimum(group * 2 + 1);
+      const highMask0 = 1 << (group * 2), highMask1 = 1 << (group * 2 + 1);
+      for (let index = 0; index < 32; index += 1) {
+        const highBits = view.getUint8(highBitsStart + index);
+        const packed = view.getUint8(quantStart + group * 32 + index);
+        const low = (packed & 0x0f) | ((highBits & highMask0) === 0 ? 0 : 16);
+        const high = (packed >> 4) | ((highBits & highMask1) === 0 ? 0 : 16);
+        output[outputStart + group * 64 + index] = d * scale0 * low - dmin * minimum0;
+        output[outputStart + group * 64 + index + 32] = d * scale1 * high - dmin * minimum1;
+      }
+    }
+  }
+  for (const value of output) if (!Number.isFinite(value)) throw new TypeError("Decoded Q5_K tensor contains a non-finite value.");
+  return output;
+}
+
 function tensorByteLength(type, count) {
   if (type === 2) {
     if (count % 32 !== 0) throw new RangeError("Q4_0 tensors must contain complete 32-value blocks.");
     return (count / 32) * 18;
+  }
+  if (type === 12 || type === 13) {
+    if (count % 256 !== 0) throw new RangeError("Q4_K and Q5_K tensors must contain complete 256-value blocks.");
+    return (count / 256) * (type === 12 ? 144 : 176);
   }
   const width = TYPE_BYTES.get(type);
   if (!width) throw new TypeError(`GGUF tensor type ${type} is not supported by the first-party decoder.`);
@@ -36,7 +99,7 @@ function tensorByteLength(type, count) {
 
 /**
  * Decode one indexed GGUF tensor into a bounded Float32 tensor.
- * Supported GGML types: F32 (0), F16 (1), and Q4_0 (2).
+ * Supported GGML types: F32 (0), F16 (1), Q4_0 (2), Q4_K (12), and Q5_K (13).
  * Returned shape preserves GGUF's native dimension order.
  */
 export function decodeGGUFTensor({ bytes, index, tensorName } = {}) {
@@ -69,7 +132,7 @@ export function decodeGGUFTensor({ bytes, index, tensorName } = {}) {
     for (let i = 0; i < count; i += 1) output[i] = view.getFloat32(start + i * 4, true);
   } else if (descriptor.ggmlType === 1) {
     for (let i = 0; i < count; i += 1) output[i] = halfToFloat(view.getUint16(start + i * 2, true));
-  } else {
+  } else if (descriptor.ggmlType === 2) {
     const blocks = count / 32;
     for (let block = 0; block < blocks; block += 1) {
       const blockStart = start + block * 18;
@@ -81,6 +144,10 @@ export function decodeGGUFTensor({ bytes, index, tensorName } = {}) {
         output[block * 32 + pair + 16] = ((packed >>> 4) - 8) * scale;
       }
     }
+  } else if (descriptor.ggmlType === 12) {
+    return createTensor(decodeQ4K(view, start, count), descriptor.shape, { copy: false });
+  } else if (descriptor.ggmlType === 13) {
+    return createTensor(decodeQ5K(view, start, count), descriptor.shape, { copy: false });
   }
 
   for (let i = 0; i < output.length; i += 1) {
