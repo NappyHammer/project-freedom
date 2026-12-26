@@ -72,7 +72,7 @@ export function createModelDevelopmentStages({ models, projectDirectory, sandbox
       const workspace = await createIsolatedPatchWorkspace(projectDirectory);
       try {
         throwIfCancelled(signal);
-        const wantsSwift = /\\b(?:swift|ios|iphone|native)\\b/i.test(String(task || ""));
+        const wantsSwift = /\b(?:swift|ios|iphone|native)\b/i.test(String(task || ""));
         let profile;
         let verificationFiles = [];
         let sourceExtension;
