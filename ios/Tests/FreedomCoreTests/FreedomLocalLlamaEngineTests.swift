@@ -273,5 +273,100 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         let unloaded = await engine.isLoaded
         XCTAssertFalse(unloaded)
     }
+
+    func testRejectsModelLargerThanConfiguredFileBudget() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        let modelData = tinyModelData()
+        try modelData.write(to: source, options: .atomic)
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "test-fixture")
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: modelData.count - 1,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+
+        do {
+            _ = try await engine.load(manifest: manifest, from: vault)
+            XCTFail("A model larger than the configured file budget must be rejected.")
+        } catch {
+            XCTAssertEqual(error as? FreedomLocalInferenceError, .unsupportedModel)
+        }
+        let loaded = await engine.isLoaded
+        XCTAssertFalse(loaded)
+    }
+
+    func testRejectsDecodedWeightsOverConfiguredElementBudget() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData().write(to: source, options: .atomic)
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "test-fixture")
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 100,
+            maximumKVCacheBytes: 1_024
+        )
+
+        do {
+            _ = try await engine.load(manifest: manifest, from: vault)
+            XCTFail("Decoded weights larger than the configured element budget must be rejected.")
+        } catch {
+            XCTAssertEqual(error as? FreedomLocalInferenceError, .decodedWeightsExceedBudget)
+        }
+        let loaded = await engine.isLoaded
+        XCTAssertFalse(loaded)
+    }
+
+    func testRejectsInvalidGenerationLimitsAndOversizedPrompt() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData().write(to: source, options: .atomic)
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "test-fixture")
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        _ = try await engine.load(manifest: manifest, from: vault)
+
+        for limit in [0, 513] {
+            do {
+                _ = try await engine.generate(prompt: "hello", maximumNewTokens: limit)
+                XCTFail("Invalid generation limit \\(limit) must be rejected.")
+            } catch {
+                XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
+            }
+        }
+        do {
+            _ = try await engine.generate(prompt: String(repeating: "x", count: 129), maximumNewTokens: 1)
+            XCTFail("An oversized prompt must be rejected before tokenization.")
+        } catch {
+            XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
+        }
+    }
 }
 #endif
