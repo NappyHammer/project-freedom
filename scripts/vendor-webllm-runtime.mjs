@@ -19,7 +19,7 @@ const external = [...new Set(specifiers.filter(specifier =>
 if (specifiers.length) {
   throw new Error("WebLLM runtime must be a single self-contained module; unresolved imports: " + specifiers.join(", "));
 }
-if (/\\bimport\\s*\\(/.test(source)) {
+if (/\bimport\s*\(/.test(source)) {
   throw new Error("WebLLM runtime contains a dynamic module import and cannot be integrity-loaded as one verified file.");
 }
 if (source.includes("esm.run/@mlc-ai/web-llm")) {
