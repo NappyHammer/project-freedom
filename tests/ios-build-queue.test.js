@@ -17,6 +17,11 @@ test("scheduled native iOS build cleanup only cancels superseded non-running PR 
   assert.match(workflow, /state: "open"/);
   assert.match(workflow, /head\.repo\?\.full_name !==/);
   assert.match(workflow, /run\.head_sha !== currentHeadSha/);
+  assert.match(workflow, /minimumStaleAgeMs = 5 \* 60 \* 1000/);
+  assert.match(workflow, /Date\.now\(\) - Date\.parse\(run\.created_at\) >= minimumStaleAgeMs/);
+  assert.match(workflow, /github\.rest\.pulls\.get/);
+  assert.match(workflow, /refreshedPullRequest\.data\.head\.sha !== currentHeadSha/);
+  assert.match(workflow, /Date\.now\(\) - Date\.parse\(latest\.data\.created_at\) < minimumStaleAgeMs/);
   assert.match(workflow, /\["queued", "pending", "waiting", "requested"\]/);
   assert.match(workflow, /getWorkflowRun/);
   assert.match(workflow, /forceCancelWorkflowRun/);
