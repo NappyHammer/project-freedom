@@ -21,6 +21,7 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Float
+    public let slidingWindow: Int?
 
     public init(_ value: GGUFLlamaConfiguration) throws {
         guard value.layerCount > 0, value.layerCount <= 128,
@@ -33,6 +34,7 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
               value.headDimension == value.hiddenSize / value.attentionHeads,
               value.headDimension.isMultiple(of: 2),
               value.vocabularySize > 1,
+              value.slidingWindow == nil || value.slidingWindow! > 0,
               value.ropeTheta.isFinite, value.ropeTheta > 0,
               value.ropeTheta <= Double(Float.greatestFiniteMagnitude) else {
             throw FreedomLlamaError.invalidConfiguration
@@ -46,6 +48,7 @@ public struct FreedomLlamaConfiguration: Equatable, Sendable {
         self.headDimension = value.headDimension
         self.vocabularySize = value.vocabularySize
         self.ropeTheta = Float(value.ropeTheta)
+        self.slidingWindow = value.slidingWindow
     }
 }
 
@@ -474,6 +477,7 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 currentKey: rotatedKey,
                 currentValue: value,
                 sequenceLength: position + 1,
+                windowStart: c.slidingWindow.map { max(0, position - $0 + 1) } ?? 0,
                 queryHeads: c.attentionHeads,
                 kvHeads: c.kvHeads,
                 headDimension: c.headDimension
@@ -656,11 +660,13 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         currentKey: [Float],
         currentValue: [Float],
         sequenceLength: Int,
+        windowStart: Int,
         queryHeads: Int,
         kvHeads: Int,
         headDimension: Int
     ) throws -> [Float] {
-        guard sequenceLength > 0, queryHeads > 0, kvHeads > 0,
+        guard sequenceLength > 0, windowStart >= 0, windowStart < sequenceLength,
+              queryHeads > 0, kvHeads > 0,
               queryHeads % kvHeads == 0, headDimension > 0,
               query.count == queryHeads * headDimension,
               sequenceLength <= Int.max / (kvHeads * headDimension),
@@ -677,13 +683,13 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
         let groupSize = queryHeads / kvHeads
         let scale = 1 / sqrt(Float(headDimension))
         var result = [Float](repeating: 0, count: queryHeads * headDimension)
-        var scores = [Float](repeating: 0, count: sequenceLength)
+        var scores = [Float](repeating: 0, count: sequenceLength - windowStart)
 
         for head in 0..<queryHeads {
             let kvHead = head / groupSize
             let queryBase = head * headDimension
             var maximum = -Float.infinity
-            for step in 0..<sequenceLength {
+            for step in windowStart..<sequenceLength {
                 let keyBase = (step * kvHeads + kvHead) * headDimension
                 var dot: Float = 0
                 for dimension in 0..<headDimension {
@@ -694,19 +700,19 @@ public final class FreedomLlamaTransformer: @unchecked Sendable {
                 }
                 let score = dot * scale
                 guard score.isFinite else { throw FreedomTensorMathError.nonFiniteInput }
-                scores[step] = score
+                scores[step - windowStart] = score
                 maximum = max(maximum, score)
             }
             var denominator: Float = 0
-            for step in 0..<sequenceLength {
-                scores[step] = exp(scores[step] - maximum)
-                denominator += scores[step]
+            for scoreIndex in scores.indices {
+                scores[scoreIndex] = exp(scores[scoreIndex] - maximum)
+                denominator += scores[scoreIndex]
             }
             guard denominator.isFinite, denominator > 0 else {
                 throw FreedomTensorMathError.nonFiniteInput
             }
-            for step in 0..<sequenceLength {
-                let probability = scores[step] / denominator
+            for step in windowStart..<sequenceLength {
+                let probability = scores[step - windowStart] / denominator
                 let valueBase = (step * kvHeads + kvHead) * headDimension
                 for dimension in 0..<headDimension {
                     let valueValue = step == sequenceLength - 1
