@@ -6,17 +6,19 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('iOS custom Info.plist keys are generated into a real plist', async () => {
   const spec = await read('ios/project.yml');
-  assert.match(spec, /info:\n\s+path: App\/Info\.plist\n/);
-  for (const key of ['FIREBASE_API_KEY', 'FREEDOM_API_BASE_URL', 'FREEDOM_APP_ORIGIN']) {
+  assert.match(spec, /info:\\n\\s+path: App\\/Info\\.plist\\n/);
+  for (const key of ['FIREBASE_API_KEY', 'FIREBASE_PROJECT_ID', 'FREEDOM_API_BASE_URL', 'FREEDOM_APP_ORIGIN']) {
     assert.ok(spec.includes(`        ${key}:`), key);
     assert.ok(!spec.includes(`INFOPLIST_KEY_${key}`), key);
   }
-  assert.match(spec, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
-  assert.match(spec, /FREEDOM_API_BASE_URL: "https:\/\/project-freedom-agent\.reaperexile30\.workers\.dev"/);
-  assert.doesNotMatch(spec, /FIREBASE_API_KEY: \$\(FIREBASE_API_KEY\)/);
-  assert.doesNotMatch(spec, /FREEDOM_API_BASE_URL: \$\(FREEDOM_API_BASE_URL\)/);
+  const info = spec.slice(spec.indexOf("info:"), spec.indexOf("dependencies:"));
+  const settings = spec.slice(spec.indexOf("settings:\\n      base:"));
+  assert.match(info, /FIREBASE_API_KEY: \\$\\(FIREBASE_API_KEY\\)/);
+  assert.match(info, /FIREBASE_PROJECT_ID: project-freedom-6fc98/);
+  assert.match(info, /FREEDOM_API_BASE_URL: \\$\\(FREEDOM_API_BASE_URL\\)/);
+  assert.match(settings, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
+  assert.match(settings, /FREEDOM_API_BASE_URL: "https:\\/\\/project-freedom-agent\\.reaperexile30\\.workers\\.dev"/);
 });
-
 test('iOS workflow generates the project where xcodebuild looks for it', async () => {
   const workflow = await read('.github/workflows/ios-build.yml');
   assert.doesNotMatch(workflow, /--project \S+\.xcodeproj\s+- name|xcodegen generate.*--project/);
