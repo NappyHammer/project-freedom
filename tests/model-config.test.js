@@ -273,6 +273,8 @@ test("Firebase client configuration is bundled and restored automatically by the
   assert.doesNotMatch(app, /localStorage\.getItem\("freedom-firebase-config"/);
   assert.match(config, /project-freedom-6fc98/);
   assert.match(config, /1:485404431951:web:5cd8c9adf31063df847c3a/);
+  assert.doesNotMatch(html, /id="firebase-(?:project-id|api-key|app-id|auth-domain|configure)"/);
+  assert.match(html, /Firebase is configured automatically for Project Freedom/);
   assert.match(serviceWorker, /firebase-config\.js/);
 });
 
