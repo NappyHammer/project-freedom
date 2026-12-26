@@ -44,6 +44,14 @@ test("blocks a measured regression", async () => {
   assert.equal(result.audit.at(-1).status, "rejected");
 });
 
+test("does not preserve adapter-supplied failure details in audit", async () => {
+  const { stages } = adapters({
+    verify: async () => ({ ok: false, reason: "private token must not enter audit" })
+  });
+  const result = await runDevelopmentCycle({ task: "Improve multi-step planning reliability", stages });
+  assert.equal(result.status, "blocked");
+  assert.equal(JSON.stringify(result.audit).includes("private token"), false);
+});
 test("does not preserve exception details from stage adapters", async () => {
   const { stages } = adapters({
     propose: async () => { throw new Error("private token must not enter audit"); }
