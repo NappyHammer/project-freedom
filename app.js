@@ -1752,11 +1752,13 @@ function readComfySettings() {
 }
 
 function readHostedImageOptIn() {
-  return localStorage.getItem(HOSTED_IMAGE_OPT_IN_KEY) === "true";
+  try { return localStorage.getItem(HOSTED_IMAGE_OPT_IN_KEY) === "true"; }
+  catch { return false; }
 }
 
 function saveHostedImageOptIn(enabled) {
-  localStorage.setItem(HOSTED_IMAGE_OPT_IN_KEY, enabled === true ? "true" : "false");
+  try { localStorage.setItem(HOSTED_IMAGE_OPT_IN_KEY, enabled === true ? "true" : "false"); }
+  catch { throw new Error("This browser could not save the hosted-image opt-in setting."); }
 }
 
 async function generateProjectImage(prompt) {
@@ -1848,10 +1850,15 @@ const initialComfySettings = readComfySettings();
 if (comfyEnabledInput) comfyEnabledInput.checked = initialComfySettings.enabled;
 if (hostedImageEnabledInput) hostedImageEnabledInput.checked = readHostedImageOptIn();
 hostedImageEnabledInput?.addEventListener("change", () => {
-  saveHostedImageOptIn(hostedImageEnabledInput.checked);
-  if (imageGenerationStatus) imageGenerationStatus.textContent = hostedImageEnabledInput.checked
-    ? "Hosted Cloudflare image generation is enabled. Prompts are sent to Cloudflare and subject to its provider-side moderation."
-    : "Hosted image generation is disabled. No prompt will be sent to Cloudflare.";
+  try {
+    saveHostedImageOptIn(hostedImageEnabledInput.checked);
+    if (imageGenerationStatus) imageGenerationStatus.textContent = hostedImageEnabledInput.checked
+      ? "Hosted Cloudflare image generation is enabled. Prompts are sent to Cloudflare and subject to its provider-side moderation."
+      : "Hosted image generation is disabled. No prompt will be sent to Cloudflare.";
+  } catch (error) {
+    hostedImageEnabledInput.checked = false;
+    if (imageGenerationStatus) imageGenerationStatus.textContent = error.message;
+  }
 });
 if (comfyEndpointInput) comfyEndpointInput.value = initialComfySettings.endpoint;
 if (comfyCheckpointInput) comfyCheckpointInput.value = initialComfySettings.checkpoint;
