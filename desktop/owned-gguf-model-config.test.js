@@ -24,7 +24,7 @@ test("requires an explicit absolute model path and license record together", () 
   );
   assert.throws(
     () => readOwnedGGUFModelConfiguration({
-      FREEDOM_GGUF_MODEL_PATH: "/models/model\\u0000.gguf",
+      FREEDOM_GGUF_MODEL_PATH: "/models/model" + String.fromCharCode(0) + ".gguf",
       FREEDOM_GGUF_LICENSE_ID: "MIT"
     }),
     /absolute local file path/
