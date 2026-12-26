@@ -120,9 +120,12 @@ export function decodeGGUFTensor({ bytes, index, tensorName } = {}) {
   const start = index.dataStart + descriptor.offset;
   const end = start + byteLength;
   const next = index.tensors[position + 1];
+  if (next && (!Number.isSafeInteger(next.offset) || next.offset <= descriptor.offset)) {
+    throw new RangeError("The next GGUF tensor offset is invalid.");
+  }
   const nextStart = next ? index.dataStart + next.offset : bytes.byteLength;
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-      end > bytes.byteLength || end > nextStart) {
+      !Number.isSafeInteger(nextStart) || end > bytes.byteLength || end > nextStart) {
     throw new RangeError("GGUF tensor payload is truncated or overlaps the next tensor.");
   }
 

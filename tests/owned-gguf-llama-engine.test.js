@@ -6,11 +6,13 @@ import { buildTinyLlamaGGUF } from "./fixtures/tiny-llama-gguf.js";
 const digest = "c".repeat(64);
 
 function setup(overrides = {}) {
-  const architecture = overrides.architecture ?? "llama";
+  const { omitOutputWeight = false, ...manifestOverrides } = overrides;
+  const architecture = manifestOverrides.architecture ?? "llama";
   const fixtureArchitecture = architecture === "mistral" ? "mistral" : "llama";
   const bytes = buildTinyLlamaGGUF({
     architecture: fixtureArchitecture,
-    slidingWindow: fixtureArchitecture === "mistral" ? 64 : null
+    slidingWindow: fixtureArchitecture === "mistral" ? 64 : null,
+    omitOutputWeight
   });
   const manifest = {
     modelId: `tiny-${architecture}`,
@@ -21,7 +23,7 @@ function setup(overrides = {}) {
     contextLength: 128,
     vocabSize: 4,
     stopTokenIds: [2],
-    ...overrides
+    ...manifestOverrides
   };
   const engine = createOwnedGGUFLlamaEngine({
     readModel: async () => bytes,
@@ -51,6 +53,20 @@ test("loads a local GGUF and generates a response using only first-party compone
   await engine.unload();
   assert.equal(engine.loaded, false);
   assert.equal(engine.backendInfo, null);
+});
+
+test("loads a tied-embedding GGUF when output.weight is omitted", async () => {
+  const { engine } = setup({ omitOutputWeight: true });
+  const loaded = await engine.load();
+  assert.equal(loaded.loaded, true);
+  const result = await engine.generate("hi", {
+    maxTokens: 1,
+    temperature: 0,
+    repetitionPenalty: 1
+  });
+  assert.deepEqual(result.tokenIds, [3]);
+  assert.equal(result.text, "hi");
+  await engine.unload();
 });
 
 test("loads a first-party Mistral GGUF and applies its sliding-window configuration", async () => {
