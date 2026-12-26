@@ -171,9 +171,16 @@ test("rejects unknown tensors, unsupported types, and incomplete quantized block
   assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "missing" }), /not found/);
   index.tensors[0].ggmlType = 99;
   assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /not supported/);
-  index.tensors[0].ggmlType = 2;
-  index.tensors[0].shape = [31];
-  assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /complete 32-value/);
+  for (const type of [2, 3, 6, 7, 8]) {
+    index.tensors[0].ggmlType = type;
+    index.tensors[0].shape = [31];
+    assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /complete 32-value/);
+  }
+  for (const type of [12, 13]) {
+    index.tensors[0].ggmlType = type;
+    index.tensors[0].shape = [255];
+    assert.throws(() => decodeGGUFTensor({ bytes, index, tensorName: "weight" }), /complete 256-value/);
+  }
 });
 
 test("rejects truncated and overlapping tensor payloads", () => {
