@@ -103,11 +103,10 @@ public enum FreedomLlamaChatTemplate {
         for message in messages {
             if message.role == .user {
                 let systemPrefix = isFirstUser ? systemPrompt + "\n\n" : ""
-                let turnSeparator = isFirstUser ? "" : " "
-                prompt += turnSeparator + "[INST] " + systemPrefix + message.text + " [/INST]"
+                prompt += "[INST] " + systemPrefix + message.text + " [/INST]"
                 isFirstUser = false
             } else {
-                prompt += " " + message.text + "</s>"
+                prompt += " " + message.text + " </s>"
             }
         }
         if isFirstUser {
