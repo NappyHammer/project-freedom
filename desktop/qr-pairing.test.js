@@ -21,7 +21,8 @@ test("desktop QR pairing is generated locally and carries only one-time session 
   assert.match(script, /consumeQrPairingFragment/);
   assert.match(script, /verifyLocalDesktopTrust/);
   assert.ok(script.includes("parts.length!==3"));
-  assert.ok(script.includes('actual!==$("expected-fingerprint").value'));
+  assert.ok(script.includes("expectedQrFingerprint=hex($(\"expected-fingerprint\").value)"));
+  assert.ok(script.includes("actual!==expectedQrFingerprint"));
   assert.match(script, /desktop-certificate\.cer/);
   assert.match(script, /desktop-trust\.mobileconfig/);
   assert.match(script, /markIdentityVerified/);
