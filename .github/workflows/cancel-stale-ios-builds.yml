@@ -34,7 +34,7 @@ jobs:
             const { data: pullRequests } = await github.rest.pulls.list({
               owner,
               repo,
-              state: "open",
+              state: "all",
               per_page: 100
             });
 
@@ -53,7 +53,7 @@ jobs:
               const staleRuns = data.workflow_runs.filter(run =>
                 run.name === "Native iOS build" &&
                 run.head_branch === branch &&
-                run.head_sha !== currentHeadSha &&
+                (pullRequest.state === "closed" || run.head_sha !== currentHeadSha) &&
                 Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
                 ["queued", "pending", "waiting", "requested"].includes(run.status)
               );
@@ -71,9 +71,11 @@ jobs:
                     pull_number: pullRequest.number
                   })
                 ]);
+                const currentPullRequest = refreshedPullRequest.data;
+                const isClosed = currentPullRequest.state === "closed";
+                const isStale = latest.data.head_sha !== currentPullRequest.head.sha;
                 if (
-                  refreshedPullRequest.data.head.sha !== currentHeadSha ||
-                  latest.data.head_sha === currentHeadSha ||
+                  (!isClosed && !isStale) ||
                   Date.now() - Date.parse(latest.data.created_at) < minimumStaleAgeMs ||
                   !["queued", "pending", "waiting", "requested"].includes(latest.data.status)
                 ) {
