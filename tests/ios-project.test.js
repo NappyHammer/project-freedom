@@ -17,7 +17,7 @@ test('iOS workflow generates the project where xcodebuild looks for it', async (
   const workflow = await read('.github/workflows/ios-build.yml');
   assert.doesNotMatch(workflow, /--project \S+\.xcodeproj\s+- name|xcodegen generate.*--project/);
   assert.match(workflow, /-project ios\/ProjectFreedom\.xcodeproj/);
-  assert.match(workflow, /concurrency:\s+group: native-ios-v2-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\s+cancel-in-progress: false/);
+  assert.match(workflow, /concurrency:\s+group: native-ios-v4-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\s+cancel-in-progress: false/);
   assert.match(workflow, /swift-core-tests-linux:[\s\S]*?timeout-minutes: 15/);
 });
 
@@ -125,8 +125,9 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /LocalModelsView\(session: localModelSession\)/);
   const localSession = await read('ios/App/LocalModelSession.swift');
   assert.match(localSession, /func generate\(messages: \[ChatMessage\]/);
-  assert.match(localSession, /engine\.generate\(messages: messages/);
+  assert.match(localSession, /activeModelInfo\.contextLength/);
   const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
+  assert.match(localEngine, /engine\.generate\(messages: messages/);
   assert.match(localEngine, /FreedomLlamaChatTemplate\.render/);
   assert.match(localEngine, /loadedChatTemplate = inspection\.chatTemplate/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
