@@ -36,6 +36,7 @@ function validateRequest(request, expectedNodeExecutable) {
       request.timeoutMs > MAX_TIMEOUT_MS ||
       !Number.isInteger(request.maxOutputBytes) || request.maxOutputBytes < 1 ||
       request.maxOutputBytes > MAX_OUTPUT_BYTES ||
+      (request.signal !== undefined && typeof request.signal?.addEventListener !== "function") ||
       !Array.isArray(request.args) || request.args.length < 2 || request.args.length > 101) {
     throw new TypeError("The Windows sandbox accepts only a bounded, read-only workspace verification request.");
   }
@@ -114,11 +115,18 @@ export function createWindowsSandboxAdapter({
     },
     async run(request) {
       validateRequest(request, nodeExecutable);
+      if (request.signal?.aborted) return { cancelled: true };
+      const suppliedWorkspaceStat = await fs.lstat(request.filesystemScope);
+      if (!suppliedWorkspaceStat.isDirectory() || suppliedWorkspaceStat.isSymbolicLink()) {
+        throw new TypeError("The sandbox workspace must not be a symbolic link.");
+      }
       const workspaceRoot = await fs.realpath(request.filesystemScope);
       const workspaceStat = await fs.lstat(workspaceRoot);
       if (!workspaceStat.isDirectory() || workspaceStat.isSymbolicLink()) {
         throw new TypeError("The sandbox workspace must be a real directory.");
       }
+      const suppliedNodeStat = await fs.lstat(nodeExecutable);
+      if (!isRegularFile(suppliedNodeStat)) throw new TypeError("The Node runtime must not be a symbolic link.");
       const nodeRealPath = await fs.realpath(nodeExecutable);
       const nodeStat = await fs.lstat(nodeRealPath);
       if (!isRegularFile(nodeStat)) throw new TypeError("The Node runtime must be a regular file.");
@@ -175,6 +183,7 @@ export function createWindowsSandboxAdapter({
         const terminate = () => { try { child?.kill(); } catch { /* VM may already be closed */ } };
         const abortHandler = () => { cancelled = true; terminate(); };
         request.signal?.addEventListener("abort", abortHandler, { once: true });
+        if (request.signal?.aborted) abortHandler();
         const timeout = setTimeout(() => { timedOut = true; terminate(); }, request.timeoutMs + 60_000);
         const monitor = setInterval(async () => {
           if (finished || outputExceeded) return;
@@ -204,6 +213,19 @@ export function createWindowsSandboxAdapter({
           exitCode: 1, timedOut: false, stdout: "",
           stderr: "Windows Sandbox output storage limit exceeded."
         };
+        try {
+          if (await directoryBytes(outputRoot) > MAX_OUTPUT_DIRECTORY_BYTES) {
+            return {
+              exitCode: 1, timedOut: false, stdout: "",
+              stderr: "Windows Sandbox output storage limit exceeded."
+            };
+          }
+        } catch {
+          return {
+            exitCode: 1, timedOut: false, stdout: "",
+            stderr: "Windows Sandbox output storage could not be verified."
+          };
+        }
         try {
           if (await directoryBytes(outputRoot) > MAX_OUTPUT_DIRECTORY_BYTES) {
             return {

@@ -5,7 +5,7 @@ The verification runner supports only fixed Node.js profiles:
 - `node-test`: Node's built-in test runner with explicit JavaScript test-file paths.
 - `node-check`: Node syntax-checks one explicit JavaScript source file.
 
-There is no shell-command profile and no unsandboxed fallback. The candidate workspace is checked for symlinks, then mounted read-only for verification. The Node runtime and runner are also read-only. Test output and temporary files go to a separately monitored results folder.
+There is no shell-command profile and no unsandboxed fallback. The candidate workspace is checked for symlinks, then mounted read-only for verification. The Node runtime and runner are also read-only. Test output and Node temporary files go to a separately monitored results folder capped at 1 MiB.
 
 ## Windows
 
