@@ -20,6 +20,7 @@ public struct GGUFLlamaConfiguration: Equatable, Sendable {
     public let headDimension: Int
     public let vocabularySize: Int
     public let ropeTheta: Double
+    public let rmsNormEpsilon: Double
 }
 
 public struct GGUFSentencePieceVocabulary: Equatable, Sendable {
@@ -375,7 +376,9 @@ public enum GGUFInspector {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 let ropeTheta = try numericValue(metadata["llama.rope.freq_base"]) ?? 10_000
-                guard ropeTheta.isFinite, ropeTheta > 0 else {
+                let rmsNormEpsilon = try numericValue(metadata["llama.attention.layer_norm_rms_epsilon"]) ?? 1e-5
+                guard ropeTheta.isFinite, ropeTheta > 0,
+                      rmsNormEpsilon.isFinite, rmsNormEpsilon > 0 else {
                     throw GGUFInspectionError.incompleteLlamaConfiguration
                 }
                 llama = GGUFLlamaConfiguration(
@@ -387,7 +390,8 @@ public enum GGUFInspector {
                     kvHeads: kvHeads,
                     headDimension: hiddenSize / attentionHeads,
                     vocabularySize: vocabularySize,
-                    ropeTheta: ropeTheta
+                    ropeTheta: ropeTheta,
+                    rmsNormEpsilon: rmsNormEpsilon
                 )
             } else {
                 llama = nil
