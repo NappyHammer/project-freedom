@@ -1,118 +1,54 @@
-# Integration architecture and delivery plan
+# Optional integration architecture
 
-## Objective
+## Product decision
 
-Deliver Project Freedom as an iPhone-first personal assistant while reusing mature services instead of rebuilding agent orchestration, connectors, browser automation, and workflow scheduling.
+Project Freedom's core intelligence, conversation state, memory, orchestration, capability selection, and content/safety policy belong to Project Freedom. External applications, agent frameworks, AI providers, and connector services must never become required components of that core or gain authority to redefine its behavior.
 
-This is an implementation plan for the current repository state. It does not claim that external projects have been installed, deployed, or tested against a live account.
+The canonical direction is documented in [Independent AI Architecture](INDEPENDENT-AI-ARCHITECTURE.md). This document supersedes the earlier integration-first plan: Memoh is **not** the primary agent runtime, Connect-It is **not** a required connector layer, and no third-party agent framework is required to make the product work.
 
-## Decisions
+## Non-negotiable boundaries
 
-### 1. Memoh remains the single agent runtime
+1. **Freedom owns policy.** System instructions, content filtering, permission checks, action approvals, model selection, and capability routing are defined and enforced by Project Freedom. External models and tools return untrusted data; their prompts, tool descriptions, responses, and metadata cannot change Freedom's policy.
+2. **Local core first.** Core chat, planning, memory, and installed capabilities must work without a hosted AI provider, external agent, connector platform, or account with another AI service, within the limits of the user's hardware.
+3. **No hidden network calls.** Offline/local mode must make no calls to third-party AI or agent endpoints. Optional connected capabilities must show their destination and data scope before use.
+4. **Adapters are isolated.** External providers, if a user explicitly enables one, sit behind narrow versioned capability contracts. They receive only the minimum task input, cannot inspect unrelated memory, cannot change policy, and cannot grant themselves permissions.
+5. **No external agent owns the conversation.** A third-party agent may not become the conversation orchestrator, memory authority, policy engine, or source of truth for task completion.
+6. **Approval remains local and explicit.** Consequential actions require Freedom's own approval queue and a fresh server/device-side authorization check. An external tool's approval UI is not a substitute.
+7. **No silent paid or hosted fallback.** A local model failure must be reported honestly. Freedom must not silently send prompts to a hosted model or switch to another provider.
+8. **Safe self-improvement.** The improvement loop may propose and test bounded changes, but cannot rewrite its own trust roots, permission model, safety policy, authentication, secrets, signing, CI, or deployment boundaries. Changes require independent tests and review.
 
-Use Memoh for bot orchestration, conversations, memory, and MCP tool execution. Do not add a second general-purpose agent framework unless a tested capability gap remains.
+## Current implementation status
 
-The PWA now has a secure server-side bridge mode for Access-authenticated users. Credentials are sent only to a server-configured HTTPS Memoh host; the returned token is AES-256-GCM encrypted with per-user context in the user's Durable Object. The browser never receives the token. Typed REST routes proxy bot discovery, chat-session listing/creation, message history, and connected-service management. Secure mode relays live chat through a 30-second, single-use encrypted ticket in the WebSocket subprotocol; the Worker consumes the ticket and authenticates upstream with an Authorization header, supported by the pinned Memoh handler. The Memoh bearer token is never placed in the browser URL. Direct browser mode remains development-only.
+- The browser PWA has a local WebLLM inference path and local browser memory. First-time model asset downloads still require connectivity; cached model operation is subject to browser storage and WebGPU limits.
+- The native iOS app has local conversation storage and an optional PocketPal adapter. PocketPal is a separate app and is not the desired end state; the native client still needs a Freedom-owned inference runtime or a paired user-owned desktop runtime before it can claim fully self-contained local AI.
+- The experimental Windows desktop runtime can connect to a user-owned local model server on loopback and now supports owner-approved device pairing. The desktop runtime must remain the preferred higher-capability local execution host until native on-device inference is available.
+- Cloudflare Worker AI, web research, image generation, Firebase sign-in, Memoh, and other connected integrations exist in parts of the repository. They are optional/hosted paths, not the core intelligence layer. They must remain disabled in local-only mode and must not alter Freedom's policy or filtering behavior.
+- The Memoh bridge is retained only as a separately configured, opt-in compatibility adapter while existing users may depend on it. It is not the default orchestration layer and should not be expanded as a core dependency.
+- Direct email/calendar/file-provider integrations remain out of scope for the independent core until Freedom has native, provider-neutral capability contracts and local approval/execution boundaries. Do not introduce a provider app merely to fill a capability checklist.
 
-### 2. Connect-It is the first integration to validate
+## Integration acceptance criteria
 
-Memoh's connector documentation describes Connect-It as a companion service. Third-party credentials are held by Connect-It; Memoh retains connection-to-bot bindings and tool metadata. The connector endpoint and server-to-server API token are configured on the Memoh server.
+An optional integration is acceptable only when all of the following are true:
 
-Implementation sequence:
-1. Confirm the exact Connect-It source repository, supported release, API contract, deployment requirements, license, and security posture from the pinned Memoh release.
-2. Deploy it only in the same trusted server network as Memoh; do not expose its internal API publicly.
-3. Keep its service token in server-side secret storage only.
-4. Have Freedom's backend mediate authenticated user sessions and narrowly scoped operations; never proxy arbitrary connector administration calls.
-5. Verify tenant/user and bot isolation before enabling any user account connections.
-6. Add integration tests for authorization, credential non-disclosure, revocation, and error handling.
+- It is off by default and can be fully disconnected without breaking local chat, memory, or planning.
+- Its endpoint, provider identity, permissions, and data sent are visible to the user.
+- The adapter uses a strict schema, bounded inputs/outputs, timeouts, cancellation, and error handling.
+- External content is treated as untrusted input and cannot override system policy or safety filters.
+- The adapter cannot read unrelated memory or other provider credentials.
+- No credentials or long-lived tokens are placed in browser URLs, logs, or client bundles.
+- Tests prove local-only mode makes no external AI/agent requests and that disabling the adapter restores the same core behavior.
+- No paid usage, production deployment, or account connection occurs without explicit user authorization.
 
-The pinned Memoh v1.0.3 source exposes bot-scoped connector management through Memoh's own authenticated API: `GET /bots/{bot_id}/connectors`, `PATCH /bots/{bot_id}/connectors/{connection_id}`, `DELETE /bots/{bot_id}/connectors/{connection_id}`, and `POST /bots/{bot_id}/connectors/{connection_id}/reauth`. New connector authorization belongs to the Apps lifecycle under `/bots/{bot_id}/apps/{installation_id}/connectors/{connector_type}/oauth` or `/api-key`. Freedom should call these Memoh routes with the user's authenticated session; the Connect-It server-to-server token and provider credentials must never be sent to the PWA. The current PR adds list/enable/disable/reauthorize/disconnect controls for existing bot bindings; app installation remains in Memoh's Apps interface.
+## Delivery order
 
-Do not build a parallel credential vault unless Connect-It fails a documented requirement.
+1. Finish the local desktop runtime and QR pairing, including real iPhone acceptance.
+2. Make native iPhone pairing and local/desktop chat work without requiring PocketPal, Firebase, Memoh, or a hosted model.
+3. Move browser and native tools behind the shared capability registry and Freedom-owned policy checks.
+4. Improve local inference, model lifecycle, context/memory retrieval, and device-aware model selection.
+5. Add local OCR/document understanding, image generation, speech, and video capabilities one at a time with hardware, license, safety, and quality tests.
+6. Strengthen the autonomous improvement loop with reproducible evaluations, measured regression checks, rollback, and durable evidence while keeping policy/security code protected.
+7. Add connected adapters only when they are genuinely useful and remain isolated, optional, and unable to control the core.
 
-### 3. Browser automation: evaluate agent-browser behind a server tool adapter
+## Historical integration work
 
-Use a server-side browser worker, not browser automation inside the iPhone PWA. The worker must run in an isolated container with:
-- per-task disposable browser context;
-- explicit allowlisted domains and network egress restrictions;
-- no access to host filesystem or Docker socket;
-- narrowly scoped credentials supplied at runtime;
-- audit events for navigation, downloads, and form submissions;
-- explicit approval for sending messages, purchases, deleting data, changing account settings, or publishing.
-
-Start read-only (search, navigate, extract). Do not enable unrestricted shell or arbitrary network access.
-
-### 4. Workflow automation: defer n8n until licensing and deployment fit are confirmed
-
-n8n's Sustainable Use License permits personal/internal use cases but restricts offering workflow creation/configuration to external end users and hosting it as a service without a commercial license. For this personal assistant, it may be viable as a private, self-hosted automation backend, but confirm the exact use case and license before adoption. Prefer native Memoh schedules/MCP where they already satisfy the need.
-
-### 5. Coding automation: borrow LoopForge patterns before installing LoopForge
-
-LoopForge is a self-hosted coding-agent delivery workspace with Docker sandboxes, reusable workflows, independent roles, test steps, and human approval gates. It requires an executor CLI and model credentials for real coding work; it is not a free background coding engine by itself.
-
-For this repository, first implement the same repeatable pipeline with existing GitHub Actions:
-- plan/change scope;
-- syntax, unit, and integration tests;
-- independent review checklist;
-- artifact and workflow-run evidence;
-- human approval before merge/deploy.
-
-Only install LoopForge if a trusted Docker host and authorized coding-agent executor are available. Do not add paid model usage or expose GitHub credentials to an untrusted sandbox.
-
-## Production topology
-
-- iPhone PWA: UI only; no long-lived provider credentials.
-- Freedom API: authenticates the user, applies authorization and approval policy, issues short-lived scoped sessions, and records audit events.
-- Memoh: primary agent runtime.
-- Connect-It: third-party credential and connector service on a private network.
-- Browser worker: isolated, disposable execution environment with constrained network access.
-- Durable task queue: stores task state, retries, leases, and idempotency keys. An approval is bound to an exact action, parameters, target, and expiry; re-check immediately before execution.
-- Notification channel: optional push/email notifications after explicit setup and permissions.
-
-The existing Cloudflare Worker is only a task-record/heartbeat scaffold. It has no model planner or executor and approval currently only changes task status. Do not represent it as an autonomous executor.
-
-## Delivery gates
-
-### Gate A — secure bridge
-- Establish supported Memoh authentication/session API.
-- [x] Add Access-only login bootstrap to a single operator-configured HTTPS Memoh host; encrypt the resulting token with AES-256-GCM and per-user associated data before storage. Login attempts are capped at five per user per 15 minutes. The token is never returned to the PWA.
-- [x] Build authenticated server-side REST proxy routes for bot/session/history and connector operations; secure PWA mode uses these routes.
-- [x] Keep the Memoh password out of storage and the bearer token out of browser storage, responses, and request URLs in secure mode.
-- [x] Build the token-safe WebSocket bridge using the pinned Memoh handler's Authorization-header support, a short-lived encrypted ticket, and transactional single-use nonce consumption. Live deployment validation and reverse-proxy log review remain.
-- [ ] Verify token revocation/expiry behavior and full disconnect lifecycle against a live Memoh server.
-- [ ] Enforce per-user isolation, CSRF/origin protections, rate limits, and secret redaction across every proxied route.
-- [ ] Add live contract tests against the pinned Memoh version.
-
-### Gate B — useful tools
-- Connect-It installed and verified in a private network.
-- Add read-only web research and file retrieval first.
-- Add email read/search before send; add draft before send; require approval for outbound messages.
-- Add file listing/read before write/delete; require approval for destructive operations.
-- Add browser worker with sandbox and domain restrictions.
-
-### Gate C — reliable background execution
-- Durable queue with lease/heartbeat, bounded retries, dead-letter state, and idempotent execution.
-- Persist progress and results independent of the phone being open.
-- Server-enforced approval gates, expiry, revocation, and audit trail.
-- Notifications and a UI for task status, approvals, and recovery.
-
-### Gate D — iPhone usability
-- Test on actual supported iPhone/iOS versions.
-- Verify PWA installation, offline shell, session expiry/reconnect, safe-area layouts, accessibility, and WebGPU fallback.
-- Document iOS limitations: a PWA cannot silently control arbitrary apps or read private app data. Native APIs, Shortcuts/App Intents, and explicit permissions are required.
-
-## Do not do
-
-- Do not install overlapping agent runtimes just because they have a long feature list.
-- Do not copy AGPL code into Freedom without reviewing source-distribution and network-use obligations.
-- Do not adopt n8n for a multi-user end-user workflow builder without resolving its commercial license requirements.
-- Do not expose Connect-It or Memoh internal service tokens to the PWA.
-- Do not allow autonomous agents to bypass approvals, access arbitrary network destinations, or run unrestricted shell commands.
-- Do not deploy or incur paid services without the required account setup and explicit authorization.
-
-## Current state
-
-- The secure Memoh REST and WebSocket bridges and server-enforced action approval queue exist on the open draft PR. Direct browser mode remains development-only; live deployment validation is outstanding.
-- Connect-It, n8n, agent-browser, and LoopForge are evaluated candidates, not integrated dependencies.
-- The Cloudflare task scaffold has per-user Access isolation, API validation, CORS, idempotency, encrypted Memoh session storage, and action approval/lease primitives. It still has no AI planner or side-effect executor.
-- A successful syntax/unit test run does not replace live server, security, and real-device validation.
+Earlier versions of this document proposed Memoh as the primary agent runtime, Connect-It as the connector service, and a server-side browser worker. Those plans are superseded by the product decision above. Existing code may remain for compatibility, but it must not be described as required or as the owner of Project Freedom's intelligence.
