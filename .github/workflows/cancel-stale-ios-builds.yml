@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/cancel-stale-ios-builds.yml"
   workflow_run:
-    workflows: ["Native iOS build"]
+    workflows: ["Native iOS build", "Test Project Freedom", "Windows desktop installer"]
     types: [completed]
   schedule:
     - cron: "0 * * * *"
@@ -20,7 +20,7 @@ jobs:
   cancel-stale-ios-builds:
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel superseded queued iOS builds for open same-repository PRs
+      - name: Cancel stale iOS builds for same-repository PR branches
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
@@ -29,16 +29,30 @@ jobs:
             const { data: pullRequests } = await github.rest.pulls.list({
               owner,
               repo,
-              state: "open",
+              state: "all",
               per_page: 100
             });
 
+            const sameRepoPRs = pullRequests.filter(pr =>
+              pr.head.repo?.full_name === owner + "/" + repo
+            );
+            const openPRByBranch = new Map(
+              sameRepoPRs
+                .filter(pr => pr.state === "open")
+                .map(pr => [pr.head.ref, pr])
+            );
+            const processedBranches = new Set();
             const minimumStaleAgeMs = 5 * 60 * 1000;
 
-            for (const pullRequest of pullRequests) {
-              if (pullRequest.head.repo?.full_name !== `${owner}/${repo}`) continue;
+            for (const pullRequest of sameRepoPRs) {
               const branch = pullRequest.head.ref;
-              const currentHeadSha = pullRequest.head.sha;
+              if (processedBranches.has(branch)) continue;
+              processedBranches.add(branch);
+
+              const openPR = openPRByBranch.get(branch);
+              const isClosedOnly = !openPR;
+              const representative = openPR || pullRequest;
+              const currentHeadSha = representative.head.sha;
               const { data } = await github.rest.actions.listWorkflowRunsForRepo({
                 owner,
                 repo,
@@ -48,7 +62,7 @@ jobs:
               const staleRuns = data.workflow_runs.filter(run =>
                 run.name === "Native iOS build" &&
                 run.head_branch === branch &&
-                run.head_sha !== currentHeadSha &&
+                (isClosedOnly || run.head_sha !== currentHeadSha) &&
                 Date.now() - Date.parse(run.created_at) >= minimumStaleAgeMs &&
                 ["queued", "pending", "waiting", "requested"].includes(run.status)
               );
@@ -63,12 +77,28 @@ jobs:
                   github.rest.pulls.get({
                     owner,
                     repo,
-                    pull_number: pullRequest.number
+                    pull_number: representative.number
                   })
                 ]);
-                if (
+                if (isClosedOnly) {
+                  if (refreshedPullRequest.data.state !== "closed") continue;
+                  const { data: openPullRequests } = await github.rest.pulls.list({
+                    owner,
+                    repo,
+                    state: "open",
+                    per_page: 100
+                  });
+                  if (openPullRequests.some(pr =>
+                    pr.head.repo?.full_name === owner + "/" + repo && pr.head.ref === branch
+                  )) continue;
+                } else if (
+                  refreshedPullRequest.data.state !== "open" ||
                   refreshedPullRequest.data.head.sha !== currentHeadSha ||
-                  latest.data.head_sha === currentHeadSha ||
+                  latest.data.head_sha === currentHeadSha
+                ) {
+                  continue;
+                }
+                if (
                   Date.now() - Date.parse(latest.data.created_at) < minimumStaleAgeMs ||
                   !["queued", "pending", "waiting", "requested"].includes(latest.data.status)
                 ) {
@@ -80,10 +110,10 @@ jobs:
                     repo,
                     run_id: run.id
                   });
-                  core.info(`Force-cancelled superseded native iOS build ${run.id} for ${run.head_sha} on ${branch}.`);
+                  core.info("Force-cancelled stale native iOS build " + run.id + " on " + branch + ".");
                 } catch (error) {
                   if (![404, 409].includes(error.status)) throw error;
-                  core.info(`Skipped native iOS build ${run.id}; its state changed before force-cancellation.`);
+                  core.info("Skipped native iOS build " + run.id + "; its state changed before force-cancellation.");
                 }
               }
             }
