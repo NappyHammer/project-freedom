@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 const SKIP = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".cache", ".turbo", "vendor", ".venv", "venv"]);
 const SECRET = /(?:^|[._-])(?:secrets?|credentials?|private|signing|certificates?)(?:[._-]|$)|(?:^|\/)(?:\.env(?:\..*)?|.*\.pem|.*\.key)$/i;
 const PROTECTED = [
+  /^scripts\/validate-self-improvement-patch\.js$/,
+  /^tests\/self-improvement-patch\.test\.js$/,
   /^\.github\//,
   /^backend\//,
   /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
