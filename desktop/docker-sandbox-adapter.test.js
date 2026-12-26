@@ -44,8 +44,8 @@ function successfulSpawn({ stdout = "tests passed", stderr = "", exitCode = 0 } 
 }
 
 test("requires an immutable local image ID or digest", () => {
-  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine" }), /immutable.*image ID/i);
-  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine@latest" }), /immutable sha256/);
+  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine" }), /pinned immutable .* sandbox image ID or repository digest/i);
+  assert.throws(() => createDockerSandboxAdapter({ image: "node:22-alpine@latest" }), /pinned immutable .* sandbox image ID or repository digest/i);
   assert.doesNotThrow(() => createDockerSandboxAdapter({ image }));
   assert.doesNotThrow(() => createDockerSandboxAdapter({
     image: "registry.example/freedom/node@sha256:" + "b".repeat(64)
