@@ -26,8 +26,9 @@ function validateRequest(request) {
   if (!request || typeof request !== "object" ||
       typeof request.cwd !== "string" || !path.isAbsolute(request.cwd) ||
       request.filesystemScope !== request.cwd ||
-      !Array.isArray(request.writablePaths) ||
-      request.writablePaths.length !== 1 || request.writablePaths[0] !== request.cwd ||
+      !Array.isArray(request.readOnlyPaths) ||
+      request.readOnlyPaths.length !== 1 || request.readOnlyPaths[0] !== request.cwd ||
+      !Array.isArray(request.writablePaths) || request.writablePaths.length !== 0 ||
       request.networkAccess !== false ||
       !request.environment || typeof request.environment !== "object" ||
       Object.keys(request.environment).length !== 0 ||

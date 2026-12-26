@@ -39,14 +39,14 @@ Each verification uses a fresh disposable container with:
 
 - no network (`--network=none`) and no implicit image pull;
 - read-only container root filesystem;
-- only the disposable patch workspace mounted writable at `/workspace`;
+- only the disposable patch workspace mounted read-only at `/workspace`;
 - all Linux capabilities dropped and no-new-privileges enabled;
 - fixed 1 GiB memory, one CPU, 128-process, and file-descriptor limits;
 - a small no-exec temporary filesystem;
 - bounded execution time and captured output, with an explicit forced container-removal attempt after timeout or cancellation;
 - a fixed `node --test` or `node --check` command, with safe relative JavaScript paths only.
 
-The host project is not mounted into the container; the runner sees only the disposable copy. The Docker socket, host home directory, credentials, and other host paths are not mounted.
+The host project is not mounted into the container; the runner sees only the disposable copy. Tests cannot mutate the proposed patch during verification; temporary test output must use the container's bounded `/tmp` tmpfs. The Docker socket, host home directory, credentials, and other host paths are not mounted.
 
 ## Trust and limitations
 
