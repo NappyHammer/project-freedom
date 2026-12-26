@@ -269,7 +269,8 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     host: "127.0.0.1",
     port: 0,
     token: ownerToken,
-    tlsOptions: { key: certificate.key, cert: certificate.cert }
+    tlsOptions: { key: certificate.key, cert: certificate.cert },
+    connectAddresses: ["192.168.1.232"]
   });
   const address = await runtime.start();
   const base = "https://127.0.0.1:" + address.port;
@@ -279,8 +280,24 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.equal(dashboard.status, 200);
     assert.match(dashboard.text, /Desktop control center/);
     assert.match(dashboard.headers["content-security-policy"], /frame-ancestors 'none'/);
+    assert.match(dashboard.text, /qrcode\\.js/);
+    const connectPage = await requestPinnedTestHttps(base + "/connect");
+    assert.equal(connectPage.status, 200);
+    assert.match(connectPage.text, /pairing-source/);
+    assert.match(connectPage.headers["content-security-policy"], /script-src 'self'/);
+    assert.equal(connectPage.headers["referrer-policy"], "no-referrer");
+    const connectScript = await requestPinnedTestHttps(base + "/desktop-connect.js");
+    assert.equal(connectScript.status, 200);
+    assert.match(connectScript.text, /consumeQrPairingFragment/);
+    const trustScript = await requestPinnedTestHttps(base + "/core/desktop-trust-session.js");
+    assert.equal(trustScript.status, 200);
+    assert.match(trustScript.text, /markIdentityVerified/);
+    const qrScript = await requestPinnedTestHttps(base + "/qrcode.js");
+    assert.equal(qrScript.status, 200);
+    assert.match(qrScript.text, /QRCode/);
     const config = await requestPinnedTestHttps(base + "/dashboard-config.js");
     assert.ok(config.text.includes(certificate.fingerprint));
+    assert.ok(config.text.includes("192.168.1.232"));
     const certificateDownload = await requestPinnedTestHttps(base + "/desktop-certificate.cer");
     assert.equal(certificateDownload.status, 200);
     assert.equal(certificateDownload.headers["content-type"], "application/pkix-cert");
