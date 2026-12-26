@@ -280,7 +280,7 @@ test("HTTPS desktop dashboard creates sessions and manages paired-device revocat
     assert.equal(dashboard.status, 200);
     assert.match(dashboard.text, /Desktop control center/);
     assert.match(dashboard.headers["content-security-policy"], /frame-ancestors 'none'/);
-    assert.match(dashboard.text, /qrcode\\.js/);
+    assert.match(dashboard.text, /qrcode\.js/);
     const connectPage = await requestPinnedTestHttps(base + "/connect");
     assert.equal(connectPage.status, 200);
     assert.match(connectPage.text, /pairing-source/);
