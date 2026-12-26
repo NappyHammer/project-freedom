@@ -7,7 +7,7 @@ on:
       - ".github/workflows/ios-build.yml"
       - ".circleci/config.yml"
   push:
-    branches: [main]
+    branches: [main, feature/native-inference-complete]
     paths:
       - "ios/**"
       - ".github/workflows/ios-build.yml"
