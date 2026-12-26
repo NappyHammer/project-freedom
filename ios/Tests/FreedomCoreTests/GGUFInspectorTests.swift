@@ -54,10 +54,11 @@ final class GGUFInspectorTests: XCTestCase {
         architecture: String = "llama",
         omitKVHeads: Bool = false,
         slidingWindow: UInt32? = nil,
-        chatTemplate: String? = nil
+        chatTemplate: String? = nil,
+        rmsNormEpsilon: Float? = nil
     ) -> Data {
         var builder = GGUFFixtureBuilder()
-        let metadataCount = UInt64(omitKVHeads ? 17 : 18) + (slidingWindow == nil ? 0 : 1) + (chatTemplate == nil ? 0 : 1)
+        let metadataCount = UInt64(omitKVHeads ? 17 : 18) + (slidingWindow == nil ? 0 : 1) + (chatTemplate == nil ? 0 : 1) + (rmsNormEpsilon == nil ? 0 : 1)
         let prefix = architecture
         builder.u32(0x46554747)
         builder.u32(3)
@@ -84,6 +85,7 @@ final class GGUFInspectorTests: XCTestCase {
             builder.integerMetadata("\(prefix).attention.head_count_kv", 1)
         }
         builder.floatMetadata("\(prefix).rope.freq_base", 10000)
+        if let rmsNormEpsilon { builder.floatMetadata("\(prefix).attention.layer_norm_rms_epsilon", rmsNormEpsilon) }
         if let slidingWindow {
             builder.integerMetadata("\(prefix).attention.sliding_window", slidingWindow)
         }
@@ -121,6 +123,7 @@ final class GGUFInspectorTests: XCTestCase {
         XCTAssertEqual(result.llama?.attentionHeads, 2)
         XCTAssertEqual(result.llama?.kvHeads, 1)
         XCTAssertEqual(result.llama?.headDimension, 2)
+        XCTAssertEqual(result.llama?.rmsNormEpsilon, 1e-5)
         XCTAssertEqual(result.tensors, [
             GGUFTensorDescriptor(
                 name: "token_embd.weight",
@@ -129,6 +132,13 @@ final class GGUFInspectorTests: XCTestCase {
                 offset: 0
             )
         ])
+    }
+
+    func testInspectsModelSpecificRMSNormEpsilon() throws {
+        let result = try GGUFInspector.inspect(
+            data: fixture(architecture: "mistral", rmsNormEpsilon: 1e-6)
+        )
+        XCTAssertEqual(result.llama?.rmsNormEpsilon, 1e-6)
     }
 
     func testInspectsChatTemplateMetadataWithoutEvaluatingIt() throws {
