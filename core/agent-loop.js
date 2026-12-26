@@ -18,15 +18,6 @@ function parsePlanResponse(value) {
   return parsed;
 }
 
-function serializeBounded(value, maximum = 4000) {
-  try {
-    const serialized = JSON.stringify(value);
-    return typeof serialized === "string" ? serialized.slice(0, maximum) : "null";
-  } catch {
-    return "[unserializable capability output]";
-  }
-}
-
 function fallbackSummary(execution) {
   const lines = execution.steps.map(step =>
     step.id + ": " + step.status + (step.error ? " (" + step.error + ")" : "")
@@ -175,38 +166,9 @@ export async function runAgentTask({
     onProgress
   });
 
-  const compactResults = execution.steps.map(step => ({
-    id: step.id,
-    capabilityId: step.capabilityId,
-    status: step.status,
-    ...(step.error ? { error: step.error } : {}),
-    ...(step.output === undefined ? {} : { output: serializeBounded(step.output, 3000) })
-  }));
-  let summary = fallbackSummary(execution);
-  try {
-    const summaryResponse = await models.generate({
-      task: "text.generate",
-      prompt: [
-        "Summarize the actual task execution for the user.",
-        "Do not claim a step succeeded unless its status is succeeded. Mention failures or skipped steps plainly.",
-        "Goal: " + goal,
-        "Execution status: " + execution.status,
-        "Step results: " + JSON.stringify(compactResults)
-      ].join("\n\n")
-    }, {
-      preferredExecution: ["local", "user-hosted"],
-      allowHosted: false,
-      independenceMode,
-      maxOutputTokens: 512,
-      temperature: 0.1,
-      signal
-    });
-    if (typeof summaryResponse?.text === "string" && summaryResponse.text.trim()) {
-      summary = summaryResponse.text.trim().slice(0, 4000);
-    }
-  } catch {
-    // The verified execution result remains usable if summarization fails.
-  }
+  // Keep the user-facing status deterministic: a model must never be able to
+  // describe failed or skipped work as successful. Full outputs remain in execution.
+  const summary = fallbackSummary(execution);
 
   return {
     goal,
