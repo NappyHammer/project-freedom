@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
 const workspace = {
@@ -225,4 +229,43 @@ test("reports unsupported sandbox profiles as unavailable without invoking the a
   assert.equal(result.status, "unavailable");
   assert.equal(checked, false);
   assert.equal(ran, false);
+});
+
+test("fixed Swift verification can read the real isolated manifest without making it editable", async t => {
+  const project = await fs.mkdtemp(path.join(os.tmpdir(), "freedom-swift-workspace-"));
+  t.after(() => fs.rm(project, { recursive: true, force: true }));
+  await fs.mkdir(path.join(project, "ios"), { recursive: true });
+  const manifest = "// swift-tools-version: 6.1\nimport PackageDescription\nlet package = Package(name: \"FreedomCore\")\n";
+  await fs.writeFile(path.join(project, "ios", "Package.swift"), manifest);
+  const isolated = await createIsolatedPatchWorkspace(project);
+  t.after(() => isolated.close());
+
+  let captured;
+  const result = await runWorkspaceVerification({
+    workspace: isolated,
+    sandbox: {
+      isolation: "container",
+      profiles: ["swift-test"],
+      async checkAvailability({ profile }) {
+        assert.equal(profile, "swift-test");
+        return { available: true };
+      },
+      async run(request) {
+        captured = request;
+        return { exitCode: 0, timedOut: false, stdout: "Swift tests passed", stderr: "" };
+      }
+    },
+    profile: "swift-test"
+  });
+  assert.equal(result.status, "passed");
+  assert.equal(captured.executable, "swift");
+  assert.deepEqual(captured.args, [
+    "test", "--package-path", "ios",
+    "--disable-automatic-resolution", "--scratch-path", "/build"
+  ]);
+  assert.equal(await isolated.readFile("ios/Package.swift"), manifest);
+  await assert.rejects(
+    () => isolated.writeFile("ios/Package.swift", manifest + "// changed\n"),
+    /Unsafe or protected/
+  );
 });
