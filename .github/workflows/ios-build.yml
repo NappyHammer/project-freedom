@@ -19,7 +19,7 @@ permissions:
 # Versioned group avoids an orphaned run from the previous group blocking fresh validation.
 # New runs queue behind active validation so Apple-platform tests are not cancelled mid-run.
 concurrency:
-  group: native-ios-v6-${{ github.event.pull_request.number || github.ref }}
+  group: native-ios-v7-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
