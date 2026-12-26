@@ -43,6 +43,39 @@ public struct LocalModelManifest: Codable, Equatable, Sendable {
         self.licenseIdentifier = licenseIdentifier
         self.importedAt = importedAt
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case modelId
+        case fileName
+        case byteCount
+        case sha256
+        case licenseIdentifier
+        case importedAt
+    }
+
+    /// Revalidate persisted manifests during decoding; synthesized Codable
+    /// initializers would otherwise bypass the public initializer's checks.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            modelId: container.decode(String.self, forKey: .modelId),
+            fileName: container.decode(String.self, forKey: .fileName),
+            byteCount: container.decode(Int64.self, forKey: .byteCount),
+            sha256: container.decode(String.self, forKey: .sha256),
+            licenseIdentifier: container.decode(String.self, forKey: .licenseIdentifier),
+            importedAt: container.decode(Date.self, forKey: .importedAt)
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(modelId, forKey: .modelId)
+        try container.encode(fileName, forKey: .fileName)
+        try container.encode(byteCount, forKey: .byteCount)
+        try container.encode(sha256, forKey: .sha256)
+        try container.encode(licenseIdentifier, forKey: .licenseIdentifier)
+        try container.encode(importedAt, forKey: .importedAt)
+    }
 }
 
 /// Copies selected GGUF files into app-owned storage and fingerprints them

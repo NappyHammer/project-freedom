@@ -21,6 +21,33 @@ final class LocalModelVaultTests: XCTestCase {
         ))
     }
 
+    func testListModelsRejectsInvalidPersistedManifest() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let modelID = UUID().uuidString.lowercased()
+        let invalidManifest: [String: Any] = [
+            "modelId": modelID,
+            "fileName": modelID + ".gguf",
+            "byteCount": 12,
+            "sha256": "not-a-valid-sha256",
+            "licenseIdentifier": "Apache-2.0",
+            "importedAt": ISO8601DateFormatter().string(from: Date())
+        ]
+        let manifestURL = root.appendingPathComponent(modelID).appendingPathExtension("json")
+        let data = try JSONSerialization.data(withJSONObject: invalidManifest)
+        try data.write(to: manifestURL)
+
+        let vault = try LocalModelVault(rootURL: root)
+        do {
+            _ = try await vault.listModels()
+            XCTFail("Persisted manifests must be validated when decoded.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .invalidStoredModel)
+        }
+    }
+
     func testVaultRejectsNonGGUFAndMissingLicenseBeforeCopying() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
