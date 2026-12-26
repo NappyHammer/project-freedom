@@ -84,3 +84,8 @@ The first implementation is deliberately limited to JavaScript source and tests.
 
 
 The current model-driven development stage reports a `verification` measurement: baseline checks passed and candidate checks passed. It does not invent a numeric performance or quality score. Numeric `benchmark` measurements are accepted only when both values are finite normalized scores and the candidate is no worse than baseline. Verification-only learning records store null benchmark scores.
+
+
+### Measurement semantics
+
+A model-driven cycle currently reports only whether the baseline and candidate verification gates passed. This is a binary non-regression gate, not a fabricated quality or speed score. The policy accepts that explicit verification result or a separately measured normalized benchmark where the candidate is no worse than baseline. Learning records leave benchmark score fields null for verification-only cycles.

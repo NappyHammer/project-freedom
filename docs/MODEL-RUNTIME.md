@@ -9,3 +9,6 @@ Model resolution defaults to Project Freedom's local execution adapters only. A 
 Independence mode is stricter: only adapters marked `owner: "project-freedom"` with `execution: "local"` are eligible. The current OpenAI-compatible loopback adapter is an optional user-hosted development bridge, not the independent first-party inference engine.
 
 Generation accepts an optional `AbortSignal` and a bounded timeout (1–600,000 ms; default 120 seconds). Adapters receive the runtime-owned signal and are expected to stop work when it aborts. Prompt and returned text sizes are bounded to one million characters. Adapter errors are propagated; no alternate provider is silently selected.
+
+
+Adapter readiness checks are bounded to 10 seconds by default (configurable from 1 to 60 seconds). A stalled adapter is marked unavailable and reported in diagnostics; it cannot hold model selection indefinitely.

@@ -453,7 +453,7 @@ test("development cycle is permission-gated, sandbox-required, and proposal-only
       return { ok: true, tests: [{ name: "tokenizer regression suite", status: "passed" }] };
     },
     async measure() {
-      return { ok: true, metrics: { baseline: 0.7, candidate: 0.8 } };
+      return { ok: true, metrics: { kind: "benchmark", baseline: 0.7, candidate: 0.8 } };
     }
   };
   const sandbox = { isolation: "os-sandbox", async run() {
