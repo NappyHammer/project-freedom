@@ -42,7 +42,7 @@
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
         "Initial model weights must be downloaded.",
-        "The WebLLM JavaScript runtime is fetched from esm.run at model startup, so a fresh page load still needs network access for runtime code even when model weights were previously downloaded; local inference is not yet fully self-contained offline."
+        "The WebLLM JavaScript runtime is bundled with the app; first-time model weights and model-specific runtime libraries require network access unless already cached."
       ]
     },
     {
