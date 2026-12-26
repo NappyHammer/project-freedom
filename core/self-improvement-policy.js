@@ -77,7 +77,7 @@ export function evaluateImprovementProposal(proposal = {}) {
     if (!file || !safeRelativePath(file.path)) {
       return reject("Every changed file must use a safe repository-relative path.");
     }
-    if (PROTECTED_PATHS.some(pattern => pattern.test(file.path))) {
+    if (PROTECTED_PATHS.some(pattern => pattern.test(file.path.toLowerCase()))) {
       return reject(`Protected project control cannot be self-modified: ${file.path}`);
     }
     if (!Number.isInteger(file.additions) || file.additions < 0 ||
