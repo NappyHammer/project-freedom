@@ -51,7 +51,7 @@ The native SwiftUI app uses **Sign in with Apple** through Firebase Authenticati
    `https://FIREBASE_PROJECT_ID.firebaseapp.com/__/auth/handler`
 4. Create a **Sign in with Apple** private key. Record the Apple **Team ID**, **Key ID**, and **Services ID**; keep the downloaded private key private and out of GitHub.
 5. In Firebase Console → **Authentication → Sign-in method → Apple**, enable Apple and enter the Services ID, Team ID, Key ID, and private key as requested by Firebase. Follow Firebase's current console validation if it asks for additional Apple configuration.
-6. Add the Firebase Web API key and the deployed HTTPS Worker origin to the iOS Xcode build settings as `FIREBASE_API_KEY` and `FREEDOM_API_BASE_URL`.
+6. The repository's XcodeGen project specification already bundles the public Firebase web-app API key and the HTTPS Worker origin as client configuration. Do not replace these with service-account credentials or private keys.
 7. Ensure the Firebase project ID matches the Worker variable `FIREBASE_PROJECT_ID`. Add the verified email claim issued for the Apple-linked Firebase account to `FIREBASE_ALLOWED_EMAILS`. If the user selects Apple's private email relay, allowlist that relay address.
 8. Build and test on a physical iPhone. Simulator/CI success alone does not verify Apple provider configuration or the live Worker.
 
