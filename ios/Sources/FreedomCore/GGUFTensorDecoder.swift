@@ -70,7 +70,7 @@ public enum GGUFTensorDecoder {
             let (bytes, overflow) = (elementCount / 256).multipliedReportingOverflow(by: blockBytes)
             guard !overflow else { throw GGUFTensorDecodingError.invalidShape }
             payloadBytes = bytes
-        case 3, 6, 7, 8:
+        case 3, 6, 7, 8, 20:
             guard elementCount % 32 == 0 else {
                 throw GGUFTensorDecodingError.invalidShape
             }
@@ -79,6 +79,7 @@ public enum GGUFTensorDecoder {
             case 3: blockBytes = 20
             case 6: blockBytes = 22
             case 7: blockBytes = 24
+            case 20: blockBytes = 18
             default: blockBytes = 34
             }
             let (bytes, overflow) = (elementCount / 32).multipliedReportingOverflow(by: blockBytes)
@@ -138,6 +139,8 @@ public enum GGUFTensorDecoder {
             )
         case 14:
             values = try decodeQ6K(data, payloadStart: payloadStart, elementCount: elementCount)
+        case 20:
+            values = try decodeIQ4NL(data, payloadStart: payloadStart, elementCount: elementCount)
         case 2, 3, 6, 7, 8:
             values = [Float](repeating: 0, count: elementCount)
             let blockBytes: Int
@@ -350,6 +353,34 @@ public enum GGUFTensorDecoder {
                     output[outputStart + group * 64 + index + 32] =
                         d * Float(scale1) * high - dmin * Float(minimum1)
                 }
+            }
+        }
+        guard output.allSatisfy(\.isFinite) else {
+            throw GGUFTensorDecodingError.nonFiniteValue
+        }
+        return output
+    }
+
+    private static func decodeIQ4NL(
+        _ data: Data,
+        payloadStart: Int,
+        elementCount: Int
+    ) throws -> [Float] {
+        let lookup: [Float] = [
+            -127, -104, -83, -65, -49, -35, -22, -10,
+            1, 13, 25, 38, 53, 69, 89, 113
+        ]
+        var output = [Float](repeating: 0, count: elementCount)
+        for block in 0..<(elementCount / 32) {
+            let base = payloadStart + block * 18
+            let scaleBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
+            let scale = Float(Float16(bitPattern: scaleBits))
+            guard scale.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
+            let outputStart = block * 32
+            for index in 0..<16 {
+                let packed = data[base + 2 + index]
+                output[outputStart + index] = scale * lookup[Int(packed & 0x0f)]
+                output[outputStart + index + 16] = scale * lookup[Int(packed >> 4)]
             }
         }
         guard output.allSatisfy(\.isFinite) else {
