@@ -2,7 +2,7 @@
 
 A local-first, provider-independent personal AI platform with iPhone and desktop clients.
 
-The long-term architecture keeps the model runtime, orchestration, memory, and capability contracts independent of any one operating system. iPhone is an important client, not the owner of the core. A user-owned PC or workstation is the intended higher-capability execution host; hosted AI providers remain optional. The current repository still contains an iPhone-first prototype and browser-based local inference, so this describes the direction rather than claiming the desktop runtime is already implemented. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md).
+The long-term architecture keeps the model runtime, orchestration, memory, and capability contracts independent of any one operating system. iPhone is an important client, not the owner of the core. A user-owned PC or workstation is the intended higher-capability execution host; hosted AI providers remain optional. The current repository still contains an iPhone-first prototype and browser-based local inference, so this describes the direction rather than claiming the desktop runtime is already implemented. See [Independent AI Architecture](docs/INDEPENDENT-AI-ARCHITECTURE.md), the binding [Project Freedom Independence Decision](docs/INDEPENDENCE-DECISION.md), and [Verified Self-Improvement](docs/SELF-IMPROVEMENT-ARCHITECTURE.md).
 
 ## Current build
 - On-device chat using WebLLM 0.2.89, with SmolLM2 360M q4f16 (376 MB, requires shader-f16), a q4f32 compatibility fallback (580 MB, no shader-f16 requirement), and a stronger Qwen2.5 0.5B option (945 MB).
@@ -59,8 +59,6 @@ See [`docs/IOS-TEST-PLAN.md`](docs/IOS-TEST-PLAN.md) for the manual iPhone check
 ## Automated tests
 
 Run `npm test` with Node.js 22 or newer to execute the background-agent API and browser UI contract regression tests. GitHub Actions also syntax-checks the browser app, service worker, and dedicated model worker on pushes and pull requests.
-
-Service-worker cache scope, offline fallback behavior, and the shell precache contract are documented in [`docs/SERVICE-WORKER.md`](docs/SERVICE-WORKER.md).
 
 ## Background agent foundation
 
