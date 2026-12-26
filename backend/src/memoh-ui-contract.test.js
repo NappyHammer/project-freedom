@@ -10,6 +10,7 @@ const html = await readFile(new URL("index.html", root), "utf8");
 const css = await readFile(new URL("styles.css", root), "utf8");
 const sw = await readFile(new URL("sw.js", root), "utf8");
 const workerSource = await readFile(new URL("model-worker.js", root), "utf8");
+const verifiedModule = await readFile(new URL("core/verified-module.js", root), "utf8");
 const packageJson = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
 
 test("Memoh connection pins authenticated requests to the original HTTPS origin", () => {
