@@ -36,6 +36,52 @@ final class FreedomQ4KMatrixVectorTests: XCTestCase {
         XCTAssertEqual(result[0], 256, accuracy: 0.0001)
     }
 
+    func testMatchesGGMLReferenceForMixedScalesAndMins() throws {
+        var payload = Data(repeating: 0, count: 144)
+        payload[0] = 0x00
+        payload[1] = 0x40 // d = 2
+        payload[2] = 0x00
+        payload[3] = 0x38 // dmin = 0.5
+
+        // The first four 6-bit scales/mins are stored directly. The final
+        // four use the packed high bits shared across the 12-byte scale field.
+        for index in 0..<4 {
+            payload[4 + index] = UInt8(index + 2) | 0x40
+            payload[8 + index] = UInt8(index + 1)
+            payload[12 + index] = UInt8((index + 1) << 4) | UInt8(index + 1)
+        }
+        for index in 0..<32 {
+            payload[16 + index] = 0x32 // q0 = 2, q1 = 3
+            payload[48 + index] = 0x54 // q2 = 4, q3 = 5
+            payload[80 + index] = 0x76 // q4 = 6, q5 = 7
+            payload[112 + index] = 0x98 // q6 = 8, q7 = 9
+        }
+
+        let tensor = GGUFTensorDescriptor(
+            name: "q4k-reference",
+            dimensions: [256, 1],
+            ggmlType: 12,
+            offset: 0
+        )
+        let row = try FreedomQ4KMatrixVector.decodeRow(
+            tensor, from: payload, tensorDataStart: 0,
+            row: 0, rows: 1, columns: 256
+        )
+        // Fixed values from GGML dequantize_row_q4_K:
+        // d*scale*q - dmin*minimum for all eight 32-value subgroups.
+        let expectedGroups: [Float] = [7.5, 17, 30.5, 48, 203.5, 251, 302.5, 358]
+        for group in expectedGroups.indices {
+            let range = (group * 32)..<((group + 1) * 32)
+            XCTAssertEqual(Array(row[range]), [Float](repeating: expectedGroups[group], count: 32))
+        }
+
+        let result = try FreedomQ4KMatrixVector.multiply(
+            tensor, from: payload, tensorDataStart: 0,
+            input: [Float](repeating: 1, count: 256), rows: 1, columns: 256
+        )
+        XCTAssertEqual(result, [38976])
+    }
+
     func testRejectsNonBlockAlignedColumns() {
         let tensor = GGUFTensorDescriptor(
             name: "q4k",
