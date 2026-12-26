@@ -139,3 +139,30 @@ test("isolates readiness exceptions instead of claiming the capability is availa
   assert.equal(result.available, false);
   assert.equal(result.reason, "GPU context lost");
 });
+
+
+test("lists bounded input hints for model-assisted capability planning", () => {
+  const registry = new CapabilityRegistry();
+  registry.register({
+    id: "memory.note.read",
+    version: "1.0.0",
+    execution: "local",
+    tasks: ["memory.read"],
+    permissions: ["memory.read"],
+    description: "Read one private note.",
+    inputHint: "{ key: string }",
+    async checkAvailability() { return { available: true }; },
+    async execute(input) { return input; }
+  });
+  assert.equal(registry.list()[0].inputHint, "{ key: string }");
+  assert.throws(() => registry.register({
+    id: "memory.note.write",
+    version: "1.0.0",
+    execution: "local",
+    tasks: ["memory.write"],
+    permissions: [],
+    inputHint: "x".repeat(1201),
+    async checkAvailability() { return { available: true }; },
+    async execute() { return {}; }
+  }), /input hint/);
+});

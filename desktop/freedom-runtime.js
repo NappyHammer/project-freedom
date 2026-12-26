@@ -13,6 +13,7 @@ import { createDevelopmentLearningStore } from "./development-learning-store.js"
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 import { runDevelopmentCycle } from "../core/development-cycle.js";
 import { createModelDevelopmentStages } from "./model-development-stages.js";
+import { runAgentTask } from "../core/agent-loop.js";
 
 const NOTE_KEY = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 
@@ -50,7 +51,8 @@ export function createFreedomDesktopRuntime({
         "development.inspect",
         "development.patch",
         "development.verify",
-        "development.cycle"
+        "development.cycle",
+        "agent.tasks.run"
       ].includes(permission))) {
     throw new TypeError("Only recognized capability permissions can be granted to this runtime.");
   }
@@ -90,6 +92,7 @@ export function createFreedomDesktopRuntime({
     tasks: ["memory.read"],
     permissions: ["memory.notes.read"],
     description: "Read one note from private workstation memory.",
+    inputHint: "{ key: string }",
     async checkAvailability() { return { available: true }; },
     async execute(input) {
       validateNoteInput(input);
@@ -108,6 +111,7 @@ export function createFreedomDesktopRuntime({
     tasks: ["memory.write"],
     permissions: ["memory.notes.write"],
     description: "Write one JSON note to private workstation memory.",
+    inputHint: "{ key: string, value: JSON }",
     async checkAvailability() { return { available: true }; },
     async execute(input) {
       validateNoteInput(input);
@@ -133,6 +137,7 @@ export function createFreedomDesktopRuntime({
       tasks: ["development.inspect"],
       permissions: ["development.inspect"],
       description: "Create a bounded, read-only inventory of the explicitly selected project.",
+      inputHint: "{} (no input fields)",
       async checkAvailability() { return { available: true }; },
       async execute() { return inspectProject(projectDirectory); },
       validateOutput(output) {
@@ -156,8 +161,9 @@ export function createFreedomDesktopRuntime({
       ],
       permissions: ["development.patch"],
       description: "Create and edit bounded disposable patch workspaces without modifying the selected project.",
+      inputHint: "{ operation: 'create' } or { operation: 'read'|'write'|'changes'|'close', workspaceId, path?, content? }",
       async checkAvailability() { return { available: true }; },
-      async execute(input, { signal } = {}) {
+      async execute(input) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
             typeof input.operation !== "string") {
           throw new TypeError("A patch workspace operation is required.");
@@ -220,6 +226,7 @@ export function createFreedomDesktopRuntime({
       tasks: ["development.workspace.verify"],
       permissions: ["development.verify"],
       description: "Run fixed JavaScript checks inside an explicitly supplied OS-level sandbox; never falls back to host execution.",
+      inputHint: "{ workspaceId, profile: 'node-check'|'node-test', files?, timeoutMs? }",
       async checkAvailability() {
         return sandbox && ["container", "os-sandbox"].includes(sandbox.isolation) &&
           typeof sandbox.run === "function"
@@ -257,6 +264,7 @@ export function createFreedomDesktopRuntime({
       tasks: ["development.cycle.run"],
       permissions: ["development.cycle"],
       description: "Run a bounded inspect-diagnose-propose-verify-measure cycle. It can produce reviewable proposals only; it cannot apply patches, merge, or deploy.",
+      inputHint: "{ task: string }",
       async checkAvailability() {
         const stageNames = ["inspect", "diagnose", "propose", "verify", "measure"];
         const stagesReady = developmentStages &&
@@ -272,7 +280,7 @@ export function createFreedomDesktopRuntime({
         }
         return { available: true };
       },
-      async execute(input, { signal } = {}) {
+      async execute(input) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
             Object.keys(input).some(key => key !== "task") ||
             typeof input.task !== "string" || input.task.trim().length < 8) {
@@ -283,7 +291,7 @@ export function createFreedomDesktopRuntime({
           verify: context => developmentStages.verify({ ...context, sandbox })
         };
         try {
-          const result = await runDevelopmentCycle({ task: input.task, stages, signal });
+          const result = await runDevelopmentCycle({ task: input.task, stages });
           if (result.status !== "reviewable") return result;
           try {
           const record = await learning.append({
@@ -330,7 +338,6 @@ export function createFreedomDesktopRuntime({
       validateOutput(output) {
         return !!output && (
           output.status === "blocked" ||
-          output.status === "cancelled" ||
           (output.status === "reviewable" && output.applyAuthorized === false)
         );
       }
@@ -355,6 +362,44 @@ export function createFreedomDesktopRuntime({
       models, projectDirectory, sandbox, independenceMode
     });
   }
+
+  capabilities.register({
+    id: "agent.task.run",
+    version: "1.0.0",
+    execution: "local",
+    tasks: ["agent.run"],
+    permissions: ["agent.tasks.run"],
+    description: "Plan and execute a bounded multi-step task using only currently available, permission-granted Project Freedom capabilities.",
+    inputHint: "{ task: string }",
+    async checkAvailability() {
+      const readiness = await models.resolve({
+        task: "text.generate",
+        preferredExecution: ["local", "user-hosted"],
+        independenceMode
+      });
+      return readiness.available
+        ? { available: true }
+        : { available: false, reason: readiness.reason || "No permitted local model runtime is available." };
+    },
+    async execute(input, context = {}) {
+      return runAgentTask({
+        task: input?.task,
+        models,
+        memory,
+        capabilities,
+        grantedPermissions: Array.isArray(context.context?.grantedPermissions)
+          ? context.context.grantedPermissions : grantedPermissions,
+        independenceMode,
+        signal: context.signal,
+        onProgress: context.onProgress
+      });
+    },
+    validateOutput(output) {
+      return !!output && ["completed", "partial", "failed"].includes(output.status) &&
+        typeof output.goal === "string" && typeof output.summary === "string" &&
+        Array.isArray(output.plan) && !!output.execution && Array.isArray(output.execution.steps);
+    }
+  });
 
   const server = createDesktopRuntime({
     modelRuntime: models,

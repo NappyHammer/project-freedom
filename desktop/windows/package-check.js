@@ -16,6 +16,7 @@ const required = [
   "core/node-file-memory-adapter.js",
   "core/model-runtime.js",
   "core/capability-registry.js",
+  "core/agent-loop.js",
   "core/task-orchestrator.js"
 ];
 

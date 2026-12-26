@@ -25,22 +25,41 @@ function auth(runtime) {
   return { authorization: `Bearer ${runtime.token}`, "content-type": "application/json" };
 }
 
-test("desktop composition exposes registered memory capabilities without granting them", async () => {
+test("desktop composition exposes registered capabilities without granting them", async () => {
   await withRuntime({}, async ({ runtime, base }) => {
     const response = await fetch(base + "/v1/capabilities", {
       headers: auth(runtime)
     });
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.capabilities.length, 2);
+    assert.equal(data.capabilities.length, 3);
     assert.deepEqual(data.capabilities.map(item => item.id).sort(), [
-      "memory.notes.read", "memory.notes.write"
+      "agent.task.run", "memory.notes.read", "memory.notes.write"
     ]);
     assert.equal(data.capabilities.every(item => item.available === false), true);
     assert.equal(data.capabilities.every(item => item.missingPermissions.length === 1), true);
   });
 });
 
+
+test("agent task planning requires its dedicated permission and a local model runtime", async () => {
+  await withRuntime({}, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const agent = (await response.json()).capabilities.find(item => item.id === "agent.task.run");
+    assert.ok(agent);
+    assert.equal(agent.available, false);
+    assert.deepEqual(agent.missingPermissions, ["agent.tasks.run"]);
+  });
+
+  await withRuntime({ grantedPermissions: ["agent.tasks.run"] }, async ({ runtime, base }) => {
+    const response = await fetch(base + "/v1/capabilities", { headers: auth(runtime) });
+    const agent = (await response.json()).capabilities.find(item => item.id === "agent.task.run");
+    assert.ok(agent);
+    assert.equal(agent.available, false);
+    assert.deepEqual(agent.missingPermissions, []);
+    assert.match(agent.reason, /model|adapter/i);
+  });
+});
 
 test("project inspection is registered only for an explicitly selected root and requires its permission", async t => {
   const project = await mkdtemp(path.join(os.tmpdir(), "freedom-project-"));

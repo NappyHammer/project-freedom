@@ -10,7 +10,12 @@ const ALLOWED_SCOPES = new Set([
   "memory.notes.read",
   "memory.notes.write",
   "capabilities.list",
-  "capabilities.run"
+  "capabilities.run",
+  "agent.tasks.run",
+  "development.inspect",
+  "development.patch",
+  "development.verify",
+  "development.cycle"
 ]);
 
 function digest(value) {

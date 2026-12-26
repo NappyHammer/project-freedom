@@ -92,3 +92,12 @@ A model-driven cycle currently reports only whether the baseline and candidate v
 
 
 The autonomous patch boundary also protects the model-driven development stages, the local desktop runtime and authentication path, pairing and trusted-device stores, and their regression tests. These components define how models are selected, what project data is exposed, how a workstation is authenticated, and how verification is isolated; they cannot be modified by the self-improvement loop.
+
+
+## Model-assisted agent loop
+
+The desktop exposes `agent.task.run` only when the caller has the `agent.tasks.run` permission and a permitted local model runtime is available. The planner can select only registered capabilities that are both available and granted to that caller. It executes at most eight steps sequentially, passes predecessor outputs only through explicit dependency references, and never runs arbitrary shell commands or network requests. Existing capability permission checks remain in force for every step.
+
+Memory search is lexical and bounded. It is used only when the caller also has `memory.notes.read`; the agent does not silently persist a new memory summary. The task runner returns the structured step results alongside a generated summary, so the actual statuses remain auditable.
+
+For the desktop owner, permissions remain disabled by default. To explicitly grant them in the launch environment, set `FREEDOM_GRANTED_PERMISSIONS` to a comma-separated list such as `agent.tasks.run,memory.notes.read`. A paired device must separately receive the `capabilities.run` scope and the individual capability permissions it is allowed to use. No permission is automatically granted by enabling the agent.

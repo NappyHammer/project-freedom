@@ -70,6 +70,8 @@ const runtime = createFreedomDesktopRuntime({
   sandbox: createWindowsSandboxAdapter(),
   projectDirectory: process.env.FREEDOM_PROJECT_DIRECTORY || undefined,
   independenceMode: process.env.FREEDOM_INDEPENDENCE_MODE === "1",
+  grantedPermissions: (process.env.FREEDOM_GRANTED_PERMISSIONS || "")
+    .split(",").map(permission => permission.trim()).filter(Boolean),
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
     model: process.env.FREEDOM_MODEL

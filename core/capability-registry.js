@@ -34,6 +34,10 @@ function validateCapability(capability) {
       typeof capability.execute !== "function") {
     throw new TypeError(`Capability ${capability.id} must implement checkAvailability and execute.`);
   }
+  if (capability.inputHint !== undefined &&
+      (typeof capability.inputHint !== "string" || capability.inputHint.length > 1200)) {
+    throw new TypeError(`Capability ${capability.id} has an invalid input hint.`);
+  }
   if (capability.validateOutput !== undefined && typeof capability.validateOutput !== "function") {
     throw new TypeError(`Capability ${capability.id} has an invalid output validator.`);
   }
@@ -66,7 +70,8 @@ export class CapabilityRegistry {
       execution: capability.execution,
       tasks: [...capability.tasks],
       permissions: [...capability.permissions],
-      description: typeof capability.description === "string" ? capability.description : ""
+      description: typeof capability.description === "string" ? capability.description : "",
+      inputHint: typeof capability.inputHint === "string" ? capability.inputHint : ""
     }));
   }
 
