@@ -214,7 +214,7 @@ public struct PocketPalClient: Sendable {
     ) throws -> URLRequest {
         guard !messages.isEmpty, messages.count <= 40,
               messages.allSatisfy({ ["system", "user", "assistant"].contains($0.role) &&
-                  $0.content.utf16.count > 0 && $0.content.utf16.count <= 12_000 }),
+                  !$0.content.isEmpty && $0.content.utf16.count <= 12_000 }),
               !model.isEmpty, model.utf8.count <= 256 else {
             throw PocketPalError.invalidMessages
         }

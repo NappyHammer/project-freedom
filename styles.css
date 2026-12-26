@@ -426,11 +426,3 @@ main>#chat.view.active{display:flex!important;flex-direction:column!important}
  main>#memory.view.active,main>#tools.view.active,main>#approvals.view.active,main>#settings.view.active{height:auto!important;min-height:calc(100dvh - 56px)!important;overflow:visible!important;padding:12px 0 40px!important}
 }
 @media(prefers-reduced-motion:reduce){nav[aria-label="Main navigation"]{transition:none!important}}
-
-/* Separate native photo-library and document-browser entry points. */
-.unified-attachment-actions{display:flex;gap:8px;align-items:center;grid-column:1;grid-row:2}.unified-attachment-actions .attachment-button{min-width:0;align-self:center;border:0;border-radius:999px;padding:8px 13px;background:#3b3b3b;color:#dedede;font-size:12px}.unified-assistant #unified-files-status{grid-column:1/-1;grid-row:3;margin:0;font-size:10px;line-height:1.4}.unified-assistant #unified-send{grid-column:2;grid-row:2/span 2;align-self:center}@media(max-width:799px){.unified-attachment-actions{grid-column:1;grid-row:2}.unified-assistant #unified-files-status{grid-column:1/-1;grid-row:3}.unified-assistant #unified-send{grid-column:2;grid-row:2/span 2}}
-
-
-/* Separate iPhone media and document attachment actions. */
-#unified-photos,#unified-files{display:none}
-#unified-photos-button,#unified-files-button{align-self:flex-end;min-width:68px;padding:10px 12px}
