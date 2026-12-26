@@ -38,3 +38,8 @@ The engine checks the decoded-weight element budget before allocating each tenso
 ## Current limitations
 
 This is not yet a complete GGUF implementation. IQ formats and other quantization types remain unsupported, so many popular quantized GGUF releases will not load yet. The native SentencePiece implementation currently targets the GGUF `llama` tokenizer family and intentionally fails closed for other tokenizer families; full production normalization parity, broader byte fallback coverage, and model-specific special-token behavior still need validation. The transformer currently supports the listed Llama tensor layout and greedy decoding only. Metal currently accelerates Float32 matrix projections and has direct Q4_K, Q5_K, and Q6_K matrix-vector kernels; attention, normalization, activation, and KV-cache operations still use the native CPU reference path. Metal numerical parity has not yet been validated on an Apple GPU in CI, and sustained physical-iPhone performance/thermal tests remain outstanding. End-to-end output parity against a known reference implementation is required before calling this production-ready.
+
+
+Model loading and inspection use a verified data snapshot. The vault rechecks the SHA-256 digest after reading the exact bytes consumed by the decoder, preventing a file replacement between path verification and data loading. The loader also applies its model-size ceiling before allocating the mapped snapshot.
+
+SentencePiece input applies Foundation compatibility composition before whitespace/metaspace segmentation. This improves compatibility with full-width and other compatibility-form text; model-specific normalizer parity remains an explicit limitation.

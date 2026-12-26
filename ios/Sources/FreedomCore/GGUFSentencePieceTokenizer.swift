@@ -84,7 +84,8 @@ public final class GGUFSentencePieceTokenizer: @unchecked Sendable {
 
     /// Encodes normalized text into vocabulary IDs using scored unigram segmentation.
     public func encode(_ text: String) throws -> [Int] {
-        let words = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let normalizedText = text.precomposedStringWithCompatibilityMapping
+        let words = normalizedText.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty else { throw GGUFSentencePieceError.invalidInput }
         let normalized = "▁" + words.joined(separator: "▁")
         let scalars = normalized.unicodeScalars.map(\.value)

@@ -218,6 +218,29 @@ public actor LocalModelVault {
         return candidate
     }
 
+    /// Reads a verified model snapshot. The digest is checked again after the bytes
+    /// are read so a file replacement between path validation and loading is rejected.
+    public func readModelData(
+        for manifest: LocalModelManifest,
+        maximumBytes: Int64? = nil
+    ) throws -> Data {
+        let candidate = try modelFileURL(for: manifest)
+        let values = try candidate.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, let size = values.fileSize,
+              Int64(size) == manifest.byteCount else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+        if let maximumBytes, Int64(size) > maximumBytes {
+            throw LocalModelVaultError.fileTooLarge
+        }
+        let data = try Data(contentsOf: candidate, options: .mappedIfSafe)
+        guard Int64(data.count) == manifest.byteCount,
+              try Self.sha256(data: data) == manifest.sha256 else {
+            throw LocalModelVaultError.invalidStoredModel
+        }
+        return data
+    }
+
     public func removeModel(_ manifest: LocalModelManifest) throws {
         let expectedName = manifest.modelId + ".gguf"
         guard manifest.fileName == expectedName,
@@ -234,6 +257,14 @@ public actor LocalModelVault {
         if fileManager.fileExists(atPath: metadataURL.path) {
             try fileManager.removeItem(at: metadataURL)
         }
+    }
+
+    private static func sha256(data: Data) throws -> String {
+        #if canImport(CryptoKit)
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        #else
+        throw LocalModelVaultError.secureHashUnavailable
+        #endif
     }
 
     private static func sha256(fileURL: URL) throws -> String {

@@ -53,13 +53,11 @@ public actor FreedomLocalLlamaEngine {
         manifest: LocalModelManifest,
         from vault: LocalModelVault
     ) async throws -> ModelInfo {
-        let verifiedURL = try await vault.modelFileURL(for: manifest)
-        let values = try verifiedURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-        guard values.isRegularFile == true, let fileSize = values.fileSize,
-              fileSize > 0, fileSize <= maximumModelBytes else {
-            throw FreedomLocalInferenceError.unsupportedModel
-        }
-        let data = try Data(contentsOf: verifiedURL, options: .mappedIfSafe)
+        let data = try await vault.readModelData(
+            for: manifest,
+            maximumBytes: Int64(maximumModelBytes)
+        )
+        guard !data.isEmpty else { throw FreedomLocalInferenceError.unsupportedModel }
         let inspection = try GGUFInspector.inspect(data: data)
         guard inspection.architecture == "llama",
               let llama = inspection.llama,

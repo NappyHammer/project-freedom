@@ -115,11 +115,25 @@ final class LocalModelVaultTests: XCTestCase {
         let vault = try LocalModelVault(rootURL: root)
         let manifest = try await vault.importGGUF(from: source, licenseIdentifier: "Apache-2.0")
         let storedURL = try await vault.modelFileURL(for: manifest)
+        let verifiedSnapshot = try await vault.readModelData(for: manifest)
+        XCTAssertEqual(verifiedSnapshot, Data([0x47, 0x47, 0x55, 0x46, 1, 2, 3, 4]))
+        do {
+            _ = try await vault.readModelData(for: manifest, maximumBytes: 4)
+            XCTFail("Expected the verified read size limit to be enforced.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .fileTooLarge)
+        }
         try Data([0x47, 0x47, 0x55, 0x46, 9, 9, 9, 9]).write(to: storedURL)
 
         do {
             _ = try await vault.modelFileURL(for: manifest)
             XCTFail("Expected modified model bytes to fail fingerprint verification.")
+        } catch {
+            XCTAssertEqual(error as? LocalModelVaultError, .invalidStoredModel)
+        }
+        do {
+            _ = try await vault.readModelData(for: manifest)
+            XCTFail("The exact bytes returned for inference must also pass the stored fingerprint.")
         } catch {
             XCTAssertEqual(error as? LocalModelVaultError, .invalidStoredModel)
         }
