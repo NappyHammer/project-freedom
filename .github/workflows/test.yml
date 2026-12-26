@@ -2,7 +2,7 @@ name: Test Project Freedom
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/native-inference-complete"]
   pull_request:
   workflow_dispatch:
 
