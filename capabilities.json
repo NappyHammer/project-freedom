@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-26T03:26:00Z",
   "description": "Source-level capability inventory for Project Freedom. Status describes implementation presence, not certification that a user's device or account is configured.",
   "statusDefinitions": {
     "local": "Runs in the browser/device without a hosted inference provider, subject to browser APIs and hardware.",
@@ -30,19 +30,75 @@
       "id": "local-text-inference",
       "name": "On-device text inference",
       "status": "local",
-      "runtime": "WebLLM + WebGPU worker",
+      "runtime": "Project-controlled WebLLM 0.2.89 bundle + verified WebGPU worker",
       "providers": [
-        "WebLLM"
+        "WebLLM 0.2.89 (bundled from a signed upstream release)"
       ],
       "evidence": [
         "app.js",
         "model-worker.js",
-        "README.md"
+        "core/verified-module.js",
+        "scripts/build-webllm-runtime.mjs",
+        "scripts/vendor-webllm-runtime.mjs",
+        "scripts/verify-webllm-runtime.mjs",
+        ".github/workflows/test.yml",
+        ".github/workflows/pages.yml",
+        "vendor/webllm-runtime.js",
+        "vendor/webllm-runtime.json"
       ],
       "limits": [
         "Supported models are small; WebGPU support and device memory vary.",
-        "Initial model weights must be downloaded.",
-        "The WebLLM JavaScript runtime is fetched from esm.run at model startup, so a fresh page load still needs network access for runtime code even when model weights were previously downloaded; local inference is not yet fully self-contained offline."
+        "The first model load needs network access to fetch the runtime bundle, model weights, and model-library assets. After those files are cached, offline startup depends on browser storage availability and GPU support."
+      ]
+    },
+    {
+      "id": "desktop-autonomous-development",
+      "name": "Desktop local-model development and verification cycle",
+      "status": "limited",
+      "runtime": "A Project Freedom-owned local model inspects an explicitly selected project, proposes bounded changes in a disposable workspace, and runs fixed verification profiles through an explicitly configured OS-level sandbox.",
+      "providers": [
+        "Project Freedom-owned local GGUF inference",
+        "Docker Engine with preloaded immutable images",
+        "Windows Sandbox",
+        "Node.js and optional Swift toolchain"
+      ],
+      "evidence": [
+        "desktop/model-development-stages.js",
+        "desktop/patch-workspace.js",
+        "desktop/sandboxed-test-runner.js",
+        "desktop/docker-sandbox-adapter.js",
+        "desktop/windows-sandbox.js",
+        "docs/DOCKER-VERIFICATION-SANDBOX.md",
+        "docs/SELF-IMPROVEMENT.md"
+      ],
+      "limits": [
+        "Requires an explicitly selected project directory, configured local model, and separately granted development permissions.",
+        "macOS/Linux verification remains unavailable until the operator configures a preloaded immutable Docker image; Windows Sandbox is available only on supported Windows systems.",
+        "Docker verification has no network access, does not pull images, mounts only the disposable workspace read-only, and uses fixed Node.js or optional Swift profiles.",
+        "The source project is not modified by the cycle. Proposals and test results remain reviewable; the cycle does not merge or deploy.",
+        "Performance-category proposals are blocked until a reproducible benchmark adapter is available."
+      ]
+    },
+    {
+      "id": "desktop-local-inference",
+      "name": "Desktop local GGUF text inference",
+      "status": "limited",
+      "runtime": "Project Freedom-owned Node.js GGUF Llama engine using an explicitly selected local model file.",
+      "providers": [
+        "Project Freedom GGUF parser and tensor engine"
+      ],
+      "evidence": [
+        "desktop/owned-gguf-model-adapter.js",
+        "desktop/owned-gguf-model-config.js",
+        "core/owned-gguf-llama-engine.js",
+        "core/owned-inference-engine.js",
+        "docs/OWNED-GGUF-LLAMA-ENGINE.md"
+      ],
+      "limits": [
+        "Requires an explicit absolute local GGUF model path and a recorded license identifier; model files are not downloaded automatically.",
+        "Conservative defaults cap the model file at 512 MiB, decoded elements at 32 million, context at 4096 tokens, and generation at 1024 tokens; larger overrides remain bounded.",
+        "Supports a limited Llama-compatible text-inference path; it is not a general vision, audio, or multimodal engine.",
+        "Local inference has no mandatory hosted-model fallback; performance depends on the desktop CPU and available memory."
       ]
     },
     {

@@ -5,6 +5,10 @@ import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+import { createDockerSandboxAdapter } from "./docker-sandbox-adapter.js";
+import { createNodeOwnedGGUFModelAdapter } from "./owned-gguf-model-adapter.js";
+import { readOwnedGGUFModelConfiguration } from "./owned-gguf-model-config.js";
+import { createWindowsSandboxAdapter } from "./windows-sandbox.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
@@ -58,6 +62,27 @@ const certificate = await ensureDesktopCertificate({ directory: path.join(dataDi
 const owner = await loadOwnerToken();
 const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
   .split(",").map(value => value.trim()).filter(Boolean);
+const projectDirectory = process.env.FREEDOM_PROJECT_DIRECTORY?.trim();
+const sandboxImage = process.env.FREEDOM_SANDBOX_IMAGE_ID?.trim();
+const swiftSandboxImage = process.env.FREEDOM_SWIFT_SANDBOX_IMAGE_ID?.trim();
+if ((sandboxImage || swiftSandboxImage) && !projectDirectory) {
+  throw new Error("Sandbox image configuration requires an explicitly selected FREEDOM_PROJECT_DIRECTORY.");
+}
+if (swiftSandboxImage && !sandboxImage) {
+  throw new Error("FREEDOM_SWIFT_SANDBOX_IMAGE_ID also requires FREEDOM_SANDBOX_IMAGE_ID.");
+}
+const sandbox = sandboxImage
+  ? createDockerSandboxAdapter({
+      image: sandboxImage,
+      ...(swiftSandboxImage ? { swiftImage: swiftSandboxImage } : {})
+    })
+  : process.platform === "win32"
+    ? createWindowsSandboxAdapter()
+    : undefined;
+const ggufConfiguration = readOwnedGGUFModelConfiguration(process.env);
+const ownedModelAdapter = ggufConfiguration
+  ? await createNodeOwnedGGUFModelAdapter(ggufConfiguration)
+  : undefined;
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
   host: "0.0.0.0",
@@ -66,6 +91,12 @@ const runtime = createFreedomDesktopRuntime({
   token: owner.value,
   allowedOrigins: configuredOrigins,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
+  ...(ownedModelAdapter ? { ownedModelAdapter } : {}),
+  ...(sandbox ? { sandbox } : {}),
+  ...(projectDirectory ? { projectDirectory } : {}),
+  independenceMode: process.env.FREEDOM_INDEPENDENCE_MODE === "1",
+  grantedPermissions: (process.env.FREEDOM_GRANTED_PERMISSIONS || "")
+    .split(",").map(permission => permission.trim()).filter(Boolean),
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
     model: process.env.FREEDOM_MODEL
@@ -83,6 +114,9 @@ for (const host of networkAddresses()) console.log("iPhone / LAN: https://" + ho
 console.log("Desktop name: " + hostname());
 console.log("Certificate SHA-256: " + runtime.certificateFingerprint);
 console.log("Private data directory: " + dataDirectory);
+if (ownedModelAdapter) {
+  console.log("Freedom-owned local GGUF model registered: " + ownedModelAdapter.manifest.displayName);
+}
 console.log("Owner token file: " + owner.file);
 if (owner.created) console.log("OWNER TOKEN (copy it now; it will not be shown again): " + owner.value);
 console.log("Pairing requires the iPhone and desktop to be on a reachable network. Allow this app through your OS firewall if prompted; no firewall rules are changed automatically.");

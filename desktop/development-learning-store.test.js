@@ -52,6 +52,25 @@ test("rejects free-form prompt fields and invalid metrics", async t => {
   await assert.rejects(() => store.append({ ...entry, candidateScore: 1.2 }), /between 0 and 1/);
 });
 
+test("records failed cycles that have no patch fingerprint", async t => {
+  const store = createDevelopmentLearningStore(await directory(t));
+  const saved = await store.append({
+    ...entry,
+    patchSha256: null,
+    changedFiles: 0,
+    testsPassed: null,
+    testsFailed: null,
+    baselineScore: null,
+    candidateScore: null,
+    outcome: "abandoned",
+    reasonCode: "manual_review"
+  });
+  assert.equal(saved.patchSha256, null);
+  assert.equal(saved.testsPassed, null);
+  assert.equal(saved.testsFailed, null);
+  assert.equal((await store.list()).length, 1);
+});
+
 test("detects tampering before appending or reading", async t => {
   const root = await directory(t);
   const store = createDevelopmentLearningStore(root);

@@ -23,12 +23,14 @@ function validateRecord(input) {
     throw new TypeError("Learning records accept only approved, non-prompt metadata fields.");
   }
   if (!CATEGORIES.has(input.taskCategory)) throw new TypeError("Unknown development task category.");
-  if (typeof input.patchSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(input.patchSha256)) {
-    throw new TypeError("A SHA-256 patch fingerprint is required.");
+  if (input.patchSha256 !== null &&
+      (typeof input.patchSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(input.patchSha256))) {
+    throw new TypeError("A patch fingerprint must be null or a SHA-256 value.");
   }
   for (const key of ["changedFiles", "testsPassed", "testsFailed"]) {
-    if (!Number.isInteger(input[key]) || input[key] < 0 || input[key] > 1000) {
-      throw new TypeError("Learning counts must be bounded non-negative integers.");
+    if (input[key] !== null &&
+        (!Number.isInteger(input[key]) || input[key] < 0 || input[key] > 1000)) {
+      throw new TypeError("Learning counts must be null or bounded non-negative integers.");
     }
   }
   for (const key of ["baselineScore", "candidateScore"]) {
@@ -41,7 +43,7 @@ function validateRecord(input) {
   }
   return {
     taskCategory: input.taskCategory,
-    patchSha256: input.patchSha256.toLowerCase(),
+    patchSha256: input.patchSha256 === null ? null : input.patchSha256.toLowerCase(),
     changedFiles: input.changedFiles,
     testsPassed: input.testsPassed,
     testsFailed: input.testsFailed,

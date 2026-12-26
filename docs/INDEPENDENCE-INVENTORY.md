@@ -11,9 +11,9 @@ This is a source-level inventory based on the current repository. It is not a cl
 | Capability | Current implementation | External dependency / constraint | Independence direction |
 | --- | --- | --- | --- |
 | Web/mobile app | Static PWA served by GitHub Pages | GitHub Pages hosting and browser platform APIs | Keep the PWA portable; document a self-hosted static deployment path and avoid GitHub-specific runtime assumptions. |
-| Local text inference | WebLLM in a browser worker, with small model choices | WebGPU/browser support and model downloads from external hosting | Keep a provider-neutral inference interface; add selectable, license-reviewed open models and hardware-aware model profiles. |
+| Local text inference | First-party GGUF/Llama inference engine in the iOS app (CPU plus optional Metal Q4_K/Q5_K/Q6_K paths); browser PWA WebLLM remains a separate optional route | Native engine is currently iOS/Llama-focused; model files are user-imported; tokenizer parity, model-family coverage, memory profiling and physical-device validation remain incomplete. Browser WebLLM still relies on a third-party runtime and external model downloads. | Expand the first-party engine, model-family support, hardware-aware memory budgets and offline tests; keep WebLLM optional and never treat it as the independence implementation. |
 | Cloud text inference | Cloudflare Worker AI binding | Cloudflare account, model availability, free inference quota and provider policy | Make cloud inference optional; retain a fully local route for supported tasks and never silently fall back to paid inference. |
-| Agent orchestration | Project Freedom Worker runtime | Cloudflare Workers, Durable Objects and provider runtime APIs | Gradually move orchestration logic into portable modules with adapters; keep the Worker as one deployable adapter, not the only runtime. |
+| Agent orchestration | Portable first-party capability registry, task orchestrator and model-runtime contracts; Cloudflare Worker and Windows desktop hosts are adapters | Desktop self-development currently needs an optional user-hosted model endpoint; strict independence mode rejects third-party model/capability adapters. A first-party desktop inference adapter is not yet integrated. | Continue moving task planning and execution into portable modules; connect a first-party local model runtime before claiming the desktop development loop works offline in strict independence mode. |
 | Web research | Multiple public search and page-fetch sources | Internet access, provider availability, rate limits, changing HTML and terms | Keep search behind a replaceable interface; support user-configured/self-hosted search where feasible and clearly report unavailable sources. |
 | Image generation | Cloudflare Workers AI image model; optional ComfyUI adapter | Hosted model quota/policy, or a separately installed ComfyUI host and compatible checkpoint | Prioritise local ComfyUI and documented open-weight models with compatible licenses; make model capabilities and content policies explicit. |
 | Video creation | Browser scene-image/camera-motion renderer | Browser media APIs; image generation dependency for scene assets | Build an owned media pipeline in stages; distinguish image-based motion from native generative video. |
@@ -22,6 +22,13 @@ This is a source-level inventory based on the current repository. It is not a cl
 | Authentication | Firebase email/password and optional Cloudflare Access verification | Identity provider configuration and availability | Keep authentication behind a narrow interface; do not replace it until secure account recovery, session validation and isolation tests exist. |
 | Optional external agent | Memoh integration | Separate Memoh service and its own deployment/credentials | Keep optional; avoid making core chat depend on it. Replace only after equivalent integrations and isolation tests exist. |
 | CI and release | GitHub Actions, GitHub token, GitHub Pages and Cloudflare deployment | GitHub-hosted CI and deployment credentials | Keep CI portable where possible; never expose deployment credentials to models or untrusted patch/test processes. |
+
+## Current implementation status
+
+- The iOS app has a first-party, local GGUF/Llama inference path with a synthetic end-to-end fixture. It is experimental, supports a limited Llama tensor/tokenizer profile, and still needs a successful Apple-hosted simulator build and physical-device testing.
+- The Windows desktop host has a bounded self-improvement prototype: curated inspection, credential redaction, isolated patch workspaces, a real Windows Sandbox verification adapter, bounded before/after review diffs, test execution, cancellation, and hash-chained outcome records. It returns proposals only; it does not apply, merge, or deploy them.
+- Strict independence mode is enforced at both model and capability selection. The current desktop OpenAI-compatible adapter is explicitly third-party/user-hosted and is intentionally unavailable in strict mode. Until a first-party desktop model runtime is connected, desktop model-assisted self-development is not an offline-independent capability.
+- A green regression or simulator build is not a substitute for testing the native model engine on a physical iPhone or measuring sustained memory and thermal behavior.
 
 ## What “independent” should mean
 
@@ -36,7 +43,7 @@ This is a source-level inventory based on the current repository. It is not a cl
 
 ### Stage 1 — map and establish contracts
 - [x] Record the current dependency map and constraints.
-- [ ] Add a machine-readable capability/provider registry and tests so the UI and audit can distinguish local, optional, and hosted capabilities.
+- [x] Add a machine-readable capability/provider registry and tests so the UI and audit can distinguish local, optional, and hosted capabilities.
 - [ ] Define narrow interfaces for text inference, image generation, persistence, search, and agent tools before replacing implementations.
 
 ### Stage 2 — strengthen local-first operation
@@ -46,16 +53,16 @@ This is a source-level inventory based on the current repository. It is not a cl
 - [ ] Document and test local ComfyUI setup, model/checkpoint compatibility, and a no-cloud image-generation path.
 
 ### Stage 3 — own orchestration and integrations
-- [ ] Move provider-independent agent planning and tool routing into portable modules.
+- [x] Move the first provider-independent task orchestration and capability routing into portable modules; broader planning and tool selection remain in progress.
 - [ ] Add a self-hostable runtime adapter and parity tests against the Worker adapter.
 - [ ] Add replaceable search and connector interfaces with per-provider health/availability reporting.
 - [ ] Add email, calendar, files, and device integrations only through explicit permission-scoped adapters.
 
 ### Stage 4 — controlled self-development
-- [ ] Let the model inspect a curated source snapshot and produce structured engineering proposals.
-- [ ] Convert proposals into diffs only inside the existing isolated patch workflow.
+- [x] Let the model inspect a curated source snapshot and produce structured engineering proposals.
+- [x] Convert proposals into bounded before/after review diffs only inside the existing isolated patch workflow.
 - [ ] Run tests and independent review before a pull request is opened.
-- [ ] Keep authentication, permissions, secrets, billing, safety boundaries, deployment credentials, and production release controls outside the model-editable allowlist.
+- [x] Keep authentication, permissions, secrets, billing, safety boundaries, deployment credentials, and production release controls outside the model-editable allowlist.
 - [ ] Require approval for protected or externally consequential changes; preserve rollback to a known-good release.
 
 ## Acceptance criteria for replacing a dependency
