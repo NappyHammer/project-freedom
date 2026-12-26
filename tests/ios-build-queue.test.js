@@ -4,6 +4,9 @@ import { readFile } from "node:fs/promises";
 
 test("scheduled native iOS build cleanup only cancels superseded non-running PR builds", async () => {
   const workflow = await readFile(new URL("../.github/workflows/cancel-stale-ios-builds.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_run:/);
+  assert.match(workflow, /workflows: \["Native iOS build"\]/);
+  assert.match(workflow, /types: \[completed\]/);
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /actions:\s+write/);
