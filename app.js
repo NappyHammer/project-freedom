@@ -1557,7 +1557,7 @@ function renderCodePatchCandidates(items) {
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "No code candidates yet. Ask Freedom to inspect the project and implement a specific improvement.";
+    empty.textContent = "No documentation candidates yet. The hosted assistant can update README/docs only; application code and filters are reserved for Project Freedom's local development path.";
     codePatchCandidateList.append(empty);
     return;
   }
@@ -1601,7 +1601,7 @@ function renderCodePatchCandidates(items) {
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "secondary";
-    copy.textContent = "Copy patch";
+    copy.textContent = "Copy documentation patch";
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(typeof candidate.patch === "string" ? candidate.patch : "");
@@ -1612,7 +1612,7 @@ function renderCodePatchCandidates(items) {
     });
     const instructions = document.createElement("p");
     instructions.className = "tiny muted";
-    instructions.textContent = "This candidate is not run in the live app. It is automatically checked by a separate isolated runner; only passing patches become reviewable pull requests. No patch is merged or deployed automatically.";
+    instructions.textContent = "Hosted candidates are limited to README/docs. They cannot change app source, design, model runtime, content filters, tests, permissions, or safety policy. A separate isolated runner validates the documentation patch; no patch is merged or deployed automatically.";
     card.append(heading, status, summary, statusMessage,
       ...(pullRequest.href ? [pullRequest] : []), ...(workflowRun.href ? [workflowRun] : []), copy, diff, instructions);
     codePatchCandidateList.append(card);
@@ -1638,7 +1638,7 @@ async function refreshCodePatchCandidates(authEpoch = cloudAuthSession.capture()
   } finally {
     codePatchRefreshInFlight = false;
     codePatchLoadButton.disabled = false;
-    codePatchLoadButton.textContent = "Refresh code candidates";
+    codePatchLoadButton.textContent = "Refresh documentation candidates";
   }
 }
 const startCodeCandidateButton = document.querySelector("#start-code-candidate");
@@ -1652,14 +1652,14 @@ startCodeCandidateButton?.addEventListener("click", () => {
     return;
   }
   cloudAgentInput.value = [
-    "Improve Project Freedom by completing one small, safe self-improvement task.",
-    "Use inspect_project_file to inspect one relevant allowlisted source file and, when available, one relevant test file before changing anything.",
-    "Choose a concrete improvement that can be implemented only in allowlisted application, documentation, or test files.",
-    "Then create a bounded unified Git diff and submit it with submit_code_patch for isolated validation. The inspection and submission tools are limited, so keep the task small enough to complete in at most three tool calls.",
-    "Do not modify authentication, credentials, safety enforcement, Worker routing, CI, deployment, or other protected files.",
+    "Improve Project Freedom by completing one small, documentation-only self-improvement task.",
+    "Inspect relevant public source and documentation for accuracy, but do not propose application code or test changes.",
+    "Choose a concrete README.md or docs/ improvement that cannot change app design, inference, permissions, content filters, or safety behavior.",
+    "Create a bounded unified Git diff containing only README.md/docs changes and submit it with submit_code_patch for isolated validation.",
+    "The hosted assistant is not authorized to change application source, UI, model runtime, content filters, tests, permissions, or safety policy. Those improvements must be developed by Project Freedom's own local runtime and reviewed through its protected workflow.",
     "Explain the exact files changed, why the change helps, and what validation remains."
   ].join("\n");
-  setCloudAgentStatus("Starting a self-improvement request with the signed-in cloud assistant…");
+  setCloudAgentStatus("Starting a documentation-only request. Hosted assistance cannot modify Project Freedom source code or filters.");
   cloudAgentForm.requestSubmit();
 });
 codePatchLoadButton?.addEventListener("click", refreshCodePatchCandidates);
