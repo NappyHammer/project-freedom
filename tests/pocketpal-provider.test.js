@@ -38,6 +38,12 @@ test("rejects image content because PocketPal Local API accepts text only", asyn
   }], {}, fetchNever), /text attachment limits/);
 });
 
+test("explains the iPhone Safari loopback limitation when the browser cannot reach PocketPal", async () => {
+  await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async () => {
+    throw new TypeError("Failed to fetch");
+  }), /iPhone Safari\/PWA.*native iOS app.*WebGPU/);
+});
+
 test("explains PocketPal browser permission and authentication failures", async () => {
   await assert.rejects(fetchPocketPalModels("http://127.0.0.1:8080", "", async () =>
     new Response(JSON.stringify({ error: "web_apps_off" }), { status: 403 })), /Allow web apps/);
