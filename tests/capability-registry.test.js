@@ -24,7 +24,8 @@ test("registers versioned capabilities and exposes metadata without executable f
     execution: "local",
     tasks: ["document.read"],
     permissions: [],
-    description: ""
+    description: "",
+    inputHint: ""
   }]);
 });
 
