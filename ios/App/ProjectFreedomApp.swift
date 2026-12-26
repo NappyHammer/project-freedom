@@ -207,7 +207,7 @@ private struct ConversationView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 52)
             .disabled(isWorking || firebaseClient == nil)
-            Button("Continue with local AI", action: enterLocalMode)
+            Button("Continue with local desktop", action: enterLocalMode)
                 .buttonStyle(.bordered)
                 .disabled(isWorking)
             if firebaseClient == nil {
