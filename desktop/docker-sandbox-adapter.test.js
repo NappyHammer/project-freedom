@@ -193,6 +193,27 @@ test("bounds output from the container process", async t => {
   assert.match(result.stdout, /container output truncated/);
 });
 
+test("honors a smaller caller-specified output limit", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  const fake = successfulSpawn({ stdout: "x".repeat(100_000) });
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const result = await sandbox.run({
+    executable: process.execPath,
+    args: ["--check", "src/engine.js"],
+    cwd: workspace.root,
+    filesystemScope: workspace.root,
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 5_000,
+    maxOutputBytes: 1024
+  });
+  assert.ok(Buffer.byteLength(result.stdout) <= 1024);
+  assert.match(result.stdout, /container output truncated/);
+});
+
 test("rejects symlink workspaces", async t => {
   const workspace = await makeWorkspace();
   const link = path.join(os.tmpdir(), "freedom-docker-link-" + Date.now());

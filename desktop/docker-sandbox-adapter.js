@@ -56,16 +56,19 @@ function validateRequest(request) {
   return { mode, files };
 }
 
-function boundedCapture() {
+function boundedCapture(limit = MAX_OUTPUT_BYTES) {
   const chunks = [];
-  const marker = "\n[container output truncated]";
+  const marker = "\n[container output truncated]".slice(0, Math.min(
+    limit, Buffer.byteLength("\n[container output truncated]")
+  ));
   const markerBytes = Buffer.byteLength(marker);
+  const contentLimit = Math.max(0, limit - markerBytes);
   let bytes = 0;
   let truncated = false;
   return {
     push(chunk) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      const remaining = MAX_OUTPUT_BYTES - markerBytes - bytes;
+      const remaining = contentLimit - bytes;
       if (remaining <= 0) {
         truncated = true;
         return;
@@ -96,8 +99,8 @@ function runProcess(spawnProcess, executable, args, options) {
       return;
     }
 
-    const stdout = boundedCapture();
-    const stderr = boundedCapture();
+    const stdout = boundedCapture(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
+    const stderr = boundedCapture(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
     let settled = false;
     let timedOut = false;
     let cancelled = false;
@@ -270,6 +273,7 @@ export function createDockerSandboxAdapter({
 
       const result = await runProcess(spawnProcess, dockerExecutable, args, {
         timeoutMs: request.timeoutMs,
+        maxOutputBytes: request.maxOutputBytes,
         signal: request.signal,
         onTerminate: async () => {
           await runProcess(
