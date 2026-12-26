@@ -58,6 +58,7 @@ const certificate = await ensureDesktopCertificate({ directory: path.join(dataDi
 const owner = await loadOwnerToken();
 const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
   .split(",").map(value => value.trim()).filter(Boolean);
+const lanAddresses = networkAddresses();
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
   host: "0.0.0.0",
@@ -65,6 +66,7 @@ const runtime = createFreedomDesktopRuntime({
   allowRemote: true,
   token: owner.value,
   allowedOrigins: configuredOrigins,
+  connectAddresses: lanAddresses,
   tlsOptions: { key: certificate.key, cert: certificate.cert },
   ...(process.env.FREEDOM_MODEL ? {
     modelEndpoint: process.env.FREEDOM_MODEL_ENDPOINT || "http://127.0.0.1:11434/v1",
@@ -79,7 +81,7 @@ if (process.platform === "win32" && process.env.FREEDOM_NO_OPEN_BROWSER !== "1")
   const browser = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", dashboardUrl], { detached: true, stdio: "ignore", windowsHide: true });
   browser.unref();
 }
-for (const host of networkAddresses()) console.log("iPhone / LAN: https://" + host + ":" + address.port);
+for (const host of lanAddresses) console.log("iPhone / LAN: https://" + host + ":" + address.port);
 console.log("Desktop name: " + hostname());
 console.log("Certificate SHA-256: " + runtime.certificateFingerprint);
 console.log("Private data directory: " + dataDirectory);
