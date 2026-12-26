@@ -27,6 +27,53 @@ The caller injects `readModel` and `hashBytes` adapters. They must read local by
 The regression suite includes a generated tiny GGUF fixture that exercises the real parser, digest gate, decoder, tokenizer, transformer, KV cache, and generation controller end to end. It does not claim that arbitrary third-party GGUF models are already runnable.
 
 
+## Desktop model-runtime adapter
+
+`desktop/owned-gguf-model-adapter.js` connects the tested first-party engine to the provider-neutral model registry. It reads only the explicitly configured local GGUF file, requires a user-supplied license record, verifies SHA-256, serializes generation, and disposes the engine during desktop shutdown. No hosted model endpoint is required.
+
+## Desktop configuration
+
+The desktop host does not discover, download, or silently select a model. To enable the owned local adapter, configure both:
+
+- `FREEDOM_GGUF_MODEL_PATH`: an absolute path to a locally stored `.gguf` file.
+- `FREEDOM_GGUF_LICENSE_ID`: a short, reviewed license identifier recorded for that model.
+
+Optional bounded overrides:
+
+| Variable | Default | Accepted range |
+| --- | ---: | ---: |
+| `FREEDOM_GGUF_MAX_MODEL_BYTES` | 512 MiB | 1 KiB–2 GiB |
+| `FREEDOM_GGUF_MAX_DECODED_ELEMENTS` | 32 Mi | 1–128 Mi elements |
+| `FREEDOM_GGUF_MAX_CONTEXT_TOKENS` | 4096 | 16–32768 |
+| `FREEDOM_GGUF_MAX_GENERATION_TOKENS` | 1024 | 1–4096 |
+| `FREEDOM_GGUF_DEFAULT_OUTPUT_TOKENS` | 512 | 1–4096, no greater than the generation cap |
+
+Invalid, partial, relative-path, or out-of-range configuration stops startup rather than silently falling back to a hosted provider. The license identifier is an audit record supplied by the operator; it does not establish that a model's license permits a particular use.
+
+### Windows PowerShell example
+
+From the repository root, set the model path and its reviewed license record before launching the desktop host:
+
+```powershell
+$env:FREEDOM_GGUF_MODEL_PATH = "C:\\Models\\your-model.gguf"
+$env:FREEDOM_GGUF_LICENSE_ID = "<verified model license identifier>"
+$env:FREEDOM_INDEPENDENCE_MODE = "1"
+$env:FREEDOM_GRANTED_PERMISSIONS = "agent.tasks.run,memory.notes.read,memory.notes.write"
+npm run desktop:start
+```
+
+The host loads only that selected local file. It does not download model weights, discover a remote endpoint, or silently switch to hosted inference. The license value is an operator-supplied audit record, not legal verification.
+
+To enable the optional project-development workflow, explicitly select a project directory and grant its separate permissions:
+
+```powershell
+$env:FREEDOM_PROJECT_DIRECTORY = "C:\\src\\your-project"
+$env:FREEDOM_GRANTED_PERMISSIONS += ",development.inspect,development.patch,development.verify,development.cycle"
+npm run desktop:start
+```
+
+This enables the registered inspect/patch/verify/improvement workflow only when the local model and OS sandbox adapter are available. It still does not authorize production deployment, access to credentials, billing, or bypassing repository approval controls. Review each generated patch and verification result before applying it to a real project.
+
 ## Native iOS Swift inference (experimental)
 
 The iOS app has a separate Foundation-first Swift inference path. It accepts GGUF v3 Llama models and a deliberately bounded, Llama-compatible Mistral subset, including Mistral sliding-window attention and each model's validated RMSNorm epsilon. It does not claim compatibility with every architecture, tokenizer, tensor layout, RoPE scaling variant, or Mistral release.
