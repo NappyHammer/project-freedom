@@ -43,9 +43,16 @@ test("rejects arbitrary commands, traversal paths, and unsafe test paths", async
   await assert.rejects(() => runWorkspaceVerification({
     workspace, sandbox, profile: "shell", files: ["tests/example.test.js"]
   }), /Unsupported verification profile/);
-  await assert.rejects(() => runWorkspaceVerification({
-    workspace, sandbox, files: ["../outside.test.js"]
-  }), /safe JavaScript test/);
+  for (const unsafePath of [
+    "../outside.test.js",
+    "C:tests/example.test.js",
+    "tests/CON.test.js",
+    "tests/trailing .test.js "
+  ]) {
+    await assert.rejects(() => runWorkspaceVerification({
+      workspace, sandbox, files: [unsafePath]
+    }), /safe JavaScript test/);
+  }
   await assert.rejects(() => runWorkspaceVerification({
     workspace, sandbox, files: ["src/engine.js"]
   }), /safe JavaScript test/);

@@ -5,9 +5,14 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 300_000;
 
 function safeRelativePath(value) {
-  return typeof value === "string" && value.length > 0 &&
-    !value.startsWith("/") && !value.includes("\\") && !value.includes("\0") &&
-    value.split("/").every(part => part && part !== "." && part !== "..");
+  if (typeof value !== "string" || value.length === 0 ||
+      value.startsWith("/") || value.includes("\\") || value.includes("\0") ||
+      /[\\u0000-\\u001f]/.test(value)) return false;
+  return value.split("/").every(part =>
+    part && part !== "." && part !== ".." &&
+    !part.includes(":") && !/[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+  );
 }
 function boundedText(value) {
   if (typeof value !== "string") return "";
@@ -83,8 +88,14 @@ export async function runWorkspaceVerification({
   let result;
   try {
     result = await sandbox.run(request);
-  } catch {
+  } catch (error) {
+    if (signal?.aborted || error?.name === "AbortError") {
+      return { ok: false, status: "cancelled", reason: "Verification was cancelled." };
+    }
     return { ok: false, status: "failed", reason: "The sandbox adapter failed; internal error details were not retained." };
+  }
+  if (result?.cancelled === true) {
+    return { ok: false, status: "cancelled", reason: "Verification was cancelled." };
   }
   if (!result || !Number.isInteger(result.exitCode) ||
       typeof result.timedOut !== "boolean") {
