@@ -5,6 +5,12 @@ import XCTest
 import Metal
 
 final class FreedomMetalTensorExecutorTests: XCTestCase {
+    func testAppleValidationRunnerExposesMetalDevice() {
+        XCTAssertNotNil(
+            MTLCreateSystemDefaultDevice(),
+            "Apple-platform CI must expose Metal so CPU/Metal parity tests cannot silently skip."
+        )
+    }
     func testMetalMatrixMultiplicationMatchesKnownRowMajorResult() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("This runner does not expose a Metal device.")
