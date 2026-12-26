@@ -80,7 +80,8 @@ test("accepts only the fixed Swift package test command", async t => {
   assert.ok(call.args.includes("--package-path"));
   assert.ok(call.args.includes("ios"));
   assert.ok(call.args.includes("--env=PATH=/usr/local/swift/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
-  assert.ok(call.args.includes("--tmpfs=/build:rw,nosuid,nodev,size=512m"));
+  assert.ok(call.args.includes("--tmpfs=/build:rw,nosuid,nodev,size=512m,mode=1777"));
+  assert.ok(call.args.includes("--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777"));
   assert.ok(call.args.some(value => value.endsWith(",target=/workspace,readonly")));
 });
 
