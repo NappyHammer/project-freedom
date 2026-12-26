@@ -4,7 +4,6 @@ import { createIsolatedPatchWorkspace } from "./patch-workspace.js";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
 const CATEGORIES = new Set(["coding", "testing", "performance", "reliability", "documentation"]);
-const EXTENSIONS = new Set([".js", ".swift"]);
 function isTestFile(value) {
   return value.split("/").some(part => ["test", "tests", "__tests__", "spec"].includes(part)) ||
     value.endsWith(".test.js") || value.endsWith(".spec.js");
