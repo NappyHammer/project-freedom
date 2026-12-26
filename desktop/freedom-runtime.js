@@ -219,12 +219,26 @@ export function createFreedomDesktopRuntime({
       execution: "local",
       tasks: ["development.workspace.verify"],
       permissions: ["development.verify"],
-      description: "Run fixed JavaScript checks inside an explicitly supplied OS-level sandbox; never falls back to host execution.",
+      description: "Run fixed Node.js or Swift package checks inside an explicitly supplied OS-level sandbox; never falls back to host execution.",
       async checkAvailability() {
-        return sandbox && ["container", "os-sandbox"].includes(sandbox.isolation) &&
-          typeof sandbox.run === "function"
-          ? { available: true }
-          : { available: false, reason: "A verified OS-level sandbox adapter is not configured." };
+        if (!sandbox || !["container", "os-sandbox"].includes(sandbox.isolation) ||
+            typeof sandbox.run !== "function") {
+          return { available: false, reason: "A verified OS-level sandbox adapter is not configured." };
+        }
+        if (typeof sandbox.checkAvailability !== "function") return { available: true };
+        try {
+          const status = await sandbox.checkAvailability();
+          return status?.available === true
+            ? { available: true }
+            : {
+                available: false,
+                reason: typeof status?.reason === "string"
+                  ? status.reason.slice(0, 240)
+                  : "The configured sandbox adapter is not ready."
+              };
+        } catch {
+          return { available: false, reason: "The configured sandbox adapter could not verify availability." };
+        }
       },
       async execute(input) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
@@ -261,16 +275,19 @@ export function createFreedomDesktopRuntime({
         const stageNames = ["inspect", "diagnose", "propose", "verify", "measure"];
         const stagesReady = developmentStages &&
           stageNames.every(name => typeof developmentStages[name] === "function");
-        const sandboxReady = sandbox &&
+        let sandboxReady = sandbox &&
           ["container", "os-sandbox"].includes(sandbox.isolation) &&
           typeof sandbox.run === "function";
-        if (!stagesReady || !sandboxReady) {
-          return { available: false, reason: "All five trusted stage adapters and an OS-level sandbox adapter are required." };
+        if (sandboxReady && typeof sandbox.checkAvailability === "function") {
+          try {
+            sandboxReady = (await sandbox.checkAvailability()).available === true;
+          } catch {
+            sandboxReady = false;
+          }
         }
-        if (typeof developmentStages.checkAvailability === "function") {
-          return developmentStages.checkAvailability();
-        }
-        return { available: true };
+        return stagesReady && sandboxReady
+          ? { available: true }
+          : { available: false, reason: "All five trusted stage adapters and an available OS-level sandbox adapter are required." };
       },
       async execute(input) {
         if (!input || typeof input !== "object" || Array.isArray(input) ||
