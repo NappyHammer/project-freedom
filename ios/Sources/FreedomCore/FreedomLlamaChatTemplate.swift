@@ -106,7 +106,7 @@ public enum FreedomLlamaChatTemplate {
                 prompt += "[INST] " + prefix + message.text + " [/INST]"
                 isFirstUser = false
             } else {
-                prompt += " " + message.text
+                prompt += " " + message.text + " </s>"
             }
         }
         if isFirstUser {

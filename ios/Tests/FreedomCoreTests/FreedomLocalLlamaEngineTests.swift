@@ -187,6 +187,42 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
         XCTAssertEqual(generated, "hello")
     }
 
+    func testRejectsOversizedChatMessageBeforeRenderingPrompt() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData().write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        _ = try await engine.load(manifest: manifest, from: vault)
+
+        do {
+            _ = try await engine.generate(
+                messages: [ChatMessage(role: .user, text: String(repeating: "x", count: 129))],
+                systemPrompt: "S",
+                maximumNewTokens: 1
+            )
+            XCTFail("Expected the pre-render prompt budget to reject the oversized message.")
+        } catch {
+            XCTAssertEqual(error as? FreedomLocalInferenceError, .invalidGenerationLimit)
+        }
+    }
+
     func testImportsLoadsAndGeneratesThroughFirstPartyPipeline() async throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory

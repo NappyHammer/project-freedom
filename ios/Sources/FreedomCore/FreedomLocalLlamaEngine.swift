@@ -232,8 +232,27 @@ public actor FreedomLocalLlamaEngine {
         guard let transformer, let tokenizer else {
             throw FreedomLocalInferenceError.modelNotLoaded
         }
+        guard maximumNewTokens > 0, maximumNewTokens <= 512 else {
+            throw FreedomLocalInferenceError.invalidGenerationLimit
+        }
+        try Task.checkCancellation()
         var boundedMessages = Array(messages.suffix(12))
-        let maximumPromptBytes = min(transformer.configuration.contextLength * 16, 1_048_576)
+        let contextBytes = transformer.configuration.contextLength.multipliedReportingOverflow(by: 16)
+        let maximumPromptBytes = min(contextBytes.overflow ? 1_048_576 : contextBytes.partialValue, 1_048_576)
+        func estimatedPromptBytes() -> Int? {
+            var total = systemPrompt.utf8.count
+            let (withBaseOverhead, baseOverflow) = total.addingReportingOverflow(64)
+            guard !baseOverflow else { return nil }
+            total = withBaseOverhead
+            for message in boundedMessages {
+                let (withText, textOverflow) = total.addingReportingOverflow(message.text.utf8.count)
+                guard !textOverflow else { return nil }
+                let (withRoleOverhead, roleOverflow) = withText.addingReportingOverflow(64)
+                guard !roleOverflow else { return nil }
+                total = withRoleOverhead
+            }
+            return total
+        }
         func makePrompt() -> String {
             FreedomLlamaChatTemplate.render(
                 messages: boundedMessages,
@@ -241,8 +260,12 @@ public actor FreedomLocalLlamaEngine {
                 template: loadedChatTemplate
             )
         }
-        while boundedMessages.count > 1 && makePrompt().utf8.count > maximumPromptBytes {
+        while boundedMessages.count > 1 &&
+              (estimatedPromptBytes() ?? Int.max) > maximumPromptBytes {
             boundedMessages.removeFirst()
+        }
+        guard let estimate = estimatedPromptBytes(), estimate <= maximumPromptBytes else {
+            throw FreedomLocalInferenceError.invalidGenerationLimit
         }
         let prompt = makePrompt()
         guard prompt.utf8.count <= maximumPromptBytes else {
