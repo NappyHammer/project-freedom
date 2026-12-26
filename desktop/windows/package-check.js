@@ -3,18 +3,29 @@ import path from "node:path";
 
 const required = [
   "desktop/start.js",
+  "desktop/windows-sandbox.js",
+  "desktop/model-development-stages.js",
   "desktop/windows/launcher.cs",
   "desktop/freedom-runtime.js",
   "desktop/certificate-manager.js",
   "desktop/runtime.js",
-  "desktop/owned-gguf-model-adapter.js",
   "desktop/dashboard.html",
   "desktop/dashboard.js",
   "desktop/dashboard.css",
   "core/memory-store.js",
   "core/node-file-memory-adapter.js",
   "core/model-runtime.js",
+  "desktop/owned-gguf-model-adapter.js",
+  "core/gguf-model-loader.js",
+  "core/gguf-tensor-decoder.js",
+  "core/llama-transformer.js",
+  "core/owned-gguf-llama-backend.js",
+  "core/owned-gguf-llama-engine.js",
+  "core/owned-inference-engine.js",
+  "core/owned-sentencepiece-tokenizer.js",
+  "core/tensor-ops.js",
   "core/capability-registry.js",
+  "core/agent-loop.js",
   "core/task-orchestrator.js"
 ];
 

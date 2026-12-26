@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runWorkspaceVerification } from "./sandboxed-test-runner.js";
 
-const workspace = { root: "/tmp/freedom-workspace", async listChanges() { return []; } };
+const workspace = {
+  root: "/tmp/freedom-workspace",
+  async listChanges() { return []; },
+  async readFile() { return "test"; }
+};
 
 test("refuses to run tests without a verified OS sandbox adapter", async () => {
   const result = await runWorkspaceVerification({
@@ -32,8 +36,18 @@ test("uses a fixed Node test command and disables network access", async () => {
   assert.deepEqual(captured.args, ["--test", "tests/example.test.js"]);
   assert.equal(captured.networkAccess, false);
   assert.deepEqual(captured.environment, {});
-  assert.deepEqual(captured.writablePaths, [workspace.root]);
+  assert.deepEqual(captured.readOnlyPaths, [workspace.root]);
+  assert.deepEqual(captured.writablePaths, []);
   assert.equal(captured.executable.endsWith("node") || captured.executable.endsWith("node.exe"), true);
+});
+
+test("rejects option-like paths before passing arguments to Node", async () => {
+  const sandbox = { isolation: "container", async run() {
+    throw new Error("must not be called");
+  } };
+  await assert.rejects(() => runWorkspaceVerification({
+    workspace, sandbox, profile: "node-check", files: ["--inspect.js"]
+  }), /safe JavaScript/);
 });
 
 test("rejects arbitrary commands, traversal paths, and unsafe test paths", async () => {
@@ -43,9 +57,16 @@ test("rejects arbitrary commands, traversal paths, and unsafe test paths", async
   await assert.rejects(() => runWorkspaceVerification({
     workspace, sandbox, profile: "shell", files: ["tests/example.test.js"]
   }), /Unsupported verification profile/);
-  await assert.rejects(() => runWorkspaceVerification({
-    workspace, sandbox, files: ["../outside.test.js"]
-  }), /safe JavaScript test/);
+  for (const unsafePath of [
+    "../outside.test.js",
+    "C:tests/example.test.js",
+    "tests/CON.test.js",
+    "tests/trailing .test.js "
+  ]) {
+    await assert.rejects(() => runWorkspaceVerification({
+      workspace, sandbox, files: [unsafePath]
+    }), /safe JavaScript test/);
+  }
   await assert.rejects(() => runWorkspaceVerification({
     workspace, sandbox, files: ["src/engine.js"]
   }), /safe JavaScript test/);

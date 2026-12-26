@@ -40,12 +40,14 @@ test("approved devices receive one-time scoped tokens and can be revoked", () =>
   const result = pairing.approveRequest({
     requestId: request.requestId,
     approved: true,
-    scopes: ["chat.use", "models.list"]
+    scopes: ["chat.use", "models.list", "capabilities.run", "agent.tasks.run", "development.inspect", "development.patch", "development.verify", "development.cycle"]
   });
   assert.equal(result.approved, true);
   assert.equal(typeof result.token, "string");
   assert.equal(pairing.authenticate(result.token, "chat.use").id, result.device.id);
   assert.equal(pairing.authenticate(result.token, "models.list").id, result.device.id);
+  assert.equal(pairing.authenticate(result.token, "agent.tasks.run").id, result.device.id);
+  assert.equal(pairing.authenticate(result.token, "development.cycle").id, result.device.id);
   assert.equal(pairing.authenticate(result.token, "memory.notes.read"), null);
   assert.equal(pairing.authenticate("x".repeat(48)), null);
   assert.equal(pairing.revoke(result.device.id), true);

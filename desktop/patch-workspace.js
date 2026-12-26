@@ -8,6 +8,10 @@ const SECRET = /(?:^|[._-])(?:secrets?|credentials?|private|signing|certificates
 const PROTECTED = [
   /^\.github\/workflows\//,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
+  /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator)(?:\.js)?(?:\/|$)/,
+  /^desktop\/(?:development-learning-store|freedom-runtime|model-development-stages|pairing-device-store|pairing-manager|patch-workspace|project-inspector|runtime|sandboxed-test-runner|start|windows-sandbox)(?:\.test)?\.js$/,
+  /^desktop\/windows\/(?:package-check\.js|launcher\.cs|installer\.iss)$/,
+  /^tests\/(?:development-cycle|self-improvement-policy)\.test\.js$/,
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
@@ -18,8 +22,11 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 const MAX_FILES = 12;
 const MAX_CHANGED_LINES = 2000;
+const MAX_REVIEW_FILE_BYTES = 128 * 1024;
+const MAX_REVIEW_TOTAL_BYTES = 512 * 1024;
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
+const EXISTING_TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec)(?:\/|$)|\.(?:test|spec)\.[^.]+$/i;
 
 function validPath(value) {
   return typeof value === "string" && value.length > 0 &&
@@ -148,6 +155,9 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
   async function writeFile(relative, content) {
     assertOpen();
     if (!validPath(relative) || protectedPath(relative)) throw new TypeError("Unsafe or protected patch path.");
+    if (baseline.has(relative) && EXISTING_TEST_FILE.test(relative)) {
+      throw new Error("Existing test files are read-only; add a new regression test instead.");
+    }
     if (typeof content !== "string" || Buffer.byteLength(content) > MAX_FILE_BYTES) {
       throw new TypeError("Patch content must be text no larger than 512 KiB.");
     }
@@ -170,7 +180,13 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
       throw new Error("Patch exceeds the 12-file or 2,000-changed-line workspace limit.");
     }
     await fs.writeFile(target, content, { mode: 0o600 });
-    return { path: relative, ...changes, created: !existed };
+    return {
+      path: relative,
+      ...changes,
+      created: !existed,
+      beforeHash: baseline.get(relative) ?? (before.length > 0 ? digest(before) : null),
+      afterHash: digest(content)
+    };
   }
   async function listChanges() {
     assertOpen();
@@ -193,14 +209,58 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
         const original = await findOriginal(relative);
         if (original !== null) {
           const diff = changeLines(original, "");
-          changed.push({ path: relative, ...diff, deleted: true });
+          changed.push({
+            path: relative, ...diff, deleted: true,
+            beforeHash: baseline.get(relative) ?? digest(original),
+            afterHash: null
+          });
         }
         continue;
       }
       const original = await findOriginal(relative);
-      if (original !== content) changed.push({ path: relative, ...changeLines(original ?? "", content), created: original === null });
+      if (original !== content) changed.push({
+        path: relative,
+        ...changeLines(original ?? "", content),
+        created: original === null,
+        beforeHash: original === null ? null : (baseline.get(relative) ?? digest(original)),
+        afterHash: digest(content)
+      });
     }
     return changed;
+  }
+  async function patchFingerprint() {
+    const changes = await listChanges();
+    const canonical = changes.map(change => ({
+      path: change.path,
+      additions: change.additions,
+      deletions: change.deletions,
+      created: change.created === true,
+      deleted: change.deleted === true,
+      beforeHash: change.beforeHash ?? null,
+      afterHash: change.afterHash ?? null
+    }));
+    return digest(JSON.stringify(canonical));
+  }
+  async function getReviewChanges() {
+    assertOpen();
+    const changes = await listChanges();
+    const review = [];
+    let totalBytes = 0;
+    for (const change of changes) {
+      const before = await findOriginal(change.path);
+      const after = change.deleted ? null : await readFile(change.path);
+      const fileBytes = Buffer.byteLength(before ?? "", "utf8") + Buffer.byteLength(after ?? "", "utf8");
+      if (fileBytes > MAX_REVIEW_FILE_BYTES || totalBytes > MAX_REVIEW_TOTAL_BYTES - fileBytes) {
+        throw new Error("The complete review diff exceeds the bounded review payload limit.");
+      }
+      totalBytes += fileBytes;
+      review.push({
+        path: change.path, before, after,
+        created: change.created === true, deleted: change.deleted === true,
+        beforeHash: change.beforeHash ?? null, afterHash: change.afterHash ?? null
+      });
+    }
+    return review;
   }
   async function findOriginal(relative) {
     if (!baseline.has(relative)) return null;
@@ -221,6 +281,8 @@ export async function createIsolatedPatchWorkspace(projectDirectory, options = {
     async readFile(relative) { return readFile(relative); },
     async writeFile(relative, content) { return writeFile(relative, content); },
     async listChanges() { return listChanges(); },
+    async patchFingerprint() { return patchFingerprint(); },
+    async getReviewChanges() { return getReviewChanges(); },
     async close() {
       if (closed) return;
       closed = true;

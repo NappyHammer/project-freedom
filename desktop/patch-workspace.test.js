@@ -20,9 +20,28 @@ test("creates an isolated copy and leaves the selected project unchanged", async
   assert.equal(await workspace.readFile("core/engine.js"), "export const value = 1;\n");
   await workspace.writeFile("core/engine.js", "export const value = 2;\n");
   assert.equal(await fs.readFile(path.join(project, "core", "engine.js"), "utf8"), "export const value = 1;\n");
-  assert.deepEqual(await workspace.listChanges(), [{
-    path: "core/engine.js", additions: 1, deletions: 1, created: false
+  const changes = await workspace.listChanges();
+  assert.deepEqual({
+    path: changes[0].path,
+    additions: changes[0].additions,
+    deletions: changes[0].deletions,
+    created: changes[0].created
+  }, { path: "core/engine.js", additions: 1, deletions: 1, created: false });
+  assert.match(changes[0].beforeHash, /^[a-f0-9]{64}$/);
+  assert.match(changes[0].afterHash, /^[a-f0-9]{64}$/);
+  const reviewChanges = await workspace.getReviewChanges();
+  assert.deepEqual(reviewChanges.map(change => ({
+    path: change.path, before: change.before, after: change.after
+  })), [{
+    path: "core/engine.js",
+    before: "export const value = 1;\n",
+    after: "export const value = 2;\n"
   }]);
+  const fingerprint = await workspace.patchFingerprint();
+  assert.match(fingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(await workspace.patchFingerprint(), fingerprint);
+  await workspace.writeFile("core/engine.js", "export const value = 3;\\n");
+  assert.notEqual(await workspace.patchFingerprint(), fingerprint);
 });
 
 test("blocks traversal, secret paths, and protected project controls", async t => {
@@ -35,6 +54,32 @@ test("blocks traversal, secret paths, and protected project controls", async t =
   await assert.rejects(() => workspace.writeFile("core/security.js", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile("secrets.json", "no"), /Unsafe or protected/);
   await assert.rejects(() => workspace.writeFile(".github/workflows/ci.yml", "no"), /Unsafe or protected/);
+  for (const protectedPath of [
+    "desktop/windows-sandbox.js", "desktop/sandboxed-test-runner.js",
+    "desktop/model-development-stages.js", "desktop/model-development-stages.test.js",
+    "desktop/runtime.js", "desktop/pairing-manager.js", "desktop/pairing-device-store.js",
+    "desktop/patch-workspace.js", "desktop/freedom-runtime.js",
+    "desktop/development-learning-store.js", "desktop/start.js",
+    "desktop/windows/launcher.cs", "desktop/windows/installer.iss",
+    "core/development-cycle.js", "core/model-runtime.js"
+  ]) {
+    await assert.rejects(() => workspace.writeFile(protectedPath, "no"), /Unsafe or protected/);
+  }
+});
+
+test("keeps existing test files read-only while allowing new regression tests", async t => {
+  const project = await fixture(t);
+  await fs.mkdir(path.join(project, "tests"), { recursive: true });
+  await fs.writeFile(path.join(project, "tests", "existing.test.js"), "test('existing', () => {});\\n");
+  const workspace = await createIsolatedPatchWorkspace(project);
+  t.after(() => workspace.close());
+  await assert.rejects(
+    () => workspace.writeFile("tests/existing.test.js", "test('weakened', () => {});\\n"),
+    /Existing test files are read-only/
+  );
+  await workspace.writeFile("tests/new-regression.test.js", "test('new', () => {});\\n");
+  const changes = await workspace.listChanges();
+  assert.deepEqual(changes.map(change => change.path), ["tests/new-regression.test.js"]);
 });
 
 test("enforces changed-file and changed-line limits", async t => {
