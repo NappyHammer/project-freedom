@@ -13,6 +13,35 @@ public enum GGUFTensorDecodingError: Error, Equatable {
 public enum GGUFTensorDecoder {
     public static let maximumTensorElements = 64 * 1024 * 1024
 
+    /// Converts an IEEE-754 binary16 bit pattern to binary32 without relying on
+    /// platform-specific Float16 initializers. GGUF stores these values little-endian.
+    private static func float16ToFloat(_ bits: UInt16) -> Float {
+        let sign = UInt32(bits & 0x8000) << 16
+        let exponent = UInt32((bits >> 10) & 0x1f)
+        var mantissa = UInt32(bits & 0x03ff)
+
+        if exponent == 0 {
+            if mantissa == 0 {
+                return Float(bitPattern: sign)
+            }
+            var unbiasedExponent = -14
+            while (mantissa & 0x0400) == 0 {
+                mantissa <<= 1
+                unbiasedExponent -= 1
+            }
+            mantissa &= 0x03ff
+            let floatExponent = UInt32(unbiasedExponent + 127)
+            return Float(bitPattern: sign | (floatExponent << 23) | (mantissa << 13))
+        }
+
+        if exponent == 0x1f {
+            return Float(bitPattern: sign | 0x7f80_0000 | (mantissa << 13))
+        }
+
+        let floatExponent = exponent + (127 - 15)
+        return Float(bitPattern: sign | (floatExponent << 23) | (mantissa << 13))
+    }
+
     public static func decode(
         _ tensor: GGUFTensorDescriptor,
         from data: Data,
@@ -112,7 +141,7 @@ public enum GGUFTensorDecoder {
             for index in 0..<elementCount {
                 let offset = payloadStart + index * 2
                 let bits = UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
-                let value = Float(Float16(bitPattern: bits))
+                let value = float16ToFloat(bits))
                 guard value.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                 values.append(value)
             }
@@ -151,7 +180,7 @@ public enum GGUFTensorDecoder {
             for block in 0..<(elementCount / 32) {
                 let offset = payloadStart + block * blockBytes
                 let scaleBits = UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
-                let scale = Float(Float16(bitPattern: scaleBits))
+                let scale = float16ToFloat(scaleBits))
                 guard scale.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                 let blockStart = block * 32
                 if tensor.ggmlType == 8 {
@@ -167,7 +196,7 @@ public enum GGUFTensorDecoder {
                 var quantOffset = offset + 2
                 if tensor.ggmlType == 3 || tensor.ggmlType == 7 {
                     let minimumBits = UInt16(data[offset + 2]) | (UInt16(data[offset + 3]) << 8)
-                    minimum = Float(Float16(bitPattern: minimumBits))
+                    minimum = float16ToFloat(minimumBits))
                     guard minimum.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
                     quantOffset = offset + 4
                 }
@@ -221,8 +250,8 @@ public enum GGUFTensorDecoder {
             let base = payloadStart + block * 144
             let dBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
             let minBits = UInt16(data[base + 2]) | (UInt16(data[base + 3]) << 8)
-            let d = Float(Float16(bitPattern: dBits))
-            let dmin = Float(Float16(bitPattern: minBits))
+            let d = float16ToFloat(dBits))
+            let dmin = float16ToFloat(minBits))
             guard d.isFinite, dmin.isFinite else {
                 throw GGUFTensorDecodingError.nonFiniteValue
             }
@@ -275,7 +304,7 @@ public enum GGUFTensorDecoder {
         for block in 0..<(elementCount / 256) {
             let base = payloadStart + block * 210
             let dBits = UInt16(data[base + 208]) | (UInt16(data[base + 209]) << 8)
-            let d = Float(Float16(bitPattern: dBits))
+            let d = float16ToFloat(dBits))
             guard d.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
             let out = block * 256
             for half in 0..<2 {
@@ -317,8 +346,8 @@ public enum GGUFTensorDecoder {
             let base = payloadStart + block * 176
             let dBits = UInt16(data[base]) | (UInt16(data[base + 1]) << 8)
             let minBits = UInt16(data[base + 2]) | (UInt16(data[base + 3]) << 8)
-            let d = Float(Float16(bitPattern: dBits))
-            let dmin = Float(Float16(bitPattern: minBits))
+            let d = float16ToFloat(dBits))
+            let dmin = float16ToFloat(minBits))
             guard d.isFinite, dmin.isFinite else {
                 throw GGUFTensorDecodingError.nonFiniteValue
             }
@@ -369,7 +398,7 @@ public enum GGUFTensorDecoder {
         for block in 0..<(elementCount / 256) {
             let base = payloadStart + block * 110
             let dBits = UInt16(data[base + 108]) | (UInt16(data[base + 109]) << 8)
-            let d = Float(Float16(bitPattern: dBits))
+            let d = float16ToFloat(dBits))
             guard d.isFinite else { throw GGUFTensorDecodingError.nonFiniteValue }
             let hmaskStart = base
             let quantStart = base + 32
@@ -428,8 +457,8 @@ public enum GGUFTensorDecoder {
             let base = payloadStart + block * 84
             let dBits = UInt16(data[base + 80]) | (UInt16(data[base + 81]) << 8)
             let minBits = UInt16(data[base + 82]) | (UInt16(data[base + 83]) << 8)
-            let d = Float(Float16(bitPattern: dBits))
-            let dmin = Float(Float16(bitPattern: minBits))
+            let d = float16ToFloat(dBits))
+            let dmin = float16ToFloat(minBits))
             guard d.isFinite, dmin.isFinite else {
                 throw GGUFTensorDecodingError.nonFiniteValue
             }
