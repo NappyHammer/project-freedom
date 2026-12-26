@@ -121,11 +121,15 @@ struct DesktopPairingView: View {
         }
         .navigationTitle("Desktop pairing")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: endpointText) { _, _ in
+        .onChange(of: endpointText) { _, newValue in
             identityCheckID = UUID()
             inspectedEndpoint = nil
             fingerprint = nil
             fingerprintConfirmed = false
+            if newValue != qrEndpointText {
+                qrFingerprint = nil
+                qrEndpointText = ""
+            }
         }
         .task { await refreshDevices() }
     }
@@ -138,11 +142,11 @@ struct DesktopPairingView: View {
         }
         do {
             let payload = try DesktopPairingQRPayload(url: url)
+            qrEndpointText = payload.endpoint.absoluteString
+            qrFingerprint = payload.certificateSHA256
             endpointText = payload.endpoint.absoluteString
             sessionID = payload.sessionID
             pairingCode = payload.code
-            qrFingerprint = payload.certificateSHA256
-            qrEndpointText = payload.endpoint.absoluteString
             fingerprint = nil
             fingerprintConfirmed = false
             inspectedEndpoint = nil
