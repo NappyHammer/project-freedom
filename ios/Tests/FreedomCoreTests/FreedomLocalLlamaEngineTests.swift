@@ -5,6 +5,9 @@ import CryptoKit
 
 private struct TinyGGUFBuilder {
     private(set) var data = Data()
+    var architecture = "llama"
+    var contextLength: UInt32 = 8
+    var slidingWindow: UInt32?
     private var tensorPayloads: [(name: String, shape: [Int], values: [Float])] = []
 
     mutating func byte(_ value: UInt8) { data.append(value) }
@@ -57,8 +60,9 @@ private struct TinyGGUFBuilder {
 
     mutating func build() -> Data {
         u32(0x46554747); u32(3)
-        u64(UInt64(tensorPayloads.count)); u64(18)
-        stringMetadata("general.architecture", "llama")
+        u64(UInt64(tensorPayloads.count))
+        u64(18 + (slidingWindow == nil ? 0 : 1))
+        stringMetadata("general.architecture", architecture)
         integerMetadata("general.alignment", 32)
         stringMetadata("general.name", "freedom-tiny-e2e")
         stringMetadata("tokenizer.ggml.model", "llama")
@@ -69,13 +73,17 @@ private struct TinyGGUFBuilder {
         integerMetadata("tokenizer.ggml.bos_token_id", 1)
         integerMetadata("tokenizer.ggml.eos_token_id", 2)
         booleanMetadata("tokenizer.ggml.add_bos_token", true)
-        integerMetadata("llama.block_count", 1)
-        integerMetadata("llama.context_length", contextLength)
-        integerMetadata("llama.embedding_length", 4)
-        integerMetadata("llama.feed_forward_length", 8)
-        integerMetadata("llama.attention.head_count", 2)
-        integerMetadata("llama.attention.head_count_kv", 1)
-        floatMetadata("llama.rope.freq_base", 10_000)
+        let prefix = architecture
+        integerMetadata("\(prefix).block_count", 1)
+        integerMetadata("\(prefix).context_length", contextLength)
+        integerMetadata("\(prefix).embedding_length", 4)
+        integerMetadata("\(prefix).feed_forward_length", 8)
+        integerMetadata("\(prefix).attention.head_count", 2)
+        integerMetadata("\(prefix).attention.head_count_kv", 1)
+        floatMetadata("\(prefix).rope.freq_base", 10_000)
+        if let slidingWindow {
+            integerMetadata("\(prefix).attention.sliding_window", slidingWindow)
+        }
 
         var offset = 0
         for tensor in tensorPayloads {
@@ -99,9 +107,14 @@ private struct TinyGGUFBuilder {
 final class FreedomLocalLlamaEngineTests: XCTestCase {
     private func tinyModelData(
         contextLength: UInt32 = 8,
-        includeOutput: Bool = true
+        includeOutput: Bool = true,
+        architecture: String = "llama",
+        slidingWindow: UInt32? = nil
     ) -> Data {
         var builder = TinyGGUFBuilder()
+        builder.contextLength = contextLength
+        builder.architecture = architecture
+        builder.slidingWindow = slidingWindow
         builder.tensor("token_embd.weight", shape: [4, 4], values: [
             0, 0, 0, 0,
             0, 0, 0, 0,
@@ -130,6 +143,39 @@ final class FreedomLocalLlamaEngineTests: XCTestCase {
     }
 
 
+
+
+    func testImportsLoadsAndGeneratesTinyMistralModelWithSlidingWindow() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".gguf")
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: source)
+        }
+        try tinyModelData(
+            architecture: "mistral",
+            slidingWindow: 4
+        ).write(to: source, options: .atomic)
+
+        let vault = try LocalModelVault(rootURL: root)
+        let manifest = try await vault.importGGUF(
+            from: source,
+            licenseIdentifier: "test-fixture"
+        )
+        let engine = try FreedomLocalLlamaEngine(
+            maximumModelBytes: 1_000_000,
+            maximumDecodedElements: 1_000,
+            maximumKVCacheBytes: 1_024
+        )
+        let info = try await engine.load(manifest: manifest, from: vault)
+        XCTAssertEqual(info.architecture, "mistral")
+        XCTAssertEqual(info.contextLength, 8)
+        let generated = try await engine.generate(prompt: "hello", maximumNewTokens: 2)
+        XCTAssertEqual(generated, "hello hello")
+    }
 
     func testSupportsTiedEmbeddingOutputWhenOutputTensorIsAbsent() async throws {
         let fileManager = FileManager.default
