@@ -106,13 +106,12 @@ test("decodes every Q5_K fifth-bit lane and packed high scale/minimum groups", (
   payload.fill(0x21, 48);
   const { bytes, index } = fixture(13, [256], payload);
   const values = decodeGGUFTensor({ bytes, index, tensorName: "weight" }).data;
-  const expected = [
-    [0, 0], [0, 0], [0, 0], [0, 0],
-    [807.5, 856.5], [296, 314], [576.5, 611.5], [65, 69]
-  ];
+  const expected = [0, 0, 0, 0, 807.5, 314, 576.5, 69];
   for (let block = 0; block < expected.length; block += 1) {
-    assert.deepEqual([...values.slice(block * 32, (block + 1) * 32)], new Array(32).fill(expected[block][0]));
-    assert.deepEqual([...values.slice((block + 4) * 32, (block + 5) * 32)], new Array(32).fill(expected[block][1]));
+    assert.deepEqual(
+      [...values.slice(block * 32, (block + 1) * 32)],
+      new Array(32).fill(expected[block])
+    );
   }
 });
 
