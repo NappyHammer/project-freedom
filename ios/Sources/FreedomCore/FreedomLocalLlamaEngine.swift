@@ -32,6 +32,7 @@ public actor FreedomLocalLlamaEngine {
     private var transformer: FreedomLlamaTransformer?
     private var tokenizer: GGUFSentencePieceTokenizer?
     private var loadedModelInfo: ModelInfo?
+    private var loadedChatTemplate: String?
 
     public init(
         maximumModelBytes: Int = 4 * 1024 * 1024 * 1024,
@@ -53,11 +54,13 @@ public actor FreedomLocalLlamaEngine {
         manifest: LocalModelManifest,
         from vault: LocalModelVault
     ) async throws -> ModelInfo {
-        let data = try await vault.readModelData(
-            for: manifest,
-            maximumBytes: Int64(maximumModelBytes)
-        )
-        guard !data.isEmpty else { throw FreedomLocalInferenceError.unsupportedModel }
+        let verifiedURL = try await vault.modelFileURL(for: manifest)
+        let values = try verifiedURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, let fileSize = values.fileSize,
+              fileSize > 0, fileSize <= maximumModelBytes else {
+            throw FreedomLocalInferenceError.unsupportedModel
+        }
+        let data = try Data(contentsOf: verifiedURL, options: .mappedIfSafe)
         let inspection = try GGUFInspector.inspect(data: data)
         guard inspection.architecture == "llama",
               let llama = inspection.llama,
@@ -142,6 +145,7 @@ public actor FreedomLocalLlamaEngine {
         transformer = nextTransformer
         tokenizer = nextTokenizer
         loadedModelInfo = info
+        loadedChatTemplate = inspection.chatTemplate
         return info
     }
 
@@ -150,6 +154,18 @@ public actor FreedomLocalLlamaEngine {
     public func generate(
         prompt: String,
         maximumNewTokens: Int = 128
+    ) async throws -> String {
+        try await generate(
+            prompt: prompt,
+            maximumNewTokens: maximumNewTokens,
+            additionalStopTokenIDs: []
+        )
+    }
+
+    private func generate(
+        prompt: String,
+        maximumNewTokens: Int,
+        additionalStopTokenIDs: Set<Int>
     ) async throws -> String {
         guard let transformer, let tokenizer else {
             throw FreedomLocalInferenceError.modelNotLoaded
@@ -185,7 +201,7 @@ public actor FreedomLocalLlamaEngine {
             guard let next = Self.greedyToken(from: logits) else {
                 throw FreedomTensorMathError.nonFiniteInput
             }
-            if next == eos { break }
+            if next == eos || additionalStopTokenIDs.contains(next) { break }
             generated.append(next)
 
             // The final requested token needs no follow-up forward pass. Avoid
@@ -206,10 +222,71 @@ public actor FreedomLocalLlamaEngine {
         return try tokenizer.decode(generated)
     }
 
+    /// Formats a bounded conversation using the model's recognized GGUF chat
+    /// template when available, then runs the same local greedy inference path.
+    public func generate(
+        messages: [ChatMessage],
+        systemPrompt: String = "You are Project Freedom, a helpful personal AI assistant. Be accurate, clear, and honest about limitations.",
+        maximumNewTokens: Int = 160
+    ) async throws -> String {
+        guard let transformer, let tokenizer else {
+            throw FreedomLocalInferenceError.modelNotLoaded
+        }
+        guard maximumNewTokens > 0, maximumNewTokens <= 512 else {
+            throw FreedomLocalInferenceError.invalidGenerationLimit
+        }
+        try Task.checkCancellation()
+        var boundedMessages = Array(messages.suffix(12))
+        let contextBytes = transformer.configuration.contextLength.multipliedReportingOverflow(by: 16)
+        let maximumPromptBytes = min(contextBytes.overflow ? 1_048_576 : contextBytes.partialValue, 1_048_576)
+        func estimatedPromptBytes() -> Int? {
+            var total = systemPrompt.utf8.count
+            let (withBaseOverhead, baseOverflow) = total.addingReportingOverflow(64)
+            guard !baseOverflow else { return nil }
+            total = withBaseOverhead
+            for message in boundedMessages {
+                let (withText, textOverflow) = total.addingReportingOverflow(message.text.utf8.count)
+                guard !textOverflow else { return nil }
+                let (withRoleOverhead, roleOverflow) = withText.addingReportingOverflow(64)
+                guard !roleOverflow else { return nil }
+                total = withRoleOverhead
+            }
+            return total
+        }
+        func makePrompt() -> String {
+            FreedomLlamaChatTemplate.render(
+                messages: boundedMessages,
+                systemPrompt: systemPrompt,
+                template: loadedChatTemplate
+            )
+        }
+        while boundedMessages.count > 1 &&
+              (estimatedPromptBytes() ?? Int.max) > maximumPromptBytes {
+            boundedMessages.removeFirst()
+        }
+        guard let estimate = estimatedPromptBytes(), estimate <= maximumPromptBytes else {
+            throw FreedomLocalInferenceError.invalidGenerationLimit
+        }
+        let prompt = makePrompt()
+        guard prompt.utf8.count <= maximumPromptBytes else {
+            throw FreedomLocalInferenceError.invalidGenerationLimit
+        }
+        let stopTokenIDs = Set(
+            FreedomLlamaChatTemplate.stopTokenSpellings(template: loadedChatTemplate)
+                .compactMap { tokenizer.specialTokenID(for: $0) }
+        )
+        return try await generate(
+            prompt: prompt,
+            maximumNewTokens: maximumNewTokens,
+            additionalStopTokenIDs: stopTokenIDs
+        )
+    }
+
     public func unload() {
         transformer = nil
         tokenizer = nil
         loadedModelInfo = nil
+        loadedChatTemplate = nil
     }
 
     private var loadedEOS: Int? {
