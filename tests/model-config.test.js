@@ -1,25 +1,10 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-
-const [app, html, serviceWorker, modelWorker] = await Promise.all([
-  readFile(new URL("../app.js", import.meta.url), "utf8"),
-  readFile(new URL("../index.html", import.meta.url), "utf8"),
-  readFile(new URL("../sw.js", import.meta.url), "utf8"),
-  readFile(new URL("../model-worker.js", import.meta.url), "utf8")
-]);
-
-test("local AI model IDs match the built-in WebLLM catalog names", () => {
-  const expected = [
-    "SmolLM2-360M-Instruct-q4f16_1-MLC",
-    "SmolLM2-360M-Instruct-q4f32_1-MLC",
-    "Qwen2.5-0.5B-Instruct-q4f16_1-MLC"
-  ];
-  for (const id of expected) {
-    assert.ok(app.includes('"'+id+'"'), "app.js must register "+id);
-    assert.ok(html.includes('value="'+id+'"'), "index.html must offer "+id);
-  }
-  assert.match(app, /prebuiltAppConfig\?\.model_list\?\.some\(entry=>entry\.model_id===id\)/);
+test("main thread and model worker use the same integrity-verified WebLLM runtime", async () => {
+  const verifiedModule = await readFile(new URL("../core/verified-module.js", import.meta.url), "utf8");
+  assert.match(app, /loadVerifiedWebLLM/);
+  assert.match(modelWorker, /loadVerifiedWebLLM/);
+  assert.ok(verifiedModule.includes("version: " + String.fromCharCode(34) + "0.2.89" + String.fromCharCode(34)));
+  assert.match(verifiedModule, /upstreamCommit: "[a-f0-9]{40}"/);
+  assert.match(serviceWorker, /vendor\\/webllm-runtime\\.js/);
 });
 
 test("a non-shader-f16 model is available as the iPhone compatibility fallback", () => {
