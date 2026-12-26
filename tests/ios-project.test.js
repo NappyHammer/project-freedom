@@ -17,7 +17,7 @@ test('iOS workflow generates the project where xcodebuild looks for it', async (
   const workflow = await read('.github/workflows/ios-build.yml');
   assert.doesNotMatch(workflow, /--project \S+\.xcodeproj\s+- name|xcodegen generate.*--project/);
   assert.match(workflow, /-project ios\/ProjectFreedom\.xcodeproj/);
-  assert.match(workflow, /concurrency:\s+group: native-ios-v2-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\s+cancel-in-progress: true/);
+  assert.match(workflow, /concurrency:\s+group: native-ios-v4-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\s+cancel-in-progress: false/);
   assert.match(workflow, /swift-core-tests-linux:[\s\S]*?timeout-minutes: 15/);
 });
 
