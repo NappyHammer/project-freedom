@@ -2530,6 +2530,63 @@ test("Durable Object alarms recover expired leases and stop after bounded automa
   assert.equal(failures.filter(event => event.terminal === true).length, 1);
 });
 
+test("stale and legacy approvals return to awaiting approval without a repeating alarm", async () => {
+  for (const mutation of ["legacy", "changed-payload", "expired-lease"]) {
+    const storage = new MemoryStorage();
+    const state = new FreedomState({ storage }, {});
+    const createdResponse = await state.fetch(new Request("https://state/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Approval recovery " + mutation, details: "Original details." })
+    }));
+    const created = await createdResponse.json();
+    await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+
+    const tasks = await storage.get("tasks");
+    if (mutation === "legacy") {
+      delete tasks[0].approvedPayloadDigest;
+    } else {
+      tasks[0].details = "Changed after approval.";
+      if (mutation === "expired-lease") {
+        tasks[0].status = "running";
+        tasks[0].leaseToken = "expired-lease-token";
+        tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+      }
+    }
+    await storage.put("tasks", tasks);
+
+    const claim = await state.fetch(new Request(
+      "https://state/tasks/" + created.task.id + "/claim", { method: "POST" }
+    ));
+    assert.equal(claim.status, 409, mutation);
+    const stored = (await storage.get("tasks"))[0];
+    assert.equal(stored.status, "awaiting_approval", mutation);
+    assert.equal(stored.approvedAt, null, mutation);
+    assert.equal(stored.approvedPayloadDigest, undefined, mutation);
+    assert.equal(stored.leaseToken, undefined, mutation);
+    assert.equal(stored.leaseExpiresAt, undefined, mutation);
+    assert.match(stored.lastError, /Review and approve it again/, mutation);
+    assert.equal(await storage.getAlarm(), null, mutation);
+
+    const audit = await (await state.fetch(new Request("https://state/audit"))).json();
+    assert.ok(audit.events.some(event =>
+      event.entityId === created.task.id &&
+      event.event === "approval_invalidated" &&
+      event.status === "awaiting_approval" &&
+      event.terminal === true
+    ), mutation);
+
+    const reapproved = await state.fetch(new Request(
+      "https://state/tasks/" + created.task.id + "/approve", { method: "POST" }
+    ));
+    assert.equal(reapproved.status, 200, mutation);
+    const afterApproval = (await storage.get("tasks"))[0];
+    assert.equal(afterApproval.status, "approved_waiting_for_executor", mutation);
+    assert.equal(afterApproval.automaticRetries, 0, mutation);
+    assert.equal(afterApproval.lastError, undefined, mutation);
+  }
+});
+
 test("manual retry restarts the bounded retry budget after a terminal failure", async () => {
   const storage = new MemoryStorage();
   const state = new FreedomState({ storage }, {});
