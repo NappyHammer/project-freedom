@@ -2142,7 +2142,10 @@ test("failed background tasks record an error and do not retry in a loop", async
   assert.equal(modelCalls, 1);
   assert.equal(data.tasks[0].status, "approved_waiting_for_executor");
   assert.match(data.tasks[0].lastError, /quota/);
-  assert.equal(await state.state.storage.getAlarm(), null);
+  assert.equal(data.tasks[0].attempts, 1);
+  assert.equal(data.tasks[0].automaticRetries, 1);
+  assert.ok(Date.parse(data.tasks[0].retryAt) > Date.now());
+  assert.equal(await state.state.storage.getAlarm(), Date.parse(data.tasks[0].retryAt));
 });
 
 
@@ -2575,4 +2578,34 @@ test("cancelling a running task invalidates its lease and prevents stale complet
     method: "POST", body: { leaseToken: claimed.data.leaseToken, output: "Must not be stored." }
   });
   assert.equal(stale.response.status, 409);
+});
+
+
+test("the alarm reclaims an expired task lease and invalidates the stale worker token", async () => {
+  const storage = new MemoryStorage();
+  const state = new FreedomState({ storage }, {});
+  const createdResponse = await state.fetch(new Request("https://state/tasks", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Recover an abandoned lease" })
+  }));
+  const created = await createdResponse.json();
+  await state.fetch(new Request("https://state/tasks/" + created.task.id + "/approve", { method: "POST" }));
+  const firstClaimResponse = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/claim", { method: "POST" }));
+  const firstClaim = await firstClaimResponse.json();
+
+  const tasks = await storage.get("tasks");
+  tasks[0].leaseExpiresAt = new Date(Date.now() - 1000).toISOString();
+  await storage.put("tasks", tasks);
+  await state.alarm();
+
+  const recovered = (await storage.get("tasks"))[0];
+  assert.equal(recovered.status, "approved_waiting_for_executor");
+  assert.equal(recovered.attempts, 2);
+  assert.equal(recovered.automaticRetries, 2);
+  assert.ok(recovered.retryAt);
+  const staleCompletion = await state.fetch(new Request("https://state/tasks/" + created.task.id + "/complete", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ leaseToken: firstClaim.leaseToken, output: "Stale output." })
+  }));
+  assert.equal(staleCompletion.status, 409);
 });
