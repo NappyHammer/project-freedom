@@ -133,6 +133,9 @@ test("does not copy or expose authentication, Worker, deployment, or capability 
     "firebase-config.js", "capabilities.json", "app.js", "sw.js", "model-worker.js",
     "core/agent-loop.js", "core/verified-module.js",
     "ios/Sources/FreedomCore/FirebaseAuthentication.swift",
+    "ios/Sources/FreedomCore/LocalModelVault.swift",
+    "ios/Sources/FreedomCore/FreedomLocalModelMemoryBudget.swift",
+    "ios/App/LocalModelSession.swift",
     "ios/Sources/FreedomCore/FreedomAPIClient.swift",
     "ios/App/ProjectFreedomApp.swift", "ios/App/ProjectFreedom.entitlements",
     "desktop/certificate-manager.js", ".github/dependabot.yml"
