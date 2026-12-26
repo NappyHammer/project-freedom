@@ -56,7 +56,7 @@ test("blocks traversal, secret paths, and protected project controls", async t =
     "core/trailing./engine.js",
     "core/trailing /engine.js",
     "core/-option.js",
-    "core/control\\u0001.js"
+    "core/control\u0001.js"
   ]) {
     await assert.rejects(() => workspace.writeFile(unsafePath, "no"), /Unsafe or protected/);
     await assert.rejects(() => workspace.readFile(unsafePath), /Unsafe or protected/);
