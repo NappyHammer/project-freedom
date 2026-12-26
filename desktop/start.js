@@ -5,6 +5,7 @@ import { chmod, lstat, mkdir, open, readFile } from "node:fs/promises";
 import { hostname, networkInterfaces, homedir } from "node:os";
 import path from "node:path";
 import { createFreedomDesktopRuntime } from "./freedom-runtime.js";
+import { createDockerSandboxAdapter } from "./docker-sandbox-adapter.js";
 import { ensureDesktopCertificate } from "./certificate-manager.js";
 
 const bundledOpenSSL = path.join(path.dirname(process.execPath), "openssl.exe");
@@ -58,8 +59,19 @@ const certificate = await ensureDesktopCertificate({ directory: path.join(dataDi
 const owner = await loadOwnerToken();
 const configuredOrigins = (process.env.FREEDOM_DESKTOP_ALLOWED_ORIGINS || "https://nappyhammer.github.io")
   .split(",").map(value => value.trim()).filter(Boolean);
+const projectDirectory = process.env.FREEDOM_PROJECT_DIRECTORY?.trim();
+const sandboxImage = process.env.FREEDOM_SANDBOX_IMAGE_ID?.trim();
+if (sandboxImage && !projectDirectory) {
+  throw new Error("FREEDOM_SANDBOX_IMAGE_ID requires an explicitly selected FREEDOM_PROJECT_DIRECTORY.");
+}
+const sandbox = sandboxImage
+  ? createDockerSandboxAdapter({ image: sandboxImage })
+  : undefined;
+
 const runtime = createFreedomDesktopRuntime({
   memoryDirectory: path.join(dataDirectory, "memory"),
+  ...(projectDirectory ? { projectDirectory } : {}),
+  ...(sandbox ? { sandbox } : {}),
   host: "0.0.0.0",
   port,
   allowRemote: true,

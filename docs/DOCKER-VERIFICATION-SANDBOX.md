@@ -1,0 +1,53 @@
+# Docker-backed verification sandbox
+
+Project Freedom's desktop development workspace can run its fixed JavaScript verification profiles inside a Docker container. The adapter does not execute generated code directly on the host and has no unsandboxed fallback.
+
+## Explicit opt-in
+
+The operator must select a project directory and configure a locally available, immutable Docker image ID or registry digest. The adapter never pulls images.
+
+1. Install and start Docker Desktop or a Docker Engine.
+2. Obtain a Node.js 22+ image through a trusted process. For example, after you have deliberately acquired the image, inspect its immutable local image ID:
+
+   ```sh
+   docker image inspect node:22-alpine --format '{{.Id}}'
+   ```
+
+3. Set both environment variables before starting the desktop host:
+
+   **macOS / Linux**
+   ```sh
+   export FREEDOM_PROJECT_DIRECTORY="$HOME/src/project-freedom"
+   export FREEDOM_SANDBOX_IMAGE_ID="sha256:<the-64-character-image-id>"
+   npm run desktop:start
+   ```
+
+   **Windows PowerShell**
+   ```powershell
+   $env:FREEDOM_PROJECT_DIRECTORY = "C:\src\project-freedom"
+   $env:FREEDOM_SANDBOX_IMAGE_ID = (docker image inspect node:22-alpine --format '{{.Id}}')
+   npm run desktop:start
+   ```
+
+The image ID may also be supplied as `repository@sha256:<digest>`. Mutable tags such as `node:22-alpine` are rejected. If the image is not already present, Docker is invoked with `--pull=never` and verification fails rather than accessing the network.
+
+Selecting a project directory enables the bounded inspect and disposable patch-workspace capabilities. Supplying the immutable sandbox image additionally enables the fixed verification capability, subject to the existing explicit `development.verify` permission. No development permission is granted automatically.
+
+## Container boundary
+
+Each verification uses a fresh disposable container with:
+
+- no network (`--network=none`) and no implicit image pull;
+- read-only container root filesystem;
+- only the disposable patch workspace mounted writable at `/workspace`;
+- all Linux capabilities dropped and no-new-privileges enabled;
+- fixed 1 GiB memory, one CPU, 128-process, and file-descriptor limits;
+- a small no-exec temporary filesystem;
+- bounded execution time and captured output;
+- a fixed `node --test` or `node --check` command, with safe relative JavaScript paths only.
+
+The host project is not mounted into the container; the runner sees only the disposable copy. The Docker socket, host home directory, credentials, and other host paths are not mounted.
+
+## Trust and limitations
+
+A container is an OS-level isolation boundary, not a virtual machine. It shares the host kernel; a kernel or Docker escape remains a theoretical risk. Use a trusted, reviewed image and do not configure this as a substitute for a hardened VM when evaluating hostile code. The verification runner intentionally supports only JavaScript test/check profiles and does not install dependencies, run package scripts, or fetch packages. Tests requiring dependencies must be provisioned in a reviewed immutable image or remain unavailable to this profile.

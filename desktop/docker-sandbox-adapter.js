@@ -169,7 +169,7 @@ export function createDockerSandboxAdapter({
   pidsLimit = 128
 } = {}) {
   if (!validImage(image)) {
-    throw new TypeError("A Docker image ID or repository@sha256 digest is required.");
+    throw new TypeError("A pinned immutable sha256 image ID or repository digest is required.");
   }
   if (typeof dockerExecutable !== "string" || !dockerExecutable.trim() ||
       typeof spawnProcess !== "function") {
