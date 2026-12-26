@@ -97,7 +97,7 @@ fileprivate struct GGUFReader {
     var offset = 0
     private var metadataArrayElementCount = 0
 
-    init(data: Data) {
+    fileprivate init(data: Data) {
         self.data = data
     }
 
