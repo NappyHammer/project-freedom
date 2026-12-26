@@ -132,7 +132,13 @@ test("rejects oversized prompts and invalid model deadlines", async () => {
 });
 
 test("enforces a bounded model output token budget", async () => {
-  const registry = new ModelRuntimeRegistry().register(adapter("local.webgpu", "local"));
+  const local = adapter("local.webgpu", "local");
+  let receivedOptions;
+  local.generate = async (_request, options) => {
+    receivedOptions = options;
+    return { text: "local response", model: local.id };
+  };
+  const registry = new ModelRuntimeRegistry().register(local);
   await assert.rejects(
     registry.generate({ task: "chat", prompt: "hello" }, { maxOutputTokens: 0 }),
     /output token limit/
@@ -145,7 +151,8 @@ test("enforces a bounded model output token budget", async () => {
     { task: "chat", prompt: "hello" },
     { maxOutputTokens: 128 }
   );
-  assert.equal(result.text, "hello");
+  assert.equal(result.text, "local response");
+  assert.equal(receivedOptions.maxOutputTokens, 128);
 });
 
 test("validates adapter contracts and model outputs", async () => {

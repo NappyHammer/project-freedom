@@ -50,16 +50,20 @@ function createRequestCancellation(request, response) {
       controller.abort(new Error("The requesting client disconnected."));
     }
   };
+  const socket = request.socket;
   const onRequestAborted = () => abort();
   const onResponseClose = () => abort();
+  const onSocketClose = () => abort();
   request.once("aborted", onRequestAborted);
   response.once("close", onResponseClose);
-  if (request.aborted || response.destroyed) abort();
+  socket?.once("close", onSocketClose);
+  if (request.aborted || response.destroyed || socket?.destroyed) abort();
   return {
     signal: controller.signal,
     dispose() {
       request.off("aborted", onRequestAborted);
       response.off("close", onResponseClose);
+      socket?.off("close", onSocketClose);
     }
   };
 }
