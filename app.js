@@ -1107,8 +1107,8 @@ let freedomFirebaseInitPromise = null;
 function firebaseConfigFromInputs() {
   const config = bundledFirebaseConfig;
   if (!/^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$/.test(config.projectId) ||
-      !/^AIza[\\w-]{20,}$/.test(config.apiKey) ||
-      !/^\\d+:\\w+:web:[\\w-]+$/i.test(config.appId) ||
+      !/^AIza[\w-]{20,}$/.test(config.apiKey) ||
+      !/^\d+:\w+:web:[\w-]+$/i.test(config.appId) ||
       !/^[a-z0-9.-]+$/.test(config.authDomain)) {
     throw new Error("The bundled Firebase client configuration is invalid.");
   }
