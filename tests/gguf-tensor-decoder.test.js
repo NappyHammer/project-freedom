@@ -92,6 +92,26 @@ test("decodes Q5_0 and Q5_1 fifth-bit planes", () => {
   assert.equal(q5_1Values[16], 18.5);
 });
 
+test("decodes Q5 high-bit planes at their exact token positions", () => {
+  const q5_0 = new Uint8Array(22);
+  new DataView(q5_0.buffer).setUint16(0, 0x3c00, true);
+  q5_0.set([0x01, 0x02, 0x04, 0x08], 2);
+  const q5_0Fixture = fixture(6, [32], q5_0);
+  const q5_0Values = decodeGGUFTensor({ bytes: q5_0Fixture.bytes, index: q5_0Fixture.index, tensorName: "weight" }).data;
+  assert.deepEqual([q5_0Values[0], q5_0Values[1], q5_0Values[8], q5_0Values[9],
+    q5_0Values[16], q5_0Values[18], q5_0Values[27]], [0, -16, -16, 0, -16, 0, 0]);
+
+  const q5_1 = new Uint8Array(24);
+  const view = new DataView(q5_1.buffer);
+  view.setUint16(0, 0x3c00, true);
+  view.setUint16(2, 0x3800, true);
+  q5_1.set([0x01, 0x02, 0x04, 0x08], 4);
+  const q5_1Fixture = fixture(7, [32], q5_1);
+  const q5_1Values = decodeGGUFTensor({ bytes: q5_1Fixture.bytes, index: q5_1Fixture.index, tensorName: "weight" }).data;
+  assert.deepEqual([q5_1Values[0], q5_1Values[1], q5_1Values[8], q5_1Values[9],
+    q5_1Values[16], q5_1Values[18], q5_1Values[27]], [16.5, 0.5, 0.5, 16.5, 0.5, 16.5, 16.5]);
+});
+
 test("decodes Q4_K 256-value super-blocks and packed scale/minimum groups", () => {
   const payload = new Uint8Array(144);
   new DataView(payload.buffer).setUint16(0, 0x3c00, true);
