@@ -246,7 +246,7 @@ struct LocalModelsView: View {
         do {
             let inspection = try await session.inspectModel(model)
             if let llama = inspection.llama {
-                modelDetails[model.modelId] = "Llama · \(llama.layerCount) layers · \(llama.vocabularySize) tokens · \(llama.contextLength) context"
+                modelDetails[model.modelId] = "\(inspection.architecture.capitalized) · \(llama.layerCount) layers · \(llama.vocabularySize) tokens · \(llama.contextLength) context"
             } else {
                 modelDetails[model.modelId] = "\(inspection.architecture) · \(inspection.tensors.count) tensors"
             }
