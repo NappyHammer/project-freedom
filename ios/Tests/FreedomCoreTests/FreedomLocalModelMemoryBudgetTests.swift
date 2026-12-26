@@ -25,6 +25,13 @@ final class FreedomLocalModelMemoryBudgetTests: XCTestCase {
         XCTAssertEqual(eight.maximumKVCacheBytes, 128 * 1024 * 1024)
     }
 
+    func testExtremelyLargeMemoryReportCannotOverflowTheBudgets() {
+        let budget = FreedomLocalModelMemoryBudget.recommended(physicalMemory: UInt64.max)
+        XCTAssertEqual(budget.maximumModelBytes, 2 * 1024 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumDecodedElements, 16 * 1024 * 1024)
+        XCTAssertEqual(budget.maximumKVCacheBytes, 256 * 1024 * 1024)
+    }
+
     func testZeroMemoryMetadataUsesSafeMinimums() {
         let budget = FreedomLocalModelMemoryBudget.recommended(physicalMemory: 0)
         XCTAssertEqual(budget.maximumModelBytes, 512 * 1024 * 1024)
