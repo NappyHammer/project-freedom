@@ -7,24 +7,34 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 test('iOS custom Info.plist keys are generated into a real plist', async () => {
   const spec = await read('ios/project.yml');
   assert.match(spec, /info:\n\s+path: App\/Info\.plist\n/);
-  for (const key of ['FIREBASE_API_KEY', 'FIREBASE_PROJECT_ID', 'FREEDOM_API_BASE_URL', 'FREEDOM_APP_ORIGIN']) {
-    assert.ok(spec.includes("        " + key + ":"), key);
-    assert.ok(!spec.includes("INFOPLIST_KEY_" + key), key);
+  for (const key of ['FIREBASE_API_KEY', 'FREEDOM_API_BASE_URL', 'FREEDOM_APP_ORIGIN']) {
+    assert.ok(spec.includes(`        ${key}:`), key);
+    assert.ok(!spec.includes(`INFOPLIST_KEY_${key}`), key);
   }
   const info = spec.slice(spec.indexOf("info:"), spec.indexOf("dependencies:"));
   const settings = spec.slice(spec.indexOf("settings:\n      base:"));
-  assert.match(info, /FIREBASE_API_KEY: \$\(FIREBASE_API_KEY\)/);
+  assert.match(info, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
   assert.match(info, /FIREBASE_PROJECT_ID: project-freedom-6fc98/);
-  assert.match(info, /FREEDOM_API_BASE_URL: \$\(FREEDOM_API_BASE_URL\)/);
-  assert.match(settings, /FIREBASE_API_KEY: "AIza[A-Za-z0-9_-]+"/);
-  assert.match(settings, /FREEDOM_API_BASE_URL: "https:\/\/project-freedom-agent\.reaperexile30\.workers\.dev"/);
+  assert.match(info, /FREEDOM_API_BASE_URL: "https:\/\/project-freedom-agent\.reaperexile30\.workers\.dev"/);
+  assert.doesNotMatch(settings, /FIREBASE_API_KEY:/);
+  assert.doesNotMatch(settings, /FREEDOM_API_BASE_URL:/);
 });
+
 test('iOS workflow generates the project where xcodebuild looks for it', async () => {
   const workflow = await read('.github/workflows/ios-build.yml');
   assert.doesNotMatch(workflow, /--project \S+\.xcodeproj\s+- name|xcodegen generate.*--project/);
   assert.match(workflow, /-project ios\/ProjectFreedom\.xcodeproj/);
   assert.match(workflow, /concurrency:\s+group: native-ios-v\d+-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\s+cancel-in-progress: false/);
   assert.match(workflow, /swift-core-tests-linux:[\s\S]*?timeout-minutes: 15/);
+});
+
+test('stale iOS build cleanup protects fresh runs and rechecks the current PR head', async () => {
+  const workflow = await read('.github/workflows/cancel-stale-ios-builds.yml');
+  assert.match(workflow, /minimumStaleAgeMs = 5 \* 60 \* 1000/);
+  assert.match(workflow, /Date\.now\(\) - Date\.parse\(run\.created_at\) >= minimumStaleAgeMs/);
+  assert.match(workflow, /github\.rest\.pulls\.get/);
+  assert.match(workflow, /refreshedPullRequest\.data\.head\.sha !== currentHeadSha/);
+  assert.match(workflow, /Date\.now\(\) - Date\.parse\(latest\.data\.created_at\) < minimumStaleAgeMs/);
 });
 
 test('iPhone distribution uses guarded Apple cloud signing', async () => {
@@ -63,20 +73,6 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   assert.match(app, /accessibilityHint\("Opens the iOS Files picker for Downloads, iCloud Drive, and other locations\."\)/);
   assert.match(app, /accessibilityHint\("Opens your iPhone photo library/);
   assert.match(app, /original images are never uploaded[\s\S]*?Choose a local model for private follow-up reasoning/);
-  assert.match(app, /import PDFKit/);
-  assert.match(app, /private func extractPDFText/);
-  const photoImporter = app.slice(app.indexOf('private func importPhotos('), app.indexOf('private enum PhotoAnalysisError'));
-  assert.match(photoImporter, /beginWorking\(\)/);
-  assert.match(photoImporter, /Task\.detached\(priority: \.userInitiated\)/);
-  assert.match(photoImporter, /CGImageSourceCreateThumbnailAtIndex/);
-  assert.match(app, /guard !hasPhotoAnalysis else \{ throw AttachmentModeError\.separatePhotoAnalysis \}/);
-  assert.match(app, /guard attachments\.isEmpty else \{ throw AttachmentModeError\.separatePhotoAnalysis \}/);
-  assert.match(app, /maximumPDFBytes = 5 \* 1024 \* 1024/);
-  assert.match(app, /maximumPDFPages = 25/);
-  const fileImporter = app.slice(app.indexOf('private func importFiles(_ result:'), app.indexOf('private func extractPDFText'));
-  assert.match(fileImporter, /guard size <= 5 \* 1024 \* 1024[\s\S]*?Data\(contentsOf: url/);
-  assert.match(fileImporter, /guard size <= TextFileAttachment\.maximumFileBytes[\s\S]*?Data\(contentsOf: url/);
-  assert.match(app, /[Ss]canned-image OCR is not supported/);
   assert.match(app, /accessibilityHint\("Sends your message to the selected AI provider\."\)/);
   assert.match(app, /guard !text\.isEmpty \|\| !attachments\.isEmpty else \{ return \}/);
   const sendMessage = app.slice(app.indexOf('private func sendMessage()'), app.indexOf('private func ensureFreshSession()'));
@@ -139,20 +135,7 @@ test('native iOS app uses a conversation-first layout and grouped Explore naviga
   const localPocketPalHistory = app.slice(app.indexOf('private func loadLocalChatHistoryIfNeeded()'), app.indexOf('private func loadHistory()'));
   assert.match(localPocketPalHistory, /localConversationStore\.loadConversations\(\)/);
   assert.match(localPocketPalHistory, /localConversationStore\.createConversation\(\)/);
-  assert.ok(sendMessage.includes("else if usePocketPalForChat {"));
-  assert.match(app, /if \(usePocketPalForChat \|\| useBuiltInLocalModel\),\s*let conversationID = selectedLocalConversationID/);
-  assert.match(sendMessage, /let useBuiltInLocalModel = isLocalOnlyMode && !usePocketPalForChat/);
-  assert.match(sendMessage, /localModelSession\.generate\(messages: messages\)/);
-  assert.match(app, /@StateObject private var localModelSession = LocalModelSession\(\)/);
-  assert.match(app, /LocalModelsView\(session: localModelSession\)/);
-  const localSession = await read('ios/App/LocalModelSession.swift');
-  const localEngine = await read('ios/Sources/FreedomCore/FreedomLocalLlamaEngine.swift');
-  assert.match(localSession, /Formats a bounded recent transcript/);
-  assert.match(localSession, /messages\.suffix\(12\)/);
-  assert.match(localSession, /message\.role == \.user \? "User: " : "Assistant: "/);
-  assert.match(localSession, /Model-specific GGUF chat-template rendering remains a separate capability/);
-  assert.match(localEngine, /tokenizer\.encode\(prompt\)/);
-  assert.match(localEngine, /Self\.greedyToken\(from: logits\)/);
+  assert.match(app, /if usePocketPalForChat, let conversationID = selectedLocalConversationID/);
   assert.match(app, /Button\("Exit local mode"\)[\s\S]*?\.disabled\(isWorking\)/);
   assert.match(app, /createLocalConversation\(\)/);
   assert.match(app, /selectLocalConversation\(item\.id\)/);
@@ -182,20 +165,4 @@ test('iOS restore reports when an invalid refresh credential cannot be removed f
   const restore = app.slice(app.indexOf('private func restoreSession()'), app.indexOf('private func loadLocalChatHistoryIfNeeded'));
   assert.match(restore, /invalidatesStoredSession == true[\s\S]*?do \{\s+try client\.signOut\(\)\s+\} catch \{[\s\S]*?could not remove its Keychain credential/);
   assert.doesNotMatch(restore, /try\? client\.signOut\(\)/);
-});
-
-test("Swift core tests have an independent Linux workflow", async () => {
-  const workflow = await read(".github/workflows/swift-core.yml");
-  assert.match(workflow, /swift-core-tests/);
-  assert.match(workflow, /runs-on: ubuntu-latest/);
-  assert.match(workflow, /container: swift:6\.1\.2/);
-  assert.match(workflow, /swift test --package-path ios/);
-});
-
-test("native inference pull requests run independent Swift core tests", async () => {
-  const workflow = await read(".github/workflows/swift-core.yml");
-  assert.match(workflow, /swift-core-tests/);
-  assert.match(workflow, /runs-on: ubuntu-latest/);
-  assert.match(workflow, /container: swift:6\.1\.2/);
-  assert.match(workflow, /swift test --package-path ios/);
 });

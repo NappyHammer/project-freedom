@@ -15,7 +15,7 @@ const PROTECTED_PATHS = [
   /^\.github\//,
   /^backend\//,
   /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
-  /^ios\/(?:project\.yml|Package\.swift|App\/(?:ProjectFreedomApp|ActionApprovalsView|ProjectFreedomIntents|LocalModelSession|LocalModelsView|LocalMediaView)\.swift|App\/ProjectFreedom\.entitlements|Sources\/FreedomCore\/(?:FirebaseAuthentication|FreedomAPIClient|FreedomAPIConfiguration|FreedomAccessMode|LocalConversationStore|MemoryStore|DevicePairing|DesktopPairingClient|LocalModelVault|FreedomLocalModelMemoryBudget|FreedomLocalLlamaEngine|FreedomLlamaTransformer|FreedomMetalTensorExecutor|GGUFInspector|GGUFTensorDecoder|PocketPalClient)\.swift)$/,
+  /^ios\/(?:project\.yml|Package\.swift|App\/(?:ProjectFreedomApp|ActionApprovalsView|ProjectFreedomIntents|LocalModelSession|LocalModelsView|LocalMediaView)\.swift|App\/ProjectFreedom\.entitlements|Sources\/FreedomCore\/(?:FirebaseAuthentication|FreedomAPIClient|FreedomAPIConfiguration|FreedomAccessMode|LocalConversationStore|MemoryStore|DevicePairing|DesktopPairingClient|LocalModelVault|FreedomLocalModelMemoryBudget|FreedomLocalLlamaEngine|FreedomLlamaTransformer|FreedomMetalTensorExecutor|GGUFInspector|GGUFTensorDecoder|PocketPalClient)\.swift)$/i,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
   /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|agent-loop|verified-module)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|certificate-manager)(?:\.test)?\.js$/,
@@ -25,6 +25,11 @@ const PROTECTED_PATHS = [
   /(?:^|\/)(?:secrets?|credentials?|signing|certificates?)(?:[._-][^/]+|\/|$)/i,
   /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/
 ];
+
+function matchesProtectedPath(pattern, value) {
+  const flags = pattern.flags.includes("i") ? pattern.flags : pattern.flags + "i";
+  return new RegExp(pattern.source, flags).test(value);
+}
 
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value.trim() || value.startsWith("/") ||
@@ -77,7 +82,7 @@ export function evaluateImprovementProposal(proposal = {}) {
     if (!file || !safeRelativePath(file.path)) {
       return reject("Every changed file must use a safe repository-relative path.");
     }
-    if (PROTECTED_PATHS.some(pattern => pattern.test(file.path))) {
+    if (PROTECTED_PATHS.some(pattern => matchesProtectedPath(pattern, file.path))) {
       return reject(`Protected project control cannot be self-modified: ${file.path}`);
     }
     if (!Number.isInteger(file.additions) || file.additions < 0 ||

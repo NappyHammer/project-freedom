@@ -11,7 +11,7 @@ const PROTECTED = [
   /^\.github\//,
   /^backend\//,
   /^(?:app\.js|firebase-config\.js|capabilities\.json|sw\.js|model-worker\.js)$/,
-  /^ios\/(?:project\.yml|Package\.swift|App\/(?:ProjectFreedomApp|ActionApprovalsView|ProjectFreedomIntents|LocalModelSession|LocalModelsView|LocalMediaView)\.swift|App\/ProjectFreedom\.entitlements|Sources\/FreedomCore\/(?:FirebaseAuthentication|FreedomAPIClient|FreedomAPIConfiguration|FreedomAccessMode|LocalConversationStore|MemoryStore|DevicePairing|DesktopPairingClient|LocalModelVault|FreedomLocalModelMemoryBudget|FreedomLocalLlamaEngine|FreedomLlamaTransformer|FreedomMetalTensorExecutor|GGUFInspector|GGUFTensorDecoder|PocketPalClient)\.swift)$/,
+  /^ios\/(?:project\.yml|Package\.swift|App\/(?:ProjectFreedomApp|ActionApprovalsView|ProjectFreedomIntents|LocalModelSession|LocalModelsView|LocalMediaView)\.swift|App\/ProjectFreedom\.entitlements|Sources\/FreedomCore\/(?:FirebaseAuthentication|FreedomAPIClient|FreedomAPIConfiguration|FreedomAccessMode|LocalConversationStore|MemoryStore|DevicePairing|DesktopPairingClient|LocalModelVault|FreedomLocalModelMemoryBudget|FreedomLocalLlamaEngine|FreedomLlamaTransformer|FreedomMetalTensorExecutor|GGUFInspector|GGUFTensorDecoder|PocketPalClient)\.swift)$/i,
   /^core\/(?:permissions|security|self-improvement-policy)(?:\.js)?(?:\/|$)/,
   /^core\/(?:browser-capabilities|capability-registry|desktop-trust-session|development-cycle|legacy-memory|memory-store|model-lifecycle|model-runtime|node-file-memory-adapter|session-epoch|task-orchestrator|agent-loop|verified-module)(?:\.js)?(?:\/|$)/,
   /^desktop\/(?:agent-loop|certificate-manager)(?:\.test)?\.js$/,
@@ -44,7 +44,12 @@ function validPath(value) {
   );
 }
 function protectedPath(value) {
-  return PROTECTED.some(pattern => pattern.test(value)) || SECRET.test(value);
+  // Windows and default macOS filesystems are case-insensitive. Apply
+  // case-insensitive matching to every protected-path rule.
+  return PROTECTED.some(pattern => {
+    const flags = pattern.flags.includes("i") ? pattern.flags : pattern.flags + "i";
+    return new RegExp(pattern.source, flags).test(value);
+  }) || SECRET.test(value);
 }
 function readProtectedPath(value) {
   // SwiftPM's manifest is required for the fixed offline verification profile.

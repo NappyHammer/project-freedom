@@ -25,10 +25,10 @@ targets:
         CFBundleDisplayName: Project Freedom
         LSApplicationCategoryType: public.app-category.productivity
         UILaunchScreen: {}
-        FIREBASE_API_KEY: $(FIREBASE_API_KEY)
-        FIREBASE_PROJECT_ID: project-freedom-6fc98
-        FREEDOM_API_BASE_URL: $(FREEDOM_API_BASE_URL)
         FREEDOM_APP_ORIGIN: https://nappyhammer.github.io
+        FIREBASE_API_KEY: "AIzaSyARTzV-Uyy6_BFClQQrjrx8LpdfXI2yDC8"
+        FIREBASE_PROJECT_ID: project-freedom-6fc98
+        FREEDOM_API_BASE_URL: "https://project-freedom-agent.reaperexile30.workers.dev"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Project Freedom connects to your PocketPal local AI server when you choose a local network endpoint.
@@ -46,6 +46,4 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/ProjectFreedom.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
-        FIREBASE_API_KEY: "AIzaSyARTzV-Uyy6_BFClQQrjrx8LpdfXI2yDC8"
-        FREEDOM_API_BASE_URL: "https://project-freedom-agent.reaperexile30.workers.dev"
         SWIFT_STRICT_CONCURRENCY: targeted
