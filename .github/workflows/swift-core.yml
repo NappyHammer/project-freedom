@@ -6,7 +6,7 @@ on:
       - "ios/**"
       - ".github/workflows/swift-core.yml"
   push:
-    branches: [main]
+    branches: [main, integration/firebase-local-photos-rebased]
     paths:
       - "ios/**"
       - ".github/workflows/swift-core.yml"
