@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [app, html, serviceWorker, modelWorker] = await Promise.all([
+const [app, html, serviceWorker, modelWorker, buildScript] = await Promise.all([
   readFile(new URL("../app.js", import.meta.url), "utf8"),
   readFile(new URL("../index.html", import.meta.url), "utf8"),
   readFile(new URL("../sw.js", import.meta.url), "utf8"),
-  readFile(new URL("../model-worker.js", import.meta.url), "utf8")
+  readFile(new URL("../model-worker.js", import.meta.url), "utf8"),
+  readFile(new URL("../scripts/build-webllm.mjs", import.meta.url), "utf8")
 ]);
 
 test("local AI model IDs match the built-in WebLLM catalog names", () => {
@@ -35,11 +36,14 @@ test("service worker cache references the current app script version", () => {
   assert.ok(serviceWorker.includes("project-freedom-shell-v" + appVersion), "service worker cache name must match the app version");
 });
 
-test("main thread and model worker use the same WebLLM release", () => {
-  const mainVersion = app.match(/@mlc-ai\/web-llm@(\d+\.\d+\.\d+)/)?.[1];
-  const workerVersion = modelWorker.match(/@mlc-ai\/web-llm@(\d+\.\d+\.\d+)/)?.[1];
-  assert.ok(mainVersion);
-  assert.equal(workerVersion, mainVersion);
+test("main thread and model worker use the same pinned WebLLM release", () => {
+  const version = buildScript.match(/const VERSION = "([0-9.]+)"/)?.[1];
+  const commit = buildScript.match(/const COMMIT = "([0-9a-f]{40})"/)?.[1];
+  assert.equal(version, "0.2.89");
+  assert.ok(commit);
+  assert.match(app, /import\("\.\/webllm\.bundle\.js"\)/);
+  assert.match(modelWorker, /from "@mlc-ai\/web-llm"/);
+  assert.match(app, /new Worker\("\.\/model-worker\.bundle\.js"/);
 });
 
 
