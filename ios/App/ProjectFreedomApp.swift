@@ -2008,6 +2008,7 @@ private struct FilesLibraryView: View {
     @MainActor
     private func delete(_ file: ImportedFile) {
         do {
+            if previewURL == file.url { previewURL = nil }
             try FileManager.default.removeItem(at: file.url)
             files.removeAll { $0.id == file.id }
         } catch {
