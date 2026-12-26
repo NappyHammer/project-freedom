@@ -252,6 +252,27 @@ test("bounds output from the container process", async t => {
   assert.match(result.stdout, /container output truncated/);
 });
 
+test("bounds combined stdout and stderr to one shared output budget", async t => {
+  const workspace = await makeWorkspace();
+  t.after(() => workspace.close());
+  const fake = successfulSpawn({ stdout: "o".repeat(900), stderr: "e".repeat(900) });
+  const sandbox = createDockerSandboxAdapter({ image, spawnProcess: fake.spawnProcess });
+  const result = await sandbox.run({
+    executable: process.execPath,
+    args: ["--check", "src/engine.js"],
+    cwd: workspace.root,
+    filesystemScope: workspace.root,
+    readOnlyPaths: [workspace.root],
+    writablePaths: [],
+    networkAccess: false,
+    environment: {},
+    timeoutMs: 5_000,
+    maxOutputBytes: 1024
+  });
+  assert.ok(Buffer.byteLength(result.stdout) + Buffer.byteLength(result.stderr) <= 1024);
+  assert.match(result.stdout + result.stderr, /container output truncated/);
+});
+
 test("honors a smaller caller-specified output limit", async t => {
   const workspace = await makeWorkspace();
   t.after(() => workspace.close());
