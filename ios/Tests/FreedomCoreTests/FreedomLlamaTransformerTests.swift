@@ -764,7 +764,7 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
             headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
         ))
-        var values: [String: [Float]] = [
+        let values: [String: [Float]] = [
             "output_norm.weight": [Float](repeating: 1, count: 256),
             "output.weight": [Float](repeating: 0, count: 512),
             "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
@@ -798,7 +798,7 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
             headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
         ))
-        var values: [String: [Float]] = [
+        let values: [String: [Float]] = [
             "output_norm.weight": [Float](repeating: 1, count: 256),
             "output.weight": [Float](repeating: 0, count: 512),
             "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
@@ -834,7 +834,7 @@ final class FreedomLlamaTransformerTests: XCTestCase {
             intermediateSize: 256, attentionHeads: 1, kvHeads: 1,
             headDimension: 256, vocabularySize: 2, ropeTheta: 10_000
         ))
-        var values: [String: [Float]] = [
+        let values: [String: [Float]] = [
             "output_norm.weight": [Float](repeating: 1, count: 256),
             "output.weight": [Float](repeating: 0, count: 512),
             "blk.0.attn_norm.weight": [Float](repeating: 1, count: 256),
